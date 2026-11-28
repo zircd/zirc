@@ -212,6 +212,16 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
             DeskState::Working
         )
     );
+    // His row among a room's people says it too, not the session's id and machine.
+    scene.hears(&[&format!(
+        ":john!u@{} JOIN #api",
+        zirc_proto::names::role_host("john")
+    )]);
+    let john = scene.role_members("#api");
+    assert_eq!(
+        (john[0].label.as_str(), john[0].line.as_str()),
+        ("John", "Fixing build 431")
+    );
 }
 
 #[test]

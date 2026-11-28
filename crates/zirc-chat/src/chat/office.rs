@@ -512,7 +512,7 @@ impl Chat {
 
     /// What the session at coworker `nick`'s desk is on, in words: its live intent or
     /// what it's taking on, else what the desk last handed over while it's seated.
-    fn coworker_doing(&self, seat: &Seat, now: DateTime<Utc>) -> Option<String> {
+    pub(super) fn coworker_doing(&self, seat: &Seat, now: DateTime<Utc>) -> Option<String> {
         let holder = seat.holder.as_ref()?;
         self.doing_words(&holder.machine, &holder.session.session, now)
     }

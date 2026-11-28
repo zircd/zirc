@@ -31,7 +31,8 @@ pub struct RoleMember {
     pub nick: String,
     /// What it's called: the name it's shown by, `John` ([`Chat::coworker_name`]), never its nick.
     pub label: String,
-    /// Its row's second line: `main-fix · Henrik's mbp`, or `Desk empty · 1 waiting` ([`Seat::member_line`]).
+    /// Its row's second line: what the session at its desk is doing, `Fixing build 431`, as its
+    /// Office card says; else `main-fix · Henrik's mbp`, or `Desk empty · 1 waiting` ([`Seat::member_line`]).
     pub line: String,
     /// Whether nobody holds it, which apps draw muted.
     pub vacant: bool,
@@ -227,11 +228,18 @@ impl Chat {
                 let machine = holder
                     .map(|holder| self.holder_machine(holder))
                     .unwrap_or_default();
+                // What the session at its desk is doing, as its Office card says, where its
+                // machine says; else who sits there, which names the session.
+                let doing = seat
+                    .as_ref()
+                    .and_then(|seat| self.coworker_doing(seat, (self.clock)()));
                 RoleMember {
-                    line: seat.as_ref().map_or_else(
-                        || zirc_proto::desk::empty(0),
-                        |seat| seat.member_line(&machine),
-                    ),
+                    line: doing.unwrap_or_else(|| {
+                        seat.as_ref().map_or_else(
+                            || zirc_proto::desk::empty(0),
+                            |seat| seat.member_line(&machine),
+                        )
+                    }),
                     vacant: holder.is_none(),
                     face: self.role_face(&person.nick),
                     label: self.coworker_name(&person.nick),
