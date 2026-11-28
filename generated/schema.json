@@ -3232,7 +3232,7 @@
       "properties": {
         "role": {
           "type": "string",
-          "description": "The role."
+          "description": "The coworker, by its nick (`role` on the wire, as readers from before roles became\ncoworkers read it)."
         },
         "repository": {
           "type": "string",
@@ -3271,7 +3271,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What wakes it, as people read it ([`Definition::wakes_on`]): said here for readers\nthat can't run this crate, such as zirc.dev's Roles tab."
+          "description": "What wakes it, as people read it ([`crate::roles::Definition::wakes_on`]): said here for readers\nthat can't run this crate, such as zirc.dev's Roles tab."
         },
         "woke_today": {
           "type": "integer",
@@ -3284,7 +3284,7 @@
         "role",
         "repository"
       ],
-      "description": "How a role stands: who holds its seat, if anyone, and who did last."
+      "description": "How a desk stands: who sits there, if anyone, and who did last."
     },
     "Holder2": {
       "type": "object",
@@ -3330,7 +3330,7 @@
         "since",
         "session"
       ],
-      "description": "A session holding a role, or that held it: its machine, and the session as its card says\nit ([`crate::session::SessionCard`]), so its name and tool are read one way."
+      "description": "A session at a desk, or that sat there: its machine, and the session as its card says\nit ([`crate::session::SessionCard`]), so its name and tool are read one way."
     },
     "Handover": {
       "type": "object",
@@ -5273,7 +5273,7 @@
                 "string",
                 "null"
               ],
-              "description": "The item a wake was about, when it says what the holder did about it\n([`zirc_proto::roles::Say::about`])."
+              "description": "The item a wake was about, when it says what the holder did about it\n([`zirc_proto::desk::Say::about`])."
             },
             "done": {
               "type": "boolean",

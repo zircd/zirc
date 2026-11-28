@@ -1,6 +1,7 @@
 use zirc_proto::coworkers::Given;
+use zirc_proto::desk::{SeatChange, Vacant, Wake};
 use zirc_proto::leases::Want;
-use zirc_proto::roles::{Address, Definition, SeatChange, Vacant, Wake};
+use zirc_proto::roles::{Address, Definition};
 use zirc_proto::state::Level;
 
 use super::*;
@@ -61,7 +62,7 @@ fn sit_at(brain: &mut Brain, name: &str, machine: &str, session: &str, at: u64) 
                     "{machine}-{at}-{}",
                     if name == "fixer" { "1" } else { name }
                 ),
-                name: roles::lease(name),
+                name: zirc_proto::desk::lease(name),
                 nick: machine.into(),
                 session: session.into(),
                 at,
@@ -188,7 +189,7 @@ fn only_the_holders_session_speaks_as_the_role() {
         message: Some(Message::new(
             session,
             Event::Custom {
-                kind: roles::SAY_KIND.into(),
+                kind: zirc_proto::desk::SAY_KIND.into(),
                 data: serde_json::json!({"role": "fixer", "to": "ada"}),
                 text: "a fix is on its way".into(),
             },
@@ -302,7 +303,7 @@ fn a_restarted_sidecar_keeps_a_held_seat_the_machine_says_again_once_asked() {
             owner: Some("henrik".into()),
             event: LeaseEvent::Want(Want {
                 id: format!("henrik-mbp-{LATER}-1"),
-                name: roles::lease("fixer"),
+                name: zirc_proto::desk::lease("fixer"),
                 nick: "henrik-mbp".into(),
                 session: "cc-1".into(),
                 at: LATER,
@@ -675,7 +676,7 @@ fn a_quiet_reminder_is_said_in_the_agents_room_and_wakes_no_one() {
 #[test]
 fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
     let (mut brain, at) = fixer_seated();
-    let say = zirc_proto::roles::Say {
+    let say = zirc_proto::desk::Say {
         role: "fixer".into(),
         to: Some("henrik".into()),
         reply_to: None,

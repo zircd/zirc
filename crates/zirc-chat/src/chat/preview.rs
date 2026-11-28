@@ -71,7 +71,7 @@ impl Chat {
                 Event::File(_) => named(files(&entries[..=at])),
                 Event::Text { body } => named(line(body)),
                 // A vacant role's answer by its card's heading, whatever its plain words.
-                event if let Some(vacant) = zirc_proto::roles::Vacant::of(event) => {
+                event if let Some(vacant) = zirc_proto::desk::Vacant::of(event) => {
                     named(vacant.title())
                 }
                 // A request by its words, its person named as they show, as its card does.

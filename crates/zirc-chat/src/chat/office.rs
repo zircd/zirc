@@ -19,8 +19,8 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use ts_rs::TS;
 use zirc_proto::coworkers::{Coworker, Staff};
-use zirc_proto::desk::{Came, Handover};
-use zirc_proto::roles::{Look, Seat, Standing};
+use zirc_proto::desk::{Came, Handover, Seat};
+use zirc_proto::roles::{Look, Standing};
 
 use super::face::Face;
 use super::office_overlap::OfficeOverlap;

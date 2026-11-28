@@ -3,8 +3,9 @@
 
 use zirc_proto::coworkers::{Coworker, Job, Staff};
 use zirc_proto::desk::{Came, Handover};
+use zirc_proto::desk::{Holder, Seat};
 use zirc_proto::request::Request;
-use zirc_proto::roles::{Holder, Listing, Seat, Standing};
+use zirc_proto::roles::{Listing, Standing};
 use zirc_proto::session::{Away, Live, SessionCard};
 use zirc_proto::woke::Woke;
 

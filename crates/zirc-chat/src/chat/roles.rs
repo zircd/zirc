@@ -8,7 +8,8 @@
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::roles::{self, Holder, Look, Seat, SeatChange, Vacant};
+use zirc_proto::desk::{self, Holder, Seat, SeatChange, Vacant};
+use zirc_proto::roles::Look;
 
 use chrono::{DateTime, Utc};
 
@@ -181,14 +182,14 @@ impl Chat {
             return None;
         }
         let Some(seat) = self.role_seat(nick) else {
-            return Some(roles::PRIVATE.to_owned());
+            return Some(desk::PRIVATE.to_owned());
         };
         let machine = seat
             .holder
             .as_ref()
             .map(|holder| self.holder_machine(holder))
             .unwrap_or_default();
-        Some(format!("{} · {}", roles::PRIVATE, seat.status(&machine)))
+        Some(format!("{} · {}", desk::PRIVATE, seat.status(&machine)))
     }
 
     /// A seat taken or left as the conversation called `name` says it: of one of our
@@ -243,7 +244,7 @@ impl Chat {
     }
 
     /// Takes in what the server says role `nick`'s admins picked of how it looks, under
-    /// [`zirc_proto::roles::LOOK_KEY`]: nothing, when it says none.
+    /// [`zirc_proto::zirc_proto::roles::LOOK_KEY`]: nothing, when it says none.
     pub(super) fn role_look_said(&mut self, nick: &str, said: Option<&str>) {
         match said.filter(|said| !said.is_empty()) {
             Some(said) => self.role_looks.insert(fold(nick), Look::of(said)),
@@ -336,7 +337,7 @@ impl Chat {
 #[cfg(test)]
 mod tests {
     use zirc_proto::Message;
-    use zirc_proto::roles::{Holder, SeatChange};
+    use zirc_proto::desk::{Holder, SeatChange};
     use zirc_proto::session::SessionCard;
 
     use super::*;
@@ -494,9 +495,14 @@ mod tests {
             assert_ne!(chat.hot_desk_character(&format!("cc-{n}")), dealt);
         }
         // One it picked, too.
-        let params: Vec<String> = ["fixer", roles::LOOK_KEY, "*", r#"{"picture":"char-03"}"#]
-            .map(str::to_owned)
-            .to_vec();
+        let params: Vec<String> = [
+            "fixer",
+            zirc_proto::roles::LOOK_KEY,
+            "*",
+            r#"{"picture":"char-03"}"#,
+        ]
+        .map(str::to_owned)
+        .to_vec();
         chat.metadata(&params);
         assert_eq!(chat.coworker_character("Fixer"), "char-03");
         for n in 0..50 {
@@ -508,7 +514,7 @@ mod tests {
     fn a_roles_face_is_what_its_admins_picked_once_the_server_says_it() {
         let mut chat = with_fixer();
         let said = |chat: &mut Chat, value: &[&str]| {
-            let mut params = vec!["fixer", roles::LOOK_KEY, "*"];
+            let mut params = vec!["fixer", zirc_proto::roles::LOOK_KEY, "*"];
             params.extend(value);
             let params: Vec<String> = params.into_iter().map(str::to_owned).collect();
             chat.metadata(&params);

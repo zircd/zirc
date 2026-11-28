@@ -631,7 +631,7 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply_to: Option<String>,
         /// The item a wake was about, when it says what the holder did about it
-        /// ([`zirc_proto::roles::Say::about`]).
+        /// ([`zirc_proto::desk::Say::about`]).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         about: Option<String>,
         /// With `about`, whether that's done, closing the item.
@@ -818,7 +818,7 @@ pub enum Response {
         /// The role.
         role: zirc_proto::roles::Definition,
         /// Its seat.
-        seat: zirc_proto::roles::Seat,
+        seat: zirc_proto::desk::Seat,
         /// What its desk hands the session ([`zirc_proto::desk`]): none where the server
         /// couldn't say.
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1007,7 +1007,7 @@ impl<'a> Layout<'a> {
     }
 
     /// Puts, under our latest message to a role while nobody holds it, that it waits:
-    /// `Waiting: nobody's at fixer's desk` ([`zirc_proto::roles::waiting`]), where a
+    /// `Waiting: nobody's at fixer's desk` ([`zirc_proto::desk::waiting`]), where a
     /// message to an agent says it was seen. A note, as a receipt is.
     fn role_waiting(&mut self, lines: &mut Vec<Line>) {
         let name = &self.conversation.name;
@@ -1030,7 +1030,7 @@ impl<'a> Layout<'a> {
         };
         let key = format!("{}-waiting", lines[at].key);
         let mut line = self.blank(key, None, time, LineKind::Note);
-        line.text = zirc_proto::roles::waiting(name);
+        line.text = zirc_proto::desk::waiting(name);
         line.shape = RowShape::of(&line);
         lines.insert(at + 1, line);
     }

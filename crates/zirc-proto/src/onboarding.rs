@@ -800,7 +800,7 @@ impl Firsts {
     /// whatever zircd wrote: one from before the `x-zirc/seated` record (zirc 0.1.72 and
     /// older) never writes it, nor does a session that sat down before an upgrade.
     #[must_use]
-    pub fn with_desks(firsts: Vec<First>, seats: &[crate::roles::Seat]) -> Self {
+    pub fn with_desks(firsts: Vec<First>, seats: &[crate::desk::Seat]) -> Self {
         let mut firsts = firsts;
         let holders = seats
             .iter()
@@ -1149,7 +1149,7 @@ mod tests {
 
     #[test]
     fn a_desk_held_or_held_last_is_seated_whatever_zircd_wrote() {
-        let holder = |machine: &str, since| crate::roles::Holder {
+        let holder = |machine: &str, since| crate::desk::Holder {
             machine: machine.into(),
             since,
             session: crate::session::SessionCard {
@@ -1159,7 +1159,7 @@ mod tests {
                 tool: None,
             },
         };
-        let seat = |holder, last| crate::roles::Seat {
+        let seat = |holder, last| crate::desk::Seat {
             role: "fixer".into(),
             repository: String::new(),
             holder,

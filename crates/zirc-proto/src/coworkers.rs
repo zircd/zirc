@@ -18,7 +18,7 @@
 //! [`ACCOUNTS_PATH`]), and the server sets a coworker's repository when a session first sits
 //! at its desk ([`Sitting`], [`DESK_PATH`]), saying the staff back with it filled in
 //! ([`crate::roles::Standing::staff`]). A coworker's desk is the seat a role had, held as a
-//! role's is ([`crate::roles::lease`] of its name), so a server and a machine of either age
+//! role's is ([`crate::desk::lease`] of its name), so a server and a machine of either age
 //! agree who sits there.
 //!
 //! The jobs zirc.dev offers ready-made are [`JobKind`]s: what each says of itself, here so every app says it alike. What a ready-made job asks before it's added

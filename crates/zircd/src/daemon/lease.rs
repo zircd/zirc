@@ -45,7 +45,7 @@ const DEVICES: &[&str] = &["simulator", "emulator"];
 /// [`IDLE_FOR`]: any but a device's ([`DEVICES`]).
 fn released_when_idle(name: &str) -> bool {
     // A role's seat is held while its session's watch lives, busy or not (`super::roles`).
-    !DEVICES.contains(&name) && zirc_proto::roles::of_lease(name).is_none()
+    !DEVICES.contains(&name) && zirc_proto::desk::of_lease(name).is_none()
 }
 
 /// The longest a lease's name may be.
@@ -745,7 +745,7 @@ impl Daemon {
             let at_once = self.leases.free_when_asked.contains(&turn.want.id)
                 && turn.start <= turn.want.at + leases::SETTLE;
             // A role's seat: `zirc desk take` said so, and one that came second is told apart.
-            let role = zirc_proto::roles::of_lease(&turn.want.name).is_some();
+            let role = zirc_proto::desk::of_lease(&turn.want.name).is_some();
             if turn.start <= now
                 && !role
                 && self.leases.told.insert(turn.want.id.clone())

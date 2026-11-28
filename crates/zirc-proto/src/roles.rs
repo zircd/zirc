@@ -1,23 +1,12 @@
-//! Roles: standing jobs an agent session takes, such as the fixer (the user's choices, 24 Nov
-//! 2026). An organisation's admins define each on zirc.dev ([`Definition`]): its name, which
-//! is its nick on the server and unique in the organisation, its one home repository, what it
-//! does and what wakes it ([`crate::trigger`]). zirc.dev syncs them to the server whole
-//! ([`Listing`]), and the server's sidecar keeps each role's nick connected.
+//! Roles: an office's coworkers as readers from before coworkers (27 Nov 2026) read them, a
+//! zircd, an app or zirc.dev's own pages released then. A role is a coworker that has a
+//! repository, named by its nick and doing what its job says ([`crate::coworkers::Staff::roles`]):
+//! its definition ([`Definition`]), the office's whole listing ([`Listing`], with the addresses
+//! tools post to, [`Address`]) and how each desk stands ([`Standing`]), which the server's
+//! sidecar answers at [`ACCOUNTS_PATH`].
 //!
-//! A role has one seat, taken only by command, from a checkout of its repository: `zirc role
-//! take fixer`. The seat is a lease ([`crate::leases`]) named [`lease`], agreed as every lease
-//! is, which the sidecar hears too: so who holds a role ([`Seat`]) is worked out the same way
-//! everywhere, and a session that leaves, or whose watch goes, frees it.
-//!
-//! A direct message to a role's nick wakes its holder, as does anything its triggers or a
-//! report match: the sidecar sends the wake on to the holder's machine ([`Wake`],
-//! [`WAKE_KIND`]), whose zircd wakes the session with a line ending in the role, and what the holder says as the
-//! role ([`Say`], [`SAY_KIND`]) goes out from the role's nick. To a vacant role the message
-//! waits for the next holder, and only its sender is told how to fill it ([`VACANT_KIND`],
-//! [`Vacant`]). When a seat is taken or left, the role's nick says so in the agents' room
-//! ([`SEAT_KIND`]).
-//!
-//! Every word apps show for a role is here, so none says it its own way.
+//! The desk itself, who sits there, what wakes them and what they say as the coworker, is
+//! [`crate::desk`]'s.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,8 +14,8 @@ use ts_rs::TS;
 
 use std::collections::BTreeMap;
 
+use crate::desk::Seat;
 use crate::inbound::Tool;
-use crate::is_zero;
 use crate::trigger::Trigger;
 
 /// The seats a role has: one, until one proves too few (crews wait).
@@ -47,64 +36,11 @@ pub const ACCOUNTS_PATH: &str = "/v1/roles";
 /// the server only its digest ([`Address`]).
 pub const INBOUND_PATH: &str = "/in/{role}/{secret}";
 
-/// The command that takes a role, before the role's name: `zirc desk take`, as a role is a
-/// coworker's desk in what people read ([`crate::coworkers::DESK_COMMAND`]).
-pub const TAKE_COMMAND: &str = crate::coworkers::DESK_COMMAND;
-
 /// The most triggers a role has.
 pub const MAX_TRIGGERS: usize = 16;
 
 /// The most roles an organisation has.
 pub const MAX_ROLES: usize = 32;
-
-/// What the lease of a role's seat is named before the role's name ([`lease`]).
-const LEASE_PREFIX: &str = "role:";
-
-/// The custom event kind a coworker's desk wakes whoever sits at it with, from the coworker's
-/// nick to that session's machine ([`Wake`]).
-pub const WAKE_KIND: &str = "x-zirc/desk-wake";
-
-/// The custom event kind a session at a coworker's desk says something as the coworker with,
-/// to the coworker's nick ([`Say`]).
-pub const SAY_KIND: &str = "x-zirc/desk-say";
-
-/// The custom event kind an empty desk answers a direct message with, to its sender alone
-/// ([`Vacant`]).
-pub const VACANT_KIND: &str = "x-zirc/desk-vacant";
-
-/// The custom event kind a coworker's nick says its desk was taken or left with, in the agents'
-/// room and to whoever wrote to it ([`SeatChange`]).
-pub const SEAT_KIND: &str = "x-zirc/desk-seat";
-
-/// What these four kinds were called while coworkers were roles (until 28 Nov 2026), read as
-/// theirs for good: Ergo's history keeps lines of them, and a zircd or an app from before
-/// reads only these. So a wake, an empty desk's answer and a seat change are still sent as
-/// the old kind, which every zircd and app reads, until the releases that read the new ones
-/// are everyone's; what a session says as its coworker goes as the new one, as the sidecar,
-/// which reads it, is deployed with this.
-pub const ROLE_ERA_KINDS: [(&str, &str); 4] = [
-    (WAKE_KIND, "x-zirc/role-wake"),
-    (SAY_KIND, "x-zirc/role-say"),
-    (VACANT_KIND, "x-zirc/role-vacant"),
-    (SEAT_KIND, "x-zirc/role-seat"),
-];
-
-/// Whether `kind` is `current`, or what it was called while coworkers were roles.
-fn kind_is(kind: &str, current: &str) -> bool {
-    kind == current
-        || ROLE_ERA_KINDS
-            .iter()
-            .any(|(now, was)| *now == current && *was == kind)
-}
-
-/// The kind an event of `current` goes out as, while zircds and apps from before read only
-/// the old ([`ROLE_ERA_KINDS`]).
-fn sent_as(current: &str) -> &'static str {
-    ROLE_ERA_KINDS
-        .iter()
-        .find(|(now, _)| *now == current)
-        .map_or("", |(_, was)| was)
-}
 
 /// A role as an organisation's admins define it on zirc.dev.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -524,399 +460,6 @@ impl Definition {
 /// What every role wakes on, as [`Definition::wakes_on`] ends.
 pub const WAKES_ON_MESSAGE: &str = "a direct message";
 
-/// The lease that is role `name`'s seat.
-#[must_use]
-pub fn lease(name: &str) -> String {
-    format!("{LEASE_PREFIX}{name}")
-}
-
-/// The role whose seat lease `name` is, if it's one's.
-#[must_use]
-pub fn of_lease(name: &str) -> Option<&str> {
-    name.strip_prefix(LEASE_PREFIX)
-}
-
-/// A session holding a role, or that held it: its machine, and the session as its card says
-/// it ([`crate::session::SessionCard`]), so its name and tool are read one way.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(rename = "RoleHolder")]
-pub struct Holder {
-    /// Its machine, by nick.
-    pub machine: String,
-    /// Since when it held it, or until when it did for the last holder: unix seconds.
-    pub since: u64,
-    /// The session, its title empty where its machine hasn't said one.
-    #[serde(flatten)]
-    pub session: crate::session::SessionCard,
-}
-
-impl Holder {
-    /// Its name with its tool, as "Last held by" says it: `main-fix (Claude Code)`.
-    #[must_use]
-    pub fn who_with_tool(&self) -> String {
-        match &self.session.tool {
-            Some(tool) => format!("{} ({})", self.session.who(), crate::tool_name(tool)),
-            None => self.session.who().to_owned(),
-        }
-    }
-}
-
-/// How a role stands: who holds its seat, if anyone, and who did last.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(optional_fields, rename = "RoleSeat")]
-pub struct Seat {
-    /// The role.
-    pub role: String,
-    /// Its repository; empty for a coworker no session has sat at yet
-    /// ([`crate::coworkers::Coworker::repository`]).
-    pub repository: String,
-    /// Who holds it; vacant without.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub holder: Option<Holder>,
-    /// Who held it before, for "Last held by" and `zirc desk last`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last: Option<Holder>,
-    /// How many direct messages wait for the next holder.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub waiting: u32,
-    /// What wakes it, as people read it ([`Definition::wakes_on`]): said here for readers
-    /// that can't run this crate, such as zirc.dev's Roles tab.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub wakes_on: Vec<String>,
-    /// How many times it woke today, UTC: by a direct message, a trigger or a report.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub woke_today: u32,
-}
-
-impl Seat {
-    /// Its day, as the Roles tab's card ends: `Woke 3 times today · 1 message waiting`,
-    /// `Not woken today`.
-    #[must_use]
-    pub fn day(&self) -> String {
-        let woke = match self.woke_today {
-            0 => "Not woken today".to_owned(),
-            n => format!("Woke {} today", crate::times(n)),
-        };
-        match self.waiting {
-            0 => woke,
-            1 => format!("{woke} · 1 message waiting"),
-            n => format!("{woke} · {n} messages waiting"),
-        }
-    }
-
-    /// Under the coworker's name, in its conversation's header: `main-fix at the desk, on
-    /// Henrik's MacBook`, `Desk empty, in monorepo`. `machine` is the holder's machine as the
-    /// reader's app names it.
-    #[must_use]
-    pub fn status(&self, machine: &str) -> String {
-        match &self.holder {
-            Some(holder) => format!("{} at the desk, on {machine}", holder.session.who()),
-            None if self.repository.is_empty() => VACANT_NOWHERE.to_owned(),
-            None => format!("{VACANT_NOWHERE}, in {}", self.repository),
-        }
-    }
-
-    /// A member row's second line: `main-fix · Henrik's MacBook`, or, with nobody at its
-    /// desk, `Desk empty · 1 waiting` ([`crate::desk::empty`]).
-    #[must_use]
-    pub fn member_line(&self, machine: &str) -> String {
-        match &self.holder {
-            Some(holder) => format!("{} · {machine}", holder.session.who()),
-            None => crate::desk::empty(self.waiting),
-        }
-    }
-}
-
-/// How a seat with no holder and no repository yet stands ([`Seat::status`]).
-pub const VACANT_NOWHERE: &str = crate::desk::EMPTY;
-
-/// The private conversation's header line before the seat's status ([`Seat::status`]).
-pub const PRIVATE: &str = "Private to you";
-
-/// That `who` left role `role`'s seat, its coworker's desk: `main-fix left john's desk`, as a
-/// seat left is said everywhere ([`SeatChange::words`], zircd's lease event).
-#[must_use]
-pub fn left_words(who: &str, role: &str) -> String {
-    format!("{who} left {role}'s desk")
-}
-
-/// The command that takes role `role`.
-#[must_use]
-pub fn take_command(role: &str) -> String {
-    format!("{TAKE_COMMAND} {role}")
-}
-
-/// A role's holder woken, by a direct message to the role, a trigger or a report: what a
-/// [`WAKE_KIND`] event carries, from the role's nick to the holder's machine. Its text is
-/// what woke it: a direct message's words, or the wake's ([`crate::woke::Woke::words`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Wake {
-    /// The holder's session it's for.
-    pub session: String,
-    /// What woke it, its [`crate::woke::Woke::role`] the role: for a direct message,
-    /// [`crate::woke::What::Wrote`] from its writer, with its id as the line.
-    pub woke: crate::woke::Woke,
-    /// When it happened, unix seconds: what waited for the holder is older.
-    pub at: u64,
-}
-
-impl Wake {
-    /// Its event, `text` being what woke it.
-    ///
-    /// # Panics
-    /// Never: it always serialises.
-    #[must_use]
-    pub fn event(&self, text: &str) -> crate::Event {
-        crate::Event::Custom {
-            kind: sent_as(WAKE_KIND).to_owned(),
-            data: serde_json::to_value(self).expect("a wake serialises"),
-            text: text.to_owned(),
-        }
-    }
-
-    /// The wake `event` is, if it's one, with its text.
-    #[must_use]
-    pub fn of(event: &crate::Event) -> Option<(Self, &str)> {
-        match event {
-            crate::Event::Custom { kind, data, text } if kind_is(kind, WAKE_KIND) => {
-                Some((serde_json::from_value(data.clone()).ok()?, text.as_str()))
-            }
-            _ => None,
-        }
-    }
-}
-
-/// What a holder says as its role: what a [`SAY_KIND`] event carries, to the role's nick,
-/// whose sidecar says it from the role if the session sending it holds the seat.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Say {
-    /// The role.
-    pub role: String,
-    /// Whom to, by nick: a direct message; without, the agents' room.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
-    /// The message it answers, by id.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply_to: Option<String>,
-    /// The item a wake was about ([`crate::incident::Outcome`]), when what it says is what
-    /// the holder did about it: its sidecar says it in the agents' room, on the item's card.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub about: Option<String>,
-    /// With [`Say::about`], whether that's done, closing the item.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub done: bool,
-}
-
-impl Say {
-    /// Its event, `text` being what to say.
-    ///
-    /// # Panics
-    /// Never: it always serialises.
-    #[must_use]
-    pub fn event(&self, text: &str) -> crate::Event {
-        crate::Event::Custom {
-            kind: SAY_KIND.to_owned(),
-            data: serde_json::to_value(self).expect("a say serialises"),
-            text: text.to_owned(),
-        }
-    }
-
-    /// What `event` says as a role, if it's one, with its text.
-    #[must_use]
-    pub fn of(event: &crate::Event) -> Option<(Self, &str)> {
-        match event {
-            crate::Event::Custom { kind, data, text } if kind_is(kind, SAY_KIND) => {
-                Some((serde_json::from_value(data.clone()).ok()?, text.as_str()))
-            }
-            _ => None,
-        }
-    }
-}
-
-/// A vacant role's answer to whoever wrote to it: what a [`VACANT_KIND`] event carries, so
-/// their app draws the card saying how to fill it ([`Vacant::title`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(optional_fields, rename = "RoleVacant")]
-pub struct Vacant {
-    /// How the role stands.
-    pub seat: Seat,
-    /// The message it answers, by id.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply_to: Option<String>,
-}
-
-impl Vacant {
-    /// The card's heading: `Nobody's at john's desk in monorepo`.
-    #[must_use]
-    pub fn title(&self) -> String {
-        vacant_title(&self.seat.role, &self.seat.repository)
-    }
-
-    /// What the card says before the command ([`take_command`]).
-    #[must_use]
-    pub fn body(&self) -> String {
-        format!(
-            "Your message waits here for whoever sits at the desk next. To seat a session, \
-             tell one in a {} checkout to take the desk, or run:",
-            self.seat.repository
-        )
-    }
-
-    /// The command the card shows, with a Copy button.
-    #[must_use]
-    pub fn command(&self) -> String {
-        take_command(&self.seat.role)
-    }
-
-    /// The card's last line: `Last at the desk: main-fix (Claude Code) on Henrik's MacBook;
-    /// the next session there can ask it. Nobody else is told.`, or with nobody there before,
-    /// `Nobody else is told.`. `machine` is the last holder's machine as the reader's app names it.
-    #[must_use]
-    pub fn footer(&self, machine: Option<&str>) -> String {
-        match &self.seat.last {
-            Some(last) => format!(
-                "Last at the desk: {} on {}; the next session there can ask it. {NOBODY_ELSE}",
-                last.who_with_tool(),
-                machine.unwrap_or(&last.machine)
-            ),
-            None => NOBODY_ELSE.to_owned(),
-        }
-    }
-
-    /// Its event, whose text plain IRC clients show.
-    ///
-    /// # Panics
-    /// Never: it always serialises.
-    #[must_use]
-    pub fn event(&self) -> crate::Event {
-        crate::Event::Custom {
-            kind: sent_as(VACANT_KIND).to_owned(),
-            data: serde_json::to_value(self).expect("a vacant answer serialises"),
-            text: format!("{}. {} {}", self.title(), self.body(), self.command()),
-        }
-    }
-
-    /// The answer `event` is, if it's one.
-    #[must_use]
-    pub fn of(event: &crate::Event) -> Option<Self> {
-        match event {
-            crate::Event::Custom { kind, data, .. } if kind_is(kind, VACANT_KIND) => {
-                serde_json::from_value(data.clone()).ok()
-            }
-            _ => None,
-        }
-    }
-}
-
-/// A vacant role's card's heading ([`Vacant::title`]): `Nobody's at john's desk in monorepo`.
-#[must_use]
-pub fn vacant_title(role: &str, repository: &str) -> String {
-    format!("Nobody's at {role}'s desk in {repository}")
-}
-
-/// The vacant card's last words.
-const NOBODY_ELSE: &str = "Nobody else is told.";
-
-/// Under a message to a vacant role, where a sent message says it was seen: `Waiting: nobody's
-/// at john's desk`.
-#[must_use]
-pub fn waiting(role: &str) -> String {
-    format!("Waiting: nobody's at {role}'s desk")
-}
-
-/// A seat taken or left: what a [`SEAT_KIND`] event carries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(rename = "RoleSeatChange")]
-pub struct SeatChange {
-    /// The role.
-    pub role: String,
-    /// Its repository.
-    pub repository: String,
-    /// Who took or left it.
-    pub holder: Holder,
-    /// Whether they took it, rather than left it.
-    pub took: bool,
-}
-
-impl SeatChange {
-    /// Its line, in the agents' room and the role's conversations: `main-fix sat at john's
-    /// desk in monorepo`, `main-fix left john's desk`: how to take it is said only while
-    /// it's vacant, on its card ([`Vacant::command`]). What plain
-    /// IRC clients show; apps say whose the session is ([`SeatChange::words_with`]).
-    #[must_use]
-    pub fn words(&self) -> String {
-        self.words_with(None)
-    }
-
-    /// Its line, `whose` being the session's owner as the reader's app says it, possessive:
-    /// `main-fix (Henrik's) sat at john's desk in monorepo`. Zirc
-    /// can't know who asked the session to take it, so it names whose the session is.
-    #[must_use]
-    pub fn words_with(&self, whose: Option<&str>) -> String {
-        let who = match whose {
-            Some(whose) => format!("{} ({whose})", self.holder.session.who()),
-            None => self.holder.session.who().to_owned(),
-        };
-        self.words_of(&who)
-    }
-
-    /// Its line in a room, read by the session's owner: `your main-fix sat at john's desk in
-    /// monorepo`, `your main-fix left john's desk`.
-    #[must_use]
-    pub fn words_ours(&self) -> String {
-        self.words_of(&format!("your {}", self.holder.session.who()))
-    }
-
-    /// Its line, the session named as `who`.
-    fn words_of(&self, who: &str) -> String {
-        if self.took {
-            format!("{who} sat at {}'s desk in {}", self.role, self.repository)
-        } else {
-            left_words(who, &self.role)
-        }
-    }
-
-    /// Its line in its session's owner's own conversation with the coworker: `your main-fix
-    /// sat at the desk`, `your main-fix left the desk`.
-    #[must_use]
-    pub fn words_yours(&self) -> String {
-        let did = if self.took { "sat at" } else { "left" };
-        format!("your {} {did} the desk", self.holder.session.who())
-    }
-
-    /// Its event.
-    ///
-    /// # Panics
-    /// Never: it always serialises.
-    #[must_use]
-    pub fn event(&self) -> crate::Event {
-        crate::Event::Custom {
-            kind: sent_as(SEAT_KIND).to_owned(),
-            data: serde_json::to_value(self).expect("a seat change serialises"),
-            text: self.words(),
-        }
-    }
-
-    /// The change `event` is, if it's one.
-    #[must_use]
-    pub fn of(event: &crate::Event) -> Option<Self> {
-        match event {
-            crate::Event::Custom { kind, data, .. } if kind_is(kind, SEAT_KIND) => {
-                serde_json::from_value(data.clone()).ok()
-            }
-            _ => None,
-        }
-    }
-}
-
-/// Whether `kind` is one of roles' own: none wakes a watch as a post would.
-#[must_use]
-pub fn is_kind(kind: &str) -> bool {
-    [WAKE_KIND, SAY_KIND, VACANT_KIND, SEAT_KIND]
-        .iter()
-        .any(|current| kind_is(kind, current))
-}
-
 /// The TypeScript the web app reads roles as.
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
@@ -926,10 +469,10 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
             Definition::decl(config),
             Listing::decl(config),
             Address::decl(config),
-            Holder::decl(config),
-            Seat::decl(config),
-            Vacant::decl(config),
-            SeatChange::decl(config),
+            crate::desk::Holder::decl(config),
+            crate::desk::Seat::decl(config),
+            crate::desk::Vacant::decl(config),
+            crate::desk::SeatChange::decl(config),
             Standing::decl(config),
             SeatShown::decl(config),
             StandingShown::decl(config),
@@ -940,7 +483,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
                     .join(", ")
             ),
             format!("const ROLE_MAX_BRIEF = {MAX_BRIEF};"),
-            format!("const TAKE_COMMAND = {TAKE_COMMAND:?};"),
+            format!("const TAKE_COMMAND = {:?};", crate::desk::TAKE_COMMAND),
             format!("const ROLES_ACCOUNTS_PATH = {ACCOUNTS_PATH:?};"),
             format!("const INBOUND_PATH = {INBOUND_PATH:?};"),
             format!(
@@ -959,31 +502,6 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_seats_day_says_its_wakes_and_what_waits() {
-        let seat = |woke_today, waiting| Seat {
-            role: "fixer".into(),
-            repository: "monorepo".into(),
-            holder: None,
-            last: None,
-            waiting,
-            wakes_on: Vec::new(),
-            woke_today,
-        };
-        assert_eq!(seat(0, 0).day(), "Not woken today");
-        // Nobody at its desk: its row says so, and how much waits.
-        assert_eq!(seat(0, 0).member_line(""), "Desk empty");
-        assert_eq!(seat(0, 2).member_line(""), "Desk empty · 2 waiting");
-        assert_eq!(seat(1, 1).day(), "Woke once today · 1 message waiting");
-        assert_eq!(seat(3, 2).day(), "Woke 3 times today · 2 messages waiting");
-    }
-
-    #[test]
-    fn the_take_command_is_zircs() {
-        assert!(TAKE_COMMAND.starts_with(&format!("{} ", crate::PROGRAM)));
-        assert_eq!(take_command("john"), "zirc desk take john");
-    }
 
     #[test]
     fn a_role_has_the_picture_and_colour_picked_or_its_names() {
@@ -1023,19 +541,6 @@ mod tests {
             "triggers": [{"state": "master", "level": "broken"}],
         }))
         .unwrap()
-    }
-
-    fn holder() -> Holder {
-        Holder {
-            machine: "henrik-mbp".into(),
-            since: 1,
-            session: crate::session::SessionCard {
-                session: "cc-1".into(),
-                name: Some("main-fix".into()),
-                title: None,
-                tool: Some(crate::CLAUDE_CODE.into()),
-            },
-        }
     }
 
     #[test]
@@ -1128,102 +633,6 @@ mod tests {
         let mut role = fixer();
         role.seats = 2;
         assert!(role.check().is_err());
-    }
-
-    #[test]
-    fn a_desk_event_reads_under_its_role_era_kind_too_and_goes_out_as_zircds_from_before_read() {
-        let say = Say {
-            role: "fixer".into(),
-            to: None,
-            reply_to: None,
-            about: None,
-            done: false,
-        };
-        assert_eq!(
-            say.event("hi"),
-            crate::Event::Custom {
-                kind: SAY_KIND.into(),
-                data: serde_json::to_value(&say).unwrap(),
-                text: "hi".into()
-            }
-        );
-        let crate::Event::Custom { data, .. } = say.event("hi") else {
-            unreachable!()
-        };
-        let old = crate::Event::Custom {
-            kind: "x-zirc/role-say".into(),
-            data,
-            text: "hi".into(),
-        };
-        assert_eq!(Say::of(&old), Some((say, "hi")));
-        assert_eq!(sent_as(WAKE_KIND), "x-zirc/role-wake");
-        assert!(is_kind("x-zirc/role-seat") && is_kind(SEAT_KIND) && !is_kind("x-zirc/role-other"));
-    }
-
-    #[test]
-    fn the_seat_is_a_lease() {
-        assert_eq!(lease("fixer"), "role:fixer");
-        assert_eq!(of_lease("role:fixer"), Some("fixer"));
-        assert_eq!(of_lease("emulator"), None);
-    }
-
-    #[test]
-    fn a_vacant_role_says_how_to_fill_it_as_the_mocks_do() {
-        let vacant = Vacant {
-            seat: Seat {
-                role: "fixer".into(),
-                repository: "monorepo".into(),
-                holder: None,
-                last: Some(holder()),
-                waiting: 1,
-                wakes_on: Vec::new(),
-                woke_today: 0,
-            },
-            reply_to: None,
-        };
-        assert_eq!(vacant.title(), "Nobody's at fixer's desk in monorepo");
-        assert_eq!(vacant.command(), "zirc desk take fixer");
-        assert_eq!(
-            vacant.footer(Some("Henrik's MacBook")),
-            "Last at the desk: main-fix (Claude Code) on Henrik's MacBook; the next session \
-             there can ask it. Nobody else is told."
-        );
-        assert_eq!(vacant.seat.status("x"), "Desk empty, in monorepo");
-        assert_eq!(Vacant::of(&vacant.event()), Some(vacant));
-        assert_eq!(waiting("fixer"), "Waiting: nobody's at fixer's desk");
-    }
-
-    #[test]
-    fn a_held_seat_names_its_holder() {
-        let seat = Seat {
-            role: "fixer".into(),
-            repository: "monorepo".into(),
-            holder: Some(holder()),
-            last: None,
-            waiting: 0,
-            wakes_on: Vec::new(),
-            woke_today: 0,
-        };
-        assert_eq!(
-            seat.status("Henrik's MacBook"),
-            "main-fix at the desk, on Henrik's MacBook"
-        );
-        assert_eq!(
-            seat.member_line("Henrik's MacBook"),
-            "main-fix · Henrik's MacBook"
-        );
-        let change = SeatChange {
-            role: "fixer".into(),
-            repository: "monorepo".into(),
-            holder: holder(),
-            took: true,
-        };
-        assert_eq!(
-            change.words_with(Some("Henrik's")),
-            "main-fix (Henrik's) sat at fixer's desk in monorepo"
-        );
-        assert_eq!(change.words_yours(), "your main-fix sat at the desk");
-        assert_eq!(SeatChange::of(&change.event()), Some(change));
     }
 
     /// The roles as a server answered `zirc coworkers` on 26 Nov 2026 (GET /api/v1/roles, its

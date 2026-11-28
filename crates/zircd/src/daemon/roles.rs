@@ -3,7 +3,7 @@
 //! ([`zirc_proto::coworkers`]): its seat is the coworker's desk, taken by the coworker's name,
 //! and the first session to sit there sets the coworker's repository, from its checkout.
 //!
-//! The seat is the lease [`roles::lease`], agreed as every lease is ([`zirc_core::leases`]):
+//! The seat is the lease [`desk::lease`], agreed as every lease is ([`zirc_core::leases`]):
 //! taken only when no session holds it, held as long as its session's watch lives (zircd
 //! asks for more before it ends, and never gives it back for running nothing), and given back
 //! when the session leaves the role or its watch has been gone a while, as any lease is. A
@@ -11,9 +11,9 @@
 //! request withdrawn: a role never queues.
 //!
 //! The role's nick, which the server's sidecar keeps, wakes the holder with what came to the
-//! role ([`roles::Wake`]): taken in only from that nick's own account, for a session that
+//! role ([`desk::Wake`]): taken in only from that nick's own account, for a session that
 //! holds the role here, so no one else can speak for a role. What the holder says as the
-//! role goes to the role's nick ([`roles::Say`]), whose sidecar says it if the session holds
+//! role goes to the role's nick ([`desk::Say`]), whose sidecar says it if the session holds
 //! the seat.
 
 use anyhow::{Context, Result, bail};
@@ -21,7 +21,7 @@ use zirc_core::ipc::{Direct, Response};
 use zirc_core::leases::{self, LeaseEvent};
 use zirc_proto::Message;
 use zirc_proto::activity::{self, Record as _};
-use zirc_proto::roles::{self, Say, Wake};
+use zirc_proto::desk::{self, Say, Wake};
 
 use super::Daemon;
 use crate::clock::unix_ms as now_ms;
@@ -50,7 +50,7 @@ impl Daemon {
             .into_iter()
             .filter(|turn| turn.start <= now)
             .filter_map(|turn| {
-                let role = roles::of_lease(&turn.want.name)?;
+                let role = desk::of_lease(&turn.want.name)?;
                 Some((turn.want.session.clone(), role.to_owned()))
             })
             .collect()
@@ -115,7 +115,7 @@ impl Daemon {
         let mut definition = definition.clone();
         let me = self.lease_nick()?;
         let now = now_ms();
-        let name = roles::lease(role);
+        let name = desk::lease(role);
         let lease = self.leases.leases.lease(&name, now, &me);
         if let Some(holder) = lease
             .holders
@@ -139,7 +139,7 @@ impl Daemon {
         if lease.holders.is_empty() && lease.waiting.is_empty() {
             self.want(&me, &name, session, leases::MAX_SECONDS, now);
         }
-        let mut seat = seat.cloned().unwrap_or_else(|| roles::Seat {
+        let mut seat = seat.cloned().unwrap_or_else(|| desk::Seat {
             role: role.to_owned(),
             repository: definition.repository.clone(),
             holder: None,
@@ -182,15 +182,15 @@ impl Daemon {
             .mine(&me, now)
             .into_iter()
             .filter(|turn| {
-                turn.want.session == session && roles::of_lease(&turn.want.name).is_some()
+                turn.want.session == session && desk::of_lease(&turn.want.name).is_some()
             })
             .collect();
         if turns.is_empty() {
             bail!("{session} sits at no coworker's desk");
         }
         for turn in turns {
-            let role = roles::of_lease(&turn.want.name).unwrap_or_default();
-            let text = roles::left_words(session, role);
+            let role = desk::of_lease(&turn.want.name).unwrap_or_default();
+            let text = desk::left_words(session, role);
             let event = LeaseEvent::Release {
                 id: turn.want.id,
                 at: now,
@@ -289,11 +289,11 @@ impl Daemon {
             .leases
             .mine(&me, now)
             .into_iter()
-            .filter(|turn| roles::of_lease(&turn.want.name).is_some())
+            .filter(|turn| desk::of_lease(&turn.want.name).is_some())
             .collect();
         for turn in mine {
             let session = turn.want.session.clone();
-            let role = roles::of_lease(&turn.want.name)
+            let role = desk::of_lease(&turn.want.name)
                 .unwrap_or_default()
                 .to_owned();
             if turn.start <= now {

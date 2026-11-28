@@ -475,7 +475,7 @@ pub fn card(item: &OpenItem, held: bool) -> Card {
         ));
         fields.push(card::Field {
             label: TAKE_IT.to_owned(),
-            value: format!("`{} {}`", crate::roles::TAKE_COMMAND, report.role),
+            value: format!("`{} {}`", crate::desk::TAKE_COMMAND, report.role),
         });
     }
     let links = report

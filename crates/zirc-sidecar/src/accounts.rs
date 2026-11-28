@@ -726,7 +726,7 @@ async fn role_look_on_connect(ergo: Arc<Ergo>, nick: String) {
 async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
     let standing = ergo.roles.standing();
     let profiles = ergo.profiles.lock().await;
-    let machine = |holder: &zirc_proto::roles::Holder| {
+    let machine = |holder: &zirc_proto::desk::Holder| {
         let owner = ergo.machines.owner(&holder.machine)?;
         let name = profiles
             .said

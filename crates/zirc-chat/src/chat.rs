@@ -607,7 +607,7 @@ pub struct Chat {
     roles: std::collections::BTreeSet<String>,
     /// Folded nick → how that role stands, as the newest of its own lines heard says, and
     /// when it said it: see [`Chat::role_seat`].
-    role_seats: HashMap<String, (DateTime<Utc>, zirc_proto::roles::Seat)>,
+    role_seats: HashMap<String, (DateTime<Utc>, zirc_proto::desk::Seat)>,
     /// Folded nick → what that role's admins picked of how it looks, as its server says
     /// (METADATA [`zirc_proto::roles::LOOK_KEY`]): see [`Chat::role_face`].
     role_looks: HashMap<String, zirc_proto::roles::Look>,

@@ -438,7 +438,7 @@ fn an_answered_requests_card_and_preview_name_its_person_as_they_show() {
 fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
     // Our cc-1 sits at John's desk and asks us something in #decisions.
     let mut scene = revoke_waits();
-    let holder = zirc_proto::roles::Holder {
+    let holder = zirc_proto::desk::Holder {
         machine: "me-mbp".into(),
         since: 1,
         session: zirc_proto::session::SessionCard {
@@ -454,7 +454,7 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
             addresses: Vec::new(),
             version: "1".into(),
         },
-        seats: vec![zirc_proto::roles::Seat {
+        seats: vec![zirc_proto::desk::Seat {
             role: "john".into(),
             repository: "web".into(),
             holder: Some(holder),

@@ -9,7 +9,8 @@ use anyhow::Result;
 use clap::Subcommand;
 use zirc_core::ipc::{Request, Response};
 use zirc_proto::PROGRAM;
-use zirc_proto::roles::{Holder, Seat, Standing};
+use zirc_proto::desk::{Holder, Seat};
+use zirc_proto::roles::Standing;
 
 use crate::args::session_or_user;
 use crate::client::{ask, unexpected};
@@ -174,7 +175,7 @@ async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
             writeln!(
                 out,
                 "  sit there: {}",
-                zirc_proto::roles::take_command(&seat.role)
+                zirc_proto::desk::take_command(&seat.role)
             )?;
         }
     }

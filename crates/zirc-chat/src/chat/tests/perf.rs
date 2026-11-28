@@ -446,7 +446,8 @@ fn machines_live(agents: usize, seated: usize) -> Vec<String> {
 /// `count` coworkers, `w00` on, each at its desk on a machine of the busy organisation.
 fn seated(count: usize) -> zirc_proto::roles::Standing {
     use zirc_proto::coworkers::{Coworker, Job, Staff};
-    use zirc_proto::roles::{Holder, Listing, Seat, Standing};
+    use zirc_proto::desk::{Holder, Seat};
+    use zirc_proto::roles::{Listing, Standing};
     let name = |n: usize| format!("w{n:02}");
     let holder = |n: usize| Holder {
         machine: format!("p{:02}-m{n}", n % Size::BUSY.people),

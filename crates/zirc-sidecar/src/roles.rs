@@ -7,12 +7,12 @@
 //! Who they are comes from zirc.dev, whole: a staff ([`Given`], `PUT /v1/staff`). A
 //! coworker's repository is set here when a session first sits at its desk ([`Brain::sit`]), and kept when zirc.dev gives none. Who sits at a desk comes
 //! from the lease events machines say in the organisation's channel ([`zirc_proto::leases`]),
-//! the seat being the lease [`roles::lease`], worked out here as every zircd works it out.
+//! the seat being the lease [`desk::lease`], worked out here as every zircd works it out.
 //! When a seat is taken or left, the role's nick says so in the agents' room
-//! ([`roles::SeatChange`]), and to whoever's messages waited for the holder.
+//! ([`desk::SeatChange`]), and to whoever's messages waited for the holder.
 //!
 //! What comes to a role wakes its holder, through the role's nick to the holder's machine
-//! ([`roles::Wake`]), whose zircd takes it only from the role's own account for a session
+//! ([`desk::Wake`]), whose zircd takes it only from the role's own account for a session
 //! holding the role there: a direct message to the role, from a person, or what one of its
 //! triggers matches ([`zirc_proto::trigger`]): a state said, words said where it listens, a
 //! person's reaction, a landing's paths, a time coming round. Reports wake it too. What comes
@@ -20,8 +20,8 @@
 //! of those holding the job in the repository it's about, or anywhere when it's about none,
 //! the one at its desk that was woken longest ago; with none at a desk it waits for the first
 //! to sit. For a vacant role, what came waits for the next holder, and the person
-//! who wrote is answered, alone, with how to fill it ([`roles::Vacant`]). What the holder says
-//! as the role ([`roles::Say`]) goes out from the role's nick, as the holder's session.
+//! who wrote is answered, alone, with how to fill it ([`desk::Vacant`]). What the holder says
+//! as the role ([`desk::Say`]) goes out from the role's nick, as the holder's session.
 //!
 //! [`Brain`] decides all of it from what's heard, with no connection, so it's tested on its
 //! own; [`Host`] keeps the nicks connected and carries out what it says. What's kept, beside
@@ -36,11 +36,11 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 use zirc_proto::coworkers::{Given, Staff};
-use zirc_proto::desk::{self, Came, Emptied, Handover};
-use zirc_proto::leases::{LeaseEvent, Leases};
-use zirc_proto::roles::{
-    self, Address, Definition, Holder, Listing, Say, Seat, SeatChange, Standing, Vacant, Wake,
+use zirc_proto::desk::{
+    self, Came, Emptied, Handover, Holder, Say, Seat, SeatChange, Vacant, Wake,
 };
+use zirc_proto::leases::{LeaseEvent, Leases};
+use zirc_proto::roles::{Address, Definition, Listing, Standing};
 use zirc_proto::session::SessionCard;
 use zirc_proto::state::State;
 use zirc_proto::trigger::{Happened, came_round};
@@ -402,7 +402,7 @@ impl Brain {
 
     /// Who holds `role` at `now` (unix milliseconds), as the lease events say.
     fn holder(&self, role: &str, now: u64) -> Option<Holder> {
-        let name = roles::lease(role);
+        let name = desk::lease(role);
         let lease = self.leases.lease(&name, now, "");
         let held = lease.holders.into_iter().next()?;
         let turn = self.leases.turn_of(&name, &held.nick, &held.session, now)?;
@@ -472,7 +472,7 @@ impl Brain {
                     // A session asking for a desk sits there, as far as telling its hirer
                     // goes, at once: seats are said only after listening first.
                     if let LeaseEvent::Want(want) = &event
-                        && let Some(desk) = roles::of_lease(&want.name)
+                        && let Some(desk) = desk::of_lease(&want.name)
                     {
                         let new = self.kept.seated.insert(desk.to_owned());
                         let untold = self.kept.told.remove(desk);
