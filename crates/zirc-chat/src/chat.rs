@@ -113,6 +113,8 @@ mod waiting;
 mod wide;
 pub use wide::{Place, PlaceKind, WideSidebar};
 mod woke;
+mod you_page;
+pub use you_page::{CopyLine, SeatRow, YouPage, YourMachine};
 mod words;
 mod working;
 

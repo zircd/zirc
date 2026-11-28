@@ -222,6 +222,8 @@ impl Daemon {
             sessions: live,
             away,
             paused: self.paused_now(),
+            version: Some(zirc_proto::version::get().to_owned()),
+            newer: zirc_core::update::State::load(&zirc_core::update::state(&self.home)).newer,
         };
         // The tenant's recorder hears it too, for zirc.dev's dashboard, which is in no channel
         // ([`zirc_proto::working`]): best effort, as every record to it is.

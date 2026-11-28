@@ -143,6 +143,29 @@ pub struct Live {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<String, u64>>", optional)]
     pub paused: BTreeMap<String, u64>,
+    /// The machine's zircd version, `0.1.73`, which the person's You tab shows. A machine
+    /// from before it says none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub version: Option<String>,
+    /// A newer release its zircd found and couldn't install, `0.1.74`: the You tab's update
+    /// line ([`crate::session::update_line`]). None while it's up to date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub newer: Option<String>,
+}
+
+/// What the You tab says of a machine whose zircd found a newer release: `update to 0.1.74`.
+#[must_use]
+pub fn update_line(newer: &str) -> String {
+    format!("update to {newer}")
+}
+
+/// What updates a machine's zirc, to copy: [`crate::PROGRAM`]'s own update command,
+/// `zirc update`.
+#[must_use]
+pub fn update_command() -> String {
+    format!("{} update", crate::PROGRAM)
 }
 
 impl Live {

@@ -977,3 +977,43 @@ fn activity_says_what_changed_for_us_our_landings_folded_past_three() {
     assert_eq!(folded.lead, "3 of your sessions");
     assert_eq!(folded.under.as_deref(), Some("cc-9, cc-8, cc-7"));
 }
+
+#[test]
+fn you_lists_our_machines_with_their_zircd_and_the_empty_desks_to_seat() {
+    let mut scene = office();
+    let said = |version: &str, newer: Option<&str>| Message {
+        level: Some(zirc_proto::Level::Debug),
+        ..Message::new(
+            zirc_proto::NO_SESSION,
+            Live {
+                sessions: vec!["cc-9".into(), "cc-8".into()],
+                version: Some(version.into()),
+                newer: newer.map(str::to_owned),
+                ..Default::default()
+            }
+            .event(),
+        )
+    };
+    scene.hears(&[
+        &zirc("me-mbp", &said("0.1.72", Some("0.1.73"))),
+        &zirc("henrik-mbp", &said("0.1.73", None)),
+    ]);
+    let page = scene.you_page();
+    assert_eq!(page.machines_heading, "Your machines");
+    // Ours alone, henrik's mbp being his.
+    let [mbp] = page.machines.as_slice() else {
+        panic!("one machine of ours: {:?}", page.machines);
+    };
+    assert_eq!(mbp.under, "zirc 0.1.72 · 2 sessions");
+    assert_eq!(mbp.update.as_deref(), Some("update to 0.1.73"));
+    assert_eq!(
+        page.update.as_ref().map(|u| u.text.as_str()),
+        Some("zirc update")
+    );
+    // Julien's desk is empty: the sentence that seats a session, to copy.
+    let [julien] = page.seats.as_slice() else {
+        panic!("one empty desk: {:?}", page.seats);
+    };
+    assert_eq!(julien.under, "Triage · Desk empty");
+    assert_eq!(julien.sentence.text, "You're Julien. Take your desk.");
+}

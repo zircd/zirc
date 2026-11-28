@@ -28,6 +28,7 @@ fn said(nick: &str, live: &[&str], away: &[&str], paused: &[&str]) -> String {
                     .iter()
                     .map(|&s| (s.to_owned(), past_noon(-1)))
                     .collect::<BTreeMap<_, _>>(),
+                ..Default::default()
             }
             .event(),
         )

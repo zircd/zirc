@@ -19,9 +19,9 @@ use super::{Chat, fold, profile::ago_short};
 #[derive(Debug, Clone)]
 pub(super) struct MachineLive {
     /// The machine's nick, as it said it.
-    nick: String,
+    pub(super) nick: String,
     /// What it said.
-    live: Live,
+    pub(super) live: Live,
     /// When it said so.
     at: DateTime<Utc>,
     /// Since when it's been gone from the server, if it has.
@@ -33,6 +33,13 @@ pub(super) struct MachineLive {
     /// The sessions it has stopped naming, each with when it last watched: when its list
     /// said it went away, or else when its list first left it out.
     ended: BTreeMap<String, DateTime<Utc>>,
+}
+
+impl MachineLive {
+    /// Whether the machine is on the server, as far as we know.
+    pub(super) fn is_here(&self) -> bool {
+        self.gone.is_none()
+    }
 }
 
 /// Whether an agent session is listening, as its machine says ([`Chat::listening`]).
