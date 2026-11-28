@@ -87,6 +87,9 @@ pub mod kind {
     pub const DESK_MESSAGE: &str = "desk.message";
     /// What the coworker whose desk you sit at wakes on happened ([`crate::roles`]).
     pub const DESK_WOKE: &str = "desk.woke";
+    /// You've just sat at a coworker's desk (`zirc desk take`): `{who}` is the name it's
+    /// shown by, such as what to call your session now.
+    pub const DESK_TAKEN: &str = "desk.taken";
     /// What [`DESK_MESSAGE`] and [`DESK_WOKE`] were called while coworkers were roles (until 28
     /// Nov 2026), read as them in a layer's file, where a team's hints may still say them.
     pub const ROLE_ERA: [(&str, &str); 2] =
@@ -125,7 +128,7 @@ pub mod kind {
     }
 
     /// Every kind, as `zirc hints check` takes them.
-    pub const ALL: [&str; 44] = [
+    pub const ALL: [&str; 45] = [
         START,
         OVERLAP,
         OVERLAP_SAME_LINES,
@@ -161,6 +164,7 @@ pub mod kind {
         NOTE,
         DESK_MESSAGE,
         DESK_WOKE,
+        DESK_TAKEN,
         DECISION,
         DECISION_CLAIMED,
         REQUEST_ANSWERED,

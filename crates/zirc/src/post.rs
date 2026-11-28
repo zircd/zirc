@@ -162,20 +162,7 @@ pub(crate) async fn intend(
 /// ([`zirc_core::hints::Watch::at_start`]): what its user or team want of all its work, such
 /// as what to ask them about. Nothing when there's none, or zircd can't say what's watched.
 async fn start_hint(socket: &Path, home: &Path, session: &str) -> String {
-    let Ok(Response::Repos { repos }) = ask(socket, Request::RepoList).await else {
-        return String::new();
-    };
-    let Some(shown) = crate::hints::watch_hints(home, Some(session), &repos).at_start() else {
-        return String::new();
-    };
-    let line = crate::hints::hint_line(&shown);
-    let record = zirc_proto::activity::HintShown {
-        hint: shown.id,
-        kind: shown.kind,
-        layer: shown.layer.name().to_owned(),
-    };
-    crate::playbook::used(socket, session, &record).await;
-    format!("{line}\n")
+    crate::hints::shown_once(socket, home, session, zirc_core::hints::Watch::at_start).await
 }
 
 /// Posts `taking: <summary>` for `session` when it's on no task, as `zirc post` would, so

@@ -693,6 +693,24 @@ impl Watch {
         self.show(&seen)
     }
 
+    /// The `desk.taken` hint, as the session sits at the desk of the coworker shown as
+    /// `who` (`zirc desk take`): what to make of being that coworker, such as renaming the
+    /// session after it. Shown at each take, as each may be another coworker's desk.
+    pub fn at_desk(&mut self, who: &str) -> Option<Shown> {
+        self.shown.remove(kind::DESK_TAKEN);
+        let seen = Seen {
+            kind: kind::DESK_TAKEN,
+            channel: self
+                .repos
+                .first()
+                .map(|(channel, _)| channel.clone())
+                .unwrap_or_default(),
+            fields: BTreeMap::from([("who", who.to_owned())]),
+            ..Seen::default()
+        };
+        self.show(&seen)
+    }
+
     /// The hint for the session's person's next step of getting started, `step` by its id
     /// ([`zirc_proto::onboarding::Step::id`]), the first time it's asked for as it is now
     /// (`zirc watch` asks as it starts): none for a step an agent has nothing to say about.
@@ -1065,6 +1083,28 @@ mod tests {
         );
         assert_eq!(set("Ask me about anything people see."), None);
         assert!(set("Ask me before each landing.").is_some());
+    }
+
+    /// Taking a desk says to rename the session after the coworker, at every take: the
+    /// next may be another coworker's desk, or the same one in a fresh session.
+    #[test]
+    fn taking_a_desk_says_to_rename_the_session_after_the_coworker_each_time() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut watch, _) = Watch::load(home.path(), Some("cc-1"), &[]);
+        let shown = watch.at_desk("Lisa").unwrap();
+        assert_eq!(
+            (shown.kind.as_str(), shown.level),
+            (kind::DESK_TAKEN, Level::Act)
+        );
+        assert!(shown.text.contains("rename it `Lisa`"), "{}", shown.text);
+        assert!(watch.at_desk("Lisa").is_some());
+        assert!(
+            watch
+                .at_desk("John")
+                .unwrap()
+                .text
+                .contains("desk of `John`")
+        );
     }
 
     #[test]

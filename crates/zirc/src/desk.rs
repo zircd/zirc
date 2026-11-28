@@ -72,13 +72,19 @@ pub(crate) enum DeskCommand {
 }
 
 /// `zirc desk`.
-pub(crate) async fn desk(socket: &Path, command: DeskCommand, out: &mut impl Write) -> Result<()> {
+pub(crate) async fn desk(
+    socket: &Path,
+    home: &Path,
+    command: DeskCommand,
+    out: &mut impl Write,
+) -> Result<()> {
     match command {
         DeskCommand::Take { role, session } => {
             let (repo, _) = crate::gotchas::here(socket, &[]).await?;
+            let session = session_or_user(session);
             let request = Request::RoleTake {
                 role,
-                session: session_or_user(session),
+                session: session.clone(),
                 repo: Some(repo.scope.trim_start_matches('#').to_owned()),
             };
             let Response::RoleTaken {
@@ -102,6 +108,11 @@ pub(crate) async fn desk(socket: &Path, command: DeskCommand, out: &mut impl Wri
             for line in handover.map(|h| h.lines(now)).unwrap_or_default() {
                 writeln!(out, "  ↳ {line}")?;
             }
+            // Such as renaming the session after the coworker, so its user sees whose desk it is.
+            let who = role.shown().to_owned();
+            let hint =
+                crate::hints::shown_once(socket, home, &session, |hints| hints.at_desk(&who));
+            write!(out, "{}", hint.await)?;
             Ok(())
         }
         DeskCommand::Leave { session } => {

@@ -1040,7 +1040,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::WaitFor(args) => sessions::wait_for(&socket, args, out).await,
         Command::Wait { command } => wait::wait(&home, &socket, command, out).await,
         Command::Stack(args) => stack::stack(&socket, args, out).await,
-        Command::Desk(command) => desk::desk(&socket, command, out).await,
+        Command::Desk(command) => desk::desk(&socket, &home, command, out).await,
         Command::Gotcha(args) => gotchas::gotcha(&socket, args, out).await,
         Command::Gotchas(args) => gotchas::list(&socket, args, out).await,
         Command::Playbook(args) => playbook::playbook(&home, &socket, args, out).await,

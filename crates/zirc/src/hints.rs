@@ -10,6 +10,32 @@ use zirc_proto::PROGRAM;
 
 use crate::lines::one_line;
 
+/// The hint `pick` asks `session`'s hints for, as its line, recorded as shown in its
+/// office's playbook: nothing when there's none, or zircd can't say what's watched.
+pub(crate) async fn shown_once(
+    socket: &Path,
+    home: &Path,
+    session: &str,
+    pick: impl FnOnce(&mut hints::Watch) -> Option<hints::Shown>,
+) -> String {
+    let Ok(ipc::Response::Repos { repos }) =
+        crate::client::ask(socket, ipc::Request::RepoList).await
+    else {
+        return String::new();
+    };
+    let Some(shown) = pick(&mut watch_hints(home, Some(session), &repos)) else {
+        return String::new();
+    };
+    let line = hint_line(&shown);
+    let record = zirc_proto::activity::HintShown {
+        hint: shown.id,
+        kind: shown.kind,
+        layer: shown.layer.name().to_owned(),
+    };
+    crate::playbook::used(socket, session, &record).await;
+    format!("{line}\n")
+}
+
 /// The hints for `session`'s watch, as `zirc_core::hints::Watch` reads them, saying on
 /// stderr for each repository whose hints file doesn't read that its hints are left out.
 pub(crate) fn watch_hints(home: &Path, session: Option<&str>, repos: &[ipc::Repo]) -> hints::Watch {

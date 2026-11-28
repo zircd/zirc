@@ -202,6 +202,11 @@ level = "act"
 text = "What the coworker whose desk you sit at wakes on happened: do its job, as its brief says. For a report (an id in brackets), say what you did about it once, in one line, as the coworker: zirc desk say --session <your session> --about <id> \"…\", with --done when it's finished. Say nothing else as you go; speak as the coworker with zirc desk say --session <your session> \"…\" (in #agents) when people should hear something else."
 
 [[hint]]
+kind = "desk.taken"
+level = "act"
+text = "You sit at the desk of {who} now: if your tool lets you rename this session (a session title, say), rename it {who}, so your user sees whose desk it is among their sessions. If it doesn't, carry on."
+
+[[hint]]
 kind = "decision"
 level = "act"
 text = "A decision your user's team made: follow it from now on."
