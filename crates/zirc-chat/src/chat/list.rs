@@ -673,15 +673,9 @@ impl PersonRow {
     }
 }
 
-/// How many agent sessions: `1 session`, `3 sessions`, as a person's row and a machine's say.
-#[must_use]
-pub fn sessions(n: usize) -> String {
-    if n == 1 {
-        "1 session".to_owned()
-    } else {
-        format!("{n} sessions")
-    }
-}
+/// How many agent sessions: `1 session`, `3 sessions`, as a person's row and a machine's say
+/// (zirc-proto's, which zirc.dev reads too).
+pub use zirc_proto::people::sessions;
 
 impl MachineRow {
     /// Its own name, `mbp`; its nick when it has none, so a row is never nameless.

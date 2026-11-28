@@ -197,7 +197,12 @@ pub struct Listing {
     pub gotchas: Vec<Listed>,
 }
 
-/// How often one part of a team's playbook was used, and when last.
+/// How many days back [`Used::reached`] and [`Used::names`] look: the Playbook says who an
+/// item reached this week (the user's choice, 28 Nov 2026, mock P4).
+pub const REACHED_DAYS: u32 = 7;
+
+/// How often one part of a team's playbook was used, and when last; and whom it reached in the
+/// last [`REACHED_DAYS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "PlaybookUsed")]
 pub struct Used {
@@ -205,6 +210,16 @@ pub struct Used {
     pub count: u64,
     /// When last, in RFC 3339.
     pub last: String,
+    /// How many agent sessions it reached in the last [`REACHED_DAYS`]. 0 from a server
+    /// older than it.
+    #[serde(default)]
+    #[ts(optional, as = "Option<u64>")]
+    pub reached: u64,
+    /// The names of those sessions, by name: a coworker's is its nick, which the reader shows
+    /// as the coworker. Empty from a server older than it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub names: Vec<String>,
 }
 
 /// How often each hint was shown and each gotcha told lately, as a team's server counts it.

@@ -40,13 +40,27 @@ pub fn more(n: usize) -> String {
     format!("+{n} more")
 }
 
+/// One agent session, as a count says it ([`sessions`]).
+pub const ONE_SESSION: &str = "1 session";
+
+/// Some other number of agent sessions, `{n}` how many ([`sessions`]).
+pub const SESSIONS: &str = "{n} sessions";
+
+/// How many agent sessions: `1 session`, `3 sessions`, wherever a count of them is said (a
+/// person's row in the apps and on zirc.dev, a machine's, whom a Playbook item reached).
+#[must_use]
+pub fn sessions(n: usize) -> String {
+    if n == 1 {
+        ONE_SESSION.to_owned()
+    } else {
+        SESSIONS.replace("{n}", &n.to_string())
+    }
+}
+
 /// How many of a person's sessions are working: `1 session working`, `3 sessions working`.
 #[must_use]
 pub fn working(n: usize) -> String {
-    match n {
-        1 => "1 session working".to_owned(),
-        n => format!("{n} sessions working"),
-    }
+    format!("{} working", sessions(n))
 }
 
 /// The coworkers whose desks a person's sessions sit at, after chips or alone: `and at
@@ -217,6 +231,8 @@ pub fn people(facts: &Facts) -> Vec<Row> {
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
+        format!("const ONE_SESSION = {ONE_SESSION:?};"),
+        format!("const SESSIONS = {SESSIONS:?};"),
         SessionSeen::decl(config),
         PersonSeen::decl(config),
         Facts::decl(config),

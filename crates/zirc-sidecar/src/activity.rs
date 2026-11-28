@@ -702,18 +702,24 @@ pub fn record_live(
     Ok(true)
 }
 
-/// How often one part of the team's playbook was used, and when last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// How often one part of the team's playbook was used, and when last; and whom it reached
+/// lately.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Used {
     /// How many times.
     pub count: u64,
     /// When last, in nanoseconds since the Unix epoch.
     pub last: i64,
+    /// How many agent sessions it reached since `reached_since`.
+    pub reached: u64,
+    /// Those sessions' names, where they have one, by name.
+    pub names: Vec<String>,
 }
 
 /// How often each hint was shown and each gotcha told since `since` (nanoseconds since the
-/// Unix epoch), by the hint's id and the gotcha's message id: the hints first, then the
-/// gotchas ([`zirc_proto::activity::HintShown`], [`zirc_proto::activity::GotchaTold`]).
+/// Unix epoch), and which sessions each reached since `reached_since`, by the hint's id and the
+/// gotcha's message id: the hints first, then the gotchas
+/// ([`zirc_proto::activity::HintShown`], [`zirc_proto::activity::GotchaTold`]).
 ///
 /// # Errors
 ///
@@ -721,31 +727,52 @@ pub struct Used {
 pub fn playbook_usage(
     connection: &Connection,
     since: i64,
+    reached_since: i64,
 ) -> rusqlite::Result<(
     std::collections::BTreeMap<String, Used>,
     std::collections::BTreeMap<String, Used>,
 )> {
     use zirc_proto::activity::{GOTCHA_TOLD_KIND, HINT_SHOWN_KIND};
-    let sql = "SELECT kind, json_extract(data, CASE kind WHEN ?1 THEN '$.hint' ELSE '$.gotcha' END),                       COUNT(*), MAX(nanotime)                FROM rows WHERE kind IN (?1, ?2) AND nanotime >= ?3 GROUP BY 1, 2";
+    // Names are sessions' short names, which hold no comma, so group_concat's own separator
+    // splits them again.
+    let sql = "SELECT kind, json_extract(data, CASE kind WHEN ?1 THEN '$.hint' ELSE '$.gotcha' END), \
+               COUNT(*), MAX(nanotime), \
+               COUNT(DISTINCT CASE WHEN nanotime >= ?4 THEN session END), \
+               group_concat(DISTINCT CASE WHEN nanotime >= ?4 THEN name END) \
+               FROM rows WHERE kind IN (?1, ?2) AND nanotime >= ?3 GROUP BY 1, 2";
     let mut statement = connection.prepare_cached(sql)?;
-    let found = statement.query_map(params![HINT_SHOWN_KIND, GOTCHA_TOLD_KIND, since], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, Option<String>>(1)?,
-            row.get::<_, i64>(2)?,
-            row.get::<_, i64>(3)?,
-        ))
-    })?;
+    let found = statement.query_map(
+        params![HINT_SHOWN_KIND, GOTCHA_TOLD_KIND, since, reached_since],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        },
+    )?;
     let (mut hints, mut gotchas) = (
         std::collections::BTreeMap::new(),
         std::collections::BTreeMap::new(),
     );
     for found in found {
-        let (kind, id, count, last) = found?;
+        let (kind, id, count, last, reached, names) = found?;
         let Some(id) = id else { continue };
+        let mut names: Vec<String> = names
+            .unwrap_or_default()
+            .split(',')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        names.sort_unstable();
         let used = Used {
             count: u64::try_from(count).unwrap_or(0),
             last,
+            reached: u64::try_from(reached).unwrap_or(0),
+            names,
         };
         if kind == HINT_SHOWN_KIND {
             hints.insert(id, used);
@@ -1354,12 +1381,15 @@ mod tests {
         ] {
             assert!(record_live(&store, at * SECOND, Some("ada-mbp".into()), &message).unwrap());
         }
-        let (hints, gotchas) = playbook_usage(&store, 8 * SECOND).unwrap();
+        let (hints, gotchas) = playbook_usage(&store, 8 * SECOND, 15 * SECOND).unwrap();
+        // Both uses counted; only the one since the second time reached anyone, cc-1.
         assert_eq!(
             hints.get("aa"),
             Some(&Used {
                 count: 2,
-                last: 20 * SECOND
+                last: 20 * SECOND,
+                reached: 1,
+                names: Vec::new(),
             })
         );
         assert_eq!(hints.get("bb").map(|used| used.count), Some(1));
@@ -1368,7 +1398,9 @@ mod tests {
             gotchas.get("msg-1"),
             Some(&Used {
                 count: 1,
-                last: 40 * SECOND
+                last: 40 * SECOND,
+                reached: 1,
+                names: Vec::new(),
             })
         );
     }

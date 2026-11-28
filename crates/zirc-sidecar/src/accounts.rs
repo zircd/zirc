@@ -1295,15 +1295,17 @@ const PLAYBOOK_DAYS: u32 = 90;
 /// /playbook/usage` on the content API), from the activity store: a
 /// [`zirc_proto::gotchas::Usage`], which says the days it counts.
 async fn playbook_usage(State(ergo): State<Arc<Ergo>>) -> Response {
-    use zirc_proto::gotchas::{Usage, Used};
-    let window = std::time::Duration::from_hours(24 * u64::from(PLAYBOOK_DAYS));
+    use zirc_proto::gotchas::{REACHED_DAYS, Usage, Used};
     let now = jiff::Timestamp::now();
-    let since =
-        i64::try_from(now.checked_sub(window).unwrap_or(now).as_nanosecond()).unwrap_or_default();
+    let back = |days: u32| {
+        let window = std::time::Duration::from_hours(24 * u64::from(days));
+        i64::try_from(now.checked_sub(window).unwrap_or(now).as_nanosecond()).unwrap_or_default()
+    };
+    let (since, reached_since) = (back(PLAYBOOK_DAYS), back(REACHED_DAYS));
     let path = crate::activity::path_for(&ergo.history);
     let read = tokio::task::spawn_blocking(move || {
         let connection = crate::activity::open(&path)?;
-        crate::activity::playbook_usage(&connection, since)
+        crate::activity::playbook_usage(&connection, since, reached_since)
     })
     .await;
     let said = |used: std::collections::BTreeMap<String, crate::activity::Used>| {
@@ -1314,6 +1316,8 @@ async fn playbook_usage(State(ergo): State<Arc<Ergo>>) -> Response {
                     Used {
                         count: used.count,
                         last: rfc3339(used.last),
+                        reached: used.reached,
+                        names: used.names,
                     },
                 )
             })
