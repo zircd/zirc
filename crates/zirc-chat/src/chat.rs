@@ -17,6 +17,8 @@
 
 mod activity;
 mod agent_activity;
+mod agents_room;
+pub use agents_room::{landing_brief, started_work};
 mod agent_card;
 pub mod attach;
 mod avatar;

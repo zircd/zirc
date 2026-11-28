@@ -3,6 +3,7 @@ use chrono::TimeZone as _;
 use super::*;
 
 mod agent_activity;
+mod agents_room;
 mod busy;
 mod cold_start;
 mod drafts;

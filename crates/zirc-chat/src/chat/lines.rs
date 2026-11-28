@@ -264,6 +264,13 @@ pub struct Line {
     pub incident: Option<IncidentCard>,
     /// What can be done with it, which its hover bar, menu and long-press sheet offer.
     pub actions: LineActions,
+    /// The key of the line it's folded under, in the agents' room: one of a run of sessions
+    /// starting work, which apps hide until that line is opened
+    /// ([`super::agents_room::fold_started_work`]).
+    pub folded_in: Option<String>,
+    /// Whether it's such a line, one brief line for the run under it, which a tap opens and
+    /// closes, rather than opening itself in full.
+    pub folds: bool,
 }
 
 /// What can be done with a line, which every app's hover bar, right-click menu and
@@ -789,6 +796,9 @@ impl Chat {
             conversation
         };
         let mut lines = Layout::new(self, conversation, offset, HashMap::new()).lines(people_only);
+        if Self::is_agents_room(name) {
+            super::agents_room::fold_started_work(&mut lines);
+        }
         settle_briefs(&mut lines);
         lines
     }
@@ -1356,6 +1366,8 @@ impl<'a> Layout<'a> {
             callout: None,
             incident: None,
             actions: LineActions::default(),
+            folded_in: None,
+            folds: false,
         }
     }
 
@@ -1585,9 +1597,23 @@ impl<'a> Layout<'a> {
             .session
             .map(str::to_owned)
             .filter(|id| card_line.is_none() || !names_word(&text, &self.chat.session_label(id)));
+        // In the agents' room, a landing still running is one line, which opens to its card
+        // (the user's choice, 28 Nov 2026).
+        let running = landing.kind == zirc_proto::ci::LANDING_KIND
+            && landing.outcome == super::Outcome::Other
+            && Chat::is_agents_room(&self.conversation.name);
+        let brief = running.then(|| {
+            let what = landing
+                .session
+                .map(|id| self.chat.session_label(id))
+                .or_else(|| landing.branch.map(str::to_owned))
+                .unwrap_or_default();
+            super::agents_room::landing_brief(&what, landing.build)
+        });
         line.system = Some(SystemLine {
             outcome,
             body,
+            brief,
             card: card_line.is_some(),
             buttons: self.buttons(landing, &version),
             card_version: landing.card.as_ref().map(|_| version),
