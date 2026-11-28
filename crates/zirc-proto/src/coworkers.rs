@@ -22,7 +22,7 @@
 //! agree who sits there.
 //!
 //! The jobs zirc.dev offers ready-made are [`JobKind`]s: what each says of itself, here so every app says it alike. What a ready-made job asks before it's added
-//! is still zirc.dev's (`web/src/lib/role-templates.ts`).
+//! is still zirc.dev's (`web/src/lib/job-templates.ts`).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -145,17 +145,26 @@ pub enum JobKind {
     Reviewer,
     /// Cuts and checks releases.
     Release,
+    /// Splits work into pieces and starts a short-lived helper session for each.
+    Manager,
+    /// Keeps dependencies and security advisories up to date.
+    Upkeep,
+    /// Reads support requests and drafts replies for a person to send.
+    Support,
 }
 
 impl JobKind {
     /// Every kind, in the order they're offered: the fixer first, as the usual start (the
-    /// user's choice, 26 Nov 2026).
-    pub const ALL: [Self; 5] = [
+    /// user's choice, 26 Nov 2026), then the three the launch set added (28 Nov 2026).
+    pub const ALL: [Self; 8] = [
         Self::Fixer,
         Self::Oncall,
         Self::Triage,
         Self::Reviewer,
         Self::Release,
+        Self::Manager,
+        Self::Upkeep,
+        Self::Support,
     ];
 
     /// How it's written, and the name a job of this kind is given: `fixer`.
@@ -167,6 +176,9 @@ impl JobKind {
             Self::Triage => "triage",
             Self::Reviewer => "reviewer",
             Self::Release => "release",
+            Self::Manager => "manager",
+            Self::Upkeep => "upkeep",
+            Self::Support => "support",
         }
     }
 
@@ -185,6 +197,9 @@ impl JobKind {
             Self::Triage => "Triage",
             Self::Reviewer => "Reviewer",
             Self::Release => "Release",
+            Self::Manager => "Manager",
+            Self::Upkeep => "Upkeep",
+            Self::Support => "Support",
         }
     }
 
@@ -203,6 +218,15 @@ impl JobKind {
                 "Reviews each landing and answers its author; best run in another vendor's tool."
             }
             Self::Release => "Cuts and checks releases when you ask, and keeps their notes.",
+            Self::Manager => {
+                "Takes a task or an issue, splits it into pieces, starts a short-lived helper for each, checks the pieces fit and says each day what moved and what needs you."
+            }
+            Self::Upkeep => {
+                "Keeps dependencies and security advisories up to date, a batch at a time, and says which need you."
+            }
+            Self::Support => {
+                "Reads each support request, reproduces the bug, files an issue and drafts a reply for you to send. Never writes to the customer."
+            }
         }
     }
 
@@ -213,15 +237,19 @@ impl JobKind {
             Self::Fixer => &[Subject::Flaky, Subject::Warning],
             Self::Oncall => &[Subject::Error, Subject::Incident],
             Self::Triage => &[Subject::Issue],
-            Self::Reviewer | Self::Release => &[],
+            Self::Reviewer | Self::Release | Self::Manager | Self::Upkeep | Self::Support => &[],
         }
     }
 
     /// The tools it's woken by, any one of which makes it useful: those that send what it
-    /// takes ([`tools_of`]); none for a kind CI wakes.
+    /// takes ([`tools_of`]), or any tool for Support, whose requests are plain messages until
+    /// email at a job's address is built; none for a kind CI wakes.
     #[must_use]
     pub fn tools(self) -> Vec<Tool> {
-        tools_of(self.reports())
+        match self {
+            Self::Support => vec![Tool::Other],
+            _ => tools_of(self.reports()),
+        }
     }
 
     /// What wakes it that no report is, said first.
@@ -230,7 +258,9 @@ impl JobKind {
             Self::Fixer => Some("master breaking"),
             Self::Reviewer => Some("a landing"),
             Self::Release => Some("a message, or a schedule"),
-            Self::Oncall | Self::Triage => None,
+            Self::Manager => Some("a message, an issue handed to it, once a day for its note"),
+            Self::Upkeep => Some("a weekly schedule"),
+            Self::Oncall | Self::Triage | Self::Support => None,
         }
     }
 
@@ -897,6 +927,12 @@ mod tests {
             "master breaking, a flaky test, a new warning"
         );
         assert_eq!(JobKind::Triage.tools(), [Tool::Github, Tool::Linear]);
+        assert_eq!(
+            JobKind::Manager.wakes(),
+            "a message, an issue handed to it, once a day for its note"
+        );
+        assert_eq!(JobKind::Support.tools(), [Tool::Other]);
+        assert_eq!(JobKind::Support.wakes(), "a post from any tool");
     }
 
     #[test]
