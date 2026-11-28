@@ -69,6 +69,8 @@ pub use office::{
     AboutRow, CameRow, CoworkerCard, CoworkerPage, DeskState, EmptyDesk, HotDesk, NoCoworkers,
     Office, OfficeQuestion, OfficeSpan, coworker_web_page, hire_page,
 };
+mod office_overlap;
+pub use office_overlap::{OfficeOverlap, OverlapSide};
 mod incident;
 mod org;
 mod people;

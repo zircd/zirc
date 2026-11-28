@@ -23,6 +23,7 @@ use zirc_proto::desk::{Came, Handover};
 use zirc_proto::roles::{Look, Seat, Standing};
 
 use super::face::Face;
+use super::office_overlap::OfficeOverlap;
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::{Chat, conversation::fold, profile};
 
@@ -72,6 +73,15 @@ pub const ADDED_BY: &str = zirc_proto::coworkers::ADDED_BY;
 /// A coworker's job, on its page, while it has none: what such a coworker does, as the brief
 /// of the role it amounts to says it (zirc-proto's `coworkers::NO_JOB_BRIEF`).
 pub const NO_JOB: &str = zirc_proto::coworkers::NO_JOB_BRIEF;
+
+/// What an empty desk's row offers in its ⋯'s place, which opens its sheet.
+pub const SEAT: &str = "Seat";
+
+/// How many of the office's rows are on something, beside its name: `4 working`.
+#[must_use]
+pub fn working(n: usize) -> Option<String> {
+    (n > 0).then(|| format!("{n} working"))
+}
 
 /// What copies the sentence that seats a session.
 pub const COPY: &str = "Copy";
@@ -138,6 +148,12 @@ pub struct Office {
     /// The office's name, atop every badge: `Home`, the organisation's ([`Chat::org_title`]),
     /// or [`OFFICE`] before it's known.
     pub name: String,
+    /// Beside the office's name in its header: how many of its rows are on something,
+    /// `4 working` ([`working`]). `None` while none are.
+    pub working: Option<String>,
+    /// Atop everything else, overlaps among agent sessions to watch, the person's own
+    /// first ([`OfficeOverlap`]): nothing else is pinned there.
+    pub overlaps: Vec<OfficeOverlap>,
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::STAFF`].
     pub staff: String,
@@ -153,6 +169,8 @@ pub struct Office {
     pub no_coworkers: Option<NoCoworkers>,
     /// What heads the hot desks: [`HOT_DESKS`].
     pub hot_desks_heading: String,
+    /// Beside it: how many of those shown are online, `3 working`. `None` while none are.
+    pub hot_desks_count: Option<String>,
     /// Everyone's sessions at hot desks while they're in the office: online, or away less
     /// than five minutes ([`zirc_proto::hot_desks::in_office`]), online first.
     pub hot_desks: Vec<HotDesk>,
@@ -211,6 +229,9 @@ pub struct CoworkerCard {
     /// What its ⋯ says, which opens the menu to step in ([`Chat::desk_menu`]): `Step in
     /// with John`. `None` for an empty desk, which has no ⋯.
     pub menu: Option<String>,
+    /// In the ⋯'s place on an empty desk's row, the button that opens its sheet
+    /// ([`Chat::empty_desk`]): [`SEAT`]. `None` while a session sits there.
+    pub seat: Option<String>,
 }
 
 /// A session at a hot desk, in the office, drawn as a temporary badge: as a coworker's, but
@@ -679,6 +700,7 @@ impl Chat {
             .join(", ");
         CoworkerCard {
             menu: (desk != DeskState::Empty).then(|| super::stepping_in::menu_label(&name)),
+            seat: (desk == DeskState::Empty).then(|| SEAT.to_owned()),
             nick: fold(nick),
             name,
             job,
@@ -800,6 +822,12 @@ impl Chat {
         (drawn(desks.shown), desks.away, drawn(desks.folded))
     }
 
+    /// Whether the session at hot desk `desk` is paused by its person.
+    fn hot_desk_paused(&self, desk: &HotDesk) -> bool {
+        super::conversation::agent(&desk.conversation)
+            .is_some_and(|(nick, session)| self.paused(nick, session))
+    }
+
     /// The office's name atop its badges: the organisation's, or [`OFFICE`] before it's
     /// known.
     fn office_name(&self) -> String {
@@ -823,8 +851,22 @@ impl Chat {
             .iter()
             .filter(|c| c.desk != DeskState::Empty)
             .count();
+        // On something: a coworker working, or a hot desk online that neither asks nor
+        // is paused.
+        let online_desks = hot_desks.iter().filter(|d| d.online).count();
+        let busy = coworkers
+            .iter()
+            .filter(|c| c.desk == DeskState::Working)
+            .count()
+            + hot_desks
+                .iter()
+                .filter(|d| d.online && d.question.is_none() && !self.hot_desk_paused(d))
+                .count();
         Office {
             name: self.office_name(),
+            working: working(busy),
+            overlaps: self.office_overlaps(),
+            hot_desks_count: working(online_desks),
             staff: zirc_proto::coworkers::STAFF.to_owned(),
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),

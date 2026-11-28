@@ -791,3 +791,85 @@ fn a_session_its_machine_never_named_gets_a_row_for_its_question() {
         .expect("a row for the question");
     assert_eq!(desk.doing.as_deref(), Some("Asked you · Revoke it?"));
 }
+
+/// The office with henrik's cc-2 and our cc-9, both online, both changing api/payments.rs.
+fn overlapping() -> Scene {
+    let mut scene = office();
+    scene.hears(&[
+        &live("henrik-mbp", &["cc-2"], &[]),
+        &live("me-mbp", &["cc-9"], &[]),
+        &zirc("henrik-mbp", &working("cc-2", &["api/payments.rs"])),
+        &zirc("me-mbp", &working("cc-9", &["api/payments.rs"])),
+    ]);
+    scene
+}
+
+#[test]
+fn an_overlap_among_sessions_is_a_card_atop_the_office() {
+    let office = overlapping().office(utc());
+    let [overlap] = office.overlaps.as_slice() else {
+        panic!("one overlap: {:?}", office.overlaps);
+    };
+    assert_eq!(overlap.tag, "Overlap");
+    assert_eq!(overlap.title, "Two sessions in api/payments.rs");
+    let sides: Vec<(&str, &str)> = overlap
+        .sides
+        .iter()
+        .map(|s| (s.name.as_str(), s.whose.as_str()))
+        .collect();
+    assert_eq!(sides, [("cc-2", "henrik's"), ("cc-9", "Yours")]);
+    assert_eq!(overlap.said, "Different lines, no conflict.");
+    // Open opens the person's own session; Message both writes to both in #agents.
+    assert_eq!(overlap.opens, "me-mbp/cc-9");
+    assert_eq!(overlap.message_in, "#agents");
+    assert_eq!(overlap.draft, "cc-2, cc-9: ");
+    assert_eq!(overlap.message_both, "Message both");
+}
+
+#[test]
+fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
+    let mut scene = overlapping();
+    let office = scene.office(utc());
+    // Both online and on something: the header and the hot desks count them.
+    assert_eq!(office.working.as_deref(), Some("2 working"));
+    assert_eq!(office.hot_desks_count.as_deref(), Some("2 working"));
+
+    // One of them says they settled it: the card says what they agreed.
+    let settled = zirc_proto::woke::Settled {
+        first: zirc_proto::woke::Side {
+            machine: "henrik-mbp".into(),
+            session: "cc-2".into(),
+            name: None,
+        },
+        second: zirc_proto::woke::Side {
+            machine: "me-mbp".into(),
+            session: "cc-9".into(),
+            name: None,
+        },
+        paths: vec!["api/payments.rs".into()],
+        same_lines: true,
+        agreed: zirc_proto::woke::Agreed::Order,
+    };
+    // Said in #api as the sessions' room has it: its event as heard.
+    let at = scene.position("#api").unwrap();
+    let mut entry = scene.conversations[at].entries.last().unwrap().clone();
+    entry.from = "me-mbp".into();
+    entry.kind = EntryKind::Zirc(Message::new("cc-9", settled.event()));
+    scene.conversations[at].entries.push(entry);
+    assert_eq!(
+        scene.office(utc()).overlaps[0].said,
+        "They agreed: cc-2 lands first; cc-9 rebases after."
+    );
+}
+
+#[test]
+fn an_empty_desks_row_offers_seat_where_a_working_one_has_its_menu() {
+    let office = office().office(utc());
+    let noor = office.coworkers.iter().find(|c| c.nick == "noor").unwrap();
+    assert_eq!(noor.seat.as_deref(), Some("Seat"));
+    assert!(noor.menu.is_none());
+    let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
+    assert!(john.seat.is_none() && john.menu.is_some());
+    // Nothing's on anything yet.
+    assert!(office.working.is_none() && office.overlaps.is_empty());
+}
