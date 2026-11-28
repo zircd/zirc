@@ -181,7 +181,20 @@ pub struct LoginRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub connected: Option<Vec<String>>,
+    /// For a machine's login: the one-time join code zirc.dev showed its person as they
+    /// signed in, such as `7KQ4-2MXB`, good once for [`JOIN_MINUTES`] minutes
+    /// (`zirc login --join`). The web app lets the machine in to that person's office with no
+    /// browser step: the login is confirmed as soon as the office's server is ready, and
+    /// polled as any other. A code that isn't one, is used or is out of date is refused with
+    /// 401 when the login starts. The machine still gets its own account, as by any login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub join: Option<String>,
 }
+
+/// How long a join code ([`LoginRequest::join`]) is good for, in minutes, from when zirc.dev
+/// showed it.
+pub const JOIN_MINUTES: u32 = 10;
 
 /// The most organisations one app is signed in to at once. zirc.dev enforces it
 /// (web/src/lib/logins.ts `MAX_ORGANISATIONS`, a copy: say so at both places).
@@ -504,6 +517,7 @@ pub fn typescript() -> String {
         format!("const CI_TOKEN_REVOKE_PATH = {CI_TOKEN_REVOKE_PATH:?};"),
         format!("const CI_PATH = {CI_PATH:?};"),
         format!("const CI_TOKEN_NAME = {CI_TOKEN_NAME:?};"),
+        format!("const JOIN_MINUTES = {JOIN_MINUTES};"),
     ])
     .chain(crate::ci::typescript())
     .chain(crate::characters::typescript())
@@ -631,6 +645,7 @@ mod tests {
             machine_id: None,
             device_key: None,
             connected: None,
+            join: None,
         };
         assert!(
             serde_json::to_string(&person)
@@ -674,6 +689,7 @@ mod tests {
             machine_id: Some("2f1c…".into()),
             device_key: None,
             connected: None,
+            join: None,
         };
         assert_eq!(
             serde_json::to_string(&several).unwrap(),

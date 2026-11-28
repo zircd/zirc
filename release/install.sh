@@ -3,6 +3,12 @@
 #
 #   curl -fsSL https://zirc.dev/install | sh
 #
+# With the one-time code zirc.dev shows as someone signs in, it also joins this computer to
+# their office, with no browser step: in a repository, as `zirc repo add --join`, which then
+# watches it; anywhere else, as `zirc login --join`:
+#
+#   curl -fsSL https://zirc.dev/install | sh -s -- --join 7KQ4-2MXB
+#
 # Settings, from the environment:
 #   ZIRC_VERSION      the release to install, such as 0.1.0. The latest unless set.
 #   ZIRC_INSTALL_DIR  where to put the binaries. ~/.local/bin unless set.
@@ -96,6 +102,17 @@ signed_by_zirc() {
 # Everything it does, in one function called on the script's last line: cut off part-way
 # under curl | sh, a shell would otherwise run the part that arrived.
 main() {
+    join=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --join)
+                [ $# -ge 2 ] || die "--join needs the code zirc.dev showed you"
+                join="$2"
+                shift 2
+                ;;
+            *) die "unknown option $1: the only one is --join <code>" ;;
+        esac
+    done
     command -v curl >/dev/null 2>&1 || die "curl is needed to download zirc"
 
     target="$(platform)"
@@ -173,11 +190,13 @@ main() {
         # that wasn't (crates/zirc/src/daemon.rs, restart).
         "$zirc" daemon restart || true
     else
-        [ "$on_path" = yes ] || say "Once $(shown "$install_dir") is on your PATH:"
-        say "Next, in a repository you work in (it signs you in at zirc.dev the first time):"
-        say "  zirc repo add"
-        say ""
-        say "For a server of your own instead: zirc init --server <host>, then zircd"
+        if [ -z "$join" ]; then
+            [ "$on_path" = yes ] || say "Once $(shown "$install_dir") is on your PATH:"
+            say "Next, in a repository you work in (it signs you in at zirc.dev the first time):"
+            say "  zirc repo add"
+            say ""
+            say "For a server of your own instead: zirc init --server <host>, then zircd"
+        fi
     fi
 
     # The zirc app, on a Mac that doesn't have it, if the person running this wants it.
@@ -241,6 +260,19 @@ main() {
 
     if [ "${target%-*}" = macos ]; then
         app
+    fi
+
+    # Last, as it may wait for zircd: the office's code joins this computer, and a repository
+    # it's run in is watched. Why it couldn't is zirc's to say, as zirc.dev answers it.
+    if [ -n "$join" ]; then
+        say ""
+        if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            say "Joining this computer to your office, and watching this repository"
+            "$zirc" repo add --join "$join" || die "couldn't join your office"
+        else
+            say "Joining this computer to your office"
+            "$zirc" login --join "$join" || die "couldn't join your office"
+        fi
     fi
 }
 

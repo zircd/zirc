@@ -52,6 +52,12 @@ pub(crate) struct Login {
     /// Claude Code's skills directory. ~/.claude/skills unless set.
     #[arg(long, hide = true)]
     pub(crate) skills: Option<PathBuf>,
+    #[arg(long, value_name = "CODE", help = format!(
+        "Join your office with the one-time code zirc.dev showed you as you signed in, with no \
+         browser step. It's good once, for {} minutes.",
+        zirc_proto::login::JOIN_MINUTES
+    ))]
+    pub(crate) join: Option<String>,
 }
 
 impl Login {
@@ -67,6 +73,7 @@ impl Login {
             org: None,
             zircd: std::env::var_os("ZIRC_ZIRCD").map(PathBuf::from),
             skills: None,
+            join: None,
         }
     }
 }
@@ -127,7 +134,16 @@ pub(crate) async fn repo_first(
     command: RepoCommand,
     out: &mut (impl Write + Send),
 ) -> Result<()> {
-    repo_signing_in(home, socket, command, Login::first(), out).await
+    // `zirc repo add --join`, as the installer runs it in a repository: the join code signs in.
+    let join = match &command {
+        RepoCommand::Add { join, .. } => join.clone(),
+        _ => None,
+    };
+    let login = Login {
+        join,
+        ..Login::first()
+    };
+    repo_signing_in(home, socket, command, login, out).await
 }
 
 /// `repo_first`, signing in with `login` where it must.
@@ -300,8 +316,15 @@ async fn confirmed_in_browser(
         // The machine's own key, which zircd signs in with where the server takes it.
         device_key: DeviceKey::public_key(&Software::machine(home)),
         connected: None,
+        join: args.join.as_deref().map(|code| code.trim().to_owned()),
     };
     let started = client.start(&request).await?;
+    // A join code lets the machine in by itself, once the office's server is ready.
+    if request.join.is_some() {
+        writeln!(out, "Joining your office with its one-time code…")?;
+        out.flush()?;
+        return Ok(client.wait(&started).await?);
+    }
     writeln!(
         out,
         "Open this link to sign in and connect this machine to your team:"
@@ -680,6 +703,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn joins_with_a_code_and_no_link_to_open() {
+        let started = r#"{"id":"l1","code":"WDJB-MJHT","url":"https://zirc.dev/login/WDJB-MJHT","interval":1,"expires_in":30}"#;
+        let done = r#"{"status":"done","server":{"host":"zirc.irc.zirc.dev","password":"gate"},"account":{"name":"ada-mbp","password":"pw"}}"#;
+        let (web, served) = fake_web(vec![
+            (201, started.into()),
+            (200, r#"{"status":"pending"}"#.into()),
+            (200, done.into()),
+        ]);
+        let home = tempfile::tempdir().unwrap();
+        let skills = tempfile::tempdir().unwrap();
+        let cli = Cli::try_parse_from([
+            "zirc",
+            "login",
+            "--web",
+            &web,
+            "--no-daemon",
+            "--join",
+            " 7kq4-2mxb ",
+            "--skills",
+            skills.path().to_str().unwrap(),
+        ])
+        .unwrap();
+        let cli = Cli {
+            home: Some(home.path().to_owned()),
+            ..cli
+        };
+        let mut out = Vec::new();
+        run(cli, &mut out).await.unwrap();
+        let out = String::from_utf8(out).unwrap();
+        // Nothing to open or check: the code lets the machine in.
+        assert!(
+            out.starts_with("Joining your office with its one-time code…\n"),
+            "{out}"
+        );
+        assert!(!out.contains("https://zirc.dev/login"), "{out}");
+        assert!(
+            out.contains("this machine connects to zirc.irc.zirc.dev as ada-mbp"),
+            "{out}"
+        );
+        let requests = served();
+        assert!(
+            requests[0].contains(r#""join":"7kq4-2mxb""#),
+            "{requests:?}"
+        );
+        assert!(
+            requests[1].starts_with("GET /api/cli/login/l1 "),
+            "{requests:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn repo_add_signs_in_first_on_a_machine_that_isnt_set_up() {
         let started = r#"{"id":"l1","code":"C","url":"u","interval":1,"expires_in":30}"#;
         let done = r#"{"status":"done","server":{"host":"zirc.irc.zirc.dev","password":"gate"},"nick":"mattias-mbp","owner":"mattias"}"#;
@@ -697,6 +771,7 @@ mod tests {
             path: Some(home.path().to_owned()),
             session: None,
             org: None,
+            join: None,
         };
         let socket = home.path().join("no-zircd.sock");
         let mut out = Vec::new();
@@ -727,6 +802,7 @@ mod tests {
             path: Some(home.path().to_owned()),
             session: None,
             org: None,
+            join: None,
         };
         let mut out = Vec::new();
         let _ = repo_first(home.path(), &socket, again, &mut out).await;

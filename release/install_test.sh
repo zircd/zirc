@@ -222,6 +222,29 @@ expect "the zirc app doesn't match its SHA-256"
 [ ! -e "$home/system/Applications/zirc.app" ] || fail "installed the app anyway"
 
 
+# joining <case> <args...>: install.sh with arguments, as `| sh -s -- --join <code>` runs it,
+# against a zirc.dev nothing answers at.
+joining() {
+    home="$tmp/$1"
+    shift
+    mkdir -p "$home"
+    out="$home/out"
+    (cd "$home" && env -i HOME="$home" PATH=/usr/bin:/bin ZIRC_TELEMETRY=0 ZIRC_DOWNLOAD_URL="file://$releases" \
+        ZIRC_WEB=http://127.0.0.1:9 ZIRC_APP=no sh "$install_sh" "$@") >"$out" 2>&1
+}
+
+# A code joins this computer once zirc is installed; nothing answering, it says so, and the
+# "Next, zirc repo add" for a login by hand isn't said.
+joining join --join 7KQ4-2MXB && fail "joined with nothing answering"
+[ -x "$tmp/join/.local/bin/zirc" ] || fail "didn't install zirc before joining"
+expect "Joining this computer to your office"
+expect "couldn't join your office"
+grep -qF "  zirc repo add" "$out" && fail "said to run zirc repo add as well as joining"
+# An option it doesn't know installs nothing.
+joining unknown --jion 7KQ4-2MXB && fail "took an unknown option"
+expect "unknown option --jion"
+[ ! -e "$tmp/unknown/.local/bin/zirc" ] || fail "installed zirc anyway"
+
 # A release that isn't there.
 install missing ZIRC_VERSION=0.0.0-missing && fail "installed a missing release"
 expect "couldn't download"

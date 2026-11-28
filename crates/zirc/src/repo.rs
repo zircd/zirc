@@ -26,6 +26,10 @@ pub(crate) enum RepoCommand {
         /// to.
         #[arg(long, value_name = "NAME", hide = true)]
         org: Option<String>,
+        /// On a machine not signed in yet: join your office with the one-time code zirc.dev
+        /// showed you, as `zirc login --join` does. What the installer runs with `--join`.
+        #[arg(long, value_name = "CODE", hide = true)]
+        join: Option<String>,
     },
     /// Stop watching the repository at PATH, or the current directory.
     Remove {
@@ -59,7 +63,9 @@ pub(crate) enum RepoCommand {
 /// `zirc repo add`, `remove` and `list`.
 pub(crate) async fn repo(socket: &Path, command: RepoCommand, out: &mut impl Write) -> Result<()> {
     let (request, json, org) = match command {
-        RepoCommand::Add { path, session, org } => (
+        RepoCommand::Add {
+            path, session, org, ..
+        } => (
             Request::RepoAdd {
                 path: here(path)?,
                 session,
