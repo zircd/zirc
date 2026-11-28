@@ -17,7 +17,7 @@ impl Logged {
     pub fn notice(self) -> &'static str {
         match self {
             Self::Channels => {
-                "Debug logging is on: channel messages here are logged for the organisation's \
+                "Debug logging is on: room messages here are logged for the organisation's \
                  owners. Direct messages aren't."
             }
             Self::Everything => {
@@ -31,7 +31,7 @@ impl Logged {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Channels => "channel messages are logged for the owners",
+            Self::Channels => "room messages are logged for the owners",
             Self::Everything => "all messages are logged for the owners, direct ones too",
         }
     }

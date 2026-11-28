@@ -19,7 +19,7 @@ use crate::client::{ask, waits};
 use crate::search;
 
 /// How many messages of each conversation are read from the server's history: enough for
-/// a few hours of a busy channel.
+/// a few hours of a busy room.
 const READ: usize = 300;
 
 /// How many of each conversation's messages are shown, the newest: the rest are counted.
@@ -38,12 +38,12 @@ struct Catchup {
     conversations: Vec<Conversation>,
 }
 
-/// One channel or direct message's conversation.
+/// One room or direct message's conversation.
 #[derive(Debug)]
 struct Conversation {
-    /// The channel, or the nick a direct message is with.
+    /// The room, or the nick a direct message is with.
     target: String,
-    /// Whether it's a direct message rather than a channel.
+    /// Whether it's a direct message rather than a room.
     direct: bool,
     /// How many messages were said in it since.
     count: usize,
@@ -305,7 +305,7 @@ fn refused(answer: Result<Response>) -> String {
 }
 
 /// What's found, shaped for reading: mentions of `names` picked out, direct messages
-/// before channels, and each conversation cut to its newest [`SHOWN`].
+/// before rooms, and each conversation cut to its newest [`SHOWN`].
 fn shaped(since: u64, mut conversations: Vec<Conversation>, names: &[String]) -> Catchup {
     let mentions: Vec<Said> = conversations
         .iter()

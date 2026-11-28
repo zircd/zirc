@@ -36,7 +36,7 @@ pub enum TitleOpens {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct NothingJoined {
-    /// "You're not in any channel yet".
+    /// "You're not in any room yet".
     pub title: &'static str,
     /// What to do about it.
     pub body: &'static str,
@@ -46,9 +46,9 @@ pub struct NothingJoined {
 
 /// What every app says while nothing's joined.
 pub const NOTHING_JOINED: NothingJoined = NothingJoined {
-    title: "You're not in any channel yet",
+    title: "You're not in any room yet",
     body: "Join one to start talking with your team.",
-    action: "Join a channel",
+    action: "Join a room",
 };
 
 /// What the server's own conversation is called where every app lists it, at the top of the

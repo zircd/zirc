@@ -84,7 +84,7 @@ fn lists_starred_then_channels_with_their_rooms_then_direct_messages() {
         [
             "Heading Starred Starred",
             "Conversation Starred carol",
-            "Heading Channels Channels",
+            "Heading Channels Rooms",
             "Conversation Channels #api",
             "  Room Channels login",
             "Conversation Channels #web",
@@ -218,7 +218,7 @@ fn whats_starred_is_under_starred_alone_a_channel_with_its_rooms() {
             "Conversation Starred #api",
             "  Room Starred login",
             "Conversation Starred bob",
-            "Heading Channels Channels",
+            "Heading Channels Rooms",
             "Conversation Channels #web",
             "Heading Direct Direct messages",
             "Conversation Direct carol",
@@ -373,7 +373,7 @@ fn a_folded_part_keeps_whats_new_and_whats_shown() {
         .filter(|r| r.shelf == Shelf::Channels)
         .map(|r| (r.kind, r.name.as_str()))
         .collect();
-    // #api's room is new, under #api; #web is shown; Browse channels folds away.
+    // #api's room is new, under #api; #web is shown; Browse rooms folds away.
     assert_eq!(
         channels,
         [
@@ -504,7 +504,7 @@ fn each_tab_lists_its_own_parts_and_whats_starred_in_it() {
     );
     assert_eq!(
         SidebarSection::ALL.map(SidebarSection::label),
-        ["Channels", "Messages"]
+        ["Rooms", "Messages"]
     );
 }
 
@@ -522,7 +522,7 @@ fn each_tab_says_whats_new_in_it_and_opening_one_shows_its_tab() {
         tabs.iter()
             .map(|tab| (tab.label.as_str(), tab.chosen))
             .collect::<Vec<_>>(),
-        [("Channels", true), ("Messages", false)]
+        [("Rooms", true), ("Messages", false)]
     );
     // carol's message is unread and counted: a direct message counts everything.
     let messages = mark(&chat, SidebarSection::Direct);

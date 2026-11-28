@@ -401,9 +401,7 @@ async fn one_organisation_says_nothing_of_it(listed: &str, home: &Path, port: u1
     assert!(!listed.contains(r#""org""#), "{listed}");
     let status = zirc(home, &["status"]).await.unwrap();
     assert!(
-        status.starts_with(&format!(
-            "connected to 127.0.0.1:{port}\nnick beta\nchannels "
-        )),
+        status.starts_with(&format!("connected to 127.0.0.1:{port}\nnick beta\nrooms ")),
         "{status}"
     );
 }
@@ -1235,7 +1233,7 @@ async fn a_watch_prints_everything_said_in_a_channel_it_keeps_an_eye_on() {
     }
     until_in(alpha.path(), "#general").await;
 
-    // A channel this machine isn't in is refused, saying how to join it.
+    // A room this machine isn't in is refused, saying how to join it, by --room's old name.
     let refused = zirc(alpha.path(), &["watch", "--channel", "#deploys"])
         .await
         .unwrap_err()
@@ -1252,7 +1250,7 @@ async fn a_watch_prints_everything_said_in_a_channel_it_keeps_an_eye_on() {
             "watch",
             "--session",
             "cc-a",
-            "--channel",
+            "--room",
             "#general",
         ]);
         let _ = zirc::run(cli.unwrap(), &mut Lines(lines, Vec::new())).await;

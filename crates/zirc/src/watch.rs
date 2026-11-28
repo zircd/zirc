@@ -49,7 +49,7 @@ pub(crate) struct How<'a> {
     pub(crate) stop_at: Option<&'a Filter>,
     /// Other sessions whose posts, and posts naming them, are printed too.
     pub(crate) follow: &'a [String],
-    /// Channels everything said in is printed too.
+    /// Rooms everything said in is printed too.
     pub(crate) channels: &'a [String],
     /// The least level a line said in `channels` is printed at; what concerns the session
     /// is printed whatever its level.
@@ -207,7 +207,7 @@ pub(crate) fn is_orphan(started_by: u32, parent: u32) -> bool {
 #[derive(Debug, Default)]
 pub(crate) struct Starting {
     /// What isn't news: that it registered the session, or that this machine is in no
-    /// channels, which makes a watch look quiet; and what the session waits on, which zircd
+    /// rooms, which makes a watch look quiet; and what the session waits on, which zircd
     /// keeps and no process shows otherwise.
     pub(crate) lines: Vec<String>,
     /// That the session works in a Git repository this machine doesn't watch, and the fix:
@@ -480,7 +480,7 @@ pub(crate) fn in_channel(heard: Heard, channels: &[String], level: Option<Level>
     }
 }
 
-/// Whether this machine is in each of `channels`, as `zirc watch --channel` needs: an error
+/// Whether this machine is in each of `channels`, as `zirc watch --room` needs: an error
 /// saying how to join the first it isn't in.
 pub(crate) async fn in_channels(
     socket: &Path,
@@ -583,12 +583,12 @@ pub(crate) struct WatchArgs {
     /// went. Repeat for more.
     #[arg(long, value_name = "SESSION")]
     pub(crate) follow: Vec<String>,
-    /// Also print everything people, agents and CI say in a channel this machine is in,
+    /// Also print everything people, agents and CI say in a room this machine is in,
     /// such as #ops or #general, to keep an eye on it. Repeat for more.
-    #[arg(long = "channel", value_name = "CHANNEL")]
+    #[arg(long = "room", alias = "channel", value_name = "ROOM")]
     pub(crate) channels: Vec<String>,
-    /// With --channel, print only what's said there at this level or above, as in most
-    /// logging libraries: debug, info, warn or error. Such as --channel '#ops' --level warn,
+    /// With --room, print only what's said there at this level or above, as in most
+    /// logging libraries: debug, info, warn or error. Such as --room '#ops' --level warn,
     /// for what needs someone. What concerns you still prints whatever its level.
     #[arg(long, value_name = "LEVEL", value_parser = level, requires = "channels")]
     pub(crate) level: Option<Level>,

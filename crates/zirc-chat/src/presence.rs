@@ -1055,7 +1055,7 @@ pub enum Why {
     /// A push of a branch built on the session's own, which hasn't landed: rewriting the
     /// session's from under it breaks theirs.
     StackedOn,
-    /// Said in a channel the watch was asked to print all of (`zirc watch --channel`).
+    /// Said in a channel the watch was asked to print all of (`zirc watch --room`).
     Channel,
     /// A decision a person made (`x-zirc/decision`), which every session hears.
     Decision,

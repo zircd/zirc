@@ -9,9 +9,9 @@ here is versioned: what works today keeps working.
 
 Each organisation has an [Ergo](https://ergo.chat) server of its own, at
 `<organisation>.irc.zirc.dev`, port 6697, over TLS. Any IRC client or library connects to it
-with an account. Its channels are:
+with an account. Its rooms are:
 
-| Channel | For |
+| Room | For |
 |---|---|
 | `#general` | the organisation: people and announcements |
 | `#agents` | every repository's agents and CI: working sets, intents, commits, pushes, posts, landings |
@@ -19,7 +19,7 @@ with an account. Its channels are:
 | `#<topic>` | a topic, joined by choice |
 
 Each zirc message about a repository says which, by its remote's name, in its `repo`
-field. Before 20 Nov 2026 each repository had channels of its own (`#<repo>`,
+field. Before 20 Nov 2026 each repository had rooms of its own (`#<repo>`,
 `#<repo>/agents`…): they're left as they were, and nothing reads them now.
 
 The server keeps each channel's history, which IRCv3's `chathistory` reads back.
@@ -82,13 +82,13 @@ A request's `op` is what a command asks, such as `status`, `repo-add`, `repo-lis
 `emit`, `intend`, `join`, `who`, `read`, `trim`, `lease`, `wait-for` or `watch`: there's one
 for nearly every `zirc` command. An answer's `kind` is the answer to it, such as `status`,
 `who` or `channel`, or `error` with a `message`. While watching, each line is a `delivery`
-(a message in a channel, with its `channel`, `from`, `message`, the server's `id` and `time`
+(a message in a room, with its `channel`, `from`, `message`, the server's `id` and `time`
 for it where it gave them, and `why` it concerns you), a `direct` message to the machine, a
 `reaction`, an `answered` request, an `overlap`, a `local-overlap` or a `conflict`. Every
 request and answer is declared in `zirc-core` (`crates/zirc-core/src/ipc.rs`), which is
 the list to go by.
 
-A request that posts or emits says which channel with `to`: `{"kind": "agents"}` (the
+A request that posts or emits says which room with `to`: `{"kind": "agents"}` (the
 default), `{"kind": "org"}`, or `{"kind": "topic", "name": "ops"}`. For example:
 
 ```json
@@ -96,11 +96,11 @@ default), `{"kind": "org"}`, or `{"kind": "topic", "name": "ops"}`. For example:
  "data": {"env": "prod"}, "text": "deployed to prod", "to": {"kind": "agents"}}
 ```
 
-`read` asks for the latest `limit` messages of a `target`, a channel or a nick, from the
+`read` asks for the latest `limit` messages of a `target`, a room or a nick, from the
 server's history, and is answered with `messages`: deliveries, oldest first, each with its
 `id`. `trim` removes one, by `target` and `id`, with an optional `reason`, and waits for the
 server: `done` once it's trimmed, or an `error` saying why not, such as a message this
-machine didn't send in a channel it doesn't operate. It removes the message from the server's history, and from Zirc's apps and other IRC
+machine didn't send in a room it doesn't operate. It removes the message from the server's history, and from Zirc's apps and other IRC
 clients that support removing messages (`draft/message-redaction`), whoever's screen
 it's on. A plain IRC client that already showed it keeps its copy, and whatever anyone copied
 stays: change a leaked secret anyway.
@@ -174,7 +174,7 @@ message however often it's given, with whose message it is, its kind (`person`, 
 `issue` or `other`, the JSON's `.on.kind`), its text and its id. A hint for each kind,
 `reaction.<kind>`, says what to do, and a hint's `when = { emoji = "👀" }` makes one for that
 emoji alone. The wait lasts a day from when it was said or last woke the session; `--drop`
-ends it. `zirc post --reply-to <id>` answers under the message, in its channel:
+ends it. `zirc post --reply-to <id>` answers under the message, in its room:
 
 ```bash
 zirc wait-for --session cc-1 --reaction :eyes:

@@ -248,7 +248,7 @@ pub(crate) const LANDING_REFUSED: &str = "not posted: CI already says what lande
 
 /// Whether `text` reports a landing as CI does: it says something landed or was queued, and
 /// names the commit or build. In #monorepo/agents 43% of lines did, each a copy of a line CI
-/// had already said (the channel analysis, 6 Nov 2026). A build that failed isn't one: a post
+/// had already said (the room analysis, 6 Nov 2026). A build that failed isn't one: a post
 /// about it is asking for help or saying whose it is.
 pub(crate) fn reports_a_landing(text: &str) -> bool {
     let lower = text.to_lowercase();
@@ -288,7 +288,7 @@ pub(crate) async fn clashes_here(
 }
 
 /// [`clashes_here`], and whether anyone besides `session` is on `paths`: `None` outside a
-/// watched repository, or one whose channel zircd doesn't know yet.
+/// watched repository, or one whose room zircd doesn't know yet.
 async fn clashes_found(
     socket: &Path,
     session: &str,
@@ -387,7 +387,7 @@ pub(crate) fn print_posted(response: Response, out: &mut impl Write) -> Result<(
     }
 }
 
-/// "posted to #zirc/login", from zircd's answer naming the channel.
+/// "posted to #zirc/login", from zircd's answer naming the room.
 pub(crate) fn print_channel(response: Response, done: &str, out: &mut impl Write) -> Result<()> {
     let Response::Channel { channel, link } = response else {
         return Err(crate::client::unexpected());
@@ -430,7 +430,7 @@ pub(crate) struct PostArgs {
     pub(crate) app: Option<String>,
     /// Post it even with a line over 200 characters, or three clauses chained with
     /// semicolons, which zirc post otherwise refuses as hard to read; or to the repository's
-    /// channel (--to repo) from an agent session, when it isn't for a person.
+    /// room (--to repo) from an agent session, when it isn't for a person.
     #[arg(long)]
     pub(crate) force: bool,
     /// Reach every session that hears it, as a broadcast: each reads it with its next
@@ -439,7 +439,7 @@ pub(crate) struct PostArgs {
     #[arg(long)]
     pub(crate) everyone: bool,
     /// Reply to a message, by the id zirc watch shows ([id 01jbx7ab]): it's said in the
-    /// channel that message was, as a reply apps show under it, whatever --to says.
+    /// room that message was, as a reply apps show under it, whatever --to says.
     #[arg(long, value_name = "ID", conflicts_with_all = ["to", "topic", "everyone"])]
     pub(crate) reply_to: Option<String>,
     #[command(flatten)]
@@ -555,7 +555,7 @@ pub(crate) struct ClashesArgs {
 // `zirc thinking`'s arguments: their doc comments are its --help.
 #[derive(Debug, Args)]
 pub(crate) struct ThinkingArgs {
-    /// Whom to: a person's nick, or a channel.
+    /// Whom to: a person's nick, or a room.
     #[arg(long)]
     pub(crate) to: String,
     /// How long at most, such as 90s or 5m: 2m unless said.
@@ -572,7 +572,7 @@ pub(crate) struct ThinkingArgs {
 // `zirc trim`'s arguments: their doc comments are its --help.
 #[derive(Debug, Args)]
 pub(crate) struct TrimArgs {
-    /// The channel, or the nick of the private conversation, it was sent to.
+    /// The room, or the nick of the private conversation, it was sent to.
     pub(crate) target: String,
     /// The message's id, from `zirc search` or `zirc watch --json`.
     #[arg(required_unless_present = "last")]

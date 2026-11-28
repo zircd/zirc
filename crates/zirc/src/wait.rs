@@ -22,7 +22,7 @@ use crate::lines::{line, one_line};
 use crate::repo::repo_here;
 use crate::watch::{ONCE_REWATCH_WAIT, orphaned, rewatch};
 
-/// How many of a channel's newest messages a wait reads back.
+/// How many of a room's newest messages a wait reads back.
 const READ_BACK: usize = 500;
 
 #[derive(Debug, Subcommand)]
@@ -127,7 +127,7 @@ pub(crate) async fn wait(
     let cwd = here(how.repo)?;
     let cwd = cwd.canonicalize().unwrap_or(cwd);
     let repo = repo_here(&repos, &cwd)
-        .context("run it in a repository zirc watches: CI says these in its channels")?;
+        .context("run it in a repository zirc watches: CI says these in its rooms")?;
     let org = how.org.name.or_else(|| repo.org.clone());
     // What a watch says under a message, said under one that ends the wait too: printed bare,
     // an agent took its person's "stop" for text injected into a tool's output and kept going
@@ -492,7 +492,7 @@ impl Place<'_> {
     }
 
     /// How what was said here since `since` ends the wait for `condition`, if it does:
-    /// every channel's messages, oldest first, as [`Condition::read_back`] reads them; for a
+    /// every room's messages, oldest first, as [`Condition::read_back`] reads them; for a
     /// state, how it stands now, whenever that was said.
     async fn read_back(
         &self,

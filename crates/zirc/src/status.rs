@@ -33,7 +33,7 @@ pub(crate) async fn status(
             if let Some(nick) = &status.nick {
                 writeln!(out, "nick {nick}")?;
             }
-            writeln!(out, "channels {}", channels(&status.channels))?;
+            writeln!(out, "rooms {}", channels(&status.channels))?;
         }
         // Signed in to several organisations: a line for each.
         for org in &status.orgs {
@@ -47,7 +47,7 @@ pub(crate) async fn status(
             if let Some(problem) = &org.problem {
                 writeln!(out, "{}: {problem}", org.name)?;
             }
-            writeln!(out, "{}: channels {}", org.name, channels(&org.channels))?;
+            writeln!(out, "{}: rooms {}", org.name, channels(&org.channels))?;
         }
         for line in stuck_channelless(socket, &status).await {
             writeln!(out, "{line}")?;
@@ -82,7 +82,7 @@ pub(crate) async fn status(
     Ok(())
 }
 
-/// How long a connection may be in no channels before it's said: a zircd that's just
+/// How long a connection may be in no rooms before it's said: a zircd that's just
 /// connected is still joining them, and one the server refused tries again within 10 s.
 pub(crate) const JOINING: Duration = Duration::from_secs(12);
 
@@ -104,13 +104,13 @@ pub(crate) async fn stuck_channelless(socket: &Path, status: &ipc::Status) -> Ve
     lines
 }
 
-/// A loud line for each organisation that's connected but in no channels while repositories
+/// A loud line for each organisation that's connected but in no rooms while repositories
 /// are watched there: posts fail and watches hear nothing until zircd gets back in.
 pub(crate) fn channelless(status: &ipc::Status, repos: &[Repo]) -> Vec<String> {
     let line = |org: Option<&str>| {
         let to = org.map(|org| format!(" to {org}")).unwrap_or_default();
         format!(
-            "{PROGRAM}: connected{to}, but in no channels, so posts fail and watches hear nothing; \
+            "{PROGRAM}: connected{to}, but in no rooms, so posts fail and watches hear nothing; \
              zircd keeps trying (see ~/.zirc/zircd.log), and restarting it may help"
         )
     };
@@ -142,7 +142,7 @@ pub(crate) fn state(connected: bool, problem: Option<&String>) -> &'static str {
     }
 }
 
-/// Channels as `zirc status` lists them.
+/// Rooms as `zirc status` lists them.
 pub(crate) fn channels(channels: &[String]) -> String {
     if channels.is_empty() {
         "none".to_owned()
@@ -321,7 +321,7 @@ mod tests {
         let said = channelless(&status(&[]), &[repo]);
         assert_eq!(said.len(), 1);
         assert!(
-            said[0].starts_with("zirc: connected, but in no channels"),
+            said[0].starts_with("zirc: connected, but in no rooms"),
             "{}",
             said[0]
         );

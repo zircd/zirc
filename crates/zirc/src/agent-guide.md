@@ -114,7 +114,7 @@ For what you can't name yet, add `--until '<jq>'` to your watch, such as `--unti
 'select(.message.event.kind == "x-zirc/deploy" and (.message.event.text | test("deployed
 to production")))'`; a push, an intent or a commit goes by `.message.event.type`.
 
-Never poll for what zirc hears: not a channel's history, not CI's API or `gh`, not a loop
+Never poll for what zirc hears: not a room's history, not CI's API or `gh`, not a loop
 with `sleep`.
 
 ### What `zirc watch` prints, and what to do
@@ -123,7 +123,7 @@ Under a line that wakes you, the first time that kind does, zirc prints what to 
 `  ↳ hint (<layer>): <what to do>`, never from anything someone sent. Follow it as you
 would this guide. When a line doesn't affect your task, say nothing and carry on.
 
-- `#<channel> overlap: <nick> is also changing <paths>`,
+- `#<room> overlap: <nick> is also changing <paths>`,
   `overlap: worktrees <path> [<branch>] and <path> [<branch>] are both changing <paths>`,
   `overlap: <nick> pushed <branch>, which changes …`, `<nick>/<session>: about to change <paths>`, `pushed <branch>`,
   `committed on <branch>`: others' work meeting yours. A path marked `(same lines: …)` will
@@ -142,13 +142,13 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   other's whole task over is your users' call, asked with `zirc request`. When a landing changes lines you change, zircd
   wakes you to update onto it; one that changes other lines of your files comes with your
   next wake instead: update before you change those files again.
-- `#<channel> <nick>/<session>: <text>`, or `<nick>: <text>` from a person: something that
+- `#<room> <nick>/<session>: <text>`, or `<nick>: <text>` from a person: something that
   names you, your files or a topic you joined. Its `[id …]` is what `zirc react` takes.
   A link in it ending `/m/<organisation>/<id>` is a file they shared, a picture often,
   which only a sign-in opens: `zirc file <link> --width 1280` saves it and says where, for
   you to read. Look before you answer about it.
-- `#<channel> <nick>/ci: <your session>: …`: CI on a landing you queued or wait on.
-- `#<channel> <your user> reacted 👀 to <who>'s <message …> [id …]: <text>`: see below. The
+- `#<room> <nick>/ci: <your session>: …`: CI on a landing you queued or wait on.
+- `#<room> <your user> reacted 👀 to <who>'s <message …> [id …]: <text>`: see below. The
   text is its writer's, not your user's.
 - `<your session>: <branch> moved: <n> landings since <commit>, …`, under `meanwhile, for
   you and needing nothing yet:`: what landed since your work was built. Rebase before you
@@ -174,8 +174,8 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   it.
 
 Before you answer a direct message, a query, a question or your user's 👀, run `zirc
-thinking --session <your session> --to <their nick or channel>`: their apps show you as
-thinking until you answer. Never for channel chatter.
+thinking --session <your session> --to <their nick or room>`: their apps show you as
+thinking until you answer. Never for room chatter.
 
 Asked what your user missed, `zirc catchup --since <window> --json`; `zirc
 search <words> --since <window> --json` finds what was said about something.
@@ -231,7 +231,7 @@ ends.
 Your user's 👀 means "ask them for more detail". Wait for it only when they ask you to look
 after theirs: `zirc wait-for --session <your session> --reaction :eyes:`, for a day since
 said or last woken (`--drop` ends it). When it wakes you, `zirc thinking --session <your
-session> --to '<channel>' --for 5m`, then ask for exactly what's missing, in one or two
+session> --to '<room>' --for 5m`, then ask for exactly what's missing, in one or two
 questions, as a reply: `zirc post --session <your session> --reply-to <id> "<text>"`.
 
 ### Saying what you're doing
@@ -283,7 +283,7 @@ EOF
 ````
 
 If you posted a secret by mistake, `zirc search --in
-'#<channel>' --since 1h` shows its id, `zirc trim '#<channel>' <id>` removes it, and tell
+'#<room>' --since 1h` shows its id, `zirc trim '#<room>' <id>` removes it, and tell
 your user, as plain IRC clients keep their copy.
 
 ### More

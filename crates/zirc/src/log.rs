@@ -16,7 +16,7 @@ const MOST: usize = 10_000;
 
 #[derive(Debug, Args)]
 pub struct LogArgs {
-    /// Text the lines must have, such as a nick, a channel or a word.
+    /// Text the lines must have, such as a nick, a room or a word.
     text: Vec<String>,
     /// How far back: minutes, hours, days, weeks or months, such as 30m, 12h, 3d, 2w or 1mo.
     /// The log keeps 30 days.

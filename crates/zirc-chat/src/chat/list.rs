@@ -40,7 +40,7 @@ pub struct ShowChoice {
 pub const SHOW_LABEL: &str = "Show";
 
 /// Which part of the sidebar a conversation is in: every app's sidebar shows one at a time,
-/// under a `Channels | Messages` switch ([`Chat::tab`]), as Discord keeps a server's channels
+/// under a `Rooms | Messages` switch ([`Chat::tab`]), as Discord keeps a server's channels
 /// apart from the direct messages. [`SidebarSection::of`] tells them apart by name alone.
 /// Agent sessions and machines' threads are direct messages, among people's (the user's
 /// choice, 15 Nov 2026).
@@ -58,7 +58,7 @@ pub enum SidebarSection {
     Direct,
 }
 
-/// One half of the sidebar's `Channels | Messages` switch, as every app draws it
+/// One half of the sidebar's `Rooms | Messages` switch, as every app draws it
 /// ([`Chat::tabs`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +66,7 @@ pub enum SidebarSection {
 pub struct SidebarTab {
     /// The section it shows, which [`Chat::set_tab`] takes.
     pub section: SidebarSection,
-    /// What it says: `Channels`, `Messages`.
+    /// What it says: `Rooms`, `Messages`.
     pub label: String,
     /// Whether it's the one shown.
     pub chosen: bool,
@@ -99,12 +99,12 @@ impl SidebarSection {
     /// Each, in the order the switch shows them.
     pub const ALL: [Self; 2] = [Self::Channels, Self::Direct];
 
-    /// What its switch says, in every app: `Channels`, `Messages`. Where the sidebar is too
+    /// What its switch says, in every app: `Rooms`, `Messages`. Where the sidebar is too
     /// narrow for the words, apps draw each one's icon: `#`, a speech bubble.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Channels => "Channels",
+            Self::Channels => "Rooms",
             Self::Direct => super::labels::MESSAGES,
         }
     }
@@ -1226,14 +1226,14 @@ pub enum Shelf {
 }
 
 impl Shelf {
-    /// The part's name, as every app heads it: `Starred`, `Channels`, `Direct messages`.
+    /// The part's name, as every app heads it: `Starred`, `Rooms`, `Direct messages`.
     /// Where room is short, such as a tab bar, direct messages are what the sidebar's switch
     /// says, [`SidebarSection::label`].
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Starred => "Starred",
-            Self::Channels => "Channels",
+            Self::Channels => "Rooms",
             Self::Direct => "Direct messages",
         }
     }

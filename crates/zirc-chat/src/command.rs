@@ -84,25 +84,24 @@ pub mod said {
     use super::Command;
 
     /// What's typed where nobody can be written to: the server's own conversation.
-    pub const NOT_A_CONVERSATION: &str =
-        "this isn't a conversation: /join a channel or /msg someone";
+    pub const NOT_A_CONVERSATION: &str = "this isn't a conversation: /join a room or /msg someone";
     /// What's typed in the Server channel that isn't an IRC line, such as nothing but tags.
     pub const NOT_A_LINE: &str =
-        "the Server channel sends IRC lines as they are: PRIVMSG NickServ :HELP";
+        "the Server room sends IRC lines as they are: PRIVMSG NickServ :HELP";
     /// What's typed where nobody reads it, when the conversation says nothing of its own.
     pub const TAKES_NO_MESSAGES: &str = "this conversation takes no messages";
     /// What's typed in a channel we aren't in.
-    pub const JOIN_FIRST: &str = "join a channel first";
+    pub const JOIN_FIRST: &str = "join a room first";
     /// `/invite` outside a group.
     pub const NOT_A_GROUP: &str = "/invite adds people to a group: start one with /group";
     /// `/invite` alone.
     pub const INVITE_NEEDS: &str = "/invite needs a nick";
     /// `/part` alone outside a channel.
-    pub const PART_NEEDS: &str = "/part from a channel, or name one";
+    pub const PART_NEEDS: &str = "/part from a room, or name one";
     /// `/topic` alone in a channel with none.
     pub const NO_TOPIC: &str = "no topic";
     /// `/topic text` outside a channel.
-    pub const TOPIC_FOR_CHANNELS: &str = "/topic is for channels";
+    pub const TOPIC_FOR_CHANNELS: &str = "/topic is for rooms";
     /// `/react` with nothing said yet.
     pub const NOTHING_TO_REACT: &str = "nothing here to react to yet";
     /// `/reply` with nothing said yet.
@@ -194,7 +193,7 @@ pub fn parse(input: &str) -> Result<Command, Unread> {
                 })
                 .collect();
             if channels.is_empty() {
-                Err(needs("a channel"))
+                Err(needs("a room"))
             } else {
                 Ok(Command::Join(channels))
             }
@@ -306,7 +305,7 @@ mod tests {
             parse("/msg bob"),
             Err("/msg needs a nick and a message".into())
         );
-        assert_eq!(parse("/join"), Err("/join needs a channel".into()));
+        assert_eq!(parse("/join"), Err("/join needs a room".into()));
         assert_eq!(
             parse("/frobnicate"),
             Err(Unread::Unknown("frobnicate".into()))

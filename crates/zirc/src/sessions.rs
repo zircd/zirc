@@ -62,10 +62,10 @@ pub(crate) async fn who_by_branch(
     Ok(())
 }
 
-/// How many of a channel's newest messages `zirc who --owns` reads for who changed a path.
+/// How many of a room's newest messages `zirc who --owns` reads for who changed a path.
 pub(crate) const OWNS_HISTORY: usize = 500;
 
-/// `zirc who --owns`: who works on `path`, in each of this machine's repositories' channels
+/// `zirc who --owns`: who works on `path`, in each of this machine's repositories' rooms
 /// where anyone does ([`zirc_core::owners`]).
 pub(crate) async fn who_owns(
     socket: &Path,
@@ -206,7 +206,7 @@ pub(crate) fn wakes_text(counts: &[ipc::WakeCount], days: u32) -> String {
     text
 }
 
-/// `zirc who` for reading, compact enough for an agent's context: per channel, each
+/// `zirc who` for reading, compact enough for an agent's context: per room, each
 /// machine's changes by branch, what sessions are about to change and have taken on, and
 /// what's landed lately. Long lists of paths are cut; `--json` has them all.
 pub(crate) fn who_text(channels: &[ChannelPresence], now: u64) -> String {
@@ -498,7 +498,7 @@ pub(crate) struct WhoArgs {
     pub(crate) session: Option<String>,
     /// Only who works on this path, such as oss/apps/mac, relative to the
     /// repository: those changing it or about to, then those whose commits changed it
-    /// in the channel's newest 500 messages, most first. Ask them about it.
+    /// in the room's newest 500 messages, most first. Ask them about it.
     #[arg(long, value_name = "PATH", hide = true, conflicts_with = "paths")]
     pub(crate) owns: Option<String>,
     /// Print JSON instead of text.
@@ -731,7 +731,7 @@ pub(crate) async fn wakes(socket: &Path, args: WakesArgs, out: &mut impl Write) 
 }
 
 impl WhoArgs {
-    /// Whether it lists who's working on what, by channel, for a person to read.
+    /// Whether it lists who's working on what, by room, for a person to read.
     pub(crate) fn lists(&self) -> bool {
         self.paths.is_empty() && self.owns.is_none() && !self.json
     }

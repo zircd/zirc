@@ -115,7 +115,7 @@ fn reason(why: Why) -> &'static str {
         Why::Topic => "a post in a topic it joined",
         Why::Landing => "a landing that changes its files",
         Why::StackedOn => "a push built on its branch",
-        Why::Channel => "a post in a channel it watches",
+        Why::Channel => "a post in a room it watches",
         Why::Decision => "a decision",
         Why::Reacted => "a reaction to its message",
         Why::Awaited => "CI on what it waits for",

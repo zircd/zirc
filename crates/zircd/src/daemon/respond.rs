@@ -407,7 +407,7 @@ impl Daemon {
         {
             anyhow::ensure!(
                 sealed.is_empty(),
-                "a note to one session can't hold sealed parts: post them in a channel"
+                "a note to one session can't hold sealed parts: post them in a room"
             );
             let to = self.note_to(&session, &address, &said)?;
             return Ok(Response::Noted { to });

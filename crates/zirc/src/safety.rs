@@ -22,8 +22,8 @@ pub struct ReportArgs {
     /// A message to report instead of the person, by the id `zirc search` shows. Needs --in.
     #[arg(long, value_name = "ID", requires = "channel")]
     message: Option<String>,
-    /// The channel the message is in, or for a direct message the other person's nick.
-    #[arg(long = "in", value_name = "CHANNEL", requires = "message")]
+    /// The room the message is in, or for a direct message the other person's nick.
+    #[arg(long = "in", value_name = "ROOM", requires = "message")]
     channel: Option<String>,
     /// What to add, at most 500 characters.
     #[arg(long)]

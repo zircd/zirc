@@ -37,7 +37,7 @@ pub(crate) enum RepoCommand {
     },
     /// Say whether this machine watches the repository here, or at PATH.
     ///
-    /// And in which channel: an agent's first check, which fails when it isn't. With
+    /// And in which room: an agent's first check, which fails when it isn't. With
     /// `--session`, a watched one is also added for that session, as `zirc repo add
     /// --session` does: one command to start a session with.
     Here {
@@ -48,7 +48,7 @@ pub(crate) enum RepoCommand {
         #[arg(long)]
         session: Option<String>,
     },
-    /// List the repositories being watched and their channels.
+    /// List the repositories being watched and their rooms.
     List {
         /// Print JSON instead of text.
         #[arg(long)]
@@ -181,7 +181,7 @@ pub(crate) fn for_agents(root: &Path) -> Vec<String> {
 }
 
 /// `zirc repo here`: the watched repository `path` is in, directly or as a worktree of
-/// one, and its channel; an error when there's none, so an agent's first check can tell.
+/// one, and its room; an error when there's none, so an agent's first check can tell.
 /// What it answers is its organisation, on a machine signed in to several.
 async fn here_watched(socket: &Path, path: &Path, out: &mut impl Write) -> Result<Option<String>> {
     let Response::Repos { repos } = ask_in(socket, None, Request::RepoList).await? else {

@@ -1039,7 +1039,7 @@ pub struct Design {
     pub ui_fallback: String,
     /// The type scale.
     pub text: TextScale,
-    /// How section labels are written: `none`, sentence case, "Channels".
+    /// How section labels are written: `none`, sentence case, "Rooms".
     pub section_label_case: String,
     /// How tags are written: `uppercase`, "APP".
     pub tag_case: String,
@@ -1116,7 +1116,7 @@ pub struct TextScale {
     pub secondary: TextStyle,
     /// Times and small print.
     pub caption: TextStyle,
-    /// A section's label, "Channels", in [`Design::section_label_case`].
+    /// A section's label, "Rooms", in [`Design::section_label_case`].
     pub section_label: TextStyle,
     /// A tag, "APP", in [`Design::tag_case`].
     pub tag: TextStyle,

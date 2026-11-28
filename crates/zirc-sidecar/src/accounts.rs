@@ -939,12 +939,12 @@ const SAYS: usize = 4;
 /// Tells #general, if there is one, who may now read what, when an owner changes it.
 async fn announce(ergo: &Ergo, visibility: Visibility) {
     let covers = match visibility {
-        Visibility::Participant => "their own channels and direct messages only",
+        Visibility::Participant => "their own rooms and direct messages only",
         Visibility::Channels => {
-            "every channel on this server, private ones too; direct messages stay with the people in them"
+            "every room on this server, private ones too; direct messages stay with the people in them"
         }
         Visibility::Everything => {
-            "every channel and every direct message on this server, between anyone"
+            "every room and every direct message on this server, between anyone"
         }
     };
     let text = format!(
@@ -1622,7 +1622,7 @@ async fn remove_message(State(ergo): State<Arc<Ergo>>, Path(msgid): Path<String>
                 return error(
                     StatusCode::NOT_FOUND,
                     "not-found",
-                    "no channel message has that id",
+                    "no room message has that id",
                 );
             }
             Ok(Err(failure)) => return history_failed(failure),
@@ -1648,7 +1648,7 @@ async fn remove_message(State(ergo): State<Arc<Ergo>>, Path(msgid): Path<String>
             return error(
                 StatusCode::NOT_FOUND,
                 "not-found",
-                "no channel message has that id",
+                "no room message has that id",
             );
         }
         Err(failure) => return ergo_failed(failure),

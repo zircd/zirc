@@ -27,7 +27,7 @@ const PAGE: usize = 200;
 pub struct SearchArgs {
     /// Text the messages must have.
     text: Vec<String>,
-    /// Only in this channel, or direct messages with this person's account.
+    /// Only in this room, or direct messages with this person's account.
     #[arg(long = "in", value_name = "CONVERSATION")]
     conversation: Option<String>,
     /// Only what this account or nick said.
@@ -231,7 +231,7 @@ async fn from_team(
 
 /// What `args` finds in one conversation from `since` to `until`, from this machine's own
 /// server through zircd: for a machine not signed in through zirc.dev, which reads only the
-/// channels and private conversations its connection is in.
+/// rooms and private conversations its connection is in.
 async fn from_zircd(
     socket: &Path,
     args: &SearchArgs,
@@ -320,9 +320,9 @@ pub(super) async fn read_page(team: &Team, query: &HistoryQuery) -> Result<Histo
 /// What a policy lets people read, in words.
 fn policy(policy: &str) -> &str {
     match policy {
-        "channels" => "every channel",
-        "everything" => "every channel and everyone's direct messages",
-        _ => "the channels they're in and their own direct messages",
+        "channels" => "every room",
+        "everything" => "every room and everyone's direct messages",
+        _ => "the rooms they're in and their own direct messages",
     }
 }
 

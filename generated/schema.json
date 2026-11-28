@@ -1746,7 +1746,7 @@
         {
           "type": "string",
           "const": "channel",
-          "description": "Said in a channel the watch was asked to print all of (`zirc watch --channel`)."
+          "description": "Said in a channel the watch was asked to print all of (`zirc watch --room`)."
         },
         {
           "type": "string",

@@ -17,7 +17,7 @@ pub const APPS_SECTION: &str = "Apps";
 pub const PEOPLE_SECTION: &str = "People";
 
 /// What the channel browser says when there's no channel left to join.
-pub const NO_OTHER_CHANNELS: &str = "No other channels to join";
+pub const NO_OTHER_CHANNELS: &str = "No other rooms to join";
 
 /// What marks a post addressed to an agent session, before its name: `→ zirc-chat …`.
 pub const TO_MARK: &str = "→";
@@ -429,6 +429,6 @@ mod tests {
     #[test]
     fn names_the_apps_part_and_the_browser_as_every_app_does() {
         assert_eq!(APPS_SECTION, "Apps");
-        assert_eq!(NO_OTHER_CHANNELS, "No other channels to join");
+        assert_eq!(NO_OTHER_CHANNELS, "No other rooms to join");
     }
 }

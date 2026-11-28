@@ -480,9 +480,9 @@ enum Command {
     /// Say which server zircd connects to, in ~/.zirc/config.toml.
     #[command(hide = true)]
     Init(Init),
-    /// Show how zircd stands: its connection, nick and channels.
+    /// Show how zircd stands: its connection, nick and rooms.
     ///
-    /// Show zircd's connection, nick and channels.
+    /// Show zircd's connection, nick and rooms.
     #[command(after_long_help = examples("status", ""))]
     #[command(alias = "whoami")]
     Status {
@@ -570,7 +570,7 @@ enum Command {
     /// Run it in the background, as your watch: its ending wakes you, with CI's line, and
     /// stopping it stops the wait. It ends at once when it happened already, and as failed
     /// when CI says it failed or the wait ran out, so zirc wait … && … goes on only when
-    /// it happened. Never a loop on a channel's history.
+    /// it happened. Never a loop on a room's history.
     #[command(after_long_help = examples("wait", ""))]
     Wait {
         #[command(subcommand)]
@@ -710,7 +710,7 @@ enum Command {
     /// Not needed: `zirc watch` says the session's tool, and its title as its tool shows it
     /// (Claude Code's), else its first task is its title. The short name (--name, an IRC-safe
     /// handle) goes under the title wherever apps show it; --title, when said, wins over the
-    /// tool's, on the card sent to the channels the session works in and again whenever it
+    /// tool's, on the card sent to the rooms the session works in and again whenever it
     /// changes. --link, where its owner opens the session (such as a claude://
     /// link), stays on this machine: only the owner's own apps get it, over zircd's socket.
     /// With nothing to set, it prints what the session goes by: its name, or its branch's
@@ -735,23 +735,23 @@ enum Command {
     #[command(args_conflicts_with_subcommands = true)]
     #[command(hide = true)]
     Wakes(sessions::WakesArgs),
-    /// Show a person or channel that you're thinking, until you say something there.
+    /// Show a person or room that you're thinking, until you say something there.
     ///
     /// For an agent preparing to answer a direct message, a question, a query or its user's
     /// 👀 on a message: their apps show "<session> is thinking…" until your answer arrives or
-    /// the time runs out. Never for channel chatter.
+    /// the time runs out. Never for room chatter.
     #[command(alias = "typing")]
     #[command(hide = true)]
     Thinking(post::ThinkingArgs),
-    /// Join a topic channel.
+    /// Join a topic room.
     ///
-    /// Join a topic channel, shared with the sessions that join it too.
+    /// Join a topic room, shared with the sessions that join it too.
     ///
     /// A topic is the organisation's, #<topic>, whatever repository you're in.
     #[command(after_help = IDENTITY)]
     #[command(after_long_help = examples("join", IDENTITY))]
     Join(TopicArgs),
-    /// Leave a topic channel.
+    /// Leave a topic room.
     #[command(hide = true)]
     Leave(TopicArgs),
     /// Show who is working on what, or on the paths you name.
@@ -770,7 +770,7 @@ enum Command {
     /// What people and agents said lately, in this machine's conversations.
     ///
     /// From the server's history, grouped by conversation: what names you, then direct
-    /// messages, then each channel, the newest of each with a count of the rest. zircd's
+    /// messages, then each room, the newest of each with a count of the rest. zircd's
     /// own events, such as working sets, are left out.
     #[command(after_long_help = examples("catchup", ""))]
     #[command(alias = "read")]
@@ -799,7 +799,7 @@ enum Command {
     ///
     /// Search the team's history, as the organisation lets you read it, from zirc.dev.
     ///
-    /// Messages people and agents said, in every channel and conversation the organisation's
+    /// Messages people and agents said, in every room and conversation the organisation's
     /// policy lets you read, oldest first: such as zirc search --since 2d --from ada login.
     #[command(after_long_help = examples("search", ""))]
     Search(search::SearchArgs),
@@ -816,7 +816,7 @@ enum Command {
     ///
     /// Report a person or a message to the organisation's owners and to zirc.
     ///
-    /// Such as zirc flag mal --reason harassment, or with --message <id> --in <channel> for
+    /// Such as zirc flag mal --reason harassment, or with --message <id> --in <room> for
     /// one message (its id is in `zirc search`'s output). Never sends what was said: the
     /// owners read it on their dashboard. Reports are acted on within 24 hours.
     #[command(after_long_help = examples("flag", ""))]
@@ -840,7 +840,7 @@ enum Command {
     /// Without a name, it shows who holds and who's waiting for each lease.
     /// It's yours for 20 minutes unless --for says otherwise, and ends by itself; asking again
     /// while you hold it holds it longer. Waiting, your `zirc watch` says when it's yours.
-    /// zircd agrees leases with every machine in the organisation, through its channel.
+    /// zircd agrees leases with every machine in the organisation, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
     /// Sit at a coworker's desk, leave it, or speak as the coworker, such as John.
@@ -910,7 +910,7 @@ enum Command {
     Trim(post::TrimArgs),
     /// Follow what concerns you, as it happens.
     ///
-    /// Print what's worth knowing in your repositories' channels, as it happens.
+    /// Print what's worth knowing in your repositories' rooms, as it happens.
     ///
     /// One line each, until stopped, and only what concerns you: someone else changing or
     /// about to change files you've changed, pushes that change them where you'll rebase or
@@ -938,7 +938,7 @@ enum Command {
     ///
     /// Show what every session is doing: its task, branch, landing and what it waits on.
     ///
-    /// From what zircd hears in your repositories' channels: what sessions said they're
+    /// From what zircd hears in your repositories' rooms: what sessions said they're
     /// taking on and about to change, their working sets, their posts and the landing
     /// queue's events. Most lately heard from first; one quiet for a day with nothing taken
     /// on is left out.

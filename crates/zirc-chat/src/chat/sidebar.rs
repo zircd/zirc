@@ -7,7 +7,7 @@
 //! The parts, in order: Starred (anything starred, there alone); Channels (each channel with
 //! its rooms under it); Direct
 //! messages (people, groups, agent sessions and machines' own threads, newest first; an
-//! agent session that ended and went quiet isn't listed, till it's opened). A part with nothing in it is left out. The Server channel, Browse channels and New channel have no rows: Jump to
+//! agent session that ended and went quiet isn't listed, till it's opened). A part with nothing in it is left out. The Server channel, Browse rooms and New room have no rows: Jump to
 //! finds the first two, and every app's + makes a channel (the user's choices, 19 Nov 2026).
 
 use std::collections::HashMap;
@@ -77,7 +77,7 @@ pub enum UnderKind {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum ListKind {
-    /// A part's heading, `Channels`: pressing it folds the part away or opens it
+    /// A part's heading, `Rooms`: pressing it folds the part away or opens it
     /// ([`Chat::set_collapsed`]).
     Heading,
     /// A conversation: a repository's channel, a starred room, or a direct message.

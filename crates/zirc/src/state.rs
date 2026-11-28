@@ -310,7 +310,7 @@ pub(super) async fn read(socket: &Path, org: Option<&str>, limit: usize) -> Resu
         .collect())
 }
 
-/// The channel of the watched repository this is run in, if it's in one.
+/// The room of the watched repository this is run in, if it's in one.
 pub(super) async fn repo_here(socket: &Path) -> Option<String> {
     let cwd = here(None).ok()?;
     let Ok(Response::Repos { repos }) = ask(socket, Request::RepoList).await else {

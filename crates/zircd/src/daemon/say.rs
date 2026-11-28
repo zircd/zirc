@@ -473,9 +473,8 @@ impl Daemon {
         let web = self
             .web()
             .with_context(|| format!("{} has no web app to link to", self.org.name))?;
-        zirc_proto::link::conversation_link(&web, &self.org.name, target, Some(id)).with_context(
-            || format!("{target} isn't a channel: only channels' messages have links"),
-        )
+        zirc_proto::link::conversation_link(&web, &self.org.name, target, Some(id))
+            .with_context(|| format!("{target} isn't a room: only rooms' messages have links"))
     }
 
     /// The message `which` names, as heard lately or as its asker says.
@@ -513,7 +512,7 @@ impl Daemon {
     pub(super) fn start_typing(&mut self, session: String, to: &str, seconds: u64) -> Result<()> {
         anyhow::ensure!(
             is_nick(to) || (to.starts_with('#') && !to.contains([',', ' '])),
-            "{to:?} isn't a person's nick or a channel"
+            "{to:?} isn't a person's nick or a room"
         );
         self.send_typing(&session, to, "active")?;
         let now = self.clock.now();

@@ -71,7 +71,7 @@ impl Daemon {
                 said.id
             ),
             Opened::Failed => anyhow::bail!(
-                "{}'s part {part} couldn't be opened: it was changed, or moved to another channel",
+                "{}'s part {part} couldn't be opened: it was changed, or moved to another room",
                 said.id
             ),
         }

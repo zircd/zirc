@@ -21,7 +21,7 @@ pub const REPORT_EXPLAINED: &str = "The organisation's owners and zirc are told 
     and act on it within 24 hours. They aren't told it was you.";
 
 /// What the list of people blocked says over it: what blocking does.
-pub const BLOCKING_EXPLAINED: &str = "You don't see what they say, in channels or direct \
+pub const BLOCKING_EXPLAINED: &str = "You don't see what they say, in rooms or direct \
     messages, nor hear about it. They aren't told. Block someone from their card, where you \
     can also report them.";
 

@@ -33,7 +33,7 @@ fn lead(code: &str, line: &str, at: &str) -> String {
     }
 }
 
-/// A line of `zirc who`: a channel in bold, a heading under it dim, and who an entry is of
+/// A line of `zirc who`: a room in bold, a heading under it dim, and who an entry is of
 /// in cyan.
 pub(crate) fn who(line: &str) -> String {
     let indent = line.len() - line.trim_start().len();

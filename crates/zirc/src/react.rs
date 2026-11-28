@@ -30,7 +30,7 @@ pub struct ReactArgs {
     /// React to the latest message from this nick or session instead of naming one.
     #[arg(long, value_name = "WHO")]
     last: Option<String>,
-    /// Where the message was said, a channel or a nick: needed for one zircd hasn't heard
+    /// Where the message was said, a room or a nick: needed for one zircd hasn't heard
     /// lately, such as one zirc search found.
     #[arg(long = "in", value_name = "CONVERSATION")]
     to: Option<String>,

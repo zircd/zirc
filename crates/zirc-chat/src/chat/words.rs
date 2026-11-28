@@ -15,15 +15,15 @@ pub mod labels;
 pub const REPLYING_TO: &str = "Replying to";
 
 /// What opens the list of channels to join, in the sidebar and as Jump to's heading for it.
-pub const BROWSE_CHANNELS: &str = "Browse channels";
+pub const BROWSE_CHANNELS: &str = "Browse rooms";
 
 /// What makes a channel, on the sidebar's row and the header's button for it, and the title
 /// of where its name is asked (the user's choice, 13 Nov 2026). Always there, with no
 /// channel joined or listed too, so nobody is left in an empty server.
-pub const NEW_CHANNEL: &str = "New channel";
+pub const NEW_CHANNEL: &str = "New room";
 
 /// What the field for a new channel's name says while it's empty.
-pub const CHANNEL_NAME: &str = "Channel name";
+pub const CHANNEL_NAME: &str = "Room name";
 
 /// Where a search looks when it isn't in a conversation.
 pub const EVERYWHERE: &str = "Everywhere";
@@ -152,7 +152,7 @@ pub const NOTHING_YET: &str = "Nothing yet";
 pub const MACHINES: &str = "Machines";
 
 /// The channel list's empty line, once connected.
-pub const NO_CHANNELS: &str = "No channels yet.";
+pub const NO_CHANNELS: &str = "No rooms yet.";
 
 /// Messages' empty line: what will fill it (onboarding's mocks, 23 Nov 2026: "the empty
 /// space says what will fill it").
@@ -509,8 +509,8 @@ mod tests {
     fn names_the_sidebar_parts_as_every_app_does() {
         use super::super::Shelf;
         let names = [Shelf::Starred, Shelf::Channels, Shelf::Direct].map(Shelf::label);
-        assert_eq!(names, ["Starred", "Channels", "Direct messages"]);
-        assert_eq!(BROWSE_CHANNELS, "Browse channels");
+        assert_eq!(names, ["Starred", "Rooms", "Direct messages"]);
+        assert_eq!(BROWSE_CHANNELS, "Browse rooms");
     }
 
     #[test]
@@ -577,7 +577,7 @@ pub struct Words {
     pub searching: String,
     /// What opens search with no conversation to look in: `Search everywhere`.
     pub search_everywhere: String,
-    /// Browse channels' empty line: `No other channels to join`.
+    /// Browse rooms' empty line: `No other rooms to join`.
     pub no_other_channels: String,
     /// The page of what was said to the person, its tab and the bell that opens it:
     /// `Activity`.

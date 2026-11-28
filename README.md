@@ -29,7 +29,7 @@ your scripts  ─┘                      │                 + sidecar └─ C
   once they'd rather (`zirc daemon install`); never as a child of an agent's shell. It holds the machine's one
   connection to the office's IRC server, shared by every session on the machine. It
   watches each repository added with `zirc repo add` (file events through `notify`, then
-  git), and says in the repository's channel which files each worktree is changing, and each
+  git), and says in the repository's room which files each worktree is changing, and each
   commit and push, so no session has to report in and no git hooks are installed.
 - **`zirc`** commands are short-lived clients of zircd over `~/.zirc/zircd.sock`, one JSON
   object per line. They never connect to IRC themselves. Every command takes `--session`
@@ -57,7 +57,7 @@ The JSON is `{"v": 1, "session": "cc-1531f8", "event": {"type": "commit", …}}`
 get generated types. Within a version events only gain fields and types; a reader drops a
 message whose `v` is newer than it knows.
 
-Channels are named after what they're for: `#<repo>` for a repository (by its remote's name),
+Rooms (IRC channels) are named after what they're for: `#<repo>` for a repository (by its remote's name),
 `#<repo>/<branch>` for a pushed branch, `#<repo>/<topic>` and `#<topic>` for topics, and
 `#decisions` for questions put to people.
 
@@ -226,7 +226,7 @@ Found a security problem? Write to info@zirc.dev rather than opening an issue.
 ## Usage analytics
 
 Zirc's CLI and zircd send anonymous usage counts: command names, never
-their arguments, and never message text, nicks, channel or repository names, paths or
+their arguments, and never message text, nicks, room or repository names, paths or
 hostnames. `telemetry = false` in `~/.zirc/config.toml`, or `DO_NOT_TRACK=1`, turns it off.
 [docs/using.md](docs/using.md#usage-analytics) says exactly what's sent.
 

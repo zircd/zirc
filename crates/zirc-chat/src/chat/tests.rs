@@ -2361,7 +2361,7 @@ fn the_leave_prompt_says_when_we_are_the_last_one() {
     );
     assert_eq!(
         chat.leave_prompt("#busy"),
-        "Leave #busy? You can join it again from Browse channels."
+        "Leave #busy? You can join it again from Browse rooms."
     );
     let alone = chat.leave_prompt("#alone");
     assert!(
@@ -2372,7 +2372,7 @@ fn the_leave_prompt_says_when_we_are_the_last_one() {
     // One we aren't in has no one to count: the ordinary question.
     assert_eq!(
         chat.leave_prompt("#other"),
-        "Leave #other? You can join it again from Browse channels."
+        "Leave #other? You can join it again from Browse rooms."
     );
 }
 
@@ -8062,9 +8062,9 @@ fn the_server_s_own_conversation_shown_says_to_join_a_channel() {
     assert_eq!(
         serde_json::to_value(crate::chat::NOTHING_JOINED).unwrap(),
         serde_json::json!({
-            "title": "You're not in any channel yet",
+            "title": "You're not in any room yet",
             "body": "Join one to start talking with your team.",
-            "action": "Join a channel",
+            "action": "Join a room",
         })
     );
     assert_eq!(chat.pick_a_conversation(), None);

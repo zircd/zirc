@@ -129,7 +129,7 @@ pub(crate) async fn team_key(
     Ok(())
 }
 
-/// Says in `org`'s channel that it has the new key `key`, without it, so teammates know to
+/// Says in `org`'s room that it has the new key `key`, without it, so teammates know to
 /// add it; says here if it couldn't.
 async fn tell_org(socket: &Path, org: &str, key: &Key, out: &mut impl Write) -> Result<()> {
     let request = Request::Post {
@@ -147,7 +147,7 @@ async fn tell_org(socket: &Path, org: &str, key: &Key, out: &mut impl Write) -> 
         }
         Ok(_) | Err(_) => writeln!(
             out,
-            "couldn't tell {org}'s channel there's a new key: tell your teammates yourself"
+            "couldn't tell {org}'s room there's a new key: tell your teammates yourself"
         )?,
     }
     Ok(())

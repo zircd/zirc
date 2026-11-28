@@ -54,18 +54,18 @@ pub(crate) fn duration_arg(text: &str) -> Result<u64, String> {
 /// Where a post goes, other than `#agents`.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub(crate) enum Scope {
-    /// The organisation's channel, #general.
+    /// The organisation's room, #general.
     Org,
 }
 
-/// Which channel a post or event goes to: the organisation's `#agents`, unless one of these
+/// Which room a post or event goes to: the organisation's `#agents`, unless one of these
 /// says otherwise.
 #[derive(Debug, Args)]
 pub(crate) struct Destination {
     /// The repository it's about. Defaults to the current directory.
     #[arg(long)]
     repo: Option<PathBuf>,
-    /// Post to the organisation's channel (#general) rather than #agents.
+    /// Post to the organisation's room (#general) rather than #agents.
     #[arg(long, value_enum, conflicts_with = "topic")]
     to: Option<Scope>,
     /// Post to a topic you've joined, the organisation's #<topic>.
@@ -78,7 +78,7 @@ pub(crate) struct Destination {
 }
 
 impl Destination {
-    /// The repository, and which channel.
+    /// The repository, and which room.
     pub(crate) fn target(self) -> (Option<PathBuf>, Target) {
         let target = match (self.to, self.topic) {
             (_, Some(name)) => Target::Topic { name },

@@ -45,7 +45,7 @@ impl Chat {
         channels
     }
 
-    /// Of [`Chat::browse`], those `query` names, as every app's Browse channels filters
+    /// Of [`Chat::browse`], those `query` names, as every app's Browse rooms filters
     /// them while the person types: a name or a room's own name that starts with it first,
     /// then the rest that hold it, each in [`Chat::browse`]'s order. A leading `#` and the
     /// case don't matter; an empty query is all of them.
@@ -132,7 +132,7 @@ impl Chat {
     /// Jump to for what's typed, `query`, as every app lays it out, top to bottom (the
     /// user's choice, 20 Nov 2026): `Nothing called “x”.` alone when it offers nothing (and
     /// something's typed, the user's choice, 17 Nov 2026), the
-    /// conversations it finds ([`Chat::switcher`]), Browse channels' heading only over
+    /// conversations it finds ([`Chat::switcher`]), Browse rooms' heading only over
     /// channels to join, those that `query` names ([`Chat::browse_matching`]) so that the
     /// list holds at most [`super::JUMP_ROWS`] rows, then Join or Create #name
     /// ([`Chat::join_offer`]).
@@ -261,7 +261,7 @@ impl Chat {
                 "Leave {channel}? You're the last one here, so it will be gone from the list; ask someone to invite you or join it by name with /join."
             )
         } else {
-            format!("Leave {channel}? You can join it again from Browse channels.")
+            format!("Leave {channel}? You can join it again from Browse rooms.")
         }
     }
 
@@ -600,7 +600,7 @@ pub struct JumpTo {
     /// The conversations it finds, best first ([`Chat::switcher`]), each by its title and
     /// mention badge (the user's choice, 20 Nov 2026).
     pub conversations: Vec<JumpRow>,
-    /// `Browse channels`, over [`Self::browse`]; none when there's no channel to join.
+    /// `Browse rooms`, over [`Self::browse`]; none when there's no channel to join.
     pub browse_heading: Option<String>,
     /// The channels to join that what's typed names.
     pub browse: Vec<BrowseRow>,
