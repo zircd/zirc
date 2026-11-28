@@ -217,6 +217,38 @@ impl Chat {
             .notifies(name, direct, entry.mention, (self.clock)().timestamp())
     }
 
+    /// Whether `entry`, newly arrived in the conversation called `name`, is a question to the
+    /// person still waiting on them, which Settings' "Questions a coworker asks you" turns
+    /// off: an agent's open request of them ([`super::push::asks`]), or, in a conversation
+    /// with them alone, a session's own words ending in a question mark, as Waiting for you
+    /// shows one.
+    #[must_use]
+    pub fn asks_me(&self, name: &str, entry: &Entry) -> bool {
+        let direct = !is_channel(name) || is_group(name);
+        !entry.history
+            && (super::push::asks(&entry.kind, &self.me)
+                || (direct
+                    && matches!(entry.kind, EntryKind::Zirc(_))
+                    && super::waiting::asks(entry).is_some()))
+    }
+
+    /// Whether `entry`, newly arrived in the conversation called `name`, says a coworker
+    /// finished a job: its outcome that closes what it was woken about
+    /// ([`zirc_proto::incident::Outcome`]), which Settings' "A coworker finishes a job"
+    /// notifies of, whatever the room's level, unless it's muted.
+    #[must_use]
+    pub fn finishes_a_job(&self, name: &str, entry: &Entry) -> bool {
+        let EntryKind::Zirc(message) = &entry.kind else {
+            return false;
+        };
+        // An outcome is a wake's kind of line, which counts as nothing unread: by who said it.
+        !entry.history
+            && !entry.from.is_empty()
+            && !entry.from.eq_ignore_ascii_case(&self.me)
+            && !self.is_muted(name)
+            && zirc_proto::incident::Outcome::of(&message.event).is_some_and(|(said, _)| said.done)
+    }
+
     /// The settings, for the app to keep.
     #[must_use]
     pub fn notify_settings(&self) -> &NotifySettings {

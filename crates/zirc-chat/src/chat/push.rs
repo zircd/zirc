@@ -120,7 +120,7 @@ pub(super) fn names_me(kind: &EntryKind, words: &str, me: &str) -> bool {
 }
 
 /// Whether `kind` is an agent's question to `me` still waiting on an answer.
-fn asks(kind: &EntryKind, me: &str) -> bool {
+pub(super) fn asks(kind: &EntryKind, me: &str) -> bool {
     let EntryKind::Zirc(message) = kind else {
         return false;
     };

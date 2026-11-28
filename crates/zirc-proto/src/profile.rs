@@ -31,6 +31,13 @@ pub const ACCOUNT_PAGE_PATH: &str = "/account";
 /// or joined. Web chat's Add organisation and Create or join one open it.
 pub const ORGANISATIONS_PAGE_PATH: &str = "/orgs";
 
+/// The office `org`'s own settings on the web app, by its slug, under its address: its name,
+/// rooms, history and plan, which the web chat's Settings links to at its foot.
+#[must_use]
+pub fn office_settings_path(org: &str) -> String {
+    format!("{ORGANISATIONS_PAGE_PATH}/{org}/server")
+}
+
 /// Where the signed-in person's account picture is, under the web app's address.
 pub const ME_AVATAR_PATH: &str = "/api/me/avatar";
 

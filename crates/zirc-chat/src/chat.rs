@@ -222,12 +222,13 @@ pub use search::{
 };
 pub use seek::{HOLE_LABEL, LATEST_LABEL};
 pub use settings_list::{
-    ADD_ORGANISATION, ADD_ORGANISATION_NAME, AWAY, AWAY_ELSEWHERE_NOTE, AWAY_NOTE, AWAY_WHY,
-    DELETE_ACCOUNT, ORGANISATIONS, SERVER, SETTINGS, SETTINGS_ACCOUNT, SETTINGS_APP,
+    ADD_ORGANISATION, ADD_ORGANISATION_NAME, ADVANCED_GROUP, AWAY, AWAY_ELSEWHERE_NOTE, AWAY_NOTE,
+    AWAY_WHY, DELETE_ACCOUNT, EDIT_ON_ZIRC_DEV, IN_THE_OFFICE, OFFICE_SETTINGS,
+    OFFICE_SETTINGS_NOTE, ORGANISATIONS, SEAT_NOTE, SERVER, SETTINGS, SETTINGS_ACCOUNT,
     SIGN_OUT_EVERYTHING, SYSTEM_NOTIFICATIONS, SettingsApp, SettingsGroup, SettingsKind,
-    SettingsSection, THEMES, ThemeChoice, confirms_deletion, deletion_words, mute_org,
-    mute_org_note, settings_group_title, settings_sections, sign_out_of, theme_dark, themes,
-    type_to_confirm,
+    SettingsSection, THEMES, ThemeChoice, YOUR_ACCOUNT, confirms_deletion, deletion_words,
+    mute_org, mute_org_note, settings_group_title, settings_sections, sign_out_of, theme_dark,
+    themes, type_to_confirm,
 };
 pub use sidebar::{
     ListKind, ListOptions, ListRow, NO_MESSAGES, NOTHING_AT_THIS_LEVEL, RowUnder, UnderKind,

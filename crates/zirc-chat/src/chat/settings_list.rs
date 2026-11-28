@@ -1,10 +1,12 @@
-//! Settings as every app lists it (the user's choice, 11 Nov 2026): one ordered list of
-//! sections in three groups, the account's, then the organisation shown's, then the app's,
-//! each with its title. Every app draws it its own way, pages in the desktop's sheet and
-//! sections on the Mac, the phones and the web, but in this order with these titles, and
-//! shows only the sections that apply to it ([`settings_sections`]). What a section holds,
-//! its rows, is each app's to draw from the words the core gives it; the words several apps
-//! say alike are here.
+//! Settings as every app lists it, in office words (the user's choice, 28 Nov 2026, the
+//! journey canvas's S3 to S5): one ordered list of sections in groups, the person first, as
+//! the page's header, then In <office> · Notifications · This phone, This Mac or This
+//! browser · Privacy · Your account · Advanced, each group with its title. Every app draws
+//! it its own way, a page of headed groups on the phones, a page per group beside a list of
+//! them on the Mac and the web, but in this order with these titles, and shows only the
+//! sections that apply to it ([`settings_sections`]). What a section holds, its rows, is
+//! each app's to draw from the words the core gives it; the words several apps say alike
+//! are here.
 //!
 //! A change applies as it's made, in every app; only typed fields, a server's, have a Save of
 //! their own.
@@ -23,7 +25,8 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum SettingsApp {
-    /// zirc for Mac: everything, a server of the person's own choosing among it.
+    /// zirc for Mac: everything, a server of the person's own choosing among it. Its
+    /// device's group is This Mac's.
     Desktop,
     /// The phones: everything but choosing a server, which their sign-in sets.
     Phone,
@@ -32,17 +35,27 @@ pub enum SettingsApp {
     Web,
 }
 
-/// The group a section is in.
+/// The group a section is in, in the order Settings lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum SettingsGroup {
-    /// The person's zirc.dev account, the same in every organisation.
+    /// The person, drawn as the page's header with no heading: their face, name and handle,
+    /// and the link that edits them on zirc.dev.
+    You,
+    /// The office shown, by its name: `In Henrik's office`.
+    Office,
+    /// What notifies.
+    Notifications,
+    /// This device: `This phone`, `This Mac`, `This browser`.
+    Device,
+    /// Whom the person blocks, and the anonymous usage counts.
+    Privacy,
+    /// The person's zirc.dev account, the same in every office: the offices signed in to,
+    /// signing out, and on the phones deleting it.
     Account,
-    /// The organisation shown, by its name.
-    Organisation,
-    /// This app, on this device.
-    App,
+    /// What only someone fixing something needs: a server of one's own, the version.
+    Advanced,
 }
 
 /// What a section is, which says what it holds.
@@ -50,8 +63,8 @@ pub enum SettingsGroup {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum SettingsKind {
-    /// The account, zirc.dev's: one row, [`super::EDIT_PROFILE`], that opens its page there,
-    /// where its name, picture and handles are set and it's deleted.
+    /// The account, zirc.dev's: the page's header, with [`EDIT_ON_ZIRC_DEV`], that opens its
+    /// page there, where its name, picture and handles are set and it's deleted.
     Profile,
     /// The organisations signed in to, each with the person's handle there, its connection
     /// and signing out of it; adding one, and signing out of everything; before signing in,
@@ -95,25 +108,45 @@ pub struct SettingsSection {
     pub title: String,
     /// What scripts and tests find it by, whatever it's titled: `settings:<id>`.
     pub id: String,
+    /// Its group's title ([`settings_group_title`]), which an app heads the group with where
+    /// the group starts.
+    pub group_title: String,
 }
 
-/// The title of the account's group.
+/// The account, as a word of its own (the account's menu, its page's title).
 pub const SETTINGS_ACCOUNT: &str = "Account";
 
-/// The title of the app's group.
-pub const SETTINGS_APP: &str = "App";
+/// The title of the account's group.
+pub const YOUR_ACCOUNT: &str = "Your account";
 
-/// The title of the organisation's group while it has no name: before the first sign-in, or
-/// on a server of one's own.
-pub const SETTINGS_ORGANISATION: &str = "Organisation";
+/// The title of the office's group while it has no name: before the first sign-in, or on a
+/// server of one's own.
+pub const IN_THE_OFFICE: &str = "In your office";
+
+/// The title of the group of what only someone fixing something needs.
+pub const ADVANCED_GROUP: &str = "Advanced";
+
+/// The link under the person's name in Settings' header, which opens zirc.dev's account page.
+pub const EDIT_ON_ZIRC_DEV: &str = "Edit on zirc.dev";
+
+/// The web chat's way to the office's own settings, on zirc.dev, at the foot of its list.
+pub const OFFICE_SETTINGS: &str = "Office settings";
+
+/// Under [`OFFICE_SETTINGS`]: what's there.
+pub const OFFICE_SETTINGS_NOTE: &str = "Name, rooms, history, plan: on zirc.dev";
+
+/// On the Mac's This Mac: how a coworker comes to sit at this machine.
+pub const SEAT_NOTE: &str = "Seat a coworker here by telling a session \u{201c}You're <name>. Take your desk.\u{201d} \
+     Its desk shows in the Office.";
 
 /// Settings' own name: its page's title, and what opens it.
 pub const SETTINGS: &str = "Settings";
 
-/// The organisations signed in to: [`SettingsKind::Organisations`]' title, and a list's or
-/// a menu's of them anywhere else. The web page types it too where it asks which to open,
-/// drawn before its wasm is loaded (`oss/web/src/App.tsx`).
-pub const ORGANISATIONS: &str = "Organisations";
+/// The offices signed in to: [`SettingsKind::Organisations`]' title, and a list's or a
+/// menu's of them anywhere else (the user's choice, 28 Nov 2026: offices where people read
+/// it). The web page types it too where it asks which to open, drawn before its wasm is
+/// loaded (`oss/web/src/App.tsx`).
+pub const ORGANISATIONS: &str = "Offices";
 
 /// Deleting the account: [`SettingsKind::DeleteAccount`]'s title, and its page's.
 pub const DELETE_ACCOUNT: &str = "Delete account";
@@ -123,14 +156,14 @@ pub const DELETE_ACCOUNT: &str = "Delete account";
 /// its wasm is loaded (`oss/web/src/App.tsx`).
 pub const SERVER: &str = "Server";
 
-/// Adding an organisation, which opens zirc.dev's sign-in.
-pub const ADD_ORGANISATION: &str = "Add organisation…";
+/// Adding an office, which opens zirc.dev's sign-in.
+pub const ADD_ORGANISATION: &str = "Add office…";
 
 /// [`ADD_ORGANISATION`] where it's a button's name or asks nothing first, without the
 /// ellipsis.
-pub const ADD_ORGANISATION_NAME: &str = "Add organisation";
+pub const ADD_ORGANISATION_NAME: &str = "Add office";
 
-/// Signing out of every organisation and zirc.dev, which asks first: a menu's item, a
+/// Signing out of every office and zirc.dev, which asks first: a menu's item, a
 /// button that opens the question. The question's title and its button are
 /// [`crate::orgs::SIGN_OUT_EVERYTHING_NAME`], the same words without the ellipsis.
 pub const SIGN_OUT_EVERYTHING: &str = "Sign out of everything…";
@@ -248,15 +281,25 @@ pub fn sign_out_of(org: &str) -> String {
     format!("Sign out of {org}…")
 }
 
-/// The title of a group, the organisation's by `org`, its name, or [`SETTINGS_ORGANISATION`]
-/// while it has none, never a blank heading.
+/// The title of a group in `app`, the office's by `org`, its name, `In Henrik's office`, or
+/// [`IN_THE_OFFICE`] while it has none, never a blank heading. The person's group is drawn
+/// as the header, without one; its title is for screen readers and scripts.
 #[must_use]
-pub fn settings_group_title(group: SettingsGroup, org: &str) -> String {
+pub fn settings_group_title(group: SettingsGroup, app: SettingsApp, org: &str) -> String {
     match group {
-        SettingsGroup::Account => SETTINGS_ACCOUNT.to_owned(),
-        SettingsGroup::Organisation if org.trim().is_empty() => SETTINGS_ORGANISATION.to_owned(),
-        SettingsGroup::Organisation => org.to_owned(),
-        SettingsGroup::App => SETTINGS_APP.to_owned(),
+        SettingsGroup::You => super::PROFILE.to_owned(),
+        SettingsGroup::Office if org.trim().is_empty() => IN_THE_OFFICE.to_owned(),
+        SettingsGroup::Office => format!("In {org}"),
+        SettingsGroup::Notifications => SettingsKind::Notifications.title().to_owned(),
+        SettingsGroup::Device => match app {
+            SettingsApp::Desktop => "This Mac",
+            SettingsApp::Phone => "This phone",
+            SettingsApp::Web => "This browser",
+        }
+        .to_owned(),
+        SettingsGroup::Privacy => SettingsKind::Privacy.title().to_owned(),
+        SettingsGroup::Account => YOUR_ACCOUNT.to_owned(),
+        SettingsGroup::Advanced => ADVANCED_GROUP.to_owned(),
     }
 }
 
@@ -264,15 +307,15 @@ impl SettingsKind {
     /// Every kind, in the order Settings lists them.
     pub const ALL: [Self; 12] = [
         Self::Profile,
-        Self::Organisations,
-        Self::DeleteAccount,
         Self::Status,
         Self::Mute,
         Self::Sealed,
         Self::Notifications,
-        Self::Appearance,
         Self::Agents,
+        Self::Appearance,
         Self::Privacy,
+        Self::Organisations,
+        Self::DeleteAccount,
         Self::Server,
         Self::About,
     ];
@@ -281,14 +324,13 @@ impl SettingsKind {
     #[must_use]
     pub fn group(self) -> SettingsGroup {
         match self {
-            Self::Profile | Self::Organisations | Self::DeleteAccount => SettingsGroup::Account,
-            Self::Status | Self::Mute | Self::Sealed => SettingsGroup::Organisation,
-            Self::Notifications
-            | Self::Appearance
-            | Self::Agents
-            | Self::Privacy
-            | Self::Server
-            | Self::About => SettingsGroup::App,
+            Self::Profile => SettingsGroup::You,
+            Self::Status | Self::Mute | Self::Sealed => SettingsGroup::Office,
+            Self::Notifications => SettingsGroup::Notifications,
+            Self::Agents | Self::Appearance => SettingsGroup::Device,
+            Self::Privacy => SettingsGroup::Privacy,
+            Self::Organisations | Self::DeleteAccount => SettingsGroup::Account,
+            Self::Server | Self::About => SettingsGroup::Advanced,
         }
     }
 
@@ -360,10 +402,10 @@ impl SettingsKind {
     }
 }
 
-/// Settings' sections for `app`, in order: the account's, the organisation shown's, then
-/// the app's, each that applies to it, `signed_in` to zirc.dev or not.
+/// Settings' sections for `app`, in order, each that applies to it, `signed_in` to
+/// zirc.dev or not, in the office called `org` (empty while it has no name).
 #[must_use]
-pub fn settings_sections(app: SettingsApp, signed_in: bool) -> Vec<SettingsSection> {
+pub fn settings_sections(app: SettingsApp, signed_in: bool, org: &str) -> Vec<SettingsSection> {
     SettingsKind::ALL
         .into_iter()
         .filter(|kind| kind.applies(app, signed_in))
@@ -372,6 +414,7 @@ pub fn settings_sections(app: SettingsApp, signed_in: bool) -> Vec<SettingsSecti
             group: kind.group(),
             title: kind.title().to_owned(),
             id: format!("settings:{}", kind.id()),
+            group_title: settings_group_title(kind.group(), app, org),
         })
         .collect()
 }
@@ -381,70 +424,116 @@ mod tests {
     use super::*;
 
     fn kinds(app: SettingsApp, signed_in: bool) -> Vec<SettingsKind> {
-        settings_sections(app, signed_in)
+        settings_sections(app, signed_in, "Henrik's office")
             .into_iter()
             .map(|section| section.kind)
             .collect()
     }
 
     #[test]
-    fn every_app_lists_the_account_then_the_organisation_then_the_app() {
+    fn every_app_lists_the_office_notifications_device_privacy_account_then_advanced() {
         use SettingsKind::*;
+        // The Mac: the person, In <office>, Notifications, This Mac, Privacy, Your account,
+        // Advanced (28 Nov 2026).
         assert_eq!(
             kinds(SettingsApp::Desktop, true),
             [
                 Profile,
-                Organisations,
                 Status,
                 Mute,
                 Sealed,
                 Notifications,
-                Appearance,
                 Agents,
+                Appearance,
                 Privacy,
+                Organisations,
                 Server,
                 About
             ]
         );
         // The phones choose no server, their sign-in sets it, and have no zircd whose
-        // agents anyone may ask; they alone delete the account in the app.
+        // sessions anyone may ask; they alone delete the account in the app.
+        let phone = kinds(SettingsApp::Phone, true);
         assert_eq!(
-            kinds(SettingsApp::Phone, true)[..3],
-            [Profile, Organisations, DeleteAccount]
+            phone,
+            [
+                Profile,
+                Status,
+                Mute,
+                Notifications,
+                Appearance,
+                Privacy,
+                Organisations,
+                DeleteAccount,
+                About
+            ]
         );
         assert!(!kinds(SettingsApp::Phone, false).contains(&DeleteAccount));
-        assert!(!kinds(SettingsApp::Phone, true).contains(&Server));
-        assert!(!kinds(SettingsApp::Phone, true).contains(&Agents));
-        // A browser: the link to zirc.dev's account page, away and why, how it looks, and
-        // whom the person blocks.
+    }
+
+    #[test]
+    fn a_browser_and_a_mac_signed_out_list_less() {
+        use SettingsKind::*;
+        // A browser: the header, away and why, its key, how it looks, whom the person
+        // blocks, and About. No notifications, so nothing to mute or switch.
         assert_eq!(
             kinds(SettingsApp::Web, true),
             [Profile, Status, Sealed, Appearance, Privacy, About]
         );
-        // Before signing in, nothing of zirc.dev's but signing in, with Organisations.
+        // Before signing in, nothing of zirc.dev's but signing in, with Offices.
         assert_eq!(
             kinds(SettingsApp::Desktop, false),
             [
-                Organisations,
                 Sealed,
                 Notifications,
-                Appearance,
                 Agents,
+                Appearance,
                 Privacy,
+                Organisations,
                 Server,
                 About
             ]
         );
-        let groups: Vec<SettingsGroup> = settings_sections(SettingsApp::Desktop, true)
+        let groups: Vec<SettingsGroup> = settings_sections(SettingsApp::Desktop, true, "")
             .into_iter()
             .map(|section| section.group)
             .collect();
         assert!(groups.is_sorted_by_key(|group| *group as u8));
-        // The account is one row that opens zirc.dev, in every app (20 Nov 2026).
-        let profile = &settings_sections(SettingsApp::Phone, true)[0];
+        let profile = &settings_sections(SettingsApp::Phone, true, "")[0];
         assert_eq!(
-            (profile.title.as_str(), profile.id.as_str()),
-            ("Profile", "settings:profile")
+            (profile.group, profile.id.as_str()),
+            (SettingsGroup::You, "settings:profile")
+        );
+    }
+
+    #[test]
+    fn groups_are_titled_in_office_words() {
+        let titles = |app| -> Vec<String> {
+            let mut titles: Vec<String> = settings_sections(app, true, "Henrik's office")
+                .into_iter()
+                .map(|section| section.group_title)
+                .collect();
+            titles.dedup();
+            titles
+        };
+        assert_eq!(
+            titles(SettingsApp::Phone),
+            [
+                "Profile",
+                "In Henrik's office",
+                "Notifications",
+                "This phone",
+                "Privacy",
+                "Your account",
+                "Advanced"
+            ]
+        );
+        assert_eq!(titles(SettingsApp::Desktop)[3], "This Mac");
+        assert_eq!(titles(SettingsApp::Web)[2], "This browser");
+        // Unnamed, as on the first run: words, never a blank heading.
+        assert_eq!(
+            settings_group_title(SettingsGroup::Office, SettingsApp::Desktop, " "),
+            IN_THE_OFFICE
         );
     }
 
@@ -475,17 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn a_group_is_titled_the_organisations_by_its_name() {
-        assert_eq!(
-            settings_group_title(SettingsGroup::Organisation, "Zirc"),
-            "Zirc"
-        );
-        assert_eq!(settings_group_title(SettingsGroup::App, "Zirc"), "App");
-        // Unnamed, as on the desktop's first run: a word, never a blank heading.
-        assert_eq!(
-            settings_group_title(SettingsGroup::Organisation, ""),
-            SETTINGS_ORGANISATION
-        );
+    fn signing_out_and_looks() {
         assert_eq!(sign_out_of("Zirc"), "Sign out of Zirc…");
         // The system's, unless one is kept.
         assert!(theme_dark(None, true) && !theme_dark(Some("light"), true));

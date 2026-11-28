@@ -370,8 +370,8 @@ pub fn couldnt_label(why: &str) -> String {
 pub mod menu_bar {
     /// Sparkle's check, under About.
     pub const CHECK_FOR_UPDATES: &str = "Check for Updates…";
-    /// Adding an organisation, which opens zirc.dev's sign-in.
-    pub const ADD_ORGANISATION: &str = "Add Organisation…";
+    /// Adding an office, which opens zirc.dev's sign-in.
+    pub const ADD_ORGANISATION: &str = "Add Office…";
     /// The conversation above the open one in the list.
     pub const PREVIOUS_CONVERSATION: &str = "Previous Conversation";
     /// The conversation below the open one in the list.

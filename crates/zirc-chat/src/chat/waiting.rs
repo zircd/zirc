@@ -473,7 +473,7 @@ impl Chat {
 
 /// The question `entry` asks, when it's an agent's own words ending in a question mark: its
 /// last paragraph that does, on one line, as the card shows it.
-fn asks(entry: &Entry) -> Option<String> {
+pub(super) fn asks(entry: &Entry) -> Option<String> {
     let text = match &entry.kind {
         EntryKind::Message(text) | EntryKind::Notice(text) => text.as_str(),
         EntryKind::Zirc(message) => match &message.event {
