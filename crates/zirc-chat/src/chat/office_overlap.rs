@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::woke::{Agreed, Settled};
+use zirc_proto::woke::{Settled, agreed_words};
 
 use super::both::BothChanging;
 use super::woke::settled_of;
@@ -38,8 +38,8 @@ pub struct OfficeOverlap {
     pub title: String,
     /// The sessions, by name, each with whose it is.
     pub sides: Vec<OverlapSide>,
-    /// What they agreed, or how it stands while they haven't: `They agreed: search-index
-    /// lands first; checkout-form rebases after.`, `Same lines, and nothing agreed yet.`
+    /// What they agreed, or how it stands while they haven't: `Agreed: search-index
+    /// lands first; checkout-form rebases onto it.`, `Same lines, and nothing agreed yet.`
     pub said: String,
     /// What [`OfficeOverlap::message_both`] opens: the agents' room.
     pub message_in: String,
@@ -89,28 +89,14 @@ pub fn overlap_title(sessions: usize, paths: &[String]) -> String {
     format!("{} sessions in {place}", count_word(sessions))
 }
 
-/// What a settled overlap says the sessions agreed, `first` and `second` as people read
-/// them: `They agreed: search-index lands first; checkout-form rebases after.`
-#[must_use]
-pub fn agreed_words(agreed: Agreed, first: &str, second: &str) -> String {
-    match agreed {
-        Agreed::Order => {
-            format!("They agreed: {first} lands first; {second} rebases after.")
-        }
-        Agreed::Leaves => format!("They agreed: {second} leaves the files to {first}."),
-        Agreed::BuildsOn => {
-            format!("They agreed: {second} builds on {first}'s branch and lands after it.")
-        }
-    }
-}
-
-/// How an overlap nobody has settled stands: on the same lines, or apart.
+/// How an overlap nobody has settled stands: on the same lines, or apart
+/// ([`zirc_proto::woke::NO_CONFLICT`]).
 #[must_use]
 pub fn unsettled_words(same_lines: bool) -> &'static str {
     if same_lines {
         "Same lines, and nothing agreed yet."
     } else {
-        "Different lines, no conflict."
+        zirc_proto::woke::NO_CONFLICT
     }
 }
 

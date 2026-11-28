@@ -374,6 +374,23 @@ pub fn left_words(who: &str, role: &str) -> String {
     format!("{who} left {role}'s desk")
 }
 
+/// That `who` sat at coworker `role`'s desk: `main-fix sat at john's desk`, as a seat
+/// taken is said everywhere ([`SeatChange::words`] adds where).
+#[must_use]
+pub fn sat_words(who: &str, role: &str) -> String {
+    format!("{who} sat at {role}'s desk")
+}
+
+/// That `who` sat at or left coworker `role`'s desk, as `took` says.
+#[must_use]
+pub fn seat_words(who: &str, role: &str, took: bool) -> String {
+    if took {
+        sat_words(who, role)
+    } else {
+        left_words(who, role)
+    }
+}
+
 /// The command that sits a session at coworker `role`'s desk.
 #[must_use]
 pub fn take_command(role: &str) -> String {
@@ -630,7 +647,7 @@ impl SeatChange {
     /// Its line, the session named as `who`.
     fn words_of(&self, who: &str) -> String {
         if self.took {
-            format!("{who} sat at {}'s desk in {}", self.role, self.repository)
+            format!("{} in {}", sat_words(who, &self.role), self.repository)
         } else {
             left_words(who, &self.role)
         }

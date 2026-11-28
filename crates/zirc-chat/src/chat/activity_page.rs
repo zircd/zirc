@@ -12,7 +12,6 @@ use zirc_proto::{Event, ci};
 
 use super::activity::ActivityKind;
 use super::conversation::EntryKind;
-use super::office_overlap::agreed_words;
 use super::view::day_label;
 use super::words::ACTIVITY;
 use super::{Chat, profile};
@@ -270,22 +269,34 @@ impl Chat {
                     if ours {
                         let first = self.session_label(&settled.first.session);
                         let second = self.session_label(&settled.second.session);
+                        // Its line's first part, `replay-metrics and tls-rotation both
+                        // change `, and its files, the second in bold.
+                        let [said, files, ..] = settled.sentences(&first, &second);
                         changes.push(change(
                             ChangeKind::Overlap,
-                            first.clone(),
-                            format!(" and {second} both changed {}", settled.files()),
-                            Some(agreed_words(settled.agreed, &first, &second)),
+                            second.clone(),
+                            format!("{}{files}", said.strip_prefix(&second).unwrap_or(&said)),
+                            Some(zirc_proto::woke::agreed_words(
+                                settled.agreed,
+                                &first,
+                                &second,
+                            )),
                         ));
                     }
                 }
                 if let Some(seat) = zirc_proto::desk::SeatChange::of(&message.event)
                     && self.is_ours_machine(&seat.holder.machine)
                 {
-                    let did = if seat.took { "sat at" } else { "left" };
+                    let who = seat.holder.session.who().to_owned();
+                    let said = zirc_proto::desk::seat_words(
+                        &who,
+                        &self.coworker_name(&seat.role),
+                        seat.took,
+                    );
                     changes.push(change(
                         ChangeKind::Desk,
-                        seat.holder.session.who().to_owned(),
-                        format!(" {did} {}'s desk", self.coworker_name(&seat.role)),
+                        who.clone(),
+                        said.strip_prefix(&who).unwrap_or(&said).to_owned(),
                         None,
                     ));
                 }

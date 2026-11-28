@@ -12,8 +12,8 @@ use super::face::Face;
 use super::sidebar::{ListKind, ListOptions, ListRow};
 use super::{Chat, DirectKind};
 
-/// What heads the conversations with people.
-pub const PEOPLE: &str = "People";
+/// What heads the conversations with people: the word every list heads people with.
+pub const PEOPLE: &str = super::plain::PEOPLE_SECTION;
 
 /// What says where the person's sessions' conversations went.
 pub const ON_THEIR_DESKS: &str = "Your sessions' conversations are on their desks";

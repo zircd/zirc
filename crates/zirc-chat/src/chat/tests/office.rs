@@ -872,7 +872,7 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
     scene.conversations[at].entries.push(entry);
     assert_eq!(
         scene.office(utc()).overlaps[0].said,
-        "They agreed: cc-2 lands first; cc-9 rebases after."
+        "Agreed: cc-2 lands first; cc-9 rebases onto it."
     );
 }
 

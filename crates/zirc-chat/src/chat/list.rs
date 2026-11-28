@@ -668,9 +668,18 @@ impl PersonRow {
     pub fn label(&self) -> String {
         match self.agents() {
             0 => self.person.label(),
-            1 => format!("{} · 1 session", self.person.label()),
-            n => format!("{} · {n} sessions", self.person.label()),
+            n => format!("{} · {}", self.person.label(), sessions(n)),
         }
+    }
+}
+
+/// How many agent sessions: `1 session`, `3 sessions`, as a person's row and a machine's say.
+#[must_use]
+pub fn sessions(n: usize) -> String {
+    if n == 1 {
+        "1 session".to_owned()
+    } else {
+        format!("{n} sessions")
     }
 }
 

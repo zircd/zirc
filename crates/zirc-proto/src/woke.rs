@@ -644,6 +644,21 @@ pub struct Settled {
     pub agreed: Agreed,
 }
 
+/// What two sessions on different lines of the same files are told: nothing to resolve.
+pub const NO_CONFLICT: &str = "Different lines, no conflict.";
+
+/// What two sessions agreed over files both change, `first` and `second` as people read
+/// them: `Agreed: tls-rotation lands first; replay-metrics rebases onto it.` A settled
+/// overlap's line ([`Settled::sentences`]) and the apps' overlap cards both say it.
+#[must_use]
+pub fn agreed_words(agreed: Agreed, first: &str, second: &str) -> String {
+    match agreed {
+        Agreed::Order => format!("Agreed: {first} lands first; {second} rebases onto it."),
+        Agreed::Leaves => format!("Agreed: {second} leaves them to {first}."),
+        Agreed::BuildsOn => format!("Agreed: {second} builds on {first}'s branch."),
+    }
+}
+
 /// How many of a settled overlap's files its line names before `and N more`: few, as they're
 /// part of one sentence. An event's paths listed one a line fold at zirc-chat's
 /// `SHOWN_PATHS` instead, with words of their own; a change to how either says "more" is one
@@ -719,24 +734,15 @@ impl Settled {
     /// monospace, and read no other meaning into where the parts are cut.
     #[must_use]
     pub fn sentences(&self, first: &str, second: &str) -> [String; 4] {
-        let (agreed, then) = match self.agreed {
-            Agreed::Order => (
-                format!(". Agreed: {first} lands first; {second} rebases onto it. "),
-                if self.same_lines {
-                    format!("Same lines: {second} resolves the conflict.")
-                } else {
-                    "Different lines, no conflict.".to_owned()
-                },
-            ),
-            Agreed::Leaves => (
-                format!(". Agreed: {second} leaves them to {first}. "),
-                format!("{first} carries on there."),
-            ),
-            Agreed::BuildsOn => (
-                format!(". Agreed: {second} builds on {first}'s branch. "),
-                format!("{first} lands first."),
-            ),
+        let then = match self.agreed {
+            Agreed::Order if self.same_lines => {
+                format!("Same lines: {second} resolves the conflict.")
+            }
+            Agreed::Order => NO_CONFLICT.to_owned(),
+            Agreed::Leaves => format!("{first} carries on there."),
+            Agreed::BuildsOn => format!("{first} lands first."),
         };
+        let agreed = format!(". {} ", agreed_words(self.agreed, first, second));
         [
             format!("{second} and {first} both change "),
             self.files(),

@@ -82,15 +82,6 @@ pub struct SeatRow {
     pub sentence: CopyLine,
 }
 
-/// How many sessions a machine has: `1 session`, `3 sessions`.
-fn sessions(n: usize) -> String {
-    if n == 1 {
-        "1 session".to_owned()
-    } else {
-        format!("{n} sessions")
-    }
-}
-
 impl Chat {
     /// The You tab's parts under the person's header: see [`YouPage`].
     #[must_use]
@@ -108,7 +99,9 @@ impl Chat {
                             .and_then(|seat| seat.holder)
                             .is_some_and(|holder| holder.machine.eq_ignore_ascii_case(&known.nick))
                     })
-                    .map(|nick| format!("{}'s desk", self.coworker_name(nick)))
+                    .map(|nick| {
+                        format!("{} desk", zirc_proto::possessive(&self.coworker_name(nick)))
+                    })
                     .collect();
                 let count = known.live.sessions.len() + known.live.away.len();
                 let under = [
@@ -117,7 +110,7 @@ impl Chat {
                         .version
                         .as_ref()
                         .map(|v| format!("{} {v}", zirc_proto::PROGRAM)),
-                    Some(sessions(count)),
+                    Some(super::list::sessions(count)),
                 ]
                 .into_iter()
                 .flatten()
