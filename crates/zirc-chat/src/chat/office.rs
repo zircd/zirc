@@ -61,6 +61,30 @@ pub const NOW: &str = "Now";
 /// What heads what lately came for a coworker, on its page.
 pub const RECENT: &str = "Recent";
 
+/// What heads a coworker's counts for the day, on its page.
+pub const TODAY: &str = "Today";
+
+/// What heads what wakes a coworker, on its page: zirc-proto's, as zirc.dev's job pages say it.
+pub const WAKES_ON: &str = zirc_proto::coworkers::WAKES_ON;
+
+/// What heads the office's people, first on the Office (the user's choice, 28 Nov 2026:
+/// people, then coworkers, then hot desks), as Messages heads them.
+pub const PEOPLE: &str = super::plain::PEOPLE_SECTION;
+
+/// A person's line on the Office while they're here themselves.
+pub const HERE: &str = "Here";
+
+/// A person's line on the Office while only their machines are.
+pub const AWAY: &str = "Away";
+
+/// A count of a coworker's day, `2` wakes: `1 wake`, `2 wakes`, `0 questions to you`.
+fn counted(n: u32, one: &str, many: &str) -> TodayCount {
+    TodayCount {
+        count: n.to_string(),
+        label: if n == 1 { one } else { many }.to_owned(),
+    }
+}
+
 /// A coworker's page's row for its job.
 pub const JOB: &str = "Job";
 
@@ -154,6 +178,11 @@ pub struct Office {
     /// Atop everything else, overlaps among agent sessions to watch, the person's own
     /// first ([`OfficeOverlap`]): nothing else is pinned there.
     pub overlaps: Vec<OfficeOverlap>,
+    /// What heads the office's people, above its coworkers: [`PEOPLE`].
+    pub people_heading: String,
+    /// A row per person in the office (in `#agents`), the person first, then those here,
+    /// then those away, by name.
+    pub people: Vec<OfficePerson>,
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::STAFF`].
     pub staff: String,
@@ -179,6 +208,39 @@ pub struct Office {
     pub hot_desks_away: Option<String>,
     /// The rest, by name, shown once [`Office::hot_desks_away`] is opened.
     pub hot_desks_folded: Vec<HotDesk>,
+}
+
+/// A person's row on the Office: their face, their name, and whether they're here with how
+/// many sessions they have at work. A tap opens a conversation with them; the person's own
+/// row opens nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct OfficePerson {
+    /// Their nick, whose card a tap opens.
+    pub nick: String,
+    /// Their name as shown: `Henrik`.
+    pub name: String,
+    /// After it, muted, for the person themself: `you` ([`super::YOU`]).
+    pub you: Option<String>,
+    /// Their face.
+    pub face: Face,
+    /// Whether they're here themselves, not only their machines: their face is dimmed
+    /// while they aren't.
+    pub here: bool,
+    /// Under their name: `Here · 2 sessions`, `Away: lunch · 1 session`, `Away`.
+    pub line: String,
+}
+
+/// One of a coworker's counts for the day, on its page: `2` above `wakes`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct TodayCount {
+    /// The number, large: `2`.
+    pub count: String,
+    /// Under it, muted: `wakes`.
+    pub label: String,
 }
 
 /// What an office with no coworkers shows in place of their cards.
@@ -373,6 +435,14 @@ pub struct CoworkerPage {
     pub message: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
+    /// What heads its counts for the day: [`TODAY`].
+    pub today_heading: String,
+    /// Its day, as its server counts it: wakes, then questions to the person waiting.
+    pub today: Vec<TodayCount>,
+    /// What heads what wakes it: [`WAKES_ON`].
+    pub wakes_on_heading: String,
+    /// What wakes it, a line each as its server says them; empty before its server says.
+    pub wakes_on: Vec<String>,
     /// What heads what came lately: [`RECENT`].
     pub recent_heading: String,
     /// What woke it lately, newest first.
@@ -866,6 +936,8 @@ impl Chat {
             name: self.office_name(),
             working: working(busy),
             overlaps: self.office_overlaps(),
+            people_heading: PEOPLE.to_owned(),
+            people: self.office_people(),
             hot_desks_count: working(online_desks),
             staff: zirc_proto::coworkers::STAFF.to_owned(),
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
@@ -882,6 +954,79 @@ impl Chat {
             hot_desks_away,
             hot_desks_folded,
         }
+    }
+
+    /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
+    /// everyone joins; before the person has, those in any room they're in, once each.
+    fn office_people(&self) -> Vec<OfficePerson> {
+        let in_agents = self
+            .conversation(zirc_proto::AGENTS_CHANNEL)
+            .is_some_and(|c| c.joined);
+        let rooms: Vec<&str> = if in_agents {
+            vec![zirc_proto::AGENTS_CHANNEL]
+        } else {
+            self.conversations()
+                .iter()
+                .filter(|c| c.joined && c.name.starts_with('#'))
+                .map(|c| c.name.as_str())
+                .collect()
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut people: Vec<OfficePerson> = rooms
+            .into_iter()
+            .flat_map(|room| {
+                // The people list's rows without their sessions' rows, which the Office
+                // only counts: made for every refresh, so kept cheap.
+                let people = self
+                    .people(room)
+                    .into_iter()
+                    .filter(|p| p.app.is_none() && !self.is_role(&p.nick))
+                    .collect();
+                super::people::rows(
+                    people,
+                    &self.me,
+                    |nick| self.away(nick).map(str::to_owned),
+                    |nick| self.shown_name(nick),
+                )
+            })
+            .filter(|row| seen.insert(fold(&row.person.nick)))
+            .map(|row| {
+                let at_work: usize = row
+                    .machines
+                    .iter()
+                    .filter_map(|m| self.live_of(&m.person.nick))
+                    .map(|live| live.sessions.len())
+                    .sum();
+                let person = row.person;
+                let standing = match (&person.away, row.here) {
+                    (Some(why), _) => profile::away_title(why),
+                    (None, true) => HERE.to_owned(),
+                    (None, false) => AWAY.to_owned(),
+                };
+                OfficePerson {
+                    line: if at_work == 0 {
+                        standing
+                    } else {
+                        format!("{standing} · {}", super::list::sessions(at_work))
+                    },
+                    you: person.me.then(|| super::YOU.to_owned()),
+                    face: self.face(&super::Avatar::Person {
+                        nick: person.nick.clone(),
+                    }),
+                    here: row.here && person.away.is_none(),
+                    name: person.name,
+                    nick: person.nick,
+                }
+            })
+            .collect();
+        people.sort_by_key(|person| {
+            (
+                person.you.is_none(),
+                !person.here,
+                person.name.to_lowercase(),
+            )
+        });
+        people
     }
 
     /// `came` as a row: when, on a clock `offset` from UTC, and what.
@@ -952,6 +1097,16 @@ impl Chat {
                     .collect()
             })
             .unwrap_or_default();
+        let asked = u32::from(card.question.is_some());
+        let today = vec![
+            counted(
+                seat.as_ref().map_or(0, |seat| seat.woke_today),
+                "wake",
+                "wakes",
+            ),
+            counted(asked, "question to you", "questions to you"),
+        ];
+        let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
         Some(CoworkerPage {
             nick: card.nick,
             office: self.office_name(),
@@ -968,13 +1123,39 @@ impl Chat {
             now: now_words,
             now_under,
             about,
+            today_heading: TODAY.to_owned(),
+            today,
+            wakes_on_heading: WAKES_ON.to_owned(),
+            wakes_on,
             recent_heading: RECENT.to_owned(),
             recent,
         })
     }
 
-    /// Coworker `nick`'s desk, on its page: `Claude Code on Henrik's mbp, in web · since
-    /// 08:02`, or `Desk empty · 1 waiting · in web`.
+    /// Whether the office works in more than one repository: its desks' or `#agents`' lines
+    /// name two or more. Only then does a desk say which it's in (the user's rule, 20 Nov
+    /// 2026, kept for the Office on 28 Nov: repo labels only with more than one repo).
+    #[must_use]
+    pub fn several_repositories(&self) -> bool {
+        let desks: std::collections::BTreeSet<String> = self
+            .role_seats
+            .values()
+            .map(|(_, seat)| fold(&seat.repository))
+            .chain(
+                self.office
+                    .staff
+                    .iter()
+                    .flat_map(|staff| &staff.coworkers)
+                    .filter_map(|c| c.repository.as_deref().map(fold)),
+            )
+            .filter(|repository| !repository.is_empty())
+            .collect();
+        desks.len() > 1 || self.presence.repositories(zirc_proto::AGENTS_CHANNEL) > 1
+    }
+
+    /// Coworker `nick`'s desk, on its page: `Claude Code on Henrik's mbp · since 08:02`, or
+    /// `Desk empty · 1 waiting`; with the repository it's in, `…, in web`, only while the
+    /// office has several ([`Chat::several_repositories`]).
     fn desk_words(
         &self,
         nick: &str,
@@ -989,10 +1170,14 @@ impl Chat {
         let Some(holder) = seat.and_then(|seat| seat.holder.as_ref()) else {
             let empty = zirc_proto::desk::empty(seat.map_or(0, |seat| seat.waiting));
             return match repository {
-                Some(repository) => format!("{empty} · in {repository}"),
+                Some(repository) if self.several_repositories() => {
+                    format!("{empty} · in {repository}")
+                }
+                Some(_) => empty,
                 None => format!("{empty} · no session has sat here yet"),
             };
         };
+        let repository = repository.filter(|_| self.several_repositories());
         let tool = holder
             .session
             .tool

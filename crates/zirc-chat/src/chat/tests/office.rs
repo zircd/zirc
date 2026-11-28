@@ -377,7 +377,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
     assert!(about[0].1.contains(" Wakes on master breaking"));
     assert_eq!(
         about[1],
-        ("Desk", "Claude Code on henrik's mbp, in web · since 08:02")
+        ("Desk", "Claude Code on henrik's mbp · since 08:02")
     );
     assert_eq!(about[2], ("Added by", "henrik"));
 }
@@ -419,7 +419,7 @@ fn an_empty_desk_says_what_waits_for_it() {
     // Its page says so too.
     let page = scene.coworker_page("julien", utc()).unwrap();
     assert_eq!(page.pill, "Desk empty · 1 waiting");
-    assert_eq!(page.about[1].text, "Desk empty · 1 waiting · in web");
+    assert_eq!(page.about[1].text, "Desk empty · 1 waiting");
 }
 
 #[test]
@@ -1026,4 +1026,71 @@ fn you_lists_our_machines_with_their_zircd_and_the_empty_desks_to_seat() {
     };
     assert_eq!(julien.under, "Triage · Desk empty");
     assert_eq!(julien.sentence.text, "You're Julien. Take your desk.");
+}
+
+#[test]
+fn the_office_lists_its_people_first_you_first_with_how_many_sessions_each_has() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":henrik-mbp!u@machine/henrik JOIN #agents",
+        ":andre!u@h JOIN #agents",
+        ":andre!u@h AWAY :lunch",
+    ]);
+    let office = scene.office(utc());
+    assert_eq!(office.people_heading, "People");
+    let people: Vec<(&str, Option<&str>, bool)> = office
+        .people
+        .iter()
+        .map(|p| (p.nick.as_str(), p.you.as_deref(), p.here))
+        .collect();
+    assert_eq!(
+        people,
+        [
+            ("me", Some("you"), true),
+            ("henrik", None, true),
+            ("andre", None, false)
+        ]
+    );
+    assert_eq!(office.people[2].line, "Away: lunch");
+}
+
+#[test]
+fn a_coworkers_page_says_its_day_and_what_wakes_it() {
+    let mut standing = standing();
+    standing.seats[0].wakes_on = vec!["A message to John".into(), "master breaking".into()];
+    standing.seats[0].woke_today = 2;
+    let mut scene = office();
+    scene.learn_standing(standing);
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert_eq!(page.wakes_on_heading, "Wakes on");
+    assert_eq!(page.wakes_on, ["A message to John", "master breaking"]);
+    assert_eq!(page.today_heading, "Today");
+    let today: Vec<(&str, &str)> = page
+        .today
+        .iter()
+        .map(|c| (c.count.as_str(), c.label.as_str()))
+        .collect();
+    assert_eq!(today, [("2", "wakes"), ("0", "questions to you")]);
+}
+
+#[test]
+fn a_desk_names_its_repository_only_while_the_office_has_several() {
+    let page = office().coworker_page("john", utc()).unwrap();
+    assert_eq!(
+        page.about[1].text,
+        "Claude Code on henrik's mbp · since 08:02"
+    );
+    let mut standing = standing();
+    standing.seats[1].repository = "api".into();
+    let mut scene = office();
+    scene.learn_standing(standing);
+    let john = scene.coworker_page("john", utc()).unwrap();
+    assert_eq!(
+        john.about[1].text,
+        "Claude Code on henrik's mbp, in web · since 08:02"
+    );
+    let julien = scene.coworker_page("julien", utc()).unwrap();
+    assert_eq!(julien.about[1].text, "Desk empty · 1 waiting · in api");
 }

@@ -75,7 +75,7 @@ mod notify;
 mod office;
 pub use office::{
     AboutRow, CameRow, CoworkerCard, CoworkerPage, DeskState, EmptyDesk, HotDesk, NoCoworkers,
-    Office, OfficeQuestion, OfficeSpan, coworker_web_page, hire_page,
+    Office, OfficePerson, OfficeQuestion, OfficeSpan, TodayCount, coworker_web_page, hire_page,
 };
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide};
