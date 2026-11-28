@@ -338,7 +338,7 @@ async fn the_organisation_s_settings_come_from_zirc_dev_with_its_token() {
     let refused = refused.send().await.unwrap();
     assert_eq!(refused.status(), 403);
     let said: Value = refused.json().await.unwrap();
-    assert_eq!(said["error"], "This organisation doesn't take text files.");
+    assert_eq!(said["error"], "This office doesn't take text files.");
 }
 
 /// A stand-in for imgproxy at a free port: it reads the source its path names, beside the

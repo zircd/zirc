@@ -410,7 +410,7 @@ pub fn org_card(state: OrgState, name: &str) -> Option<Card> {
     match state {
         OrgState::SettingUp => Some(card(
             format!("Setting up {name}"),
-            "This usually takes about a minute. You can switch to another organisation \
+            "This usually takes about a minute. You can switch to another office \
              meanwhile.",
             Vec::new(),
         )),
@@ -426,7 +426,7 @@ pub fn org_card(state: OrgState, name: &str) -> Option<Card> {
         }),
         OrgState::AccessEnded => Some(card(
             format!("You're no longer in {name}"),
-            "An owner removed you, or the organisation was closed. Nothing more will arrive \
+            "An owner removed you, or the office was closed. Nothing more will arrive \
              from it.",
             vec![CardAction::Remove],
         )),
@@ -452,7 +452,7 @@ pub fn sign_out_sheet(org: &str, others: &[String], self_hosted: bool) -> SignOu
     if !others.is_empty() {
         let stay = match others {
             [one] => format!("You stay signed in to {}.", display_name(one)),
-            _ => "You stay signed in to your other organisations.".to_owned(),
+            _ => "You stay signed in to your other offices.".to_owned(),
         };
         return SignOutSheet {
             title,
@@ -469,7 +469,7 @@ pub fn sign_out_sheet(org: &str, others: &[String], self_hosted: bool) -> SignOu
     };
     SignOutSheet {
         title,
-        body: format!("{name} is the only organisation on this device{also}."),
+        body: format!("{name} is the only office on this device{also}."),
         confirm: SIGN_OUT.to_owned(),
     }
 }

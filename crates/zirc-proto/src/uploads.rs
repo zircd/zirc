@@ -296,16 +296,16 @@ impl Settings {
     #[must_use]
     pub fn refusal(&self, kind: FileKind, stored: Stored) -> Option<String> {
         if stored == Stored::Image && !self.images {
-            return Some("This organisation doesn't take images.".into());
+            return Some("This office doesn't take images.".into());
         }
         if (stored == Stored::Video || kind == FileKind::Video) && !self.video {
-            return Some("This organisation doesn't take video.".into());
+            return Some("This office doesn't take video.".into());
         }
         if stored == Stored::File && !self.files {
-            return Some("This organisation takes only images and video.".into());
+            return Some("This office takes only images and video.".into());
         }
         if stored != Stored::Avatar && !self.kinds.contains(&kind) {
-            return Some(format!("This organisation doesn't take {}.", words(kind)));
+            return Some(format!("This office doesn't take {}.", words(kind)));
         }
         None
     }
@@ -661,7 +661,7 @@ mod tests {
         let mut settings = Settings::default();
         assert_eq!(
             settings.refusal(FileKind::Video, Stored::File).as_deref(),
-            Some("This organisation doesn't take video.")
+            Some("This office doesn't take video.")
         );
         settings.video = true;
         assert_eq!(settings.refusal(FileKind::Video, Stored::Video), None);
@@ -670,7 +670,7 @@ mod tests {
             settings
                 .refusal(FileKind::Executable, Stored::File)
                 .as_deref(),
-            Some("This organisation doesn't take programs or installers.")
+            Some("This office doesn't take programs or installers.")
         );
         // A person's picture is never turned away by the kinds.
         settings.kinds.clear();

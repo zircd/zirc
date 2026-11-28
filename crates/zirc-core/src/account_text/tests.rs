@@ -87,14 +87,14 @@ fn the_sign_out_sheets() {
     let sheet = last.sign_out_text("zirc").unwrap();
     assert_eq!(
         sheet.body,
-        "Zirc is the only organisation on this device, so this also signs you out of zirc.dev here."
+        "Zirc is the only office on this device, so this also signs you out of zirc.dev here."
     );
     assert_eq!(sheet.confirm, "Sign out");
     // A self-hosted last organisation has no zirc.dev to sign out of.
     let (_dir, own) = account_one("chat.example.org");
     assert_eq!(
         own.sign_out_text("chat.example.org").unwrap().body,
-        "chat.example.org is the only organisation on this device."
+        "chat.example.org is the only office on this device."
     );
 }
 

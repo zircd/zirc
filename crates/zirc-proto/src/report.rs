@@ -246,7 +246,7 @@ pub fn words() -> SafetyWords {
         reasons_title: "Why are you reporting this?".into(),
         note_hint: "Add a note (optional)".into(),
         send: "Send report".into(),
-        sent: "Thanks. Your organisation's owners and Zirc have it, and reports are acted on within 24 hours.".into(),
+        sent: "Thanks. Your office's owners and Zirc have it, and reports are acted on within 24 hours.".into(),
         block: "Block".into(),
         unblock: "Unblock".into(),
         blocked_title: "Blocked people".into(),

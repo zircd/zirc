@@ -195,7 +195,7 @@ pub const SEND: &str = "Send";
 pub const SENDING: &str = "Sending…";
 
 /// What opens the settings no one organisation owns, under the list of them.
-pub const SETTINGS_ALL: &str = "Settings for all organisations";
+pub const SETTINGS_ALL: &str = "Settings for all offices";
 
 /// The label of who a sign-in is, in an organisation's settings.
 pub const SIGNED_IN: &str = "Signed in";

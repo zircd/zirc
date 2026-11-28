@@ -13,11 +13,11 @@ pub const SIGNING_IN: &str = "Signing in…";
 pub const CONNECT: &str = "Connect";
 
 /// The title over a sign-in to zirc.dev with no organisation.
-pub const NO_ORGANISATION: &str = "No organisation yet";
+pub const NO_ORGANISATION: &str = "No office yet";
 
 /// Under [`NO_ORGANISATION`], before [`CREATE_OR_JOIN`] (a link to zirc.dev's
 /// organisations) and [`THEN_COME_BACK`].
-pub const NO_ORGANISATION_NOTE: &str = "You're not in an organisation on zirc.dev yet.";
+pub const NO_ORGANISATION_NOTE: &str = "You're not in an office on zirc.dev yet.";
 
 /// [`NO_ORGANISATION_NOTE`]'s link.
 pub const CREATE_OR_JOIN: &str = "Create or join one";
@@ -26,7 +26,7 @@ pub const CREATE_OR_JOIN: &str = "Create or join one";
 pub const THEN_COME_BACK: &str = ", then come back.";
 
 /// Why a card's button can't be pressed.
-pub const CARD_NEEDS_MEMBER: &str = "Only a member signed in to the organisation can press it.";
+pub const CARD_NEEDS_MEMBER: &str = "Only a member signed in to the office can press it.";
 
 /// Why something that needs the server can't be done now.
 pub const NOT_CONNECTED: &str = "Not connected.";
@@ -166,15 +166,15 @@ pub const CARD: &str = "Card";
 pub const STOP_USING_SERVER: &str = "Stop using this server";
 
 /// What the organisation's tile does when pressed.
-pub const SWITCH_ORGANISATION: &str = "Switch organisation";
+pub const SWITCH_ORGANISATION: &str = "Switch office";
 
 /// What a screen reader says of the tile while another organisation mentions the person.
-pub const MENTIONS_ELSEWHERE: &str = "Mentions in another organisation";
+pub const MENTIONS_ELSEWHERE: &str = "Mentions in another office";
 
 /// The menu bar's item that shows the `number`th organisation: `Show organisation 2`.
 #[must_use]
 pub fn show_organisation(number: u32) -> String {
-    format!("Show organisation {number}")
+    format!("Show office {number}")
 }
 
 /// What a screen reader calls what shows `name`'s machines: `Dana's machines`.

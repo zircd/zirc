@@ -80,7 +80,7 @@ pub enum KeyError {
 impl std::fmt::Display for KeyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::NotAKey => "that isn't a zirc organisation key, which starts zirc-key1-",
+            Self::NotAKey => "that isn't a zirc office key, which starts zirc-key1-",
             Self::Mistyped => "that key's checksum doesn't match: it was mistyped or cut short",
         })
     }
