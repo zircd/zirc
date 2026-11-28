@@ -232,13 +232,19 @@ pub struct Guided {
     pub heard: String,
 }
 
+/// The button that connects `tool`, on the guided connect and setup's tools step: `Connect Sentry`.
+#[must_use]
+pub fn connect(tool: Tool) -> String {
+    format!("Connect {}", tool.name())
+}
+
 /// The guided connect's words for `coworker` and `tool`.
 #[must_use]
 pub fn guided(coworker: &str, tool: Tool) -> Guided {
     Guided {
         title: get_working(coworker),
         about: GET_WORKING_ABOUT.to_owned(),
-        connect: format!("Connect {}", tool.name()),
+        connect: connect(tool),
         waiting: waiting_for_test(tool),
         heard: heard_test(coworker, tool),
     }
@@ -403,7 +409,10 @@ fn summary(facts: &Facts, coworker: &str) -> Vec<Item> {
             done: facts.phone.is_some(),
             text: match &facts.phone {
                 Some(phone) => format!("On your {phone}, to watch and step in from anywhere"),
-                None => "No phone yet: the app is at zirc.dev/app".to_owned(),
+                None => format!(
+                    "No phone yet: the app is at {}",
+                    crate::onboarding::APP_PAGE
+                ),
             },
             detail: None,
         },
@@ -434,6 +443,12 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const SETUP_JOBS_LATER = {JOBS_LATER:?};"),
         format!("const SETUP_GET_WORKING_ABOUT = {GET_WORKING_ABOUT:?};"),
         format!("const SETUP_FINISH_CONNECTING = {FINISH_CONNECTING:?};"),
+        format!(
+            "const SETUP_CONNECT: Partial<Record<InboundTool, string>> = {{ {} }};",
+            crate::onboarding::OPTIONAL_TOOLS
+                .map(|tool| format!("{}: {:?}", tool.as_str(), connect(tool)))
+                .join(", ")
+        ),
         format!(
             "const SETUP_OPTIONAL_ABOUT: Partial<Record<InboundTool, string>> = {{ {} }};",
             crate::onboarding::OPTIONAL_TOOLS

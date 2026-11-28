@@ -213,6 +213,8 @@ pub struct Step {
     /// What it's called, wherever it's listed or suggested. [`COWORKER`] stands for the
     /// coworker it's about, and [`SENTENCE`] for what seats it ([`words`] fills them in).
     pub title: &'static str,
+    /// What it's called in a word or two, where the steps are listed in a line: `Seat them`.
+    pub short: &'static str,
     /// What it's for, in a line under its title.
     pub about: &'static str,
     /// What to do to reach it, as a command line says it after `Next:`, when it's the next
@@ -282,6 +284,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Add your first coworker",
+        short: "Add",
         about: "One is enough to start; add more once they're at work.",
         next_line: "add your first coworker at zirc.dev.",
         agent_hint: None,
@@ -295,6 +298,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Sign up your office",
+        short: "Sign up",
         about: "Keeps your coworker and starts your office's server.",
         next_line: "your office's server is starting: zirc.dev says when it's ready.",
         agent_hint: None,
@@ -308,6 +312,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Install Zirc and seat {coworker}",
+        short: "Seat them",
         about: "In the repository {coworker} works in, install Zirc, then start a new Claude Code or Codex session for {coworker} alone.",
         next_line: "start a new Claude Code or Codex session here for {coworker}, and tell it: {sentence}",
         agent_hint: None,
@@ -321,6 +326,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Say hi to {coworker}",
+        short: "Say hi",
         about: "Say hello, or give {coworker} something real to do: the session at the desk wakes and answers.",
         next_line: "say hi to {coworker} from zirc.dev or the Zirc app: the session at the desk wakes and answers.",
         agent_hint: None,
@@ -334,6 +340,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Connect their tools",
+        short: "Tools",
         about: "So {coworker} wakes by itself when something needs them, not only when you write: CI first, for the whole office.",
         next_line: "connect CI, so your coworkers wake when a build fails: `zirc ci connect`",
         agent_hint: Some(crate::hints::kind::NEXT_CI),
@@ -347,6 +354,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: true,
         title: "Get the phone app",
+        short: "Phone",
         about: "Hear from {coworker} wherever you are. Skip it if you like.",
         next_line: "get the Zirc app on your phone: zirc.dev/app",
         agent_hint: Some(crate::hints::kind::NEXT_PHONE),
@@ -360,6 +368,7 @@ pub const STEPS: [Step; 7] = [
         get_started: true,
         early: false,
         title: "Done",
+        short: "Done",
         about: "Your office is set up: this is its overview from now on.",
         next_line: "nothing left: your office is set up.",
         agent_hint: None,
