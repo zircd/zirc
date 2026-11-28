@@ -881,3 +881,37 @@ fn an_empty_desks_row_offers_seat_where_a_working_one_has_its_menu() {
     // Nothing's on anything yet.
     assert!(office.working.is_none() && office.overlaps.is_empty());
 }
+
+#[test]
+fn messages_lists_people_then_coworkers_and_says_where_sessions_went() {
+    let mut scene = office();
+    let said = Message::new(
+        "cc-9",
+        Event::Text {
+            body: "done".into(),
+        },
+    );
+    scene.hears(&[
+        ":bob!u@h PRIVMSG me :hey",
+        ":john!u@role/john PRIVMSG me :fixed it",
+        &line_from("me-mbp", "me", &said).to_string(),
+    ]);
+    let page = scene.messages_page();
+    let names = |rows: &[crate::chat::ListRow]| -> Vec<String> {
+        rows.iter().map(|row| row.name.clone()).collect()
+    };
+    assert_eq!(page.people_heading, "People");
+    assert_eq!(names(&page.people), ["bob"]);
+    assert_eq!(page.coworkers_heading, "Coworkers");
+    assert_eq!(names(&page.coworkers), ["john"]);
+    let desks = page
+        .desks
+        .expect("our session's conversation went to its desk");
+    assert_eq!(
+        (desks.text.as_str(), desks.link.as_str()),
+        (
+            "Your sessions' conversations are on their desks",
+            "Office ›"
+        )
+    );
+}

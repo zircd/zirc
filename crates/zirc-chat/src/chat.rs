@@ -61,6 +61,8 @@ mod live;
 pub use live::{ENDED, Listening};
 pub use unechoed::not_connected;
 mod members;
+mod messages_page;
+pub use messages_page::{DesksLink, MessagesPage};
 mod more;
 mod names;
 mod navigate;
