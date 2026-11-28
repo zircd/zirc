@@ -1,0 +1,88 @@
+//! The rooms along the top of zirc.dev's Office (board E5, the user's choice, 28 Nov 2026): the
+//! rooms that matter as tabs, `#agents` first, then `#ops`, `#general` and `#gotchas` where the
+//! person's in them, each with its count; the rest of the rooms they're in under [`ALL_ROOMS`],
+//! a menu, in the sidebar's order. The room open is marked. Pressing one opens it
+//! ([`Chat::open`]), in the live room under the tabs.
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use super::{Chat, ListOptions, ListRow, SidebarSection, fold};
+
+/// What opens the rest of the rooms, beside the tabs.
+pub const ALL_ROOMS: &str = "All rooms";
+
+/// The rooms that are tabs, in this order, where the person's in them.
+pub const FIRST_ROOMS: [&str; 4] = ["#agents", "#ops", "#general", "#gotchas"];
+
+/// The Office's rooms ([`Chat::room_tabs`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoomTabs {
+    /// The tabs, [`FIRST_ROOMS`]'s order.
+    pub tabs: Vec<RoomTab>,
+    /// What opens the rest: [`ALL_ROOMS`].
+    pub all: String,
+    /// The rest of the rooms the person's in, as the sidebar lists them.
+    pub rest: Vec<RoomTab>,
+}
+
+/// A room among the Office's tabs, or under [`RoomTabs::all`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoomTab {
+    /// The room, `#agents`: what pressing it opens.
+    pub name: String,
+    /// What it says: `# agents`, as the mock writes a room's name on a tab.
+    pub title: String,
+    /// Its count, as the sidebar's badge says it (`3`, `99+`); `None` with nothing new.
+    pub badge: Option<String>,
+    /// Whether anything in it is unread: its name bold.
+    pub unread: bool,
+    /// Whether it's the room open.
+    pub shown: bool,
+}
+
+impl Chat {
+    /// The Office's rooms: the ones that matter as tabs, the rest of those the person's in
+    /// under [`ALL_ROOMS`].
+    #[must_use]
+    pub fn room_tabs(&self) -> RoomTabs {
+        let shown = fold(&self.selected().name);
+        let rooms: Vec<ListRow> = self
+            .sidebar_list(&ListOptions {
+                tab: Some(SidebarSection::Channels),
+            })
+            .into_iter()
+            .filter(|row| row.opens && row.joined && !row.direct && row.name.starts_with('#'))
+            .collect();
+        let tab = |row: &ListRow| RoomTab {
+            name: row.name.clone(),
+            title: format!("# {}", row.name.trim_start_matches('#')),
+            badge: row.badge_label.clone(),
+            unread: row.unread,
+            shown: fold(&row.name) == shown,
+        };
+        let first = |row: &ListRow| {
+            FIRST_ROOMS
+                .iter()
+                .position(|first| fold(first) == fold(&row.name))
+        };
+        let mut tabs: Vec<(usize, RoomTab)> = rooms
+            .iter()
+            .filter_map(|row| Some((first(row)?, tab(row))))
+            .collect();
+        tabs.sort_by_key(|(at, _)| *at);
+        RoomTabs {
+            tabs: tabs.into_iter().map(|(_, tab)| tab).collect(),
+            all: ALL_ROOMS.to_owned(),
+            rest: rooms
+                .iter()
+                .filter(|row| first(row).is_none())
+                .map(tab)
+                .collect(),
+        }
+    }
+}

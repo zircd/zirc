@@ -29,8 +29,9 @@ export ERGO__SERVER__LISTENERS='{"127.0.0.1:8097": {"websocket": true}}'
 # An operator, as a tenant's sidecar has one, to give made-up machines the host that says
 # whose they are, machine/<owner>, when trying an app by hand: OPER admin zirc-dev-oper.
 export ERGO__OPERS__ADMIN__PASSWORD='$2a$04$NsXfTGiFeYO3ZIPfWuyfOeQts220pwSCdh7GYpvl44v/Qf/h.7T62'
-# The web client's Vite dev server (web/vite.config.ts), and no other page.
-export ERGO__SERVER__WEBSOCKETS__ALLOWED_ORIGINS='["http://localhost:5173", "http://127.0.0.1:5173"]'
+# The web client's Vite dev server (web/vite.config.ts), and the web app's `next dev`, whose
+# dashboard draws the web chat too (web/src/app/components/web-chat.tsx); no other page.
+export ERGO__SERVER__WEBSOCKETS__ALLOWED_ORIGINS='["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000"]'
 
 [[ -f fullchain.pem ]] || "$ergo" mkcerts --conf ircd.yaml --quiet
 [[ -f ircd.db ]] || "$ergo" initdb --conf ircd.yaml --quiet

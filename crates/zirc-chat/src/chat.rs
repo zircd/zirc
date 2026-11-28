@@ -112,6 +112,8 @@ mod view;
 mod waiting;
 mod wide;
 pub use wide::{Place, PlaceKind, WideSidebar};
+mod room_tabs;
+pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, RoomTab, RoomTabs};
 mod woke;
 mod you_page;
 pub use you_page::{CopyLine, SeatRow, YouPage, YourMachine};
