@@ -38,6 +38,8 @@ mod connection;
 mod conversation;
 mod copied;
 mod correcting;
+mod coworker_row;
+mod coworkers;
 mod describe;
 mod details;
 mod drafts;
@@ -84,8 +86,6 @@ mod profile;
 pub mod push;
 mod rich;
 mod role;
-mod role_row;
-mod roles;
 mod roster;
 mod row_menu;
 mod run;
@@ -153,6 +153,7 @@ pub use copied::{CopiedMessage, copied};
 pub use correcting::{
     EDIT_LABEL, EDITED, EDITING, STOP_EDITING, TOO_LATE_TO_EDIT, editable, editing_after,
 };
+pub use coworkers::{ROLES_SECTION, RoleMember, role_hue, vacant_of};
 pub use describe::{
     Described, EventKind, RUN_GAP, copy_text, describe, entry_text, first_link, notice_text, sender,
 };
@@ -210,7 +211,6 @@ pub use rich::{
     breakable_words, chip_words, each_span, link_label, map_spans, media_link, rich, tables_in,
     unchipped,
 };
-pub use roles::{ROLES_SECTION, RoleMember, role_hue, vacant_of};
 pub use row_menu::{LevelChoice, MuteChoice, RowMenu};
 pub use run::{Here, Ran};
 pub use scroll::{SCROLL_RULES, ScrollRules, Splice, splices};

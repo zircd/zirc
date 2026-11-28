@@ -21,7 +21,7 @@ What it does:
   own web push is off.
 - **Usage and metrics** (`usage`, `exporter`): counts, never content, and Ergo's own metrics as
   OpenMetrics.
-- **Roles** (`roles`, `nicks`): each of the organisation's roles, as zirc.dev defines them, as a
+- **Roles** (`coworkers`, `nicks`): each of the organisation's roles, as zirc.dev defines them, as a
   nick of its own that speaks for the session holding its seat, wakes it for what its triggers
   match and for a direct message, and keeps what comes while it's vacant for the next holder.
   An IRC client that hears its channels live and catches up over `CHATHISTORY` when it joins.

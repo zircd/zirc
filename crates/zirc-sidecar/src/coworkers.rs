@@ -1324,7 +1324,7 @@ fn keep(history: &Path, kept: &Kept) {
 /// The roles, shared by the host that keeps their nicks connected and the endpoints that ask
 /// how they stand or change them.
 #[derive(Clone)]
-pub struct Roles {
+pub struct Coworkers {
     brain: Arc<Mutex<Brain>>,
     history: PathBuf,
     /// What a role's nick is to say, for the host to carry out.
@@ -1333,7 +1333,7 @@ pub struct Roles {
     names: Arc<tokio::sync::watch::Sender<BTreeSet<String>>>,
 }
 
-impl Roles {
+impl Coworkers {
     /// The roles kept beside `history`, and what their nicks are to say.
     #[must_use]
     pub fn beside(history: &Path) -> (Self, mpsc::UnboundedReceiver<Vec<Out>>) {
@@ -1556,7 +1556,7 @@ impl Roles {
     /// several sidecars, as the controller's Ergo tests have, kept them in one static, and a
     /// coworker `ada` hired in one test refused the person `ada` in another with 409 `taken`.
     #[must_use]
-    pub fn is_role(&self, account: &str) -> bool {
+    pub fn is_coworker(&self, account: &str) -> bool {
         self.names.borrow().contains(&account.to_lowercase())
     }
 }
@@ -1572,7 +1572,7 @@ const CHANNELS: [&str; 3] = [
 /// How long a role whose account couldn't be had waits to be tried again.
 const RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Keeps a nick connected for each role, passing what they hear to [`Roles`] and saying
+/// Keeps a nick connected for each role, passing what they hear to [`Coworkers`] and saying
 /// what it has them say.
 pub struct Host {
     /// Ergo's loopback address.
@@ -1586,7 +1586,7 @@ pub struct Host {
     /// The server's machines, to tell a person from a machine.
     pub machines: crate::machines::Machines,
     /// The roles.
-    pub roles: Roles,
+    pub roles: Coworkers,
 }
 
 type Links = BTreeMap<String, mpsc::UnboundedSender<connection::Do>>;

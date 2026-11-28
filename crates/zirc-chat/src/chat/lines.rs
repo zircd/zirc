@@ -780,7 +780,7 @@ impl Chat {
     #[must_use]
     pub fn lines(&self, name: &str, offset: FixedOffset, people_only: bool) -> Vec<Line> {
         // A role's row is there before anything's said with it, its holder's folded in
-        // ([`super::role_row`]): its lines are too.
+        // ([`super::coworker_row`]): its lines are too.
         let unsaid = Conversation::new(name, super::Kind::Query);
         let Some(conversation) = self
             .conversation(name)
@@ -1156,7 +1156,7 @@ impl<'a> Layout<'a> {
     /// An event's words, `text`, but for a role's seat taken or left, which names whose the
     /// session is as we read it, in its line and its details.
     fn seat_words(&self, entry: &Entry, text: String, parts: &mut Parts) -> String {
-        let Some(change) = super::roles::seat_change_of(entry) else {
+        let Some(change) = super::coworkers::seat_change_of(entry) else {
             return text;
         };
         let words = self.chat.seat_words(&change, &self.conversation.name);

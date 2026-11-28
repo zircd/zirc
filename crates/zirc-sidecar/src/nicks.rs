@@ -1,5 +1,5 @@
 //! The server's own nicks, each connected to Ergo's loopback as an account of zirc's own: a
-//! role's (`crate::roles`). What keeps one connected and passes on what it hears is
+//! role's (`crate::coworkers`). What keeps one connected and passes on what it hears is
 //! [`connection`].
 
 use std::time::Duration;
@@ -16,7 +16,7 @@ pub mod connection;
 /// Whether `account` is zirc's own, not a person's or a machine's: the recorder, or one of
 /// `roles`' nicks. Each is always connected and counts as nobody (`crate::accounts::sessions`).
 #[must_use]
-pub fn is_zircs_own(roles: &crate::roles::Roles, account: &str) -> bool {
+pub fn is_zircs_own(roles: &crate::coworkers::Coworkers, account: &str) -> bool {
     let account = account.to_lowercase();
-    account == zirc_proto::activity::RECORDER || roles.is_role(&account)
+    account == zirc_proto::activity::RECORDER || roles.is_coworker(&account)
 }

@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod activity;
 pub mod config;
+pub mod coworkers;
 pub mod environment;
 pub mod ergo;
 pub mod exporter;
@@ -20,7 +21,6 @@ pub mod profiles;
 pub mod purge;
 pub mod pusher;
 pub mod recorder;
-pub mod roles;
 pub mod say;
 pub mod secrets;
 pub mod signin;

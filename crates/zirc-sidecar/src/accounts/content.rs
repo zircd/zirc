@@ -26,7 +26,7 @@
 //!   /playbook/usage` how often each hint and gotcha was used lately, by id, and `GET
 //!   /playbook/uses?hint=<id>` (or `gotcha=<message id>`) one's uses: how many each day,
 //!   and a page of them. `GET /roles` says how the organisation's roles stand
-//!   (`zirc_proto::roles::Standing`, `crate::roles`). `GET /conversations/<nick>` is the
+//!   (`zirc_proto::roles::Standing`, `crate::coworkers`). `GET /conversations/<nick>` is the
 //!   person's direct conversation with `nick`, whole, for a page that shows one
 //!   (`zirc_proto::conversation`), and `POST` to it (`{"text"}`) says what they wrote there,
 //!   as them: the server signs in to its own Ergo as the person with a pass of its own, good

@@ -38,7 +38,7 @@ use zirc_proto::inbound::{A_MINUTE, Heard, HeardState, HeardTool, MAX_BODY, Tool
 use zirc_proto::role_report::{Closing, End, item_id};
 use zirc_proto::woke::Woke;
 
-use crate::roles::Roles;
+use crate::coworkers::Coworkers;
 use senders::{Read, Refused, Signing};
 
 /// When each role last heard each tool, kept beside the history.
@@ -164,7 +164,7 @@ impl Store {
 #[derive(Clone)]
 pub struct Inbound {
     /// The organisation's roles, whose addresses open and whose nicks say what came.
-    pub roles: Roles,
+    pub roles: Coworkers,
     /// When each tool was heard.
     pub store: Store,
     /// Where a report that's never said in `#ops` goes straight to its role's items (a new
@@ -324,10 +324,10 @@ mod tests {
         dir: &Path,
     ) -> (
         Inbound,
-        tokio::sync::mpsc::UnboundedReceiver<Vec<crate::roles::Out>>,
+        tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>,
     ) {
         let history = dir.join("history.db");
-        let (roles, said) = Roles::beside(&history);
+        let (roles, said) = Coworkers::beside(&history);
         let staff: Staff = serde_json::from_value(serde_json::json!({
             "coworkers": [{"name": "oncall", "jobs": ["oncall"], "repository": "server"}],
             "jobs": [{"name": "oncall", "brief": "Owns errors and incidents in production."}],

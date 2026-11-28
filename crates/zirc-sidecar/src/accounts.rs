@@ -191,13 +191,13 @@ struct Ergo {
     hints: crate::hints::Store,
     /// The relay the pusher pushes through, while it runs (`crate::pusher`).
     push_subscriber: Option<String>,
-    /// The organisation's roles (`crate::roles`).
-    roles: crate::roles::Roles,
+    /// The organisation's roles (`crate::coworkers`).
+    roles: crate::coworkers::Coworkers,
     /// When each role last heard each tool at its address (`crate::inbound`).
     inbound: crate::inbound::Store,
     /// What the roles' nicks are to say, until [`run`] starts their host.
     roles_said:
-        std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<Vec<crate::roles::Out>>>>,
+        std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>>>,
 }
 
 #[derive(Default)]
@@ -401,7 +401,7 @@ pub fn router(options: &Options, api: Api, history: PathBuf) -> Router {
 }
 
 fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
-    let (roles, roles_said) = crate::roles::Roles::beside(&history);
+    let (roles, roles_said) = crate::coworkers::Coworkers::beside(&history);
     Arc::new(Ergo {
         roles,
         inbound: crate::inbound::Store::beside(&history),
@@ -551,7 +551,7 @@ async fn authorize_controller(
 
 /// Makes the server's team channels as the controller asks, and says how each came out:
 /// `{"channels": {"#name": null | "what went wrong"}}`.
-/// Starts the organisation's roles' nicks (`crate::roles`), each as its own account, refused
+/// Starts the organisation's roles' nicks (`crate::coworkers`), each as its own account, refused
 /// where the name is someone's.
 fn spawn_roles(ergo: &Arc<Ergo>) {
     let said = ergo
@@ -560,7 +560,7 @@ fn spawn_roles(ergo: &Arc<Ergo>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();
     if let Some(said) = said {
-        let host = crate::roles::Host {
+        let host = crate::coworkers::Host {
             host: ergo.irc.ip().to_string(),
             port: ergo.irc.port(),
             gate: ergo.gate.clone(),
@@ -634,7 +634,7 @@ async fn erase_left_roles(ergo: &Ergo) {
         .map(|name| name.to_lowercase())
         .filter(|name| {
             name != teams::FOUNDER
-                && !ergo.roles.is_role(name)
+                && !ergo.roles.is_coworker(name)
                 && ergo.machines.owner(name).is_none()
         })
         .collect();
@@ -651,7 +651,7 @@ async fn erase_left_roles(ergo: &Ergo) {
             .and_then(zirc_proto::names::role_from_host)
             .is_some();
         // A role made again since the look began keeps its nick.
-        if !left || ergo.roles.is_role(name) {
+        if !left || ergo.roles.is_coworker(name) {
             continue;
         }
         match erase_account(ergo, name).await {

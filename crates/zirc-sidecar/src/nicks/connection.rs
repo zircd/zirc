@@ -1,4 +1,4 @@
-//! One of the server's own nicks connected, a role's (`crate::roles`): it joins its channels,
+//! One of the server's own nicks connected, a role's (`crate::coworkers`): it joins its channels,
 //! says what it's told and passes on what it hears as it happens, so nothing reads Ergo's
 //! history on a timer. What came while it was away it doesn't catch up on: the role acted on
 //! it, or kept it, when it was said. What it needs to know of now, the seats the machines

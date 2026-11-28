@@ -1036,7 +1036,7 @@ impl Chat {
                     .filter(|name| self.position(name).is_none()),
             )
             // A role's holder by the role's row, one row for the two (the user's choice, 26
-            // Nov 2026: [`super::role_row`]).
+            // Nov 2026: [`super::coworker_row`]).
             .map(|name| self.folds_into_role(&name).unwrap_or(name))
             .collect::<Vec<String>>()
             .into_iter()
@@ -1091,7 +1091,7 @@ impl Chat {
         name: String,
         heard: &dyn Fn(&str, &str) -> Option<DateTime<Utc>>,
     ) -> DirectRow {
-        // A role's row counts and previews its holder's conversation too ([`super::role_row`]).
+        // A role's row counts and previews its holder's conversation too ([`super::coworker_row`]).
         let names = self.row_names(&name);
         let (unread, mentions, latest) = names.iter().map(|name| self.counts(name)).fold(
             (0, 0, None),
