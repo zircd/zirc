@@ -176,7 +176,7 @@ fn web(chat: &Chat, zone: FixedOffset) -> usize {
 }
 
 /// What Android's refresh asks of the mobile core, the most any phone asks: every
-/// conversation's row, the sidebar three times, both halves and each, and the open
+/// conversation's row, the sidebar's two halves, and the open
 /// conversation's lines, people and Activity (`AppModel.refresh`, `view::channels`). A copy, as above: `AppModel.refresh`
 /// and Swift's `Snapshot.read` name this.
 fn phone(chat: &Chat, zone: FixedOffset) -> usize {
@@ -201,14 +201,10 @@ fn phone(chat: &Chat, zone: FixedOffset) -> usize {
         + chat.shown_row().map_or(0, |row| {
             row.title.len() + chat.direct_row(row.name).avatars.len()
         });
-    let sidebar = [
-        None,
-        Some(SidebarSection::Channels),
-        Some(SidebarSection::Direct),
-    ]
-    .map(|tab| chat.sidebar_list(&ListOptions { tab }).len())
-    .iter()
-    .sum::<usize>();
+    let sidebar = [Some(SidebarSection::Channels), Some(SidebarSection::Direct)]
+        .map(|tab| chat.sidebar_list(&ListOptions { tab }).len())
+        .iter()
+        .sum::<usize>();
     rows + sidebar
         + chat.tabs().len()
         + usize::from(chat.waiting_card(Some(chat.tab()), zone).is_some())
@@ -389,4 +385,115 @@ fn what_a_refresh_asks_grows_no_faster_than_the_organisation() {
         chat.receive(busy::live(n))
     });
     budget.kept();
+}
+
+/// How many coworkers the Office is timed with, each seated at its desk.
+const COWORKERS: usize = 20;
+
+/// The longest the Office may take to make for the busy organisation with [`COWORKERS`]
+/// coworkers seated and a hot desk for each of its agents, the quickest of 7 runs: every app
+/// makes it on each refresh of its Office tab. The user's choice, 28 Nov 2026: that day it took
+/// 7.8 ms on a Mac in the build tests run (1.6 ms optimised), so this leaves room for CI's
+/// slower agents.
+const OFFICE: f64 = 25.0;
+
+#[test]
+fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
+    let zone = FixedOffset::east_opt(0).unwrap();
+    let mut chat = super::busy::organisation(Size::BUSY);
+    chat.learn_standing(seated(COWORKERS));
+    for line in machines_live(Size::BUSY.agents, COWORKERS) {
+        feed(&mut chat, &[&line]);
+    }
+    let office = chat.office(zone);
+    assert_eq!(office.coworkers.len(), COWORKERS);
+    let mut quickest = f64::MAX;
+    for _ in 0..7 {
+        quickest = quickest.min(took(&mut |chat: &mut Chat| chat.office(zone), &mut chat));
+    }
+    println!(
+        "PERF office, {COWORKERS} coworkers and {} hot desks: {quickest:.3} ms",
+        office.hot_desks.len()
+    );
+    assert!(
+        quickest <= OFFICE,
+        "the Office took {quickest:.3} ms to make, over its budget of {OFFICE} ms"
+    );
+}
+
+/// What each of the busy organisation's `agents` machines says of its sessions: one at a hot
+/// desk each, `cc-h<n>`, and the first `seated` the session at coworker `w<n>`'s desk too.
+fn machines_live(agents: usize, seated: usize) -> Vec<String> {
+    (0..agents)
+        .map(|n| {
+            let mut sessions = vec![format!("cc-h{n}")];
+            if n < seated {
+                sessions.push(format!("cc-w{n}"));
+            }
+            let live = zirc_proto::session::Live {
+                sessions,
+                ..Default::default()
+            };
+            let message = Message {
+                level: Some(zirc_proto::Level::Debug),
+                ..Message::new(zirc_proto::NO_SESSION, live.event())
+            };
+            zirc(&format!("p{:02}-m{n}", n % Size::BUSY.people), &message)
+        })
+        .collect()
+}
+
+/// `count` coworkers, `w00` on, each at its desk on a machine of the busy organisation.
+fn seated(count: usize) -> zirc_proto::roles::Standing {
+    use zirc_proto::coworkers::{Coworker, Job, Staff};
+    use zirc_proto::roles::{Holder, Listing, Seat, Standing};
+    let name = |n: usize| format!("w{n:02}");
+    let holder = |n: usize| Holder {
+        machine: format!("p{:02}-m{n}", n % Size::BUSY.people),
+        since: 1_790_000_000,
+        session: zirc_proto::session::SessionCard {
+            session: format!("cc-w{n}"),
+            name: Some(format!("{}-desk", name(n))),
+            title: None,
+            tool: Some(zirc_proto::CLAUDE_CODE.into()),
+        },
+    };
+    Standing {
+        listing: Listing {
+            roles: Vec::new(),
+            addresses: Vec::new(),
+            version: "1".into(),
+        },
+        seats: (0..count)
+            .map(|n| Seat {
+                role: name(n),
+                repository: "web".into(),
+                holder: Some(holder(n)),
+                last: None,
+                waiting: u32::try_from(n % 3).unwrap(),
+                wakes_on: Vec::new(),
+                woke_today: 0,
+            })
+            .collect(),
+        staff: Staff {
+            coworkers: (0..count)
+                .map(|n| Coworker {
+                    name: name(n),
+                    shown_name: Some(format!("Coworker {n}")),
+                    jobs: vec!["fixer".into()],
+                    repository: Some("web".into()),
+                    picture: Some("char-03".into()),
+                    hue: Some(60),
+                    added_by: Some("p00".into()),
+                    hired: None,
+                })
+                .collect(),
+            jobs: vec![Job {
+                name: "fixer".into(),
+                brief: "Fixes what's broken.".into(),
+                triggers: Vec::new(),
+                reports: Vec::new(),
+            }],
+        },
+    }
 }
