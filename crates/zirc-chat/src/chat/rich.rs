@@ -912,8 +912,8 @@ pub const LINK_LABEL_CHARS: usize = 40;
 /// at, as a thin space let it (a chip's ground left alone at a line's end, 25 Nov 2026).
 const CHIP_PAD: char = '\u{202F}';
 /// What a hyphen in a chip's words is drawn as, so a line doesn't break there: a
-/// non-breaking hyphen. Not a hyphen and a word joiner, which GPUI (the desktop) breaks
-/// before, as it does before any character it doesn't know.
+/// non-breaking hyphen. Not a hyphen and a word joiner, which some text systems break
+/// before, as they do before any character they don't know.
 const CHIP_HYPHEN: char = '\u{2011}';
 /// What a space between a chip's words is drawn as, so a name stays on one line ("Jun
 /// Park"): a no-break space.

@@ -1,8 +1,8 @@
 //! Who is typing, as IRCv3's `+typing` client tag says (`TAGMSG <target>` with
 //! `+typing=active`, `paused` or `done`): someone typing is shown for [`EXPIRES`] after
 //! they last said so, until they say they're done or what they typed arrives. What the person
-//! types is said at most every [`EVERY`] while they type, and `done` when they clear it,
-//! unless [`super::Options::send_typing`] is off. An agent session's machine says which of its
+//! types is said at most every [`EVERY`] while they type, and `done` when they clear it. An
+//! agent session's machine says which of its
 //! sessions is at work in [`SESSION_TAG`], so it shows in that session's conversation, as
 //! thinking; a machine at work for itself, such as a host's `zirc-remote` answering a person,
 //! thinks too. The server keeps none of it in history.
@@ -87,21 +87,12 @@ impl Chat {
         typing_words(&people, &agents)
     }
 
-    /// Whether to send typing at all: not when the person has turned it off.
-    pub fn set_send_typing(&mut self, send: bool) {
-        self.options.send_typing = send;
-    }
-
     /// What the person's composer for the conversation called `name` holds changed: `empty`
     /// when they cleared it. Returns what to send: `active` at most every [`EVERY`] while
     /// they type, and `done` once when they clear it.
     pub fn typed(&mut self, name: &str, empty: bool) -> Vec<Line> {
         // Nobody reads the Server channel: the server would answer that there's no such nick.
-        if !self.options.send_typing
-            || !self.is_connected()
-            || self.position(name).is_none()
-            || self.is_server(name)
-        {
+        if !self.is_connected() || self.position(name).is_none() || self.is_server(name) {
             return Vec::new();
         }
         let now = (self.clock)();

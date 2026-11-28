@@ -2,8 +2,7 @@
 //! are, what was said in each, who is in them, what's unread and what mentions us, and who
 //! is changing which files. [`Chat::receive`] takes each line from the server and the
 //! methods that act for the person return the lines to send; nothing here touches the
-//! network. The terminal client, the desktop app and the Android app each draw it their
-//! own way.
+//! network. Web chat, the Mac and the phones each draw it their own way.
 //!
 //! It asks the server for its channels and joins them, fetches history with
 //! `draft/chathistory` (and the private conversations that have some), reassembles
@@ -421,10 +420,6 @@ impl Link {
 }
 
 /// What differs between zirc's apps.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each bool is a way one app differs from another, independent of the others"
-)]
 #[derive(Debug, Clone)]
 pub struct Options {
     /// How many messages of history to ask for when joining a conversation.
@@ -443,9 +438,6 @@ pub struct Options {
     /// The app's name, such as `desktop`, sent with what the person says in
     /// [`CLIENT_TAG`] so others can see where it was sent from. `None` sends nothing.
     pub client: Option<String>,
-    /// Whether to tell others when the person is typing ([`Chat::typed`]): unless they
-    /// turned it off.
-    pub send_typing: bool,
     /// Whether to ask the server for its channels and join them, as every app does in an
     /// organisation. Without, only the channels [`Chat::new`] was given are joined: the web
     /// client's support room, where a visitor sees that one channel and nothing else.
@@ -467,7 +459,6 @@ impl Default for Options {
             batch_prefix: "zirc".to_owned(),
             show_first_channel: true,
             client: None,
-            send_typing: true,
             list_channels: true,
             around: false,
         }

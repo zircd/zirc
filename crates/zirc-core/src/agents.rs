@@ -45,17 +45,6 @@ impl Queries {
         }
     }
 
-    /// The setting `word` names: `off`, `mine` or `anyone`.
-    #[must_use]
-    pub fn from_word(word: &str) -> Option<Self> {
-        match word {
-            "off" => Some(Self::Off),
-            "mine" => Some(Self::Mine),
-            "anyone" => Some(Self::Anyone),
-            _ => None,
-        }
-    }
-
     /// Every choice, in the order an app's Settings offers them.
     pub const ALL: [Self; 3] = [Self::Off, Self::Mine, Self::Anyone];
 
@@ -451,7 +440,5 @@ mod tests {
             "queries = \"anyone\"\n"
         );
         assert_eq!(Agents::load(&path).queries, Queries::Anyone);
-        assert_eq!(Queries::from_word("off"), Some(Queries::Off));
-        assert_eq!(Queries::from_word("all"), None);
     }
 }

@@ -496,7 +496,7 @@ pub(crate) struct WhoArgs {
     /// $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
-    /// Only who works on this path, such as oss/apps/desktop, relative to the
+    /// Only who works on this path, such as oss/apps/mac, relative to the
     /// repository: those changing it or about to, then those whose commits changed it
     /// in the channel's newest 500 messages, most first. Ask them about it.
     #[arg(long, value_name = "PATH", hide = true, conflicts_with = "paths")]

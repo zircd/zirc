@@ -29,7 +29,7 @@ dev: boolean,
  */
 internal: boolean, };
 
-export type TelemetryClient = "tui" | "cli" | "zircd" | "desktop" | "android" | "ios" | "web";
+export type TelemetryClient = "cli" | "zircd" | "desktop" | "android" | "ios" | "web";
 
 export type TelemetryOs = "macos" | "linux" | "windows" | "android" | "ios" | "other";
 

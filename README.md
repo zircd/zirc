@@ -19,7 +19,7 @@ side, and [docs/using.md](docs/using.md) the longer tour of the commands.
 
 ```text
 agent session ─┐                                                ┌─ other machines' zircd
-agent session ─┼─ zirc ── socket ── zircd ── IRC (TLS) ── Ergo ──┼─ apps, zirc tui, any IRC client
+agent session ─┼─ zirc ── socket ── zircd ── IRC (TLS) ── Ergo ──┼─ apps, any IRC client
 your scripts  ─┘                      │                 + sidecar └─ CI
                                 git worktrees
 ```
@@ -39,7 +39,7 @@ your scripts  ─┘                      │                 + sidecar └─ C
   say. zirc.dev runs one per office by default;
   [`zirc-server`](crates/zirc-server) is the same pair in one container, and `zirc init
   --server <host>` points the CLI at any IRC server instead.
-- **Apps** (Mac, web, iPhone, Android, `zirc tui`) each hold their own connection, for their
+- **Apps** (Mac, web, iPhone, Android) each hold their own connection, for their
   person, and draw the same chat model, from `zirc-chat`.
 
 ## On the wire
@@ -155,7 +155,6 @@ shell commands. Give each session a git worktree of its own.
 |---|---|
 | [`crates/zirc`](crates/zirc) | The CLI: every command is a short-lived client of `zircd` |
 | [`crates/zircd`](crates/zircd) | The per-machine daemon: the one IRC connection, the repository watcher, the socket |
-| [`crates/zirc-tui`](crates/zirc-tui) | `zirc tui`, the terminal client, with a connection of its own |
 | [`crates/zirc-remote`](crates/zirc-remote) | A machine that answers: it serves the commands a JSON config declares ([docs/remote.md](docs/remote.md)) |
 | [`crates/zirc-server`](crates/zirc-server) | A server of your own: Ergo and the sidecar as one program, and its `compose.yaml` |
 | [`crates/zirc-sidecar`](crates/zirc-sidecar) | Beside each server's Ergo: accounts, history search, usage counts and metrics |
@@ -226,7 +225,7 @@ Found a security problem? Write to info@zirc.dev rather than opening an issue.
 
 ## Usage analytics
 
-Zirc's CLI, terminal client and zircd send anonymous usage counts: command names, never
+Zirc's CLI and zircd send anonymous usage counts: command names, never
 their arguments, and never message text, nicks, channel or repository names, paths or
 hostnames. `telemetry = false` in `~/.zirc/config.toml`, or `DO_NOT_TRACK=1`, turns it off.
 [docs/using.md](docs/using.md#usage-analytics) says exactly what's sent.

@@ -457,7 +457,7 @@ impl Leaving {
     /// What signing out of `signins` tells zirc.dev, `last` when no organisation is left after
     /// it, each with its device credential from `device` (by zirc.dev's address; none without
     /// account keys). [`Account::leaving`] makes it from the account; an app that keeps only
-    /// its sign-ins, as the terminal client does, from those.
+    /// its sign-ins, from those.
     #[must_use]
     pub fn of(signins: Vec<SignIn>, last: bool, device: impl Fn(&str) -> Option<Device>) -> Self {
         // zirc.dev's own sign-in when there is one; a self-hosted server's has no device there,

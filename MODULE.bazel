@@ -1,5 +1,5 @@
-"""zirc: what runs on your own machines and servers. The CLI, zircd, the terminal client,
-zirc-remote and the sidecar beside a server's Ergo."""
+"""zirc: what runs on your own machines and servers. The CLI, zircd, zirc-remote and the
+sidecar beside a server's Ergo."""
 
 module(name = "zirc")
 

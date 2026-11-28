@@ -13,7 +13,7 @@ use crate::client::{ask, ask_in, waits};
 use crate::lines::{SHORT_ID, one_line};
 use crate::repo::repo_here;
 
-/// The newest emoji the apps draw, as zirc-tui's picker offers them.
+/// The newest emoji the apps draw.
 pub(crate) const NEWEST: Newest = (15, 0);
 
 #[expect(

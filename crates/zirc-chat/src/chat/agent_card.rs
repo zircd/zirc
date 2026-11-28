@@ -292,7 +292,7 @@ pub(super) struct Doing {
 }
 
 impl Doing {
-    /// The line as one string, as the terminal client prints it: `✎ about to change
+    /// The line as one string: `✎ about to change
     /// src/auth · 8m`.
     pub(super) fn line(&self) -> String {
         format!(

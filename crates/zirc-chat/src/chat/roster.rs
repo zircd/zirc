@@ -263,19 +263,6 @@ impl Chat {
         machines.into_values().collect()
     }
 
-    /// The agent session going by `handle`, as [`Chat::session_label`] calls it, or with that
-    /// id, in the channels we're in or a conversation we have with it: its machine's nick and
-    /// its id, for its card ([`Chat::agent_card`]).
-    #[must_use]
-    pub fn session_named(&self, handle: &str) -> Option<(String, String)> {
-        self.sessions(|_| true).into_iter().find_map(|name| {
-            let (nick, session) = agent(&name)?;
-            (session.eq_ignore_ascii_case(handle)
-                || self.session_label(session).eq_ignore_ascii_case(handle))
-            .then(|| (nick.to_owned(), session.to_owned()))
-        })
-    }
-
     /// The agent sessions of the machines `keep` keeps, as [`Chat::agents`] finds ours:
     /// those live ([`Chat::session_live`]), those we have a conversation with, and, unless
     /// their machine says they've ended, those working, taking something on or about to.

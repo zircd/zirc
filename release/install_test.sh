@@ -65,14 +65,12 @@ for binary in zirc zircd zirc-remote; do
     [ -x "$home/.local/bin/$binary" ] || fail "no $binary in ~/.local/bin"
 done
 [ "$("$home/.local/bin/zirc" --version)" = "zirc $version" ] || fail "zirc isn't $version"
-"$home/.local/bin/zirc" tui --help >/dev/null || fail "zirc has no tui"
 grep -qF "version: $version" "$home/.claude/skills/zirc/SKILL.md" || fail "no zirc skill"
 grep -qF "releases = \"file://$releases\"" "$home/.local/bin/.zirc-install.toml" ||
     fail "no receipt saying where zirc came from"
 expect "Installed zirc, zircd and zirc-remote $version in ~/.local/bin"
 # shellcheck disable=SC2016 # the profile line, as printed, with $HOME in it
 expect 'export PATH="$HOME/.local/bin:$PATH"'
-expect "signed in as yourself: zirc tui"
 expect "isn't on your PATH"
 expect "  zirc repo add"
 if [ "$(uname -s)" != Darwin ]; then
@@ -80,7 +78,7 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 
 # A version asked for, into a directory on the PATH, over an older install that had a
-# zirc-tui, which goes: zirc tui took its place.
+# zirc-tui, the terminal client since removed, which goes.
 dir="$tmp/pinned/bin"
 mkdir -p "$dir"
 printf 'old\n' >"$dir/zirc"

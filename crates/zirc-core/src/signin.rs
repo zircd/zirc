@@ -148,23 +148,6 @@ impl SignIn {
         Ok(config)
     }
 
-    /// [`SignIn::connection`], signing in with the device's `key` where the server has it.
-    ///
-    /// # Errors
-    ///
-    /// As [`SignIn::connection`].
-    pub fn connection_with(
-        &self,
-        secrets: &dyn Secrets,
-        key: Option<std::sync::Arc<dyn crate::device_key::DeviceKey>>,
-    ) -> Result<zirc_irc::Config, Error> {
-        let mut config = self.connection(secrets)?;
-        if let Some(key) = key {
-            self.sign_in_with(&mut config, key);
-        }
-        Ok(config)
-    }
-
     /// Has `config` sign in with the device's `key`, where the server has it for this
     /// sign-in's account; else leaves it as it is.
     pub fn sign_in_with(
@@ -399,7 +382,7 @@ impl From<SignIn> for SignIns {
 }
 
 /// Signs in at `login`'s zirc.dev as the person, for the app `client` (such as
-/// `zirc-tui 0.1.5`) on the machine `host` (usually [`crate::machine::host_name`]; a phone
+/// `zirc-desktop 0.5.3`) on the machine `host` (usually [`crate::machine::host_name`]; a phone
 /// says its own name): `started` is told the link and code to show, and the credentials come
 /// back once the person confirms them in the browser. With `several`, zirc.dev lets the
 /// person choose several organisations, for an app that keeps a chat for each. Turn them into
@@ -753,7 +736,7 @@ mod tests {
         let orgs: Vec<String> = read.signin.iter().map(SignIn::org).collect();
         assert_eq!(orgs, ["zirc", "globex"]);
 
-        // In a file of their own, as the terminal client keeps them.
+        // In a file of their own.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tui.toml");
         assert!(SignIns::load(&path).unwrap().is_empty());

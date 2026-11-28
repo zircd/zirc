@@ -1,6 +1,6 @@
 //! New message: a To: field that takes people as chips from what's typed, then opens a
 //! direct message with one of them or makes a group of several, decided once for every app
-//! (the user's choice, 17 Nov 2026: the GPUI desktop's picker everywhere).
+//! (the user's choice, 17 Nov 2026).
 
 use zirc_line::Line;
 

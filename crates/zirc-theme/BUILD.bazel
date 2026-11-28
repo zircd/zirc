@@ -41,7 +41,7 @@ exports_files([
 ])
 
 # JetBrains Mono, under the SIL Open Font License (fonts/OFL.txt): variable TTFs, static
-# ones a file per weight for GPUI's desktop app, and WOFF2s for the web. Inter 4.1, the UI's
+# ones a file per weight for the apps, and WOFF2s for the web. Inter 4.1, the UI's
 # typeface, under the same licence (fonts/Inter-OFL.txt): static TTFs and WOFF2s alike.
 filegroup(
     name = "fonts",

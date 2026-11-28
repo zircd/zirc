@@ -18,7 +18,7 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 # module file's own to name.
 bazel_dep(name = "rules_rust", version = "0.75.0")
 # wasm-bindgen's rules, for the web client's bindings to zirc-web (bazel/rust.bzl). Their
-# own CLI is 0.2.121, older than the wasm-bindgen GPUI needs; the CLI is wasm-bindgen's own
+# own CLI is 0.2.121, older than the wasm-bindgen Cargo.toml pins; the CLI is wasm-bindgen's own
 # release instead, registered in bazel (wasm_bindgen_cli below).
 bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
 
@@ -26,9 +26,8 @@ rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
     edition = "2024",
     # What's built for other machines than the one building: the tenant controller's
-    # Linux container image, both halves of the desktop app's universal macOS binary, its
-    # Linux builds for x86-64 and arm64, and
-    # the phone apps' core for Android phones and the emulator, and for iPhones and the
+    # Linux container image, zirc's CLI for macOS and Linux on x86-64 and arm64 (//release),
+    # and the phone apps' core for Android phones and the emulator, and for iPhones and the
     # simulator on an Apple silicon Mac.
     # Setting this replaces rules_rust's defaults, so every target needed is listed.
     extra_target_triples = [
@@ -43,7 +42,7 @@ rust.toolchain(
         # The browser, for the crates zirc's web client runs (bazel/wasm.bzl).
         "wasm32-unknown-unknown",
     ],
-    # GPUI's, as rust-toolchain.toml: change both together.
+    # As rust-toolchain.toml: change both together.
     versions = ["1.98.0"],
 )
 use_repo(rust, "rust_toolchains")
@@ -53,11 +52,11 @@ register_toolchains("@rust_toolchains//:all")
 # Zig's C toolchain, for building Linux binaries on any machine, such as the C in the
 # controller's crates (ring). Registered by .bazelrc's zig config, which Macs and CI's jobs
 # that build Rust use, rather than here, so a job that builds none doesn't fetch it. For Linux
-# only: Macs build for themselves with Xcode's, as GPUI needs.
+# only: Macs build for themselves with Xcode's.
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
 
 # Its zig wrapper drops two linker flags rustc adds: the one Rust's aarch64 Linux targets
-# add and zig refuses, for the desktop app's arm64 Linux build, and -O1, which zig ignores
+# add and zig refuses, for zirc's arm64 Linux build, and -O1, which zig ignores
 # with a warning on every optimised Rust binary.
 single_version_override(
     module_name = "hermetic_cc_toolchain",

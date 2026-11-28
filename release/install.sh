@@ -140,7 +140,7 @@ main() {
         chmod 755 "$install_dir/.$binary.new"
         mv -f "$install_dir/.$binary.new" "$install_dir/$binary"
     done
-    # Older releases had a zirc-tui: zirc tui took its place.
+    # Older releases had a zirc-tui, the terminal client, since removed.
     rm -f "$install_dir/zirc-tui"
     # What `zirc update` and zircd read, to update themselves from the same releases.
     {
@@ -179,8 +179,6 @@ main() {
         say ""
         say "For a server of your own instead: zirc init --server <host>, then zircd"
     fi
-    say ""
-    say "Chat in the terminal, signed in as yourself: zirc tui"
 
     # The zirc app, on a Mac that doesn't have it, if the person running this wants it.
     app() {

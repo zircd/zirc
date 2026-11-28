@@ -191,15 +191,6 @@ impl Supervisor {
         Ok(client)
     }
 
-    /// A line that's already arrived, without waiting: to take in what came together
-    /// before drawing again.
-    pub fn try_line(&mut self) -> Option<Line> {
-        match &mut self.state {
-            State::Up { incoming, .. } => incoming.try_recv().ok(),
-            _ => None,
-        }
-    }
-
     /// Waits for what happens next. Safe to cancel, as in `select!`.
     pub async fn next(&mut self) -> Event {
         loop {

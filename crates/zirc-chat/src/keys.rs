@@ -142,8 +142,7 @@ pub enum ListDoes {
 /// emoji, does: the arrows choose, and Tab or Enter writes the one chosen in, as in Slack.
 /// With a modifier, from a touch screen's keyboard, or while an input method composes, it's
 /// the field's: Shift+Enter still starts a new line. Escape closes the list ([`escape`]).
-/// The same in every app with a keyboard; the desktop app's keymap (`mention::bind_keys`)
-/// declares a copy, as GPUI binds keys ahead: change both together.
+/// The same in every app with a keyboard.
 #[must_use]
 pub fn in_list(key: ListKey, pressed: KeyPressed) -> ListDoes {
     if pressed.composing

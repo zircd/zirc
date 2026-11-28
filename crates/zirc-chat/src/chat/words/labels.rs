@@ -133,53 +133,6 @@ pub fn sign_in_to_zirc() -> String {
 /// The button that signs in in the browser: `Sign in with zirc.dev`.
 pub const SIGN_IN_WITH_ZIRC_DEV: &str = "Sign in with zirc.dev";
 
-/// Under a sign-in's button: what signing in with zirc.dev does, the passphrase kept where
-/// the computer keeps secrets: the Keychain on a Mac, the system's keyring elsewhere (Linux's
-/// Secret Service).
-#[must_use]
-pub fn sign_in_note(mac: bool) -> String {
-    let store = if mac {
-        "the Keychain"
-    } else {
-        "your system's keyring"
-    };
-    format!(
-        "Sign in with your zirc.dev account, in your browser: it sets up your team's server and \
-         your name, and keeps your passphrase in {store}."
-    )
-}
-
-/// Why files can't be shared while not signed in with zirc.dev.
-pub const SIGN_IN_TO_SHARE: &str = "Sign in to zirc.dev to share files";
-
-/// Why someone can't be reported while not signed in with zirc.dev.
-pub const SIGN_IN_TO_REPORT: &str = "Sign in with zirc.dev to report.";
-
-/// Why someone can't be blocked, or with `blocked` false unblocked, while not signed in
-/// with zirc.dev.
-#[must_use]
-pub fn sign_in_to_block(blocked: bool) -> String {
-    let what = if blocked { "block" } else { "unblock" };
-    format!("Sign in with zirc.dev to {what} people.")
-}
-
-/// When the nick `wanted` was taken and the person is `me` on the server: what to do, with
-/// `signed_in` whether they're signed in with zirc.dev.
-#[must_use]
-pub fn nick_taken(wanted: &str, me: &str, signed_in: bool) -> String {
-    if signed_in {
-        format!(
-            "{wanted} is taken, so you're {me} here. Your account should hold it: check the \
-             account in Settings."
-        )
-    } else {
-        format!(
-            "{wanted} is taken, so you're {me} here. Sign in with zirc.dev in Settings, and \
-             your connections share {wanted} as your account."
-        )
-    }
-}
-
 /// A label with the keys that do it too, as a tooltip says it: `Jump to (⌘K)` (the
 /// user's choice, 20 Nov 2026: the core's label, then the shortcut).
 #[must_use]
@@ -187,45 +140,11 @@ pub fn with_shortcut(label: &str, keys: &str) -> String {
     format!("{label} ({keys})")
 }
 
-/// The list of the app's shortcuts, its title and what opens it.
-pub const KEYBOARD_SHORTCUTS: &str = "Keyboard shortcuts";
-
-/// What a screen reader calls the panel of who works on what.
-pub const WHO_IS_WORKING: &str = "Who is working on what";
-
-/// The heading over a session's details.
-pub const AGENT_HEADING: &str = "Session";
-
-/// Where an agent session runs, under its name: `on m3-mac`.
-#[must_use]
-pub fn agent_on(machine: &str) -> String {
-    format!("on {machine}")
-}
-
-/// What an agent session is taking on: `taking on: the login bug`.
-#[must_use]
-pub fn agent_taking_on(task: &str) -> String {
-    format!("taking on: {task}")
-}
-
 /// When someone was last active, `since` as the core says how long ago: `last active 3m
 /// ago`.
 #[must_use]
 pub fn last_active(since: &str) -> String {
     format!("last active {since}")
-}
-
-/// What a screen reader calls the bar back to what a search found: `Back to 3 results for
-/// "timeout"`.
-#[must_use]
-pub fn back_to(what: &str) -> String {
-    format!("Back to {what}")
-}
-
-/// A file's line under its name: `2 MB · Download`.
-#[must_use]
-pub fn file_size_download(size: &str) -> String {
-    format!("{size} · {}", super::DOWNLOAD)
 }
 
 /// What a screen reader says of a conversation's muted mark.
@@ -270,51 +189,6 @@ pub fn unread_label(count: u32) -> String {
     format!("{count} {}", super::super::UNREAD)
 }
 
-/// What the terminal app says where the others draw buttons: its cards' titles and its
-/// status line's hints, each with the key or command that does it.
-pub mod tui {
-    /// The heading over what an agent session is doing now.
-    pub const NOW: &str = "Now";
-    /// While zircd is asked for the sessions.
-    pub const ASKING_ZIRCD: &str = "asking zircd…";
-    /// What zircd answered when it couldn't list them: `zircd: refused`.
-    #[must_use]
-    pub fn zircd_said(why: &str) -> String {
-        format!("zircd: {why}")
-    }
-    /// The sessions card's title.
-    pub const SESSIONS: &str = "sessions";
-    /// The trim card's title.
-    pub const TRIM_THIS: &str = "trim this message?";
-    /// The emoji picker's search, before what's typed.
-    pub const SEARCH: &str = "search";
-    /// The emoji picker's title.
-    pub const REACT: &str = "react";
-    /// After the away note on the status line.
-    pub const AWAY_BACK: &str = "/away to come back";
-    /// On the status line while only people's words show.
-    pub const PEOPLE_ONLY: &str = "people only, /people shows all";
-    /// After a reply's or a correction's quote on the status line.
-    pub const ESC_CANCELS: &str = "Esc cancels";
-    /// On the status line while scrolled back.
-    pub const SCROLLED_BACK: &str = "scrolled back, PgDn for newer";
-    /// The terminal's key for Jump to, where a computer's is [`super::keys::JUMP_TO`]: its
-    /// Ctrl+K is the line editor's.
-    pub const JUMP_KEY: &str = "Alt-K";
-    /// Under Jump to's rows and search's hits, before [`super::ESC_CLOSES`].
-    pub const ENTER_OPENS: &str = "Enter opens";
-    /// The terminal's key for search, where a computer's is [`super::keys::SEARCH`].
-    pub const SEARCH_KEY: &str = "Alt-F";
-    /// Under search's hits, in a search opened in a conversation: what Tab does, as the
-    /// control beside the box does in the other apps.
-    pub const TAB_EVERYWHERE: &str = "Tab here or everywhere";
-    /// On a profile card's bottom edge, before [`super::ESC_CLOSES`], where the other apps
-    /// have a Message button.
-    pub const ENTER_TALKS: &str = "Enter talks to them";
-    /// On a card's bottom edge while more of it is below, for ↓ to scroll to.
-    pub const MORE_BELOW: &str = "↓ more";
-}
-
 /// What a computer's keys for Jump to, search here and search everywhere are, as every app's
 /// hint beside them says them.
 pub mod keys {
@@ -326,9 +200,6 @@ pub mod keys {
     pub const SEARCH_EVERYWHERE: &str = "⌘⇧F";
 }
 
-/// The desktop's status line before there's a server: `no server yet`.
-pub const NO_SERVER_YET: &str = "no server yet";
-
 /// The desktop's status line while connected: `mattias on irc.zirc.dev`.
 #[must_use]
 pub fn signed_in_on(me: &str, host: &str) -> String {
@@ -337,10 +208,6 @@ pub fn signed_in_on(me: &str, host: &str) -> String {
 
 /// What the desktop's shortcuts do, as its ⌘/ list says them.
 pub mod shortcuts {
-    /// ⌘K.
-    pub const JUMP_TO_CONVERSATION: &str = "Jump to a conversation";
-    /// ⌘F.
-    pub const SEARCH_CONVERSATION: &str = "Search this conversation";
     /// ⌥↑.
     pub const PREVIOUS_CONVERSATION: &str = "Previous conversation";
     /// ⌥↓.
@@ -366,11 +233,5 @@ mod tests {
         assert_eq!(open_in_label("#web"), "Open in #web");
         assert_eq!(sign_in_to_zirc(), "Sign in to Zirc");
         assert_eq!(with_shortcut(super::super::JUMP_TO, "⌘K"), "Jump to (⌘K)");
-        assert_eq!(file_size_download("2 MB"), "2 MB · Download");
-        assert_eq!(
-            sign_in_to_block(false),
-            "Sign in with zirc.dev to unblock people."
-        );
-        assert!(nick_taken("ann", "ann_", false).starts_with("ann is taken, so you're ann_ here."));
     }
 }

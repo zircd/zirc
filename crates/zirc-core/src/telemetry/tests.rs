@@ -152,7 +152,7 @@ fn sends_to_zircs_project_unless_told_otherwise() {
 async fn sends_the_queue_as_one_batch_with_the_apps_context() {
     let home = tempfile::tempdir().unwrap();
     let (host, mut requests) = posthog(200).await;
-    let telemetry = Telemetry::with(home.path(), Client::Tui, Some(&settings("", &host)), none);
+    let telemetry = Telemetry::with(home.path(), Client::Zircd, Some(&settings("", &host)), none);
     telemetry.record(&Event::AppOpened(AppOpened {}));
     telemetry.record(&Event::FeatureUsed(FeatureUsed {
         feature: Feature::Reaction,
@@ -160,7 +160,7 @@ async fn sends_the_queue_as_one_batch_with_the_apps_context() {
     let recorded = queued(home.path());
     assert_eq!(recorded.len(), 2);
     assert_eq!(recorded[1]["properties"]["feature"], "reaction");
-    assert_eq!(recorded[1]["properties"]["client"], "tui");
+    assert_eq!(recorded[1]["properties"]["client"], "zircd");
     assert_eq!(
         recorded[1]["properties"]["version"],
         zirc_proto::version::get()

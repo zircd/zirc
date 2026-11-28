@@ -70,7 +70,6 @@ Getting started:
   zircd            Run zircd, in a terminal tab of its own
   zirc repo add    Watch the repository you're in
   zirc watch       Follow what's worth knowing in it
-  zirc tui         Chat in the terminal, as yourself
 
 Or, for a server of your own:
   zirc init --server <host>   Say which server to connect to, then run zircd
@@ -100,7 +99,6 @@ const EXAMPLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("status", &["zirc status", "zirc status --json"]),
-    ("tui", &["zirc tui"]),
     (
         "unseal",
         &[
@@ -274,7 +272,7 @@ fn examples(command: &str, more: &str) -> String {
 /// scripts and CI call, the ones another now covers, and the ones few people need. A command
 /// is in one group or hidden, never both, which a test holds to.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Start", &["login", "repo", "watch", "status", "tui"]),
+    ("Start", &["login", "repo", "watch", "status"]),
     (
         "Say",
         &[
@@ -936,14 +934,6 @@ enum Command {
     #[command(subcommand)]
     #[command(after_long_help = examples("ci", ""))]
     Ci(ci::CiCommand),
-    /// Chat in the terminal, as yourself.
-    ///
-    /// Chat in the terminal, signed in as yourself.
-    ///
-    /// A chat client with a connection of its own, as you rather than this machine: the
-    /// first time, it signs you in through zirc.dev.
-    #[command(after_long_help = examples("tui", ""))]
-    Tui(Box<zirc_tui::Cli>),
     /// Show what every session is doing.
     ///
     /// Show what every session is doing: its task, branch, landing and what it waits on.
@@ -1103,8 +1093,6 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
             watch::kept()?;
             watch::watch(&socket, &home, name, args, out).await
         }
-        // Boxed: the client's future would make every command's as large.
-        Command::Tui(tui) => Box::pin(tui.run(&home, out)).await,
         Command::Sessions(args) => {
             let out = &mut paint::Lines::new(out, paint::sessions, !args.json && paint::wanted());
             sessions::sessions(&socket, args, out).await

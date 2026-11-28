@@ -23,9 +23,8 @@ exports_files(
 # app's emulator run (//oss/apps/android:e2e), which read its addresses from its output and
 # ask it for the IRC lines that say a zirc event (src/stage.rs); the Android run also asks
 # it for a zirc.dev to sign in through (src/signin.rs). With ZIRC_SERVE_CONTROL it also
-# plays the apps' end-to-end path over HTTP (src/control.rs), as the desktop app's, the
-# Mac app's and the iPhone app's tests ask (//oss/apps/desktop:e2e, //oss/apps/mac:e2e,
-# //oss/apps/ios:e2e_test).
+# plays the apps' end-to-end path over HTTP (src/control.rs), as the Mac app's and the
+# iPhone app's tests ask (//oss/apps/mac:e2e, //oss/apps/ios:e2e_test).
 # Run it with ZIRC_ERGO and ZIRC_ERGO_CONFIG set.
 rust_binary(
     name = "serve",
@@ -35,7 +34,6 @@ rust_binary(
     lint_config = "//bazel:lints",
     visibility = [
         "//oss/apps/android:__pkg__",
-        "//oss/apps/desktop:__pkg__",
         "//oss/apps/ios:__pkg__",
         "//oss/apps/mac:__pkg__",
         "//oss/web:__pkg__",

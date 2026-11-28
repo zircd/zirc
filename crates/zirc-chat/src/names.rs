@@ -1,5 +1,5 @@
 //! What nicks zirc makes and accepts, and when text mentions one: rules every client
-//! shares, so a machine's daemon, the terminal client and the desktop app agree.
+//! shares, so a machine's daemon and the apps agree.
 
 /// The longest nick zirc makes. Ergo's default limit is 32 bytes.
 pub const MAX_NICK_BYTES: usize = 30;

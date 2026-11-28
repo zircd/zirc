@@ -1689,25 +1689,17 @@ fn sends_text_over_the_limit_as_several_messages_cut_between_paragraphs() {
         ..link(true)
     });
     let text = "a first paragraph of some words\n\na second paragraph of more words";
-    assert_eq!(chat.sends_as(text), 2);
-    assert_eq!(chat.sends_as("short"), 1);
     let lines = texts(&chat.say("#api", text, false));
     let batches: Vec<&String> = lines.iter().filter(|l| l.starts_with("BATCH +")).collect();
     assert_eq!(batches.len(), 2, "{lines:?}");
 }
 
 #[test]
-fn says_how_many_messages_text_goes_as_without_multiline() {
+fn says_text_as_a_message_a_line_without_multiline() {
     let mut chat = Scene::in_api();
     let text = "one line\nanother line\n\nand a third";
-    assert_eq!(chat.sends_as(text), 3);
     assert_eq!(chat.say("#api", text, false).len(), 3);
-    let long = "word ".repeat(100);
-    assert_eq!(
-        chat.sends_as(long.trim()),
-        chat.say("#api", long.trim(), false).len()
-    );
-    assert_eq!(chat.sends_as("short"), 1);
+    assert_eq!(chat.say("#api", "short", false).len(), 1);
 }
 
 #[test]
@@ -4504,11 +4496,7 @@ fn says_the_person_is_typing_every_few_seconds_and_when_they_clear_it() {
         texts(&chat.typed("bob", false)),
         ["@+typing=active TAGMSG bob"]
     );
-    // Not at all, when the person turned it off; nor where there's no conversation.
-    chat.set_send_typing(false);
-    chat.clock = || noon() + chrono::Duration::seconds(30);
-    assert!(chat.typed("bob", false).is_empty());
-    chat.set_send_typing(true);
+    // Not where there's no conversation.
     assert!(chat.typed("nobody", false).is_empty());
 }
 
@@ -7843,7 +7831,6 @@ fn a_long_code_block_shows_its_first_eight_lines_whole_for_highlighting() {
         more.spoken("Henrik Sandberg's session"),
         "Show 33 more lines of Henrik Sandberg's session's message"
     );
-    assert_eq!(more.terminal_line(), "… 33 more lines · Enter shows them");
     // Opened, it's all there, and says "Show less" at its end.
     chat.toggle_more("m1", more.open);
     let open = chat.body("m1", rich(&text), false);
@@ -7851,7 +7838,6 @@ fn a_long_code_block_shows_its_first_eight_lines_whole_for_highlighting() {
     let more = open.more.unwrap();
     assert_eq!((more.open, more.code_lines), (true, None));
     assert_eq!(more.label(), "Show less");
-    assert_eq!(more.terminal_line(), "· Enter shows less");
     // Closed again, it's cut as before; another message is untouched.
     chat.toggle_more("m1", more.open);
     assert!(!chat.body("m1", rich(&text), false).more.unwrap().open);
@@ -8392,10 +8378,6 @@ fn a_typed_line_is_said_and_a_command_carried_out_as_every_app_does() {
     assert_eq!(
         ran(&mut chat, "#api", "/invite ada"),
         Ran::Note(said::NOT_A_GROUP.into())
-    );
-    assert_eq!(
-        said::refused(&crate::command::Command::Quote("x".into())),
-        "/quote is for zirc's terminal client"
     );
     // In a direct conversation, /close is the app's; /part needs a channel.
     let _ = ran(&mut chat, "#api", "/query ada");

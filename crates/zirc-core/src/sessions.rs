@@ -167,7 +167,7 @@ impl Session {
     }
 
     /// It as a few lines of text, at `now`: who and where on the first, then what it's
-    /// doing, as `zirc sessions` prints it and the terminal client's panel shows it.
+    /// doing, as `zirc sessions` prints it.
     #[must_use]
     pub fn lines(&self, now: u64) -> Vec<String> {
         let mut head = self.name.clone();

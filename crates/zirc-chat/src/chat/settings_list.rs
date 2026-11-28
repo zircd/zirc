@@ -23,8 +23,7 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum SettingsApp {
-    /// The desktop apps, GPUI's and the Mac's: everything, a server of the person's own
-    /// choosing among it.
+    /// zirc for Mac: everything, a server of the person's own choosing among it.
     Desktop,
     /// The phones: everything but choosing a server, which their sign-in sets.
     Phone,

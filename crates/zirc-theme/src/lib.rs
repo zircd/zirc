@@ -26,7 +26,7 @@ pub mod fonts {
     /// Italic, every weight: a variable font.
     pub const MONO_ITALIC: &[u8] = include_bytes!("../fonts/JetBrainsMono-Italic-Variable.ttf");
     /// Upright and italic, one file per weight, for text systems that pick a weight by
-    /// choosing a file rather than varying a variable font, as GPUI does: regular, bold
+    /// choosing a file rather than varying a variable font: regular, bold
     /// and italic. JetBrains Mono 2.304, as the variable fonts are.
     pub const STATIC: [&[u8]; 3] = [
         include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
@@ -43,8 +43,8 @@ pub mod fonts {
         ("JetBrainsMono-Bold.woff2", 700, "normal", STATIC[1]),
         ("JetBrainsMono-Italic.woff2", 400, "italic", STATIC[2]),
     ];
-    /// Inter 4.1, the `ui` role ([`crate::Design::ui_family`]), one file per weight, as
-    /// GPUI picks them: regular, medium, semibold, bold and italic. The phones use their
+    /// Inter 4.1, the `ui` role ([`crate::Design::ui_family`]), one file per weight:
+    /// regular, medium, semibold, bold and italic. The phones use their
     /// system font instead, at the same sizes.
     pub const UI_STATIC: [&[u8]; 5] = [
         include_bytes!("../fonts/Inter-Regular.ttf"),
@@ -1341,7 +1341,7 @@ impl Buttons {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ButtonHeights {
-    /// The desktop app.
+    /// zirc for Mac.
     pub desktop: u16,
     /// The web.
     pub web: u16,

@@ -189,18 +189,7 @@ pub struct SearchView {
     pub more: bool,
 }
 
-impl SearchView {
-    /// What a search that matched nothing says, as every app says it: that older messages
-    /// may have it, below, when the history may; else to try other words.
-    #[must_use]
-    pub fn empty_hint(&self) -> &'static str {
-        if self.more {
-            "Older messages may have it: search them below."
-        } else {
-            super::finder::TRY_OTHER_WORDS
-        }
-    }
-}
+impl SearchView {}
 
 /// A match, as a [`SearchView`] shows it: ready to draw and send as it is, every app reads
 /// this record, the phones through `UniFFI` and web as JSON.

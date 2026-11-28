@@ -31,7 +31,7 @@ pub const MEDIA_HEIGHT: u32 = 240;
 pub const ANIMATION_PLAYS: u32 = 3;
 
 /// How a video plays in the apps that play it themselves, every one (the user's choice, 17
-/// Nov 2026: in the app where there's a player, the GPUI desktop opening the browser): the
+/// Nov 2026: in the app where there's a player): the
 /// copy zirc.dev makes at most [`VideoPlan::lines`] high, or the screen's pixels if fewer,
 /// asked for again every [`VideoPlan::retry_ms`] while it's being made, [`VideoPlan::tries`]
 /// times, about two minutes, before saying zirc.dev couldn't be reached.
@@ -565,18 +565,6 @@ pub struct LineMore {
     /// lines show, the last fading into the code's ground. `None` when the cut is in its
     /// words, or it's open.
     pub code_lines: Option<u32>,
-}
-
-impl LineMore {
-    /// The row the terminal client draws for it, dim: `… 34 more lines · Enter shows them`
-    /// ([`super::more::terminal_line`]).
-    #[must_use]
-    pub fn terminal_line(&self) -> String {
-        super::more::terminal_line(
-            self.open,
-            usize::try_from(self.hidden).unwrap_or(usize::MAX),
-        )
-    }
 }
 
 /// An agent session, by what it goes by.

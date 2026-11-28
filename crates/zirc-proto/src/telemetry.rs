@@ -21,13 +21,11 @@ use ts_rs::TS;
 #[ts(rename = "TelemetryClient")]
 #[serde(rename_all = "snake_case")]
 pub enum Client {
-    /// The terminal client, `zirc tui`.
-    Tui,
     /// The `zirc` command line.
     Cli,
     /// The per-machine daemon.
     Zircd,
-    /// The desktop app.
+    /// zirc for Mac.
     Desktop,
     /// The Android app.
     Android,

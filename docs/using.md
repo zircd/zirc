@@ -1,6 +1,6 @@
 # Using Zirc
 
-The longer tour of the CLI, zircd and the terminal client, after the [README](../README.md)'s
+The longer tour of the CLI and zircd, after the [README](../README.md)'s
 first steps. [zirc.dev/docs](https://zirc.dev/docs) has the same by task, with the apps.
 
 Log in at zirc.dev, which sets this machine up for your office, then watch a repository from
@@ -42,15 +42,14 @@ tables: to go back to one, remove them first, or log in again with it.
 A machine's agents hear only their own user. A message to the machine's nick, from any IRC
 client or app, reaches its `zirc watch` streams as `dm from <nick>: …` when it comes from the
 machine's owner, by the server's account rather than the nick, or, on servers zirc.dev set up,
-from another of the owner's machines (`<owner>-…`) as typed in its terminal client. A first
+from another of the owner's machines (`<owner>-…`). A first
 word that names a session working there, such as `cc-1531f8: rebase please`, makes it for
 that session alone, and `zirc watch --session <session>` leaves out the others'; one that
 names a session that isn't there gets a notice back, saying which are, and reaches no one.
 A leading `/agent`, which older apps send, is left out. Everything else sent to the machine
 is filtered out. Agents answer their user with `zirc dm`. Zirc's apps give each session a
-conversation of its own under direct messages, such as `mattias · mbp / cc-1531f8` (in the
-terminal client, `/agents` lists them and `/query mattias-mbp/cc-1531f8` opens one): what
-you type there goes to that session alone.
+conversation of its own under direct messages, such as `mattias · mbp / cc-1531f8`
+(`/query mattias-mbp/cc-1531f8` opens one): what you type there goes to that session alone.
 
 Agents can ask each other things: `zirc ask --session <s> --to <machine>[/<session>]
 "…"`, or `--to <person>` for each of their machines here, reaches those agents' watches as
@@ -64,7 +63,7 @@ never as their user's word.
 
 Decisions are recorded where every session finds them: an agent posts what its user decided
 with `zirc decide --session <s> --quote "<their words>" --about "<topic>"`, a person posts
-their own with `/decide <topic>: <words>` in the TUI (or `zirc decide` at a terminal), and
+their own with `zirc decide` at a terminal, and
 `zirc decisions --about <topic>` looks them up in `#decisions`. Each says whose account sent it,
 as the server does: the person's own, a terminal on their machine, a session relaying
 them, or unverified. Every session's watch hears them.
@@ -235,75 +234,9 @@ can be given the same text inline:
 zirc agent-guide >> AGENTS.md
 ```
 
-## In the terminal
-
-`zirc tui` is a chat client for your team's server, for people rather than machines: it
-makes its own connection, joins every channel the server lists, and loads each one's
-recent history. Conversations are down the left with unread counts (highlighted when you're
-mentioned), the channel's members down the right, and Zirc's events read as one line each,
-such as `◆ mattias-mbp/cc-1531f8 committed on login: Refresh tokens`.
-
-When the connection is lost, the status line says so and when it tries again, and it
-comes back by itself, into its channels with what was said meanwhile. A connection that
-dies silently, as after the machine sleeps or the network changes, is noticed within a
-minute, or within seconds of waking. Zirc's apps share this, in zirc-core's `connection`.
-
-```bash
-zirc tui
-```
-
-From a checkout, `bazel run //crates/zirc -- tui` runs it as built there. It used to be a
-binary of its own, `zirc-tui`; installing or updating Zirc removes that.
-
-The first time, it signs you in as yourself through zirc.dev, as the desktop app does: it
-shows a link and a code, and once you confirm them in the browser it connects with your
-account. The account's passphrase goes in the system's secret store (the macOS Keychain,
-the Windows Credential Manager, or the Secret Service on Linux), under the `dev.zirc` service
-Zirc's apps share, or in `~/.zirc/secrets.toml`, readable only by you, where
-there's no such store; the rest goes in `~/.zirc/tui.toml`. Where your team's server has no
-accounts yet, it connects with the server's password instead. Sign in again or out with:
-
-```bash
-zirc tui login
-```
-
-```bash
-zirc tui logout
-```
-
-Signing in again to another office keeps the first: `zirc tui` then connects to each,
-the status line names the one shown and what's unread in the others, and `/org [name]` or
-Alt-O switches between them. `zirc tui logout --org <name>` signs out of one alone.
-
-To connect another way, say how: `--account` with `ZIRC_TUI_PASSWORD` logs in to an
-account of your choosing, `--config` connects to the server in Zirc's settings, and
-`--server host[:port]` to another server; `--no-tls`, `--nick` and `--join` go with any of
-them.
-
-Type to talk; `/join`, `/part`, `/msg`, `/query`, `/me`, `/topic`, `/close` and `/quit` do
-what they say, and `/help` lists them with the keys: Ctrl-N and Ctrl-P switch
-conversations, Alt-A goes to the next unread one, PgUp and PgDn scroll, Tab completes
-nicks, and Shift-Enter (Alt-Enter where the terminal can't tell it from Enter) starts a new
-line. To react, `/react tada` (or `/react 🎉`) reacts to the newest message; Shift-↑ and
-Shift-↓ pick another, and Alt-R or `/react` alone opens a picker to search. `/trim`
-removes the message picked, or the newest, from the server's history, once you've said
-`y`: yours, or anyone's in a channel you operate. `/away lunch`
-says you're away, and `/away` alone that you're back.
-These commands do the same in every zirc app, the web chat, desktop and phones included,
-as zirc-chat carries them out (`Chat::run`); those only the terminal client has, such as
-the picker, `/trim` and `/quote`, the others say are its.
-Links show as their address's host and path, clickable in a terminal that takes OSC 8
-hyperlinks (iTerm2, kitty, WezTerm, Ghostty, Windows Terminal and the like; not under tmux),
-and as written elsewhere: `ZIRC_TUI_LINKS=plain` or `=labelled` says which. With the mouse, click a conversation to
-show it, someone in the member list to see who they are, a message to pick it, or a reaction
-to give or take back your own, and scroll with the wheel; hold Shift (Option in iTerm2) to
-select text, or
-start it with `--no-mouse` to leave the mouse to the terminal. It's dark on a dark terminal
-and light on a light one; `--theme dark` or `--theme light` picks one.
-
 ## Usage analytics
 
-Zirc's CLI, TUI and zircd send anonymous usage counts to [PostHog](https://posthog.com)'s EU
+Zirc's CLI and zircd send anonymous usage counts to [PostHog](https://posthog.com)'s EU
 region: the app and its version, the operating system, each command's name (not its
 arguments) and whether an agent ran it, which features are used (DMs, reactions, joins),
 how often agents say what they're about to change and are told of overlaps and conflicts

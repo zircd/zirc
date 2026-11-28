@@ -3,7 +3,7 @@
 //! how near its top the page of history before is asked for, so it's in before it's reached,
 //! and how far from its end the ↓ button comes, to take the person back down.
 //! In the units each app lays out in: points on Apple's, dp on Android, CSS pixels on the
-//! web; the terminal client's rows count `pin_within` as none, as a row is a line.
+//! web.
 
 /// The rules every message list follows; [`SCROLL_RULES`] is them.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -50,7 +50,7 @@ pub const TEST_KEY: &str = "ZIRC_UPDATE_TEST_KEY";
 /// release/install.sh installs them: change all three.
 const BINARIES: [&str; 3] = ["zirc", "zircd", "zirc-remote"];
 
-/// Binaries older releases had, removed on updating: `zirc tui` took `zirc-tui`'s place.
+/// Binaries older releases had, removed on updating: the terminal client's, since removed.
 const RETIRED: [&str; 1] = ["zirc-tui"];
 
 /// Why an update failed, or why these binaries don't update themselves.

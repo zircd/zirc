@@ -396,15 +396,6 @@ pub mod menu_bar {
     /// Signs out of every organisation, after asking.
     pub const SIGN_OUT_EVERYTHING: &str = "Sign Out of Everything…";
 
-    /// Which app's menu bar: each draws the items it can do.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum MenuApp {
-        /// The GPUI desktop app.
-        Desktop,
-        /// The Swift Mac app.
-        Mac,
-    }
-
     /// What one of [`conversation`]'s items does.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Command {
@@ -439,11 +430,10 @@ pub mod menu_bar {
         pub label: &'static str,
     }
 
-    /// The [`CONVERSATION`] menu's items for `app`, in order (the user's choice, 17 Nov
-    /// 2026): both desktops draw it from here, the same for each now the Mac starts a New
-    /// Message too.
+    /// The [`CONVERSATION`] menu's items, in order (the user's choice, 17 Nov 2026), as the
+    /// Mac draws them.
     #[must_use]
-    pub fn conversation(_app: MenuApp) -> Vec<Item> {
+    pub fn conversation() -> Vec<Item> {
         [
             (Command::PreviousConversation, PREVIOUS_CONVERSATION),
             (Command::NextConversation, NEXT_CONVERSATION),
@@ -493,16 +483,13 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_bar_has_what_each_desktop_can_do() {
-        use menu_bar::{MenuApp, conversation};
-        let labels = |app| {
-            conversation(app)
-                .iter()
-                .map(|item| item.label)
-                .collect::<Vec<_>>()
-        };
+    fn the_menu_bar_has_what_the_mac_can_do() {
+        let labels = menu_bar::conversation()
+            .iter()
+            .map(|item| item.label)
+            .collect::<Vec<_>>();
         assert_eq!(
-            labels(MenuApp::Desktop),
+            labels,
             [
                 "Previous Conversation",
                 "Next Conversation",
@@ -516,7 +503,6 @@ mod tests {
                 "Search…",
             ]
         );
-        assert_eq!(conversation(MenuApp::Mac), conversation(MenuApp::Desktop));
     }
 
     #[test]

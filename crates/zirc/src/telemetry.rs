@@ -24,15 +24,11 @@ pub fn command_run(matches: &ArgMatches) -> CommandRun {
 }
 
 /// Records the command `matches` ran, and, at a terminal, says once that analytics is on.
-/// The TUI says so itself, where it can be seen.
 pub fn command_started(matches: &ArgMatches) {
     let telemetry = Telemetry::load(&zirc_core::paths::home(), Client::Cli);
-    let run = command_run(matches);
-    if run.command != "tui" {
-        let interactive = std::io::stdout().is_terminal() && std::io::stderr().is_terminal();
-        telemetry.notice(interactive, &mut std::io::stderr());
-    }
-    telemetry.record(&Event::CommandRun(run));
+    let interactive = std::io::stdout().is_terminal() && std::io::stderr().is_terminal();
+    telemetry.notice(interactive, &mut std::io::stderr());
+    telemetry.record(&Event::CommandRun(command_run(matches)));
 }
 
 #[cfg(test)]

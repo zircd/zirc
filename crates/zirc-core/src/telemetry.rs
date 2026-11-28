@@ -2,7 +2,7 @@
 //! `PostHog`'s capture API.
 //!
 //! Recording an event only appends a line to a queue in zirc's directory, so it never
-//! blocks or slows a command. A long-running program, zircd or the TUI, sends what's queued
+//! blocks or slows a command. A long-running program, zircd, sends what's queued
 //! in the background with [`send_every`], as one `/batch` request, and drops it if that
 //! fails.
 //!
@@ -466,7 +466,7 @@ fn append(path: &Path, line: &str) -> std::io::Result<()> {
 }
 
 /// Sends what `telemetry` queues every `every`, starting now, for as long as it runs: for
-/// zircd and the TUI, in the background.
+/// zircd, in the background.
 pub async fn send_every(telemetry: Telemetry, every: Duration) {
     if !telemetry.is_on() {
         return;

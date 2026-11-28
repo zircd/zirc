@@ -1,5 +1,5 @@
 # The paths under oss/ that are published: what runs on a customer's machine or server (the
-# CLI, zircd, the terminal client, zirc-remote, the sidecar), what those are built from, and
+# CLI, zircd, zirc-remote, the sidecar), what those are built from, and
 # what it takes to build and test them. The apps, the web client and the rest of oss/ are
 # not, for now. One path a line, a directory with everything in it or a single file.
 #
@@ -36,7 +36,6 @@ crates/zirc-theme
 # On a person's machine.
 crates/zirc
 crates/zircd
-crates/zirc-tui
 crates/zirc-remote
 
 # Beside the server's Ergo, and a server of your own.

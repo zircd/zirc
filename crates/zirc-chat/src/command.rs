@@ -1,8 +1,8 @@
 //! What's typed on a message field: words to send, or a `/command`. Every zirc app reads
 //! what's typed with [`parse`] and carries it out with zirc-chat's `Chat::run`, so a command
 //! reads and does the same everywhere, and says the same back ([`said`]); what `Chat::run`
-//! leaves to the app (the terminal client's picker, `/quote`, `/sessions`…) the app carries
-//! out, or refuses with [`said::refused`].
+//! leaves to the app (`/react` or `/reply` with nothing after it) the app carries out, or
+//! refuses with [`said::refused`].
 
 use crate::chat::is_channel;
 
@@ -15,9 +15,6 @@ pub enum Command {
     Me(String),
     /// `/join #a,#b`: join channels, and show the first.
     Join(Vec<String>),
-    /// `/browse`: list the channels we aren't in, to join, as zirc-chat's `Chat::browse`
-    /// gives them.
-    Browse,
     /// `/part [#channel] [reason]`: leave the channel shown, or the one named, once
     /// confirmed.
     Part {
@@ -36,19 +33,6 @@ pub enum Command {
     /// `/query nick`: show the conversation with someone, without saying anything yet.
     /// `/query machine/session` is one with an agent session on our own machine.
     Query(String),
-    /// `/agents`: list the agent sessions on our own machines we can talk to.
-    Agents,
-    /// `/queries [off|mine|anyone [yes]]`: say, or set, who may query this machine's
-    /// agents, through zircd. `anyone` takes `yes`, after the warning.
-    Queries(Option<String>),
-    /// `/decide <about>: <words>`: record a decision of ours, from our own account, in
-    /// `#ops` and the channel shown, for every session to find.
-    Decide {
-        /// What it covers.
-        about: String,
-        /// Our words.
-        quote: String,
-    },
     /// `/group nick…`: make a group direct message with these people.
     Group(Vec<String>),
     /// `/invite nick…`: let people into the group shown, as its maker.
@@ -61,89 +45,17 @@ pub enum Command {
     Nick(String),
     /// `/away [message]`: say we're away, and why, or with nothing that we're back.
     Away(Option<String>),
-    /// `/org [name]`: show the organisation named, or the next one, on a client signed in
-    /// to several.
-    Org(Option<String>),
     /// `/whois nick`: show who someone is and what they're doing.
     Whois(String),
-    /// `/who handle`: show an agent session's card, by the name it goes by or its id.
-    Who(String),
-    /// `/react [emoji]`: react to the message picked with Shift-↑, or the newest, with the
+    /// `/react [emoji]`: react to the message picked, or the newest, with the
     /// emoji named, or one picked from a picker.
     React(Option<String>),
-    /// `/reply [text]`: answer the message picked with Shift-↑, or the newest, with `text`,
+    /// `/reply [text]`: answer the message picked, or the newest, with `text`,
     /// or with nothing, start a reply to it that the next line sends.
     Reply(Option<String>),
-    /// `/trim [reason]`: remove the message picked with Shift-↑, or the newest, from the
-    /// server's history, once confirmed.
-    Trim(Option<String>),
-    /// `/quote LINE`: send a raw IRC line.
-    Quote(String),
-    /// `/typing [on|off]`: say, or set, whether others see when we're typing.
-    Typing(Option<bool>),
-    /// `/sessions`: show what every session is doing, as `zirc sessions` says.
-    Sessions,
-    /// `/profile`: open our account's page on zirc.dev, where our name and picture are set.
-    Profile,
-    /// `/people`: show only what people say, and whatever mentions us, or with that on,
-    /// everything again.
-    People,
-    /// `/editor [choice]`: where code links open ("Open code in"), by a choice's id or
-    /// label; with nothing, the choices, the one chosen marked.
-    Editor(Option<String>),
-    /// `/show [errors|warnings|info|everything]`: what the conversation shows, by what each
-    /// line asks of its readers; with nothing, what it can show and what it shows now.
-    Show(Option<String>),
-    /// `/press <button>`: press a button, by its id or label, on the card picked or the
-    /// latest card, once confirmed.
-    Press(String),
-    /// `/help`: list the commands.
-    Help,
-    /// `/quit [reason]`: leave.
-    Quit(Option<String>),
 }
 
 impl Command {
-    /// Its name, as typed after the `/` in full: `join` for `/j #api`, `say` and `me` for
-    /// words.
-    #[must_use]
-    pub const fn name(&self) -> &'static str {
-        match self {
-            Self::Say(_) => "say",
-            Self::Me(_) => "me",
-            Self::Join(_) => "join",
-            Self::Browse => "browse",
-            Self::Part { .. } => "part",
-            Self::Msg { .. } => "msg",
-            Self::Query(_) => "query",
-            Self::Agents => "agents",
-            Self::Queries(_) => "queries",
-            Self::Decide { .. } => "decide",
-            Self::Group(_) => "group",
-            Self::Invite(_) => "invite",
-            Self::Close => "close",
-            Self::Topic(_) => "topic",
-            Self::Nick(_) => "nick",
-            Self::Away(_) => "away",
-            Self::Org(_) => "org",
-            Self::Whois(_) => "whois",
-            Self::Who(_) => "who",
-            Self::React(_) => "react",
-            Self::Reply(_) => "reply",
-            Self::Trim(_) => "trim",
-            Self::Quote(_) => "quote",
-            Self::Typing(_) => "typing",
-            Self::Sessions => "sessions",
-            Self::Profile => "profile",
-            Self::People => "people",
-            Self::Editor(_) => "editor",
-            Self::Show(_) => "show",
-            Self::Press(_) => "press",
-            Self::Help => "help",
-            Self::Quit(_) => "quit",
-        }
-    }
-
     /// The feature it uses, for analytics, if it's one that's counted.
     #[must_use]
     pub fn feature(&self) -> Option<zirc_proto::telemetry::Feature> {
@@ -165,30 +77,6 @@ impl Command {
             _ => None,
         }
     }
-}
-
-/// The `command` that takes `on`, `off`, or nothing, as `/typing` does, with
-/// `words`; `None` for anything else.
-fn on_off(words: &str, command: fn(Option<bool>) -> Command) -> Option<Command> {
-    match words.to_ascii_lowercase().as_str() {
-        "" => Some(command(None)),
-        "on" => Some(command(Some(true))),
-        "off" => Some(command(Some(false))),
-        _ => None,
-    }
-}
-
-/// The command `name` that takes nothing after it, if it's one.
-fn bare(name: &str) -> Option<Command> {
-    Some(match name.to_ascii_lowercase().as_str() {
-        "agents" => Command::Agents,
-        "browse" => Command::Browse,
-        "back" => Command::Away(None),
-        "sessions" => Command::Sessions,
-        "people" => Command::People,
-        "help" | "h" => Command::Help,
-        _ => return None,
-    })
 }
 
 /// What a command says back when it can't do what was asked, the same in every app.
@@ -230,21 +118,13 @@ pub mod said {
         format!("no emoji called {typed}")
     }
 
-    /// A command the terminal client carries out and this app doesn't: `/quote is for
-    /// zirc's terminal client`.
-    #[must_use]
-    pub fn elsewhere(name: &str) -> String {
-        format!("/{name} is for zirc's terminal client")
-    }
-
     /// What an app says of `command`, one `Chat::run` left to it and it doesn't carry out:
-    /// what it needs, for `/react` and `/reply` alone, or that it's the terminal client's.
+    /// what it needs, for `/react` and `/reply` alone.
     #[must_use]
     pub fn refused(command: &Command) -> String {
         match command {
-            Command::React(None) => REACT_NEEDS.to_owned(),
             Command::Reply(None) => REPLY_NEEDS.to_owned(),
-            other => elsewhere(other.name()),
+            _ => REACT_NEEDS.to_owned(),
         }
     }
 }
@@ -261,7 +141,7 @@ pub enum Unread {
 impl std::fmt::Display for Unread {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unknown(name) => write!(f, "no command /{name}: /help lists them"),
+            Self::Unknown(name) => write!(f, "no command /{name}"),
             Self::Needs(what) => f.write_str(what),
         }
     }
@@ -298,11 +178,9 @@ pub fn parse(input: &str) -> Result<Command, Unread> {
             .map(str::to_owned)
             .ok_or_else(|| needs("a nick"))
     };
-    if let Some(command) = bare(name) {
-        return Ok(command);
-    }
     match name.to_ascii_lowercase().as_str() {
         "me" => Ok(Command::Me(rest.to_owned())),
+        "back" => Ok(Command::Away(None)),
         "join" | "j" => {
             let channels: Vec<String> = rest
                 .split([',', ' '])
@@ -337,42 +215,16 @@ pub fn parse(input: &str) -> Result<Command, Unread> {
             _ => Err(needs("a nick and a message")),
         },
         "query" | "q" => nick().map(Command::Query),
-        "queries" => Ok(Command::Queries(some(rest))),
-        "decide" => match rest.split_once(':') {
-            Some((about, quote)) if !about.trim().is_empty() && !quote.trim().is_empty() => {
-                Ok(Command::Decide {
-                    about: about.trim().to_owned(),
-                    quote: quote.trim().to_owned(),
-                })
-            }
-            _ => {
-                Err("/decide needs what it's about and your words: /decide <about>: <words>".into())
-            }
-        },
         "group" => nick().map(|_| Command::Group(words())),
         "invite" => Ok(Command::Invite(words())),
         "close" | "wc" => Ok(Command::Close),
         "topic" => Ok(Command::Topic(some(rest))),
         "nick" => nick().map(Command::Nick),
-        "org" => Ok(Command::Org(some(rest))),
         // words-guard: the command's name, not words for a person
         "away" => Ok(Command::Away(some(rest))),
         "whois" | "wi" => nick().map(Command::Whois),
-        "who" => nick().map_err(|_| needs("a session")).map(Command::Who),
         "react" => Ok(Command::React(some(rest))),
-        "trim" => Ok(Command::Trim(some(rest))),
-        "typing" => on_off(rest, Command::Typing).ok_or_else(|| needs("on or off")),
         "reply" | "r" => Ok(Command::Reply(some(rest))),
-        "quote" | "raw" => some(rest)
-            .map(Command::Quote)
-            .ok_or_else(|| needs("a line")),
-        "profile" => Ok(Command::Profile),
-        "show" => Ok(Command::Show(some(rest))),
-        "editor" => Ok(Command::Editor(some(rest))),
-        "press" => some(rest)
-            .map(Command::Press)
-            .ok_or_else(|| needs("a button")),
-        "quit" | "exit" => Ok(Command::Quit(some(rest))),
         _ => Err(Unread::Unknown(name.to_owned())),
     }
 }
@@ -425,22 +277,6 @@ mod tests {
                 text: "hello there".into()
             })
         );
-        assert_eq!(parse("/quit"), Ok(Command::Quit(None)));
-        assert_eq!(parse("/agents"), Ok(Command::Agents));
-        assert_eq!(parse("/sessions"), Ok(Command::Sessions));
-        assert_eq!(
-            parse("/decide cloud spend: yes, add the node"),
-            Ok(Command::Decide {
-                about: "cloud spend".into(),
-                quote: "yes, add the node".into()
-            })
-        );
-        assert!(parse("/decide no colon").is_err());
-        assert_eq!(parse("/queries"), Ok(Command::Queries(None)));
-        assert_eq!(
-            parse("/queries anyone yes"),
-            Ok(Command::Queries(Some("anyone yes".into())))
-        );
         assert_eq!(
             parse("/group bob carol"),
             Ok(Command::Group(vec!["bob".into(), "carol".into()]))
@@ -460,7 +296,6 @@ mod tests {
             Ok(Command::Reply(Some("on it".into())))
         );
         assert_eq!(parse("/r"), Ok(Command::Reply(None)));
-        assert_eq!(parse("/profile"), Ok(Command::Profile));
         assert_eq!(parse("/invite"), Ok(Command::Invite(Vec::new())));
         assert_eq!(parse("/group"), Err("/group needs a nick".into()));
     }
@@ -476,11 +311,9 @@ mod tests {
             parse("/frobnicate"),
             Err(Unread::Unknown("frobnicate".into()))
         );
-        assert!(
-            parse("/frobnicate")
-                .unwrap_err()
-                .to_string()
-                .contains("/help")
+        assert_eq!(
+            parse("/quote PING x").unwrap_err().to_string(),
+            "no command /quote"
         );
     }
 

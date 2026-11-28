@@ -47,14 +47,6 @@ impl Chat {
         lines
     }
 
-    /// How many messages `text` goes as, for the composer to say before it's sent: one,
-    /// unless it's more than the server takes in one ([`split_message`]), or the server takes
-    /// no multiline messages and it has several lines or is too long for one.
-    #[must_use]
-    pub fn sends_as(&self, text: &str) -> usize {
-        self.outgoing(text, false).len()
-    }
-
     /// The messages `text` goes as, as [`Chat::said`] sends them: each whole as one
     /// multiline message, or as a line of its own.
     pub(super) fn outgoing(&self, text: &str, action: bool) -> Vec<Outgoing> {
