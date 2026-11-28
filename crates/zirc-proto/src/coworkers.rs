@@ -791,6 +791,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
         format!("const ADDED_BY = {ADDED_BY:?};"),
         format!("const WAKES_ON = {WAKES_ON:?};"),
+        format!("const DESK_EMPTY = {:?};", crate::desk::EMPTY),
         format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
         format!("const GIVE_A_NAME = {GIVE_A_NAME:?};"),
