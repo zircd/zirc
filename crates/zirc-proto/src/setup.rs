@@ -170,7 +170,7 @@ pub struct Setup {
 pub const ANSWERED: &str = "{coworker} woke and answered you";
 
 /// Why CI comes first, under its name on the tools step.
-pub const CI_ABOUT: &str = "So any coworker can wait for a build to land, and wake when one fails. Connected once, for the whole office.";
+pub const CI_ABOUT: &str = "So any coworker can wait for a build to land and wake when one fails, and a failed build of your default branch wakes your Fixer. Connected once, for the whole office.";
 
 /// The tools step's part for the jobs' own tools when none is missing.
 pub const JOBS_NEED_NOTHING: &str = "Nothing more: your coworkers' jobs need only CI.";

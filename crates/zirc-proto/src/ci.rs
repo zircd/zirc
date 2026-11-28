@@ -185,6 +185,16 @@ pub const CONNECT_BRANCH: &str = "zirc-ci-connect";
 /// trigger names one state in every office.
 pub const DEFAULT_BRANCH_STATE: &str = "master";
 
+/// What the step does for the default branch, once [`CONNECT_COMMAND`]'s pull request is
+/// merged, `branch` being the repository's default branch: said where CI is connected.
+#[must_use]
+pub fn default_branch_line(branch: &str) -> String {
+    format!(
+        "A failed push build of {branch} says it's broken in {} and wakes your Fixer; it's fine again when the job that failed passes.",
+        crate::state::CHANNEL
+    )
+}
+
 /// The step that ends each job of a GitHub Actions workflow, saying in `#agents` how the job
 /// went on its branch, as one card a run: `web` is zirc.dev's address and `repository` the
 /// repository's name, as zirc's own lines say it. Indented as a job's steps are, six spaces.

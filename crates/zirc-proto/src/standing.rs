@@ -1,0 +1,205 @@
+//! How an office stands: each signal the Office shows beside its rooms (the default branch,
+//! builds, landings, deploys, overlaps, what's waiting for you, the office's server), named and
+//! explained once, so zirc.dev's Office and the docs page that defines them ([`DOCS_PATH`]) say
+//! the same. A signal shows only where the office has what sets it; one it lacks is a single
+//! quiet row saying what to connect ([`Signal::missing`]).
+//!
+//! None of these is zirc's own: each is set by something any office can connect, which
+//! [`Signal::needs`] names. Builds running isn't one: CI's step says a job only as it ends
+//! ([`crate::ci::actions_step`]), so nothing says how many are running.
+
+use serde::Serialize;
+
+/// The docs page that defines every signal, each at its own anchor ([`Signal::id`]).
+pub const DOCS_PATH: &str = "/docs/standing";
+
+/// The docs page's title, and the Office column's heading.
+pub const TITLE: &str = "How your office stands";
+
+/// What a signal needs before an office has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Needs {
+    /// Nothing: every office has it.
+    Nothing,
+    /// CI telling Zirc how its builds end ([`crate::ci::CONNECT_COMMAND`]).
+    Ci,
+    /// A deploy posting `kind: deploy` as it ends ([`crate::ci::DEPLOY_KIND`]).
+    Deploy,
+}
+
+/// A signal of how the office stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Signal {
+    /// Questions sessions and coworkers asked you, still open.
+    Waiting,
+    /// Whether a repository's default branch builds: the `master` state
+    /// ([`crate::ci::DEFAULT_BRANCH_STATE`]).
+    DefaultBranch,
+    /// How CI's builds of branches ended.
+    Builds,
+    /// Changes that reached a default branch, and those a later one undid.
+    Landings,
+    /// What a deploy last said.
+    Deploys,
+    /// Sessions changing the same lines, and how that ended.
+    Overlaps,
+    /// Whether the office's server is open.
+    Server,
+}
+
+impl Signal {
+    /// Every signal, in the order the Office shows them.
+    pub const ALL: [Self; 7] = [
+        Self::Waiting,
+        Self::DefaultBranch,
+        Self::Builds,
+        Self::Landings,
+        Self::Deploys,
+        Self::Overlaps,
+        Self::Server,
+    ];
+
+    /// Its id, the anchor of its part of [`DOCS_PATH`].
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::DefaultBranch => "default-branch",
+            Self::Builds => "builds",
+            Self::Landings => "landings",
+            Self::Deploys => "deploys",
+            Self::Overlaps => "overlaps",
+            Self::Server => "server",
+        }
+    }
+
+    /// Its label. The default branch's is the generic one: where a repository's branch is
+    /// known, the Office names it (`master`, `main`).
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Waiting => "Waiting for you",
+            Self::DefaultBranch => "Default branch",
+            Self::Builds => "Builds",
+            Self::Landings => "Landed",
+            Self::Deploys => "Production",
+            Self::Overlaps => "Overlaps",
+            Self::Server => "Office server",
+        }
+    }
+
+    /// What it means, in one line.
+    #[must_use]
+    pub fn line(self) -> &'static str {
+        match self {
+            Self::Waiting => {
+                "Questions your sessions and coworkers asked you that nobody has answered yet."
+            }
+            Self::DefaultBranch => {
+                "Broken when a push build of the default branch fails; fine again when the job that failed passes."
+            }
+            Self::Builds => {
+                "How CI's builds of your branches ended, and which branches' first build failed."
+            }
+            Self::Landings => {
+                "Changes that reached the default branch, and how many a later change reverted."
+            }
+            Self::Deploys => "What your deploy last said: deployed, or failed.",
+            Self::Overlaps => {
+                "Sessions changing the same lines: settled when they landed one after the other, clashed when a landing conflicted."
+            }
+            Self::Server => {
+                "Whether your office's server is open: where everyone's chat and every session's watch connect."
+            }
+        }
+    }
+
+    /// What the office connects to have it.
+    #[must_use]
+    pub fn needs(self) -> Needs {
+        match self {
+            Self::DefaultBranch | Self::Builds | Self::Landings => Needs::Ci,
+            Self::Deploys => Needs::Deploy,
+            Self::Waiting | Self::Overlaps | Self::Server => Needs::Nothing,
+        }
+    }
+
+    /// The one quiet row the Office shows in its place while the office lacks what sets it.
+    #[must_use]
+    pub fn missing(self) -> Option<&'static str> {
+        match self.needs() {
+            Needs::Nothing => None,
+            Needs::Ci => Some(CONNECT_CI),
+            Needs::Deploy => Some(CONNECT_DEPLOY),
+        }
+    }
+}
+
+/// The quiet row in place of every signal CI sets, while the office has no CI.
+pub const CONNECT_CI: &str = "Connect CI to see your default branch, builds and landings";
+
+/// The quiet row in place of production, while no deploy has said anything.
+pub const CONNECT_DEPLOY: &str = "Have your deploy tell Zirc to see production";
+
+/// A signal as zirc.dev reads it.
+#[derive(Serialize)]
+struct Shown {
+    id: &'static str,
+    label: &'static str,
+    line: &'static str,
+    needs: Needs,
+    missing: Option<&'static str>,
+}
+
+/// These as TypeScript, for the web app's generated file.
+///
+/// # Panics
+///
+/// Never: the signals serialize to JSON.
+#[must_use]
+pub fn typescript() -> Vec<String> {
+    let shown: Vec<Shown> = Signal::ALL
+        .iter()
+        .map(|&s| Shown {
+            id: s.id(),
+            label: s.label(),
+            line: s.line(),
+            needs: s.needs(),
+            missing: s.missing(),
+        })
+        .collect();
+    vec![
+        format!("const STANDING_DOCS_PATH = {DOCS_PATH:?};"),
+        format!("const STANDING_TITLE = {TITLE:?};"),
+        format!(
+            "const STANDING_SIGNALS: readonly {{ id: string; label: string; line: string; needs: \"nothing\" | \"ci\" | \"deploy\"; missing: string | null }}[] = {};",
+            serde_json::to_string(&shown).expect("signals serialize")
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_signal_has_its_own_anchor_and_a_line_that_ends() {
+        let mut ids: Vec<_> = Signal::ALL.iter().map(|s| s.id()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), Signal::ALL.len());
+        for s in Signal::ALL {
+            assert!(s.line().ends_with('.'), "{s:?}");
+            assert_eq!(s.missing().is_some(), s.needs() != Needs::Nothing, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn says_office_never_organisation() {
+        for s in Signal::ALL {
+            assert!(!s.line().contains("organisation"), "{s:?}");
+        }
+    }
+}

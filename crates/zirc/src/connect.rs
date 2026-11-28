@@ -22,7 +22,7 @@ use zirc_core::ipc::{self, Heard, Request};
 use zirc_proto::Event;
 use zirc_proto::ci::{
     CONNECT_BRANCH, CONNECT_COMMAND, LANDING_KIND, SECRET_NAME, SECRET_ONLY_COMMAND, STEP_NAME,
-    TEST_FAILURE_COMMAND, TEST_VARIABLE,
+    TEST_FAILURE_COMMAND, TEST_VARIABLE, default_branch_line,
 };
 
 use crate::ci::OrgArgs;
@@ -528,12 +528,7 @@ pub async fn connect(
         );
     }
     if changes.is_empty() {
-        writeln!(
-            out,
-            "Every job on {} tells Zirc already. If its runs aren't heard: {SECRET_ONLY_COMMAND}",
-            remote.default
-        )?;
-        return Ok(());
+        return already(&remote.default, out);
     }
     for change in &changes {
         writeln!(
@@ -589,11 +584,27 @@ pub async fn connect(
     writeln!(out, "✓ Heard run {build}: {}", outcome(&said))?;
     writeln!(out)?;
     writeln!(out, "{}", bold("CI is connected."))?;
+    writeln!(
+        out,
+        "Once {pull} is merged: {}",
+        default_branch_line(&remote.default)
+    )?;
     let (org, did) = (
         args.org.org.as_deref(),
         Some(zirc_proto::onboarding::id::TOOLS),
     );
     Ok(crate::next::say(home, socket, org, did, out).await?)
+}
+
+/// What `connect` says when every job tells Zirc already: how to fix runs going unheard, and
+/// what the step does for `default`, the default branch.
+fn already(default: &str, out: &mut impl Write) -> Result<()> {
+    writeln!(
+        out,
+        "Every job on {default} tells Zirc already. If its runs aren't heard: {SECRET_ONLY_COMMAND}"
+    )?;
+    writeln!(out, "{}", default_branch_line(default))?;
+    Ok(())
 }
 
 /// Commits `changes` on [`CONNECT_BRANCH`], from the default branch, in a worktree of its
