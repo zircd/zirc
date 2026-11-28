@@ -129,6 +129,8 @@ pub fn typescript() -> Vec<String> {
         format!("const CI_SECRET_NAME = {SECRET_NAME:?};"),
         format!("const CI_STEP_NAME = {STEP_NAME:?};"),
         format!("const CI_DEFAULT_BRANCH_STATE = {DEFAULT_BRANCH_STATE:?};"),
+        format!("const CI_STEP_VERSION = {STEP_VERSION};"),
+        format!("const CI_STEP_OUTDATED = {:?};", step_outdated()),
         format!("const CI_STATE_CHANNEL = {:?};", crate::state::CHANNEL),
         format!("const CI_TEST_FAILURE_ASK = {:?};", test_failure_ask()),
         format!("const CI_CONNECT_ASK = {CONNECT_ASK:?};"),
@@ -195,13 +197,30 @@ pub fn default_branch_line(branch: &str) -> String {
     )
 }
 
+/// The version of [`actions_step`], which every post of it says ([`Data::step`]): zirc.dev
+/// tells an office whose posts say an older one, or none, to run [`CONNECT_COMMAND`] again
+/// ([`step_outdated`]). 2 since 28 Nov 2026: the commit, and the commits a push reverts, for
+/// counting landings and reverts from any CI; none said how the default branch stood.
+pub const STEP_VERSION: u32 = 2;
+
+/// What an office's Office says while its CI's posts come from a step older than
+/// [`STEP_VERSION`].
+#[must_use]
+pub fn step_outdated() -> String {
+    format!(
+        "Your CI's {STEP_NAME} step is out of date, so a broken default branch may not wake your Fixer, and reverts aren't counted. Run {CONNECT_COMMAND} again to bring it up to date."
+    )
+}
+
 /// The step that ends each job of a GitHub Actions workflow, saying in `#agents` how the job
 /// went on its branch, as one card a run: `web` is zirc.dev's address and `repository` the
 /// repository's name, as zirc's own lines say it. Indented as a job's steps are, six spaces.
 /// Without the secret, as on a fork's pull request, it does nothing. While
 /// [`TEST_VARIABLE`] names its branch it says the job failed, as a test, and fails it. A push
 /// build of the default branch says so ([`Data::default_branch`]), from which zirc.dev says how
-/// [`DEFAULT_BRANCH_STATE`] stands; a test failure never does.
+/// [`DEFAULT_BRANCH_STATE`] stands; a test failure never does. Each post says the commit, the
+/// commits its head commit reverts (`This reverts commit <id>`, as `git revert` writes, or a
+/// `Reverts: <id>` trailer, [`Data::reverts`]), its job and [`STEP_VERSION`].
 #[must_use]
 pub fn actions_step(web: &str, repository: &str) -> String {
     format!(
@@ -213,13 +232,15 @@ pub fn actions_step(web: &str, repository: &str) -> String {
           STATE: ${{{{ job.status == 'success' && 'passed' || job.status == 'cancelled' && 'cancelled' || 'failed' }}}}
           BRANCH: ${{{{ github.head_ref || github.ref_name }}}}
           DEFAULT: ${{{{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}}}
+          MESSAGE: ${{{{ github.event.head_commit.message }}}}
         run: |
           [ -n "${SECRET_NAME}" ] || exit 0
           if [ "$ZIRC_TEST" = true ]; then STATE=failed; fi
-          jq -nc --arg state "$STATE" --arg build "$GITHUB_RUN_ID" --arg branch "$BRANCH" \
+          REVERTS=$(printf '%s\n' "$MESSAGE" | sed -nE 's/^(This reverts commit|Reverts:) ([0-9a-f]{{40}}).*/\2/p' | jq -Rsc 'split("\n") | map(select(. != ""))')
+          jq -nc --arg state "$STATE" --arg build "$GITHUB_RUN_ID" --arg branch "$BRANCH" --arg commit "$GITHUB_SHA" \
             --arg text "$BRANCH $STATE in $GITHUB_WORKFLOW ($GITHUB_JOB)" --argjson test "$ZIRC_TEST" --argjson default "$DEFAULT" \
-            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            '{{channel: "{AGENTS_CHANNEL}", repository: "{repository}", state: $state, build: $build, branch: $branch, text: $text, url: $url, data: {{test: $test, job: env.GITHUB_JOB, default_branch: ($default and ($test | not))}}}}' |
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --argjson reverts "$REVERTS" \
+            '{{channel: "{AGENTS_CHANNEL}", repository: "{repository}", state: $state, build: $build, branch: $branch, commit: $commit, text: $text, url: $url, data: {{test: $test, job: env.GITHUB_JOB, step: {STEP_VERSION}, default_branch: ($default and ($test | not)), reverts: $reverts}}}}' |
             curl -fsS {web}{CI_PATH} -H "Authorization: Bearer ${SECRET_NAME}" -d @-
           if [ "$ZIRC_TEST" = true ]; then echo "A test failure, sent with {TEST_FAILURE_COMMAND}: nothing is wrong."; exit 1; fi
 "#,
@@ -321,9 +342,16 @@ pub struct Data {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
     /// Whether it's a push build of the repository's default branch, as [`actions_step`] says
-    /// it: how [`DEFAULT_BRANCH_STATE`] stands follows from these.
+    /// it: how [`DEFAULT_BRANCH_STATE`] stands follows from these, and each is a landing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default_branch: bool,
+    /// The CI job whose end it says, as [`actions_step`] says each: a job's post lands nothing
+    /// by itself, unlike a landing queue's, but a push build of the default branch does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<String>,
+    /// The [`STEP_VERSION`] of the step that said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u32>,
     /// The branches, still to land, whose commits the branch held as CI found it: what it was
     /// tested on, for a try, and why it failed, for a landing, which CI refuses then, as it
     /// would land their commits as its own.
@@ -625,6 +653,29 @@ mod tests {
         // A test's mark is read back as one.
         assert!(Data::of(&serde_json::json!({"state": "failed", "test": true})).test);
         assert!(!Data::of(&serde_json::json!({"state": "failed", "test": false})).test);
+    }
+
+    /// Version 2 of the step says the commit and what its head commit reverts, as a job's post.
+    #[test]
+    fn the_actions_step_says_its_commit_reverts_and_version() {
+        let step = actions_step("https://zirc.dev", "server");
+        assert!(
+            step.contains("MESSAGE: ${{ github.event.head_commit.message }}"),
+            "{step}"
+        );
+        assert!(
+            step.contains(
+                "step: 2, default_branch: ($default and ($test | not)), reverts: $reverts}"
+            ),
+            "{step}"
+        );
+        // A step's post is read back as a job's, of its version.
+        let data =
+            Data::of(&serde_json::json!({"job": "test", "step": STEP_VERSION, "reverts": ["a"]}));
+        assert_eq!(
+            (data.job.as_deref(), data.step, data.reverts),
+            (Some("test"), Some(2), vec!["a".to_owned()])
+        );
     }
 
     #[test]

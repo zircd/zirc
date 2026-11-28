@@ -6200,7 +6200,23 @@
         },
         "default_branch": {
           "type": "boolean",
-          "description": "Whether it's a push build of the repository's default branch, as [`actions_step`] says\nit: how [`DEFAULT_BRANCH_STATE`] stands follows from these."
+          "description": "Whether it's a push build of the repository's default branch, as [`actions_step`] says\nit: how [`DEFAULT_BRANCH_STATE`] stands follows from these, and each is a landing."
+        },
+        "job": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The CI job whose end it says, as [`actions_step`] says each: a job's post lands nothing\nby itself, unlike a landing queue's, but a push build of the default branch does."
+        },
+        "step": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The [`STEP_VERSION`] of the step that said it."
         },
         "stacked_on": {
           "type": "array",
