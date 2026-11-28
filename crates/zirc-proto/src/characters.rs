@@ -7,7 +7,8 @@
 
 /// Each character by id, with its colour until someone picks another, a hue in degrees, one
 /// of [`crate::roles::HUES`] and no two the same, and what it shows, for a screen reader and
-/// the gallery, in the order the gallery offers them.
+/// the gallery, in the order the gallery offers them. Four are women, char-01, 04, 05 and 06,
+/// and eight men (the user's choice, 28 Nov 2026), so a name can be given a face that fits it.
 /// The Android app names the ids again, as a genrule must (`CHARACTERS` in
 /// oss/apps/android/BUILD.bazel), and zirc-theme-art's `STILLS` lists their stills: change all three
 /// together (their tests and genrule fail otherwise).
@@ -15,7 +16,7 @@ pub const CHARACTERS: [(&str, u16, &str); 12] = [
     (
         "char-01",
         210,
-        "short blond hair, round glasses, a blue collared shirt, a lanyard, a mug",
+        "a blond ponytail, round glasses, a blue collared shirt, a lanyard, a mug",
     ),
     (
         "char-02",
@@ -30,17 +31,17 @@ pub const CHARACTERS: [(&str, u16, &str); 12] = [
     (
         "char-04",
         270,
-        "a purple cap, round glasses, a white shirt, purple overalls printed #, a mug",
+        "long brown hair under a purple cap, round glasses, a white shirt, purple overalls printed #, a mug",
     ),
     (
         "char-05",
         330,
-        "a green beanie, red hair, freckles, round glasses, a wine top, a gold scarf, a lanyard",
+        "a green beanie, red braids, freckles, round glasses, a wine top, a gold scarf, a lanyard",
     ),
     (
         "char-06",
         180,
-        "short black hair, stubble, a headset, a teal top printed </>, a lanyard, a laptop with stickers",
+        "long black hair, a headset, a teal top printed </>, a lanyard, a laptop with stickers",
     ),
     (
         "char-07",

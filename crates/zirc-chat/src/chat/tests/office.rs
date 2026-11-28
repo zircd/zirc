@@ -107,7 +107,7 @@ pub(super) fn standing() -> Standing {
                 },
                 Coworker {
                     hired: Some(day(2025, 12, 3)),
-                    ..coworker("noor", "Noor", Some("triage"), "char-07")
+                    ..coworker("noor", "Noor", Some("triage"), "char-05")
                 },
             ],
             jobs: vec![job("fixer"), job("triage")],
@@ -188,7 +188,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     let Face::Agent { character, .. } = &office.coworkers[1].face else {
         panic!("a coworker is drawn as its character");
     };
-    assert_eq!(character.as_deref(), Some("char-07"));
+    assert_eq!(character.as_deref(), Some("char-05"));
     assert!(DeskState::Empty.wants_you() && !DeskState::Idle.wants_you());
 
     // The session at John's desk takes something on: his card says it.
