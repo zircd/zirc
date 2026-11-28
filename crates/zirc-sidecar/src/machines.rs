@@ -163,6 +163,14 @@ impl Machines {
             .insert(account.to_lowercase(), host.to_owned());
     }
 
+    /// `account` has no host now: it was erased, or registered afresh, and Ergo gives a new
+    /// account under an old name no host. A CI warm agent's machine comes back so every few
+    /// hours (`ci-1`) and kept its first account's host here, so the next went without and
+    /// read as a person (28 Nov 2026).
+    pub fn unhosted_now(&self, account: &str) {
+        self.write().hosted.remove(&account.to_lowercase());
+    }
+
     fn read(&self) -> std::sync::RwLockReadGuard<'_, Known> {
         self.0
             .read()
@@ -300,6 +308,9 @@ mod tests {
             again.unhosted(),
             [("ada-mbp".to_owned(), "machine/ada".to_owned())]
         );
+        // Its account erased and made again under the same name: its host is due again.
+        again.unhosted_now("Studio");
+        assert_eq!(again.unhosted().len(), 2);
     }
 
     #[test]

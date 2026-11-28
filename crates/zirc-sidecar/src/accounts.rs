@@ -596,6 +596,69 @@ fn spawn_roles(ergo: &Arc<Ergo>) {
             said,
         ));
     }
+    tokio::spawn(erase_left_roles_each_change(ergo.clone()));
+}
+
+/// How often the server looks for a removed role's nick when no role changes: what finds one
+/// left from before the sidecar looked at all, or whose erasing failed.
+const LEFT_ROLES_EVERY: Duration = Duration::from_mins(10);
+
+/// Erases removed roles' nicks ([`erase_left_roles`]) each time the roles change, and once a
+/// [`LEFT_ROLES_EVERY`] besides.
+async fn erase_left_roles_each_change(ergo: Arc<Ergo>) {
+    let mut names = ergo.roles.names();
+    loop {
+        erase_left_roles(&ergo).await;
+        tokio::select! {
+            changed = names.changed() => if changed.is_err() { return },
+            () = tokio::time::sleep(LEFT_ROLES_EVERY) => {}
+        }
+    }
+}
+
+/// Erases each account whose host says it's a role's nick (`role/<name>`) where the server
+/// has no such role now: a job removed on zirc.dev took its role's connection, but its
+/// account stayed on (always-on, as every name without a hyphen is), and every app went on
+/// showing it under Coworkers (`testrole`, 28 Nov 2026). Only the server's operator gives an
+/// account a role's host, so no person's or machine's reads as one.
+async fn erase_left_roles(ergo: &Ergo) {
+    let registered = match registered(&ergo.api).await {
+        Ok(names) => names,
+        Err(failure) => {
+            debug!(%failure, "couldn't list Ergo's accounts to look for removed roles");
+            return;
+        }
+    };
+    let candidates: Vec<String> = registered
+        .into_iter()
+        .map(|name| name.to_lowercase())
+        .filter(|name| {
+            name != teams::FOUNDER
+                && !ergo.roles.is_role(name)
+                && ergo.machines.owner(name).is_none()
+        })
+        .collect();
+    let hosts = match ergo.operator.hosts(&candidates).await {
+        Ok(hosts) => hosts,
+        Err(failure) => {
+            warn!(%failure, "couldn't read accounts' hosts to look for removed roles");
+            return;
+        }
+    };
+    for (name, host) in candidates.iter().zip(hosts) {
+        let left = host
+            .as_deref()
+            .and_then(zirc_proto::names::role_from_host)
+            .is_some();
+        // A role made again since the look began keeps its nick.
+        if !left || ergo.roles.is_role(name) {
+            continue;
+        }
+        match erase_account(ergo, name).await {
+            Ok(()) => info!(account = name, "erased a removed role's nick"),
+            Err(failure) => warn!(%failure, account = name, "couldn't erase a removed role's nick"),
+        }
+    }
 }
 
 /// `GET /v1/roles/<role>/heard`: when the role last heard each tool at its address
@@ -1947,6 +2010,8 @@ async fn upsert(
             return *response;
         }
         admit(&ergo, &name).await;
+        // A new account has no host, whatever one under its name had: however that one went.
+        ergo.machines.unhosted_now(&name);
         host_machines(&ergo).await;
         info!(account = name, "registered");
         return (StatusCode::CREATED, Json(json!({"name": name}))).into_response();
@@ -2186,17 +2251,25 @@ async fn erase(State(ergo): State<Arc<Ergo>>, Path(name): Path<String>) -> Respo
     if !valid_name(&name) || name == teams::FOUNDER {
         return error(StatusCode::BAD_REQUEST, "invalid", "not an account name");
     }
-    match ergo.operator.erase(&name).await {
+    match erase_account(&ergo, &name).await {
         Ok(()) => {
-            ergo.signin.keys.lock().await.forget(&name);
-            if ergo.push_subscriber.is_some() {
-                crate::pusher::forget_phones(&ergo.history, &name).await;
-            }
             info!(account = name, "erased");
             (StatusCode::OK, Json(json!({"name": name}))).into_response()
         }
         Err(failure) => ergo_failed(failure),
     }
+}
+
+/// Erases account `name` (`NickServ ERASE`), and what the sidecar keeps of it: its device
+/// keys, its phones and the host it gave it.
+async fn erase_account(ergo: &Ergo, name: &str) -> Result<(), OperatorError> {
+    ergo.operator.erase(name).await?;
+    ergo.signin.keys.lock().await.forget(name);
+    if ergo.push_subscriber.is_some() {
+        crate::pusher::forget_phones(&ergo.history, name).await;
+    }
+    ergo.machines.unhosted_now(name);
+    Ok(())
 }
 
 #[derive(Deserialize)]

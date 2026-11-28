@@ -126,6 +126,21 @@ impl Operator {
         Ok(answers.into_iter().map(verdict).collect())
     }
 
+    /// Each of `accounts`' host, as `HostServ STATUS` says it in one login: `None` for one
+    /// with none, or that isn't registered.
+    ///
+    /// # Errors
+    ///
+    /// When it can't connect, isn't let in as an operator, or `HostServ` doesn't answer.
+    pub async fn hosts(&self, accounts: &[String]) -> Result<Vec<Option<String>>, OperatorError> {
+        if accounts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let commands: Vec<String> = accounts.iter().map(|a| format!("STATUS {a}")).collect();
+        let answers = self.service("HostServ", &commands).await?;
+        Ok(answers.iter().map(|said| host_in(said)).collect())
+    }
+
     /// Runs commands of Ergo's `service` as the operator and returns all it says to each, a
     /// notice an item.
     async fn service(
@@ -546,6 +561,16 @@ fn from(line: &Line, prefix: &str) -> bool {
     line.source
         .as_deref()
         .is_some_and(|s| s.starts_with(prefix))
+}
+
+/// The host `HostServ STATUS` says an account has, in what it `said`: "Account ada has
+/// vhost: role/ada", as Ergo 2.19 says it, followed by a line when it's turned off.
+fn host_in(said: &[String]) -> Option<String> {
+    said.iter().find_map(|line| {
+        line.split_once("has vhost: ")
+            .map(|(_, host)| host.trim().to_owned())
+            .filter(|host| !host.is_empty())
+    })
 }
 
 /// A service's verdict on a command: the last thing it said to it. Anything before, such as a
