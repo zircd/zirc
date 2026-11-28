@@ -43,6 +43,7 @@ pub mod media;
 pub mod names;
 pub mod onboarding;
 pub mod pause;
+pub mod people;
 pub mod profile;
 pub mod push;
 pub mod receipt;
