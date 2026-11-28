@@ -971,7 +971,12 @@ impl Daemon {
             self.catch_up(&heard, session);
             self.started_watching(session);
         }
+        let back = session.clone();
         self.watchers.push(Watcher { heard, session });
+        // Told once the watch is one: a desk given back while it was gone.
+        if let Some(session) = back {
+            self.back_at_desk(&session);
+        }
     }
 
     pub async fn handle(&mut self, input: Input) {

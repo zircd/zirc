@@ -65,6 +65,11 @@ pub(super) struct LeaseState {
     waiters: std::collections::BTreeMap<(String, String), u32>,
     /// Since when each session holding or waiting for a lease has had no watch open.
     unwatched: std::collections::BTreeMap<String, Instant>,
+    /// The coworker whose desk each session left only as its watch was gone [`WATCH_GONE`]:
+    /// it sits there again when its watch opens, if nobody sat there meanwhile, and is told
+    /// either way (`super::roles`). Kept past [`LeaseState::forget_ended`], which forgets
+    /// the sessions that hold nothing, as these do.
+    pub(super) left_unwatched: std::collections::BTreeMap<String, String>,
     /// Counts the requests made, to name each apart.
     made: u64,
     /// Requests held back until this machine has room ([`crate::room`]), by lease and
@@ -772,6 +777,11 @@ impl Daemon {
             let text = format!("{session} released lease {name}, its watch gone");
             self.say_lease(&session, event, text);
             self.leases.unwatched.remove(&session);
+            if let Some(role) = zirc_proto::desk::of_lease(&name) {
+                self.leases
+                    .left_unwatched
+                    .insert(session.clone(), role.to_owned());
+            }
         }
         self.release_idle(&mine, now).await;
         self.roles_tick();

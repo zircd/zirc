@@ -380,6 +380,32 @@ pub fn take_command(role: &str) -> String {
     format!("{TAKE_COMMAND} {role}")
 }
 
+/// What `session`'s watch is told when it opens again after zircd gave coworker `role`'s
+/// desk back, its watch gone over `minutes`, and seated it there again, as nobody sat there
+/// meanwhile: `cc-1: your watch was gone over 3 minutes, so you left john's desk; you sit at
+/// it again`. Unsaid, a session lost its desk without knowing, and the coworker's wakes
+/// waited for whoever sat there next (28 Nov 2026).
+#[must_use]
+pub fn back_at_desk_words(session: &str, role: &str, minutes: u64) -> String {
+    format!(
+        "{session}: your watch was gone over {minutes} minutes, so you left {role}'s desk; you \
+         sit at it again"
+    )
+}
+
+/// What `session`'s watch is told when it opens again after zircd gave coworker `role`'s
+/// desk back, its watch gone over `minutes`, and `holder` sat there meanwhile: `cc-1: your
+/// watch was gone over 3 minutes, so you left john's desk, and m3-mac/cc-2 sits there now;
+/// zirc desk take john once it leaves`.
+#[must_use]
+pub fn desk_taken_meanwhile_words(session: &str, role: &str, minutes: u64, holder: &str) -> String {
+    format!(
+        "{session}: your watch was gone over {minutes} minutes, so you left {role}'s desk, and \
+         {holder} sits there now; {} once it leaves",
+        take_command(role)
+    )
+}
+
 /// Whoever sits at a desk woken, by a direct message to its coworker, a trigger or a report:
 /// what a [`WAKE_KIND`] event carries, from the coworker's nick to that session's machine. Its text is
 /// what woke it: a direct message's words, or the wake's ([`crate::woke::Woke::words`]).
@@ -692,6 +718,19 @@ mod tests {
     fn the_take_command_is_zircs() {
         assert!(TAKE_COMMAND.starts_with(&format!("{} ", crate::PROGRAM)));
         assert_eq!(take_command("john"), "zirc desk take john");
+    }
+
+    #[test]
+    fn a_session_back_after_its_desk_was_given_back_is_told_where_it_sits() {
+        assert_eq!(
+            back_at_desk_words("cc-1", "john", 3),
+            "cc-1: your watch was gone over 3 minutes, so you left john's desk; you sit at it again"
+        );
+        assert_eq!(
+            desk_taken_meanwhile_words("cc-1", "john", 3, "m3-mac/cc-2"),
+            "cc-1: your watch was gone over 3 minutes, so you left john's desk, and m3-mac/cc-2 \
+             sits there now; zirc desk take john once it leaves"
+        );
     }
 
     #[test]

@@ -90,7 +90,9 @@ sit at a new coworker's desk sets the repository the coworker works in, from the
 run it in, so run it in the checkout your user means. Keep your watch running: the
 coworker's work reaches you through it. You're then that coworker: answer what reaches you
 as it (`zirc desk say`), and tell your user in a line that you're at its desk. You stay until
-`zirc desk leave --session <your session>` or your watch stops.
+`zirc desk leave --session <your session>`, or until your watch has been stopped 3 minutes:
+start it again before anything else. Your next watch seats you again if nobody sat there
+meanwhile, and says so either way.
 When a wake is about something reported, its line ends with an id in brackets: say what you
 did about it once, in one line, with `zirc desk say --session <your session> --about <id>
 "<what you did>"` (`--done` when nothing's left, which closes it), and nothing else as you

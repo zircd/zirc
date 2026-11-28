@@ -43,10 +43,15 @@ impl Daemon {
         let Some(client) = &self.client else {
             return Vec::new();
         };
+        self.roles_held_as(client.nick())
+    }
+
+    /// [`Self::roles_held`], as this machine's nick `me`.
+    fn roles_held_as(&self, me: &str) -> Vec<(String, String)> {
         let now = now_ms();
         self.leases
             .leases
-            .mine(client.nick(), now)
+            .mine(me, now)
             .into_iter()
             .filter(|turn| turn.start <= now)
             .filter_map(|turn| {
@@ -170,6 +175,46 @@ impl Daemon {
             desk: desk.to_owned(),
         };
         self.record(session, seated.event());
+    }
+
+    /// Seats `session`, whose watch just opened, at the desk it left only as its watch was
+    /// gone ([`super::lease::WATCH_GONE`]), as nobody sat there meanwhile, and tells its watch
+    /// so; or tells it who sits there now. It never chose to leave: a watch restarted late,
+    /// behind a long command, cost the fixer its desk, and the master break its wakes held,
+    /// for two hours (28 Nov 2026).
+    pub(super) fn back_at_desk(&mut self, session: &str) {
+        let Ok(me) = self.lease_nick() else {
+            return;
+        };
+        self.back_at_desk_as(&me, session);
+    }
+
+    /// [`Self::back_at_desk`], as this machine's nick `me`.
+    fn back_at_desk_as(&mut self, me: &str, session: &str) {
+        let Some(role) = self.leases.left_unwatched.remove(session) else {
+            return;
+        };
+        // Sat down again by hand before its watch opened.
+        if self
+            .roles_held_as(me)
+            .iter()
+            .any(|(holder, _)| holder == session)
+        {
+            return;
+        }
+        let minutes = super::lease::WATCH_GONE.as_secs() / 60;
+        let now = now_ms();
+        let name = desk::lease(&role);
+        let lease = self.leases.leases.lease(&name, now, me);
+        let text = if let Some(holder) = lease.holders.iter().chain(&lease.waiting).next() {
+            let holder = format!("{}/{}", holder.nick, holder.session);
+            desk::desk_taken_meanwhile_words(session, &role, minutes, &holder)
+        } else {
+            self.want(me, &name, session, leases::MAX_SECONDS, now);
+            self.seated(session, &role);
+            desk::back_at_desk_words(session, &role, minutes)
+        };
+        self.tell_session(text, None);
     }
 
     /// [`zirc_core::ipc::Request::RoleLeave`].
@@ -327,5 +372,107 @@ impl Daemon {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::mpsc;
+    use zirc_core::leases::Want;
+
+    fn daemon(home: &std::path::Path) -> Daemon {
+        let org = super::super::Org {
+            name: "zirc".into(),
+            first: true,
+            state: home.to_owned(),
+            several: false,
+        };
+        let (inputs, _received) = mpsc::unbounded_channel();
+        Daemon::new(home.to_owned(), org, "irc.example".into(), None, inputs)
+    }
+
+    /// The line `session`'s watch was told last.
+    fn told(hearing: &mut mpsc::Receiver<Response>) -> String {
+        let mut last = None;
+        while let Ok(response) = hearing.try_recv() {
+            if let Response::Delivery(delivery) = response
+                && let zirc_proto::Event::Custom { text, .. } = delivery.message.event
+            {
+                last = Some(text);
+            }
+        }
+        last.expect("the watch was told")
+    }
+
+    fn watching(daemon: &mut Daemon, session: &str) -> mpsc::Receiver<Response> {
+        let (heard, hearing) = mpsc::channel(8);
+        daemon.watchers.push(super::super::Watcher {
+            heard,
+            session: Some(session.into()),
+        });
+        hearing
+    }
+
+    #[test]
+    fn a_session_whose_watch_was_gone_sits_at_its_desk_again_when_it_comes_back() {
+        let home = tempfile::tempdir().unwrap();
+        let mut daemon = daemon(home.path());
+        daemon
+            .leases
+            .left_unwatched
+            .insert("cc-1".into(), "fixer".into());
+        let mut hearing = watching(&mut daemon, "cc-1");
+
+        daemon.back_at_desk_as("me", "cc-1");
+
+        // Asked for, as `zirc desk take` asks: it holds the desk once the lease settles.
+        let asked: Vec<(String, String)> = daemon
+            .leases
+            .leases
+            .mine("me", now_ms())
+            .into_iter()
+            .map(|turn| (turn.want.session, turn.want.name))
+            .collect();
+        assert_eq!(asked, [("cc-1".to_owned(), desk::lease("fixer"))]);
+        assert_eq!(
+            told(&mut hearing),
+            desk::back_at_desk_words("cc-1", "fixer", 3)
+        );
+        // Told once: the next watch finds nothing to say.
+        daemon.back_at_desk_as("me", "cc-1");
+        assert!(told_nothing(&mut hearing));
+    }
+
+    #[test]
+    fn a_session_whose_desk_was_taken_meanwhile_is_told_who_sits_there() {
+        let home = tempfile::tempdir().unwrap();
+        let mut daemon = daemon(home.path());
+        daemon
+            .leases
+            .left_unwatched
+            .insert("cc-1".into(), "fixer".into());
+        let now = now_ms();
+        daemon.leases.leases.apply(LeaseEvent::Want(Want {
+            id: "other-1".into(),
+            name: desk::lease("fixer"),
+            nick: "other".into(),
+            session: "cc-2".into(),
+            at: now,
+            seconds: leases::MAX_SECONDS,
+        }));
+        let mut hearing = watching(&mut daemon, "cc-1");
+
+        daemon.back_at_desk_as("me", "cc-1");
+
+        assert!(daemon.leases.leases.mine("me", now_ms()).is_empty());
+        assert_eq!(
+            told(&mut hearing),
+            desk::desk_taken_meanwhile_words("cc-1", "fixer", 3, "other/cc-2")
+        );
+    }
+
+    fn told_nothing(hearing: &mut mpsc::Receiver<Response>) -> bool {
+        hearing.try_recv().is_err()
     }
 }
