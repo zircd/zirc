@@ -297,11 +297,11 @@ fn an_office_with_no_coworkers_offers_to_hire_one() {
     let none = office.no_coworkers.unwrap();
     assert_eq!(
         (none.line.as_str(), none.hire.as_str()),
-        ("No coworkers yet.", "Hire a coworker")
+        ("No coworkers yet.", "Add a coworker")
     );
     assert_eq!(
         hire_page("https://zirc.dev/", "acme"),
-        "https://zirc.dev/orgs/acme/hire"
+        "https://zirc.dev/orgs/acme/add"
     );
 }
 
@@ -332,7 +332,7 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
             page.handle.as_str(),
             page.job.as_deref()
         ),
-        ("John", "@john · hired 27 Oct", Some("Fixer"))
+        ("John", "@john · joined 27 Oct", Some("Fixer"))
     );
     // Its page is headed as its badge is.
     assert_eq!(
@@ -368,7 +368,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         about[1],
         ("Desk", "Claude Code on henrik's mbp, in web · since 08:02")
     );
-    assert_eq!(about[2], ("Hired by", "henrik"));
+    assert_eq!(about[2], ("Added by", "henrik"));
 }
 
 /// The office, Raj's message waiting at Noor's empty desk since 07:55.
@@ -465,7 +465,7 @@ fn a_coworkers_card_is_its_office_badge() {
     // Hired this year says the day; another year says it too.
     assert_eq!(
         handles,
-        ["@john · hired 27 Oct", "@noor · hired 3 Dec 2025"]
+        ["@john · joined 27 Oct", "@noor · joined 3 Dec 2025"]
     );
     // Noor's empty desk says what waits, in the warning tone.
     let noor = &office.coworkers[1];

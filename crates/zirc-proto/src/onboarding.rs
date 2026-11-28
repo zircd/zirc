@@ -281,9 +281,9 @@ pub const STEPS: [Step; 7] = [
         signals: &[Signal::Hired],
         get_started: true,
         early: false,
-        title: "Hire your first coworker",
-        about: "One is enough to start; hire more once they're at work.",
-        next_line: "hire your first coworker at zirc.dev.",
+        title: "Add your first coworker",
+        about: "One is enough to start; add more once they're at work.",
+        next_line: "add your first coworker at zirc.dev.",
         agent_hint: None,
     },
     Step {

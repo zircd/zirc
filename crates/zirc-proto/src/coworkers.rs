@@ -341,8 +341,8 @@ impl Job {
 /// What heads an office's coworkers: the Office tab's cards in the apps, and zirc.dev's tab.
 pub const COWORKERS: &str = "Coworkers";
 
-/// A coworker's page's row for who hired it, in the apps and on zirc.dev.
-pub const HIRED_BY: &str = "Hired by";
+/// A coworker's page's row for who added it, in the apps and on zirc.dev.
+pub const ADDED_BY: &str = "Added by";
 
 /// What comes before what wakes a job (a ready-made job's [`JobKind::wakes`], a role's
 /// triggers'): `Wakes on master breaking, a flaky test`.
@@ -356,9 +356,9 @@ pub const STAFF: &str = "Staff";
 pub const HOT_DESK: &str = "Hot desk";
 
 /// What a badge says under the job, `{nick}` the coworker's and `{hired}` the day it was
-/// hired, as each app words a day (`27 Nov`, `27 Nov 2025` before this year): `@john · hired
+/// hired, as each app words a day (`27 Nov`, `27 Nov 2025` before this year): `@john · joined
 /// 27 Nov`.
-pub const BADGE_HANDLE: &str = "@{nick} · hired {hired}";
+pub const BADGE_HANDLE: &str = "@{nick} · joined {hired}";
 
 /// What a badge says under coworker `nick`'s job: [`BADGE_HANDLE`] with the day `hired`, as
 /// the app words it, or `@john` alone while it's unknown.
@@ -416,7 +416,7 @@ pub struct Coworker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub added_by: Option<String>,
-    /// When it was hired, unix seconds, as zirc.dev keeps it: what its badge's `hired 27 Nov`
+    /// When it was hired, unix seconds, as zirc.dev keeps it: what its badge's `joined 27 Nov`
     /// says. None for one zirc.dev hasn't said it of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -721,7 +721,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const TELL_A_SESSION = {TELL_A_SESSION:?};"),
         format!("const BADGE_STAFF = {STAFF:?};"),
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
-        format!("const HIRED_BY = {HIRED_BY:?};"),
+        format!("const ADDED_BY = {ADDED_BY:?};"),
         format!("const WAKES_ON = {WAKES_ON:?};"),
         format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
@@ -988,7 +988,10 @@ mod tests {
 
     #[test]
     fn a_badge_says_its_coworkers_handle_and_the_day_it_was_hired() {
-        assert_eq!(badge_handle("john", Some("27 Nov")), "@john · hired 27 Nov");
+        assert_eq!(
+            badge_handle("john", Some("27 Nov")),
+            "@john · joined 27 Nov"
+        );
         assert_eq!(badge_handle("john", None), "@john");
         let hired: Coworker =
             serde_json::from_str(r#"{"name": "john", "hired": 1795800000}"#).unwrap();

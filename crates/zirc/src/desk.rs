@@ -159,7 +159,7 @@ pub(crate) async fn list(socket: &Path, avatars: bool, out: &mut impl Write) -> 
 async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
     let standing = standing(socket).await?;
     if standing.listing.roles.is_empty() {
-        writeln!(out, "no coworkers: hire one on zirc.dev")?;
+        writeln!(out, "no coworkers: add one on zirc.dev")?;
         return Ok(());
     }
     for seat in &standing.seats {

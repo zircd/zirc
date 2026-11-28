@@ -51,8 +51,8 @@ pub const WORKING: &str = "Working";
 /// An office with no coworkers yet, in place of their cards (the user's choice, 27 Nov 2026).
 pub const NO_COWORKERS: &str = zirc_proto::home::NO_COWORKERS;
 
-/// The button under [`NO_COWORKERS`], which opens zirc.dev's hire page.
-pub const HIRE: &str = zirc_proto::home::HIRE_FIRST;
+/// The button under [`NO_COWORKERS`], which opens zirc.dev's page that adds one.
+pub const HIRE: &str = zirc_proto::home::ADD_FIRST;
 
 /// What heads what a coworker's on, on its page.
 pub const NOW: &str = "Now";
@@ -66,8 +66,8 @@ pub const JOB: &str = "Job";
 /// A coworker's page's row for its desk.
 pub const DESK: &str = "Desk";
 
-/// A coworker's page's row for who hired it.
-pub const HIRED_BY: &str = zirc_proto::coworkers::HIRED_BY;
+/// A coworker's page's row for who added it.
+pub const ADDED_BY: &str = zirc_proto::coworkers::ADDED_BY;
 
 /// A coworker's job, on its page, while it has none: what such a coworker does, as the brief
 /// of the role it amounts to says it (zirc-proto's `coworkers::NO_JOB_BRIEF`).
@@ -79,8 +79,8 @@ pub const COPY: &str = "Copy";
 /// What closes the empty desk's sheet.
 pub const DONE: &str = "Done";
 
-/// Where zirc.dev hires a coworker into the organisation `{org}`, under its address.
-pub const HIRE_PAGE_PATH: &str = "/orgs/{org}/hire";
+/// Where zirc.dev adds a coworker to the organisation `{org}`, under its address.
+pub const HIRE_PAGE_PATH: &str = "/orgs/{org}/add";
 
 /// zirc.dev's page at `web` that hires a coworker into the organisation `org`.
 #[must_use]
@@ -190,7 +190,7 @@ pub struct CoworkerCard {
     pub name: String,
     /// Its job, as people read it: `Fixer`. `None` with none, or while it's the name.
     pub job: Option<String>,
-    /// Under the job, in mono: `@john · hired 27 Nov` ([`zirc_proto::coworkers::badge_handle`]).
+    /// Under the job, in mono: `@john · joined 27 Nov` ([`zirc_proto::coworkers::badge_handle`]).
     pub handle: String,
     /// While it has no name of its own, the link that opens its page on zirc.dev
     /// ([`coworker_web_page`]), where one is set: [`zirc_proto::coworkers::GIVE_A_NAME`].
@@ -280,7 +280,7 @@ pub struct OfficeQuestion {
     pub opens: String,
 }
 
-/// A row of a coworker's page's About part: [`JOB`], [`DESK`] or [`HIRED_BY`] and what it
+/// A row of a coworker's page's About part: [`JOB`], [`DESK`] or [`ADDED_BY`] and what it
 /// says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -329,7 +329,7 @@ pub struct CoworkerPage {
     /// The name it's shown by, large: `John`.
     pub name: String,
     /// Its nick as it's written to and when it was hired, in mono under the name, as its
-    /// badge says it: `@john · hired 27 Nov`.
+    /// badge says it: `@john · joined 27 Nov`.
     pub handle: String,
     /// Its job, in a pill: `Fixer`. `None` with none, or while it's the name.
     pub job: Option<String>,
@@ -350,7 +350,7 @@ pub struct CoworkerPage {
     pub now_under: Option<String>,
     /// Its Message button: `Message John`.
     pub message: String,
-    /// Job, Desk and Hired by.
+    /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
     /// What heads what came lately: [`RECENT`].
     pub recent_heading: String,
@@ -631,7 +631,7 @@ impl Chat {
     }
 
     /// What coworker `nick`'s badge says under its job, the day it was hired on a clock
-    /// `offset` from UTC: `@john · hired 27 Nov`.
+    /// `offset` from UTC: `@john · joined 27 Nov`.
     fn badge_handle(&self, nick: &str, offset: FixedOffset, now: DateTime<Utc>) -> String {
         let hired = self
             .coworker_of(nick)
@@ -894,7 +894,7 @@ impl Chat {
         });
         if let Some(by) = self.coworker_of(nick).and_then(|c| c.added_by.as_deref()) {
             about.push(AboutRow {
-                label: HIRED_BY.to_owned(),
+                label: ADDED_BY.to_owned(),
                 text: self.shown_name(by),
             });
         }

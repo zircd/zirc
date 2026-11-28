@@ -3525,7 +3525,7 @@
           ],
           "format": "uint64",
           "minimum": 0,
-          "description": "When it was hired, unix seconds, as zirc.dev keeps it: what its badge's `hired 27 Nov`\nsays. None for one zirc.dev hasn't said it of."
+          "description": "When it was hired, unix seconds, as zirc.dev keeps it: what its badge's `joined 27 Nov`\nsays. None for one zirc.dev hasn't said it of."
         }
       },
       "required": [

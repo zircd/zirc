@@ -91,7 +91,7 @@ impl Daemon {
             bail!(
                 "there's no coworker {role}: {}",
                 if names.is_empty() {
-                    "your office hires coworkers on zirc.dev".to_owned()
+                    "your office adds coworkers on zirc.dev".to_owned()
                 } else {
                     format!("its coworkers are {}", names.join(", "))
                 }
