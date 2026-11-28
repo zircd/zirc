@@ -169,7 +169,12 @@ async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
                 .as_ref()
                 .map_or("", |holder| holder.machine.as_str()),
         );
-        writeln!(out, "{} ({}): {held}", seat.role, seat.repository)?;
+        // A desk no session has sat at yet has no repository: the first to sit claims it.
+        if seat.repository.is_empty() {
+            writeln!(out, "{}: {held}", seat.role)?;
+        } else {
+            writeln!(out, "{} ({}): {held}", seat.role, seat.repository)?;
+        }
         writeln!(out, "  wakes on: {}", seat.wakes_on.join("; "))?;
         if seat.holder.is_none() {
             writeln!(
