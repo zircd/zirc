@@ -1,4 +1,4 @@
-//! The characters a coworker is drawn as: twelve people in zirc's ink style, big heads on
+//! The characters a coworker is drawn as: thirteen people in zirc's ink style, big heads on
 //! small bodies, picked from a gallery when a coworker is hired (the user's choice, 27 Nov
 //! 2026). Each app bundles each one's still twice, a bust that fills its rounded square and a
 //! full figure for the office's cards and the gallery, made once by zirc-theme-art
@@ -6,13 +6,14 @@
 //! aren't a coworker keep [`crate::AGENT_AVATARS`]' bots.
 
 /// Each character by id, with its colour until someone picks another, a hue in degrees, one
-/// of [`crate::roles::HUES`] and no two the same, and what it shows, for a screen reader and
-/// the gallery, in the order the gallery offers them. Four are women, char-01, 04, 05 and 06,
-/// and eight men (the user's choice, 28 Nov 2026), so a name can be given a face that fits it.
+/// of [`crate::roles::HUES`], the first twelve each their own and char-13 sharing rose with
+/// char-05 (every hue was taken), and what it shows, for a screen reader and
+/// the gallery, in the order the gallery offers them. Five are women, char-01, 04, 05, 06 and 13,
+/// and eight men (the user's choices, 28 Nov 2026), so a name can be given a face that fits it.
 /// The Android app names the ids again, as a genrule must (`CHARACTERS` in
 /// oss/apps/android/BUILD.bazel), and zirc-theme-art's `STILLS` lists their stills: change all three
 /// together (their tests and genrule fail otherwise).
-pub const CHARACTERS: [(&str, u16, &str); 12] = [
+pub const CHARACTERS: [(&str, u16, &str); 13] = [
     (
         "char-01",
         210,
@@ -73,7 +74,17 @@ pub const CHARACTERS: [(&str, u16, &str); 12] = [
         300,
         "an orange cap, a beard, a headset, a dark shirt printed 0x, a mug",
     ),
+    (
+        "char-13",
+        330,
+        "long dark brown hair parted in the middle with caramel ends, sunglasses pushed up on her head, gold earrings, a black V-neck, grey joggers",
+    ),
 ];
+
+/// How many of [`CHARACTERS`], from the first, [`deal`] deals from: the twelve there were when
+/// dealing began, so a coworker or session dealt one keeps it as characters are added. Later
+/// ones (char-13, Weronika's, 28 Nov 2026) are only ever picked.
+pub const DEALT: usize = 12;
 
 /// `id` as one of [`CHARACTERS`], whatever its case; `None` for one that isn't.
 #[must_use]
@@ -119,13 +130,16 @@ pub fn hue(id: &str) -> Option<u16> {
 #[must_use]
 pub fn deal<'a>(who: &str, taken: impl IntoIterator<Item = &'a str>) -> &'static str {
     let taken: Vec<&str> = taken.into_iter().collect();
-    let free: Vec<&'static str> = CHARACTERS
+    let free: Vec<&'static str> = CHARACTERS[..DEALT]
         .iter()
         .map(|(character, ..)| *character)
         .filter(|character| !taken.contains(character))
         .collect();
     let from = if free.is_empty() {
-        CHARACTERS.map(|(character, ..)| character).to_vec()
+        CHARACTERS[..DEALT]
+            .iter()
+            .map(|(character, ..)| *character)
+            .collect()
     } else {
         free
     };
@@ -183,9 +197,10 @@ mod tests {
                 "{hue}"
             );
         }
+        hues.truncate(DEALT);
         hues.sort_unstable();
         hues.dedup();
-        assert_eq!(hues.len(), CHARACTERS.len());
+        assert_eq!(hues.len(), DEALT);
     }
 
     #[test]
@@ -193,7 +208,8 @@ mod tests {
         assert_eq!(character(" CHAR-07 "), Some("char-07"));
         assert_eq!(character("fixer"), None);
         assert_eq!(hue("char-10"), Some(0));
-        assert_eq!(hue("char-13"), None);
+        assert_eq!(hue("char-13"), Some(330));
+        assert_eq!(hue("char-14"), None);
     }
 
     #[test]

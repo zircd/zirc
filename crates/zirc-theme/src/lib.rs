@@ -157,7 +157,7 @@ pub mod icons {
 pub mod characters {
     /// Each character's bust, 256 pixels a side, by id, in the gallery's order: what fills a
     /// coworker's rounded square edge to edge.
-    pub const BUSTS: [(&str, &[u8]); 12] = [
+    pub const BUSTS: [(&str, &[u8]); 13] = [
         (
             "char-01",
             include_bytes!("../art/characters/char-01-bust-256.png"),
@@ -206,11 +206,15 @@ pub mod characters {
             "char-12",
             include_bytes!("../art/characters/char-12-bust-256.png"),
         ),
+        (
+            "char-13",
+            include_bytes!("../art/characters/char-13-bust-256.png"),
+        ),
     ];
 
     /// Each character's full figure, 512 by 640 pixels, by id: for the office's cards and
     /// the hiring gallery.
-    pub const FULLS: [(&str, &[u8]); 12] = [
+    pub const FULLS: [(&str, &[u8]); 13] = [
         (
             "char-01",
             include_bytes!("../art/characters/char-01-full-512.png"),
@@ -258,6 +262,10 @@ pub mod characters {
         (
             "char-12",
             include_bytes!("../art/characters/char-12-full-512.png"),
+        ),
+        (
+            "char-13",
+            include_bytes!("../art/characters/char-13-full-512.png"),
         ),
     ];
 
