@@ -131,9 +131,10 @@ fn silent(line: &str) -> bool {
 
 /// `workflow`, a GitHub Actions workflow's text, with `step` (as
 /// [`zirc_proto::ci::actions_step`] gives it, its first line six spaces in) added to the end
-/// of each job that has steps of its own and no such step yet, and those jobs' names. A job
-/// that only calls another workflow (`uses:`) has no steps to add to. Read by indentation, as
-/// people write workflows, without parsing YAML: nothing else in the file changes.
+/// of each job that has steps of its own and no such step yet, or put in place of one that
+/// says something else (an older zirc's), and those jobs' names. A job that only calls another
+/// workflow (`uses:`) has no steps to add to. Read by indentation, as people write workflows,
+/// without parsing YAML: nothing else in the file changes.
 #[must_use]
 pub(crate) fn with_step(workflow: &str, step: &str) -> (String, Vec<String>) {
     let lines: Vec<&str> = workflow.lines().collect();
@@ -149,9 +150,9 @@ pub(crate) fn with_step(workflow: &str, step: &str) -> (String, Vec<String>) {
     else {
         return (workflow.to_owned(), Vec::new());
     };
-    let step_indent = indent(step);
-    // Where to add the step, last first, so earlier places stay where they are.
-    let mut adds: Vec<(usize, usize)> = Vec::new();
+    // Where to put the step, last first, so earlier places stay where they are: the lines it
+    // replaces (none, to add it after the job's last step), and how far in its items are.
+    let mut puts: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
     let mut jobs = Vec::new();
     let mut at = jobs_at + 1;
     while at < lines.len() {
@@ -167,39 +168,57 @@ pub(crate) fn with_step(workflow: &str, step: &str) -> (String, Vec<String>) {
         let end = (at + 1..lines.len())
             .find(|&next| !silent(lines[next]) && indent(lines[next]) <= job_indent)
             .unwrap_or(lines.len());
-        if let Some((after, items_at)) = steps_end(&lines[at + 1..end])
-            && !lines[at..end].iter().any(|line| has_step(line))
-        {
-            adds.push((at + 1 + after, items_at));
+        if let Some(had) = (at..end).find(|&line| has_step(lines[line])) {
+            let items_at = indent(lines[had]);
+            let mut ends = (had + 1..end)
+                .find(|&next| !silent(lines[next]) && indent(lines[next]) <= items_at)
+                .unwrap_or(end);
+            while ends > had + 1 && silent(lines[ends - 1]) {
+                ends -= 1;
+            }
+            let put = placed(step, items_at);
+            let same = lines[had..ends]
+                .iter()
+                .map(|line| line.trim_end())
+                .eq(put.iter().map(|line| line.trim_end()));
+            if !same {
+                puts.push((had..ends, items_at));
+                jobs.push(name);
+            }
+        } else if let Some((after, items_at)) = steps_end(&lines[at + 1..end]) {
+            let after = at + 2 + after;
+            puts.push((after..after, items_at));
             jobs.push(name);
         }
         at = end;
     }
     let mut out: Vec<String> = lines.iter().map(|&line| line.to_owned()).collect();
-    for (after, items_at) in adds.into_iter().rev() {
-        let added: Vec<String> = step
-            .lines()
-            .map(|line| {
-                if line.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "{}{}",
-                        " ".repeat(items_at),
-                        &line[step_indent.min(indent(line))..]
-                    )
-                }
-            })
-            .collect();
-        for (n, line) in added.into_iter().enumerate() {
-            out.insert(after + 1 + n, line);
-        }
+    for (range, items_at) in puts.into_iter().rev() {
+        out.splice(range, placed(step, items_at));
     }
     let mut text = out.join("\n");
     if workflow.ends_with('\n') {
         text.push('\n');
     }
     (text, jobs)
+}
+
+/// `step`'s lines with its items `items_at` spaces in, as the job's own steps are.
+fn placed(step: &str, items_at: usize) -> Vec<String> {
+    let step_indent = indent(step);
+    step.lines()
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "{}{}",
+                    " ".repeat(items_at),
+                    &line[step_indent.min(indent(line))..]
+                )
+            }
+        })
+        .collect()
 }
 
 /// Whether `line` names the step that tells Zirc.
@@ -532,7 +551,7 @@ pub async fn connect(
     )?;
     writeln!(
         out,
-        "  2. add the step \"{STEP_NAME}\" to the end of each job, on a new branch {CONNECT_BRANCH}"
+        "  2. add the step \"{STEP_NAME}\" to the end of each job, or bring an older one up to date, on a new branch {CONNECT_BRANCH}"
     )?;
     writeln!(
         out,
@@ -546,7 +565,7 @@ pub async fn connect(
     set_secret(tools, home, socket, &args.org, &root, &remote.slug, out).await?;
     writeln!(
         out,
-        "✓ Added the step \"{STEP_NAME}\" to the end of each job"
+        "✓ Added the step \"{STEP_NAME}\" to the end of each job, or brought it up to date"
     )?;
     let pull = push(tools, &root, &remote, &changes)?;
     writeln!(
@@ -835,6 +854,50 @@ jobs:
 "
         );
         // Said again, it changes nothing.
+        assert_eq!(with_step(&text, STEP), (text, Vec::new()));
+    }
+
+    #[test]
+    fn puts_the_step_in_place_of_an_older_one() {
+        let workflow = "\
+jobs:
+  test:
+    steps:
+      - run: make test
+      - name: Tell Zirc
+        if: always()
+        run: |
+          echo old
+
+          echo older
+      - run: make after
+  lint:
+    steps:
+      - run: make lint
+";
+        let (text, jobs) = with_step(workflow, STEP);
+        assert_eq!(jobs, ["test", "lint"]);
+        assert_eq!(
+            text,
+            "\
+jobs:
+  test:
+    steps:
+      - run: make test
+      - name: Tell Zirc
+        if: always()
+        run: |
+          echo hi
+      - run: make after
+  lint:
+    steps:
+      - run: make lint
+      - name: Tell Zirc
+        if: always()
+        run: |
+          echo hi
+"
+        );
         assert_eq!(with_step(&text, STEP), (text, Vec::new()));
     }
 

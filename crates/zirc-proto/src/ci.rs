@@ -128,6 +128,8 @@ pub fn typescript() -> Vec<String> {
         format!("const CI_TEST_FAILURE_COMMAND = {TEST_FAILURE_COMMAND:?};"),
         format!("const CI_SECRET_NAME = {SECRET_NAME:?};"),
         format!("const CI_STEP_NAME = {STEP_NAME:?};"),
+        format!("const CI_DEFAULT_BRANCH_STATE = {DEFAULT_BRANCH_STATE:?};"),
+        format!("const CI_STATE_CHANNEL = {:?};", crate::state::CHANNEL),
         format!("const CI_TEST_FAILURE_ASK = {:?};", test_failure_ask()),
         format!("const CI_CONNECT_ASK = {CONNECT_ASK:?};"),
         format!(
@@ -177,11 +179,19 @@ pub const STEP_NAME: &str = "Tell Zirc";
 /// The branch [`CONNECT_COMMAND`] pushes its change on.
 pub const CONNECT_BRANCH: &str = "zirc-ci-connect";
 
+/// The name of the state a repository's default branch stands at ([`crate::state`]), whatever
+/// the branch is called: zirc's own CI says it (`ops/say.sh state master …`), and zirc.dev
+/// says it for a repository whose CI has [`actions_step`] ([`Data::default_branch`]), so a Fixer's
+/// trigger names one state in every office.
+pub const DEFAULT_BRANCH_STATE: &str = "master";
+
 /// The step that ends each job of a GitHub Actions workflow, saying in `#agents` how the job
 /// went on its branch, as one card a run: `web` is zirc.dev's address and `repository` the
 /// repository's name, as zirc's own lines say it. Indented as a job's steps are, six spaces.
 /// Without the secret, as on a fork's pull request, it does nothing. While
-/// [`TEST_VARIABLE`] names its branch it says the job failed, as a test, and fails it.
+/// [`TEST_VARIABLE`] names its branch it says the job failed, as a test, and fails it. A push
+/// build of the default branch says so ([`Data::default_branch`]), from which zirc.dev says how
+/// [`DEFAULT_BRANCH_STATE`] stands; a test failure never does.
 #[must_use]
 pub fn actions_step(web: &str, repository: &str) -> String {
     format!(
@@ -192,13 +202,14 @@ pub fn actions_step(web: &str, repository: &str) -> String {
           ZIRC_TEST: ${{{{ vars.{TEST_VARIABLE} == (github.head_ref || github.ref_name) }}}}
           STATE: ${{{{ job.status == 'success' && 'passed' || job.status == 'cancelled' && 'cancelled' || 'failed' }}}}
           BRANCH: ${{{{ github.head_ref || github.ref_name }}}}
+          DEFAULT: ${{{{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}}}
         run: |
           [ -n "${SECRET_NAME}" ] || exit 0
           if [ "$ZIRC_TEST" = true ]; then STATE=failed; fi
           jq -nc --arg state "$STATE" --arg build "$GITHUB_RUN_ID" --arg branch "$BRANCH" \
-            --arg text "$BRANCH $STATE in $GITHUB_WORKFLOW ($GITHUB_JOB)" --argjson test "$ZIRC_TEST" \
+            --arg text "$BRANCH $STATE in $GITHUB_WORKFLOW ($GITHUB_JOB)" --argjson test "$ZIRC_TEST" --argjson default "$DEFAULT" \
             --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            '{{channel: "{AGENTS_CHANNEL}", repository: "{repository}", state: $state, build: $build, branch: $branch, text: $text, url: $url, data: {{test: $test, job: env.GITHUB_JOB}}}}' |
+            '{{channel: "{AGENTS_CHANNEL}", repository: "{repository}", state: $state, build: $build, branch: $branch, text: $text, url: $url, data: {{test: $test, job: env.GITHUB_JOB, default_branch: ($default and ($test | not))}}}}' |
             curl -fsS {web}{CI_PATH} -H "Authorization: Bearer ${SECRET_NAME}" -d @-
           if [ "$ZIRC_TEST" = true ]; then echo "A test failure, sent with {TEST_FAILURE_COMMAND}: nothing is wrong."; exit 1; fi
 "#,
@@ -299,6 +310,10 @@ pub struct Data {
     /// test-failure`): a real run that failed on purpose, so there's nothing to fix.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
+    /// Whether it's a push build of the repository's default branch, as [`actions_step`] says
+    /// it: how [`DEFAULT_BRANCH_STATE`] stands follows from these.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default_branch: bool,
     /// The branches, still to land, whose commits the branch held as CI found it: what it was
     /// tested on, for a try, and why it failed, for a landing, which CI refuses then, as it
     /// would land their commits as its own.
@@ -579,6 +594,16 @@ mod tests {
         );
         assert!(
             step.contains(r##"'{channel: "#agents", repository: "server", state: $state"##),
+            "{step}"
+        );
+        assert!(
+            step.contains(
+                "DEFAULT: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}"
+            ),
+            "{step}"
+        );
+        assert!(
+            step.contains("default_branch: ($default and ($test | not))"),
             "{step}"
         );
         assert!(

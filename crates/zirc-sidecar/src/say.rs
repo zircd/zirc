@@ -166,13 +166,18 @@ impl Say {
             }
             _ => data,
         };
-        // A report to a role is said as zirc words it, whatever text CI sent with it.
+        // A report to a role is said as zirc words it, whatever text CI sent with it, and how
+        // something stands too when it says it whole (a repository, a name and a level).
         let event = if self.kind == zirc_proto::job_report::KIND {
             serde_json::from_value::<zirc_proto::job_report::JobReport>(data)
                 .map_err(|e| format!("the report: {e}"))?
                 .checked()
                 .map_err(|e| format!("the report: {e}"))?
                 .event()
+        } else if self.kind == zirc_proto::state::KIND
+            && let Ok(state) = serde_json::from_value::<zirc_proto::state::State>(data.clone())
+        {
+            state.event()
         } else {
             Event::Custom {
                 kind: self.kind.clone(),
@@ -403,6 +408,18 @@ mod tests {
         assert!(ci("x-zirc/session", "x", json!({})).message().is_err());
         assert!(ci("x-zirc/decision", "x", json!({})).message().is_err());
         assert!(ci("x-fjord/deploy", "x", json!({})).message().is_ok());
+    }
+
+    #[test]
+    fn a_state_is_said_as_zirc_words_it() {
+        let data = serde_json::json!({"repo": "#server", "name": "master", "level": "broken", "why": "test failed"});
+        let message = ci(zirc_proto::state::KIND, "master broken", data)
+            .message()
+            .unwrap();
+        let Event::Custom { text, .. } = &message.event else {
+            panic!("{message:?}");
+        };
+        assert_eq!(text, "#server master is broken: test failed");
     }
 
     #[test]

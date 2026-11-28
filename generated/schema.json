@@ -6183,6 +6183,10 @@
           "type": "boolean",
           "description": "Whether it's a test failure a person sent to see their agent wake (`zirc ci\ntest-failure`): a real run that failed on purpose, so there's nothing to fix."
         },
+        "default_branch": {
+          "type": "boolean",
+          "description": "Whether it's a push build of the repository's default branch, as [`actions_step`] says\nit: how [`DEFAULT_BRANCH_STATE`] stands follows from these."
+        },
         "stacked_on": {
           "type": "array",
           "items": {
