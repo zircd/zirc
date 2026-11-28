@@ -217,7 +217,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
         ":john!u@{} JOIN #api",
         zirc_proto::names::role_host("john")
     )]);
-    let john = scene.role_members("#api");
+    let john = scene.coworker_members("#api");
     assert_eq!(
         (john[0].label.as_str(), john[0].line.as_str()),
         ("John", "Fixing build 431")

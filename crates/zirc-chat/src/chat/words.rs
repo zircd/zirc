@@ -893,7 +893,7 @@ pub fn words() -> Words {
         message: agent_card::MESSAGE.to_owned(),
         people: plain::PEOPLE_SECTION.to_owned(),
         apps: plain::APPS_SECTION.to_owned(),
-        roles: super::coworkers::ROLES_SECTION.to_owned(),
+        roles: super::office::COWORKERS.to_owned(),
         agent_tag: speaker::AGENT_TAG.to_owned(),
         app_tag: speaker::APP_TAG.to_owned(),
         searching: search::SEARCHING_OLDER.to_owned(),

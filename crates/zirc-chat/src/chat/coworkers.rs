@@ -18,15 +18,11 @@ use super::face::Face;
 use super::woke::Callout;
 use super::{Chat, nick_degrees};
 
-/// What heads the people list's part for coworkers (roles, inside zirc), under the people and
-/// over the apps.
-pub const ROLES_SECTION: &str = super::office::COWORKERS;
-
 /// A role in a conversation's people list, as the Roles part draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct RoleMember {
+pub struct CoworkerMember {
     /// Its nick, `fixer`, whose conversation a click opens.
     pub nick: String,
     /// What it's called: the name it's shown by, `John` ([`Chat::coworker_name`]), never its nick.
@@ -40,7 +36,7 @@ pub struct RoleMember {
     pub face: Face,
 }
 
-impl RoleMember {
+impl CoworkerMember {
     /// It as one line, where an app has one: `John · main-fix · Henrik's mbp`.
     #[must_use]
     pub fn said(&self) -> String {
@@ -51,7 +47,7 @@ impl RoleMember {
 /// The colour, a hue in degrees, the coworker named `role` is drawn on everywhere, in every
 /// app as on zirc.dev: what was `picked`, else its name's ([`nick_degrees`]).
 #[must_use]
-pub fn role_hue(role: &str, picked: &Look) -> u16 {
+pub fn coworker_hue(role: &str, picked: &Look) -> u16 {
     picked.hue.unwrap_or_else(|| nick_degrees(role))
 }
 
@@ -217,8 +213,8 @@ impl Chat {
     /// The roles in the conversation called `name`, by name: the people list's Roles part,
     /// apart from its people.
     #[must_use]
-    pub fn role_members(&self, name: &str) -> Vec<RoleMember> {
-        let mut members: Vec<RoleMember> = self
+    pub fn coworker_members(&self, name: &str) -> Vec<CoworkerMember> {
+        let mut members: Vec<CoworkerMember> = self
             .people(name)
             .into_iter()
             .filter(|person| self.is_role(&person.nick))
@@ -233,7 +229,7 @@ impl Chat {
                 let doing = seat
                     .as_ref()
                     .and_then(|seat| self.coworker_doing(seat, (self.clock)()));
-                RoleMember {
+                CoworkerMember {
                     line: doing.unwrap_or_else(|| {
                         seat.as_ref().map_or_else(
                             || zirc_proto::desk::empty(0),
@@ -294,7 +290,7 @@ impl Chat {
     }
 
     /// The role `nick`'s face: its character and its colour, as picked or as its name tells
-    /// ([`Chat::coworker_characters`], [`role_hue`]), and its holder's tool's. A role is nobody's, held or
+    /// ([`Chat::coworker_characters`], [`coworker_hue`]), and its holder's tool's. A role is nobody's, held or
     /// vacant, so it has no owner and every app draws no owner's face on it (the user's
     /// choice, 26 Nov 2026: a vacant role's was a blank disc).
     #[must_use]
@@ -304,7 +300,7 @@ impl Chat {
             .get(&fold(nick))
             .cloned()
             .unwrap_or_default();
-        let hue = role_hue(&fold(nick), &picked);
+        let hue = coworker_hue(&fold(nick), &picked);
         let character = Some(self.coworker_character(nick).to_owned());
         let holder = self.role_seat(nick).and_then(|seat| seat.holder);
         Face::Agent {
@@ -437,7 +433,7 @@ mod tests {
                 .iter()
                 .any(|row| row.person.nick == "fixer")
         );
-        let members = chat.role_members("#api");
+        let members = chat.coworker_members("#api");
         assert_eq!(members.len(), 1);
         assert_eq!(
             (members[0].line.as_str(), members[0].vacant),
@@ -463,7 +459,7 @@ mod tests {
             took: true,
         };
         from_fixer(&mut chat, "#api", "10:00:00", &took.event());
-        let members = chat.role_members("#api");
+        let members = chat.coworker_members("#api");
         assert_eq!(members[0].line, "main-fix · henrik-mbp");
         assert!(!members[0].vacant);
         // Held, its holder's: away while henrik-mbp is nowhere we are, here once it is.
@@ -481,13 +477,13 @@ mod tests {
     #[test]
     fn a_coworker_is_listed_by_the_name_its_server_says_never_its_nick() {
         let mut chat = with_fixer();
-        assert_eq!(chat.role_members("#api")[0].label, "fixer");
+        assert_eq!(chat.coworker_members("#api")[0].label, "fixer");
         // The server says the name its badge shows, as an app that asks no content API reads it.
         let params: Vec<String> = ["fixer", super::super::NAME_KEY, "*", "John"]
             .map(str::to_owned)
             .to_vec();
         chat.metadata(&params);
-        let members = chat.role_members("#api");
+        let members = chat.coworker_members("#api");
         assert_eq!(
             (members[0].nick.as_str(), members[0].label.as_str()),
             ("fixer", "John")

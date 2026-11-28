@@ -30,7 +30,7 @@ impl Chat {
     #[must_use]
     pub fn people_rows(&self, name: &str) -> Vec<PersonRow> {
         // zirc's apps and the roles have parts of their own: see [`Chat::app_rows`] and
-        // [`Chat::role_members`].
+        // [`Chat::coworker_members`].
         let people = self
             .people(name)
             .into_iter()

@@ -64,7 +64,7 @@ impl Chat {
             return None;
         }
         let members = self.member_count(name);
-        let roles = self.role_members(name).len();
+        let roles = self.coworker_members(name).len();
         let threads = self.threads(name).len();
         let topic = self
             .conversation(name)

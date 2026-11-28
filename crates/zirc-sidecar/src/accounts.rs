@@ -825,7 +825,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
                 .role(&seat.role)
                 .map(zirc_proto::roles::Definition::look)
                 .unwrap_or_default();
-            let hue = zirc_chat::chat::role_hue(&seat.role, &picked);
+            let hue = zirc_chat::chat::coworker_hue(&seat.role, &picked);
             let picture = characters
                 .iter()
                 .find(|(name, _)| *name == seat.role)
