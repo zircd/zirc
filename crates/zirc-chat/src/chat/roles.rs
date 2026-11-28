@@ -28,7 +28,7 @@ pub const ROLES_SECTION: &str = super::office::COWORKERS;
 pub struct RoleMember {
     /// Its nick, `fixer`, whose conversation a click opens.
     pub nick: String,
-    /// What it's called: its name.
+    /// What it's called: the name it's shown by, `John` ([`Chat::coworker_name`]), never its nick.
     pub label: String,
     /// Its row's second line: `main-fix · Henrik's mbp`, or `Desk empty · 1 waiting` ([`Seat::member_line`]).
     pub line: String,
@@ -39,7 +39,7 @@ pub struct RoleMember {
 }
 
 impl RoleMember {
-    /// It as one line, where an app has one: `fixer · main-fix · Henrik's mbp`.
+    /// It as one line, where an app has one: `John · main-fix · Henrik's mbp`.
     #[must_use]
     pub fn said(&self) -> String {
         format!("{} · {}", self.label, self.line)
@@ -233,7 +233,7 @@ impl Chat {
                     ),
                     vacant: holder.is_none(),
                     face: self.role_face(&person.nick),
-                    label: person.nick.clone(),
+                    label: self.coworker_name(&person.nick),
                     nick: person.nick,
                 }
             })
@@ -466,6 +466,22 @@ mod tests {
         assert_eq!(
             chat.standing("fixer").presence(),
             super::super::Presence::Here
+        );
+    }
+
+    #[test]
+    fn a_coworker_is_listed_by_the_name_its_server_says_never_its_nick() {
+        let mut chat = with_fixer();
+        assert_eq!(chat.role_members("#api")[0].label, "fixer");
+        // The server says the name its badge shows, as an app that asks no content API reads it.
+        let params: Vec<String> = ["fixer", super::super::NAME_KEY, "*", "John"]
+            .map(str::to_owned)
+            .to_vec();
+        chat.metadata(&params);
+        let members = chat.role_members("#api");
+        assert_eq!(
+            (members[0].nick.as_str(), members[0].label.as_str()),
+            ("fixer", "John")
         );
     }
 

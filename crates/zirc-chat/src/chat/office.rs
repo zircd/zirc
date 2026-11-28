@@ -452,11 +452,14 @@ impl Chat {
         self.office.staff.as_ref()?.coworker(&fold(nick))
     }
 
-    /// The name coworker `nick` is shown by: `John`, or its nick where the server hasn't
-    /// said its staff.
+    /// The name coworker `nick` is shown by: `John`, from the office's staff, else as its
+    /// server names it on IRC (its badge's name, METADATA `display-name`, for an app that asks
+    /// no content API, as the web chat), else its nick.
     pub(super) fn coworker_name(&self, nick: &str) -> String {
-        self.coworker_of(nick)
-            .map_or_else(|| fold(nick), |c| c.shown().to_owned())
+        self.coworker_of(nick).map_or_else(
+            || self.said_name(nick).unwrap_or_else(|| fold(nick)),
+            |c| c.shown().to_owned(),
+        )
     }
 
     /// Coworker `nick`'s job as people read it: `Fixer`, or a job of the office's own by its

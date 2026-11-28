@@ -1371,6 +1371,21 @@ impl Roles {
         self.with(|brain| (brain.standing(crate::now_ms()), Vec::new()))
     }
 
+    /// Each coworker's nick, folded, with the name its badge shows
+    /// ([`zirc_proto::coworkers::Coworker::badge_name`]): `fixer` and `John`.
+    #[must_use]
+    pub fn badge_names(&self) -> Vec<(String, String)> {
+        self.with(|brain| {
+            let names = brain
+                .staff()
+                .coworkers
+                .iter()
+                .map(|coworker| (coworker.name.to_lowercase(), coworker.badge_name()))
+                .collect();
+            (names, Vec::new())
+        })
+    }
+
     /// Coworker `nick`'s name as people see it, when `nick` is a coworker's.
     #[must_use]
     pub fn shown(&self, nick: &str) -> Option<String> {

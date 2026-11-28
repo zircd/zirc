@@ -666,27 +666,40 @@ fn staff_set(ergo: Arc<Ergo>, taken: Result<(), String>) -> Response {
 }
 
 /// Says what each role's admins picked of how it looks ([`zirc_proto::roles::Look`]) on its
-/// nick, as METADATA [`zirc_proto::roles::LOOK_KEY`], which apps follow as they do people's
-/// names and pictures ([`profiles`]); nothing picked deletes the key. `only` is the one role
+/// nick, as METADATA [`zirc_proto::roles::LOOK_KEY`], and the name its coworker's badge
+/// shows, as [`profiles::NAME`] (`John` on `fixer`), which apps follow as they do people's
+/// names and pictures ([`profiles`]): so every app names a coworker as zirc.dev does, the
+/// web chat too, which asks no content API. Nothing picked deletes the key. `only` is the one role
 /// to say it of, else every role. A role whose nick isn't on is passed over: Ergo keeps
 /// METADATA only while an account has a client, so it's said again as the nick connects, and
 /// every [`profiles::EVERY`].
 async fn say_role_looks(ergo: &Ergo, only: Option<&str>) {
-    let looks: Vec<(String, Option<String>)> = ergo
+    let names = ergo.roles.badge_names();
+    let looks: Vec<(String, Option<String>, Option<String>)> = ergo
         .roles
         .standing()
         .listing
         .roles
         .iter()
         .filter(|role| only.is_none_or(|only| role.name.eq_ignore_ascii_case(only)))
-        .map(|role| (role.name.to_lowercase(), role.look().said()))
+        .map(|role| {
+            let nick = role.name.to_lowercase();
+            let name = names
+                .iter()
+                .find(|(coworker, _)| *coworker == nick)
+                .map(|(_, name)| name.clone());
+            (nick, role.look().said(), name)
+        })
         .collect();
     let keys: Vec<(String, crate::ergo::Metadata<'_>)> = looks
         .iter()
-        .map(|(role, said)| {
+        .map(|(role, said, name)| {
             (
                 role.clone(),
-                vec![(zirc_proto::roles::LOOK_KEY, said.as_deref())],
+                vec![
+                    (zirc_proto::roles::LOOK_KEY, said.as_deref()),
+                    (profiles::NAME, name.as_deref()),
+                ],
             )
         })
         .collect();

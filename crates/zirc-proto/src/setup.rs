@@ -165,6 +165,10 @@ pub struct Setup {
     pub watch: String,
 }
 
+/// Say hi's line once the coworker answered, [`crate::onboarding::COWORKER`] standing for it:
+/// `John woke and answered you`, on setup and as Get started's proof of the step.
+pub const ANSWERED: &str = "{coworker} woke and answered you";
+
 /// Why CI comes first, under its name on the tools step.
 pub const CI_ABOUT: &str = "So any coworker can wait for a build to land, and wake when one fails. Connected once, for the whole office.";
 
@@ -289,7 +293,7 @@ pub fn setup(facts: &Facts) -> Setup {
     let answered = Item {
         done: facts.answered,
         text: if facts.answered {
-            format!("{} woke and answered you", capital(coworker))
+            ANSWERED.replace(crate::onboarding::COWORKER, &capital(coworker))
         } else {
             format!("Waiting for {coworker} to answer")
         },
@@ -438,6 +442,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Ask::decl(config),
         Guided::decl(config),
         Setup::decl(config),
+        format!("const SETUP_ANSWERED = {ANSWERED:?};"),
         format!("const SETUP_CI_ABOUT = {CI_ABOUT:?};"),
         format!("const SETUP_JOBS_NEED_NOTHING = {JOBS_NEED_NOTHING:?};"),
         format!("const SETUP_JOBS_LATER = {JOBS_LATER:?};"),

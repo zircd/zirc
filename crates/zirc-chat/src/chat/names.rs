@@ -170,11 +170,7 @@ impl Chat {
     /// or they're a machine (whose real name is its owner); else their nick.
     #[must_use]
     pub fn shown_name(&self, nick: &str) -> String {
-        if let Some(name) = self
-            .names
-            .get(&fold(nick))
-            .and_then(|shown| shown.name.clone())
-        {
+        if let Some(name) = self.said_name(nick) {
             return name;
         }
         self.realname(nick)
@@ -182,6 +178,13 @@ impl Chat {
             .filter(|real| !real.is_empty() && !real.eq_ignore_ascii_case(nick))
             .filter(|_| self.machine_owner(nick).is_none())
             .map_or_else(|| nick.to_owned(), str::to_owned)
+    }
+
+    /// The name the server or zirc.dev said `nick` goes by, if either has.
+    pub(super) fn said_name(&self, nick: &str) -> Option<String> {
+        self.names
+            .get(&fold(nick))
+            .and_then(|shown| shown.name.clone())
     }
 
     /// The address of `nick`'s picture, or `None` for their initials.
