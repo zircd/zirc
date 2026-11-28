@@ -187,7 +187,7 @@ pub fn optional_about(tool: Tool) -> String {
     )
 }
 
-/// The guided connect's head for a coworker whose job waits for a tool: `Get Grace working`.
+/// The guided connect's head for a coworker whose job waits for a tool: `Get Linnea working`.
 #[must_use]
 pub fn get_working(coworker: &str) -> String {
     format!("Get {coworker} working")
@@ -201,7 +201,7 @@ pub const FINISH_CONNECTING: &str = "Finish connecting";
 
 /// The guided connect's last part, once the tool's test was heard: a test wakes nobody
 /// ([`crate::inbound::HeardTool::last_test`]), so it says what will. `Heard Sentry's test:
-/// Grace wakes on the next Sentry error.`
+/// Linnea wakes on the next Sentry error.`
 #[must_use]
 pub fn heard_test(coworker: &str, tool: Tool) -> String {
     let next = tool
@@ -224,7 +224,7 @@ pub fn waiting_for_test(tool: Tool) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "SetupGuided")]
 pub struct Guided {
-    /// Its head: `Get Grace working`.
+    /// Its head: `Get Linnea working`.
     pub title: String,
     /// Under it.
     pub about: String,
@@ -232,7 +232,7 @@ pub struct Guided {
     pub connect: String,
     /// Its check before the test is heard: `Waiting for Sentry's test`.
     pub waiting: String,
-    /// Once it is: `Heard Sentry's test: Grace wakes on the next Sentry error.`
+    /// Once it is: `Heard Sentry's test: Linnea wakes on the next Sentry error.`
     pub heard: String,
 }
 
@@ -564,14 +564,14 @@ mod tests {
     #[test]
     fn the_guided_connect_says_what_a_tools_test_means() {
         assert_eq!(
-            heard_test("Grace", Tool::Sentry),
-            "Heard Sentry's test: Grace wakes on the next Sentry error."
+            heard_test("Linnea", Tool::Sentry),
+            "Heard Sentry's test: Linnea wakes on the next Sentry error."
         );
         assert_eq!(
             waiting_for_test(Tool::Pagerduty),
             "Waiting for PagerDuty's test"
         );
-        assert_eq!(get_working("Grace"), "Get Grace working");
+        assert_eq!(get_working("Linnea"), "Get Linnea working");
     }
 
     #[test]

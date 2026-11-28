@@ -146,7 +146,7 @@ fn someone_elses_session_offers_no_pause() {
     assert!(scene.pause_desk("john", true).is_empty());
     assert!(scene.pause_desk("henrik-mbp/cc-2", true).is_empty());
     // An empty desk has no menu.
-    assert!(scene.desk_menu("noor").is_none());
+    assert!(scene.desk_menu("julien").is_none());
     let office = scene.office(utc());
     assert_eq!(
         office.coworkers[0].menu.as_deref(),

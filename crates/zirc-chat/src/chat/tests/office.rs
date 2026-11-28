@@ -57,7 +57,7 @@ fn job(name: &str) -> Job {
     }
 }
 
-/// John the fixer, at his desk on henrik's mbp as cc-1 since 08:02; Noor at triage, her desk
+/// John the fixer, at his desk on henrik's mbp as cc-1 since 08:02; Julien at triage, his desk
 /// empty with one waiting, its last session gone at 11:30.
 pub(super) fn standing() -> Standing {
     let john = Holder {
@@ -70,7 +70,7 @@ pub(super) fn standing() -> Standing {
             tool: Some(zirc_proto::CLAUDE_CODE.into()),
         },
     };
-    let noor_last = Holder {
+    let julien_last = Holder {
         since: past_noon(-30),
         ..john.clone()
     };
@@ -91,10 +91,10 @@ pub(super) fn standing() -> Standing {
                 woke_today: 0,
             },
             Seat {
-                role: "noor".into(),
+                role: "julien".into(),
                 repository: "web".into(),
                 holder: None,
-                last: Some(noor_last),
+                last: Some(julien_last),
                 waiting: 1,
                 wakes_on: Vec::new(),
                 woke_today: 0,
@@ -108,7 +108,7 @@ pub(super) fn standing() -> Standing {
                 },
                 Coworker {
                     hired: Some(day(2025, 12, 3)),
-                    ..coworker("noor", "Noor", Some("triage"), "char-05")
+                    ..coworker("julien", "Julien", Some("triage"), "char-10")
                 },
             ],
             jobs: vec![job("fixer"), job("triage")],
@@ -174,7 +174,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
         [
             ("John", Some("Fixer"), "At desk, idle", DeskState::Idle),
             (
-                "Noor",
+                "Julien",
                 Some("Triage"),
                 "Desk empty · 1 waiting",
                 DeskState::Empty
@@ -189,7 +189,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     let Face::Agent { character, .. } = &office.coworkers[1].face else {
         panic!("a coworker is drawn as its character");
     };
-    assert_eq!(character.as_deref(), Some("char-05"));
+    assert_eq!(character.as_deref(), Some("char-10"));
     assert!(DeskState::Empty.wants_you() && !DeskState::Idle.wants_you());
 
     // The session at John's desk takes something on: his card says it.
@@ -372,11 +372,11 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
     assert_eq!(about[2], ("Added by", "henrik"));
 }
 
-/// The office, Raj's message waiting at Noor's empty desk since 07:55.
-fn noor_waits() -> Scene {
+/// The office, Raj's message waiting at Julien's empty desk since 07:55.
+fn julien_waits() -> Scene {
     let mut scene = office();
     scene.learn_handover(Handover {
-        coworker: "noor".into(),
+        coworker: "julien".into(),
         doing: None,
         recent: Vec::new(),
         waiting: vec![Came {
@@ -390,12 +390,15 @@ fn noor_waits() -> Scene {
 
 #[test]
 fn an_empty_desk_says_what_waits_for_it() {
-    let scene = noor_waits();
+    let scene = julien_waits();
     assert!(scene.empty_desk("john", utc()).is_none());
-    let sheet = scene.empty_desk("noor", utc()).unwrap();
-    assert_eq!(sheet.title, "Noor's desk is empty");
+    let sheet = scene.empty_desk("julien", utc()).unwrap();
+    assert_eq!(sheet.title, "Julien's desk is empty");
     assert_eq!(sheet.under, "Triage · last session ended 11:30");
-    assert_eq!(sheet.waiting_heading.as_deref(), Some("1 waiting for Noor"));
+    assert_eq!(
+        sheet.waiting_heading.as_deref(),
+        Some("1 waiting for Julien")
+    );
     assert_eq!(
         (sheet.waiting[0].at.as_str(), sheet.waiting[0].text.as_str()),
         (
@@ -404,14 +407,14 @@ fn an_empty_desk_says_what_waits_for_it() {
         )
     );
     // Its page says so too.
-    let page = scene.coworker_page("noor", utc()).unwrap();
+    let page = scene.coworker_page("julien", utc()).unwrap();
     assert_eq!(page.pill, "Desk empty · 1 waiting");
     assert_eq!(page.about[1].text, "Desk empty · 1 waiting · in web");
 }
 
 #[test]
 fn an_empty_desk_says_the_sentence_that_seats_a_session() {
-    let sheet = noor_waits().empty_desk("noor", utc()).unwrap();
+    let sheet = julien_waits().empty_desk("julien", utc()).unwrap();
     let how: Vec<(&str, bool)> = sheet
         .how
         .iter()
@@ -428,12 +431,12 @@ fn an_empty_desk_says_the_sentence_that_seats_a_session() {
             (" and say:", false),
         ]
     );
-    assert_eq!(sheet.sentence, "You're Noor. Take your desk.");
+    assert_eq!(sheet.sentence, "You're Julien. Take your desk.");
     assert_eq!((sheet.copy.as_str(), sheet.done.as_str()), ("Copy", "Done"));
-    assert_eq!(sheet.message, "Message Noor");
+    assert_eq!(sheet.message, "Message Julien");
     assert_eq!(
         sheet.foot,
-        "A message waits too, and reaches Noor at the desk."
+        "A message waits too, and reaches Julien at the desk."
     );
 }
 
@@ -466,12 +469,12 @@ fn a_coworkers_card_is_its_office_badge() {
     // Hired this year says the day; another year says it too.
     assert_eq!(
         handles,
-        ["@john · joined 27 Oct", "@noor · joined 3 Dec 2025"]
+        ["@john · joined 27 Oct", "@julien · joined 3 Dec 2025"]
     );
-    // Noor's empty desk says what waits, in the warning tone.
-    let noor = &office.coworkers[1];
-    assert_eq!(noor.state, "Desk empty · 1 waiting");
-    assert!(noor.desk.wants_you());
+    // Julien's empty desk says what waits, in the warning tone.
+    let julien = &office.coworkers[1];
+    assert_eq!(julien.state, "Desk empty · 1 waiting");
+    assert!(julien.desk.wants_you());
 }
 
 #[test]
@@ -492,12 +495,12 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     assert_eq!(fixer.give_a_name.as_deref(), Some("Give them a name"));
     assert!(fixer.label.starts_with("Fixer, "), "{}", fixer.label);
     // Named, the badge says the name and the job, and offers nothing.
-    let noor = &office.coworkers[1];
+    let julien = &office.coworkers[1];
     assert_eq!(
-        (noor.name.as_str(), noor.job.as_deref()),
-        ("Noor", Some("Triage"))
+        (julien.name.as_str(), julien.job.as_deref()),
+        ("Julien", Some("Triage"))
     );
-    assert_eq!(noor.give_a_name, None);
+    assert_eq!(julien.give_a_name, None);
     let page = scene.coworker_page("fixer", utc()).unwrap();
     assert_eq!((page.name.as_str(), page.job.as_deref()), ("Fixer", None));
     assert_eq!(page.give_a_name.as_deref(), Some("Give them a name"));
@@ -866,9 +869,13 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
 #[test]
 fn an_empty_desks_row_offers_seat_where_a_working_one_has_its_menu() {
     let office = office().office(utc());
-    let noor = office.coworkers.iter().find(|c| c.nick == "noor").unwrap();
-    assert_eq!(noor.seat.as_deref(), Some("Seat"));
-    assert!(noor.menu.is_none());
+    let julien = office
+        .coworkers
+        .iter()
+        .find(|c| c.nick == "julien")
+        .unwrap();
+    assert_eq!(julien.seat.as_deref(), Some("Seat"));
+    assert!(julien.menu.is_none());
     let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
     assert!(john.seat.is_none() && john.menu.is_some());
     // Nothing's on anything yet.

@@ -280,7 +280,7 @@ pub struct OfficeQuestion {
     /// drawn as they are. A question put directly has no buttons here: [`OfficeQuestion::open`]
     /// opens its conversation to answer in.
     pub item: WaitingItem,
-    /// The asker, as its row names it: `Sam`, `tls-rotation`.
+    /// The asker, as its row names it: `Luca`, `tls-rotation`.
     pub name: String,
     /// Whether [`OfficeQuestion::name`] is set in mono, as a hot desk's is.
     pub mono: bool,
@@ -388,24 +388,24 @@ pub struct EmptyDesk {
     pub nick: String,
     /// Its character, dimmed.
     pub face: Face,
-    /// `Noor's desk is empty`.
+    /// `Julien's desk is empty`.
     pub title: String,
     /// Under it, muted: `Triage · last session ended Thu 18:30`.
     pub under: String,
-    /// Over what waits: `1 waiting for Noor`. `None` while nothing does.
+    /// Over what waits: `1 waiting for Julien`. `None` while nothing does.
     pub waiting_heading: Option<String>,
     /// What waits, oldest first.
     pub waiting: Vec<CameRow>,
     /// How to seat a session: `On your computer, start a Claude Code or Codex session in`
     /// `web` (mono) `and say:`.
     pub how: Vec<OfficeSpan>,
-    /// The sentence to say: `You're Noor. Take your desk.`
+    /// The sentence to say: `You're Julien. Take your desk.`
     pub sentence: String,
     /// The button that copies it: [`COPY`].
     pub copy: String,
     /// Under it, muted: what the session does on sitting down.
     pub after: String,
-    /// Its Message button: `Message Noor`.
+    /// Its Message button: `Message Julien`.
     pub message: String,
     /// What closes the sheet: [`DONE`].
     pub done: String,
