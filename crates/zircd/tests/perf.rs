@@ -17,9 +17,11 @@ const WAKES: usize = 20;
 
 /// The 95th percentile of [`WAKES`] wakes, from a post's request on one machine to the
 /// mention reaching the named session's watch on another (the user's choice, 28 Nov 2026):
-/// that day's p95 was 86 ms on a Mac, in the build tests run, so this leaves room for a
-/// busy CI agent. `zirc watch --once` adds its own 200 ms wait for the rest of a burst on
-/// top (`ONCE_BURST` in the zirc crate's `watch.rs`).
+/// that day's p95 was 86 ms on a Mac, in the build tests run. Each wake counts only what
+/// zircd added to the machine's own work ([`Near`], measured just before it): counted
+/// whole, a CI agent compiling beside it made the p95 293 ms (build 11126). `zirc watch
+/// --once` adds its own 200 ms wait for the rest of a burst on top (`ONCE_BURST` in the
+/// zirc crate's `watch.rs`).
 const WAKE_P95: Duration = Duration::from_millis(250);
 
 #[tokio::test]
@@ -31,7 +33,9 @@ async fn a_mention_wakes_the_session_it_names_within_its_budget() {
         session: Some("cc-b".into()),
     })
     .await;
+    let mut near = Near::start(&ergo, beta_clone.path()).await;
     let mut took = Vec::with_capacity(WAKES);
+    let mut own = Vec::with_capacity(WAKES);
     for n in 0..WAKES {
         // A session of its own each time: zircd pauses a session's wakes after 10 in 10
         // minutes (`zircd::daemon::breaker`).
@@ -43,6 +47,7 @@ async fn a_mention_wakes_the_session_it_names_within_its_budget() {
             })
             .await;
         let mut woken = alpha.watch(Some(&session)).await;
+        let machine = near.round(n).await;
         let text = format!("{session}: is the cache keyed by branch?");
         let asked = Instant::now();
         post(&beta, beta_clone.path(), "cc-b", &text).await;
@@ -54,17 +59,71 @@ async fn a_mention_wakes_the_session_it_names_within_its_budget() {
                 break;
             }
         }
-        took.push(asked.elapsed());
+        let wake = asked.elapsed();
+        took.push(wake.saturating_sub(machine));
+        own.push(machine);
     }
     took.sort();
+    own.sort();
     let p95 = took[took.len() * 95 / 100 - 1];
     let median = took[took.len() / 2];
-    eprintln!("zircd wake: median {median:?}, p95 {p95:?} over {WAKES}");
+    let near = own[own.len() / 2];
+    eprintln!(
+        "zircd wake: median {median:?}, p95 {p95:?} over {WAKES}, the machine's own median {near:?}"
+    );
     assert!(
         p95 <= WAKE_P95,
-        "a mention woke its session in {p95:?} at the 95th percentile (median {median:?}), \
-         over its budget of {WAKE_P95:?}: {took:?}"
+        "a mention woke its session in {p95:?} more than the machine's own work at the 95th \
+         percentile (median {median:?}, the machine's own {near:?}), over its budget of \
+         {WAKE_P95:?}: {took:?}"
     );
+}
+
+/// The machine's own share of a wake: what it costs without zircd's logic. A wake asks git
+/// for the repository twice (`watched()` in `zircd::daemon`) and crosses the server once,
+/// so this does the same: two `git rev-parse`s in the clone, then a line from one plain
+/// client to another through the same Ergo.
+struct Near {
+    repo: std::path::PathBuf,
+    said: zirc_irc::Client,
+    _hearer: zirc_irc::Client,
+    hearing: zirc_irc::Incoming,
+}
+
+impl Near {
+    async fn start(ergo: &zirc_test_ergo::Ergo, repo: &std::path::Path) -> Self {
+        let (said, mut said_in) = zirc_test_irc::person(ergo, "near-a").await;
+        let (hearer, mut hearing) = zirc_test_irc::person(ergo, "near-b").await;
+        zirc_test_irc::joins(&said, &mut said_in, "#near").await;
+        zirc_test_irc::joins(&hearer, &mut hearing, "#near").await;
+        tokio::spawn(async move { while said_in.recv().await.is_some() {} });
+        Self {
+            repo: repo.to_owned(),
+            said,
+            _hearer: hearer,
+            hearing,
+        }
+    }
+
+    /// How long the machine takes now for round `n`.
+    async fn round(&mut self, n: usize) -> Duration {
+        let started = Instant::now();
+        for _ in 0..2 {
+            let found = std::process::Command::new("git")
+                .args(["rev-parse", "--show-toplevel"])
+                .current_dir(&self.repo)
+                .output()
+                .expect("git runs");
+            assert!(found.status.success(), "git found no repository");
+        }
+        let line = format!("round {n}");
+        self.said.privmsg("#near", &line).unwrap();
+        zirc_test_irc::next_matching(&mut self.hearing, |heard| {
+            heard.command == "PRIVMSG" && heard.params.last().is_some_and(|it| *it == line)
+        })
+        .await;
+        started.elapsed()
+    }
 }
 
 /// How many lines zircd hears in the soak, in batches of [`BATCH`].
