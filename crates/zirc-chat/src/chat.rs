@@ -16,6 +16,8 @@
 //! answers with `zirc dm` carries its name, which files it there.
 
 mod activity;
+mod activity_page;
+pub use activity_page::{ActivityDay, ActivityPage, ChangeKind, ChangeRow};
 mod agent_activity;
 mod agents_room;
 pub use agents_room::{landing_brief, started_work};

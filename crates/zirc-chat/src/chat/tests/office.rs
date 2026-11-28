@@ -915,3 +915,65 @@ fn messages_lists_people_then_coworkers_and_says_where_sessions_went() {
         )
     );
 }
+
+/// CI's word that `session` on `machine` landed as `build`, in #api.
+fn landed(machine: &str, session: &str, build: &str) -> String {
+    let event = Event::Custom {
+        kind: zirc_proto::ci::LANDING_KIND.into(),
+        data: serde_json::json!({
+            "landing": format!("monorepo/{build}"),
+            "build": build,
+            "session": session,
+            "machine": machine,
+            "state": "passed",
+        }),
+        text: format!("landed build {build}"),
+    };
+    zirc("zirc-ci", &Message::new("ci", event))
+}
+
+#[test]
+fn activity_says_what_changed_for_us_our_landings_folded_past_three() {
+    let mut scene = office();
+    scene.hears(&[
+        &landed("me-mbp", "cc-9", "433"),
+        &landed("henrik-mbp", "cc-2", "434"),
+        ":bob!u@h PRIVMSG #api :me: main's red, and your agent's on it",
+    ]);
+    let page = scene.activity_page(utc());
+    assert_eq!(
+        (page.title.as_str(), page.under.as_str()),
+        ("Activity", "What changed for you")
+    );
+    let rows: Vec<(ChangeKind, String, String)> = page.days[0]
+        .rows
+        .iter()
+        .map(|row| (row.kind, row.lead.clone(), row.rest.clone()))
+        .collect();
+    // Henrik's landing isn't ours; said at one moment, ours comes first.
+    assert_eq!(
+        rows,
+        [
+            (ChangeKind::Landed, "cc-9".into(), " landed".into()),
+            (
+                ChangeKind::Mention,
+                "bob".into(),
+                " mentioned you in #api".into()
+            ),
+        ]
+    );
+    assert_eq!(page.days[0].heading, "Today");
+
+    scene.hears(&[
+        &landed("me-mbp", "cc-8", "435"),
+        &landed("me-mbp", "cc-7", "436"),
+    ]);
+    let page = scene.activity_page(utc());
+    let folded = page.days[0]
+        .rows
+        .iter()
+        .find(|row| row.kind == ChangeKind::Landed)
+        .unwrap();
+    assert_eq!(folded.lead, "3 of your sessions");
+    assert_eq!(folded.under.as_deref(), Some("cc-9, cc-8, cc-7"));
+}
