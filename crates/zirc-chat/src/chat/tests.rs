@@ -17,6 +17,7 @@ mod scene;
 mod sidebar;
 mod stepping_in;
 mod waiting;
+mod wide;
 mod working;
 use scene::Scene;
 

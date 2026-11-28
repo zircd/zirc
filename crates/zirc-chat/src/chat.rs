@@ -110,6 +110,8 @@ mod unechoed;
 mod unread;
 mod view;
 mod waiting;
+mod wide;
+pub use wide::{Place, PlaceKind, WideSidebar};
 mod woke;
 mod words;
 mod working;

@@ -18,6 +18,11 @@ pub const ORGS_PATH: &str = "/api/irc/orgs";
 /// A token for an organisation's server.
 pub const TOKEN_PATH: &str = "/api/irc/token";
 
+/// A token for the signed-in person's browser to read their organisation's own server's
+/// content API, as zirc.dev's pages and the web chat do: `POST {"org": …}` answers
+/// `{"base", "token", "expires"}`, and the server is asked with the token as a bearer.
+pub const CONTENT_TOKEN_PATH: &str = "/api/content/token";
+
 /// What [`ORGS_PATH`] answers: 401 when nobody's signed in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(rename = "IrcOrgs")]
@@ -99,6 +104,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
         format!("const IRC_ORGS_PATH = {ORGS_PATH:?};"),
         format!("const IRC_TOKEN_PATH = {TOKEN_PATH:?};"),
+        format!("const CONTENT_TOKEN_PATH = {CONTENT_TOKEN_PATH:?};"),
         Orgs::decl(config),
         Org::decl(config),
         TokenRequest::decl(config),
