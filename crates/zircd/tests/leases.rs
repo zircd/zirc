@@ -203,27 +203,25 @@ async fn one_session_holds_a_lease_at_a_time_and_the_next_hears_its_turn() {
 }
 
 #[tokio::test]
-async fn three_sessions_hold_a_build_at_once_and_a_fourth_waits() {
+async fn two_sessions_hold_a_build_at_once_and_a_third_waits() {
     let ergo = require_ergo!();
     let alpha = Member::start(&ergo, "alpha").await;
     let beta = Member::start(&ergo, "beta").await;
     alpha.lease("build", "cc-a", 600).await;
     beta.lease("build", "cc-b", 600).await;
     alpha.lease("build", "cc-c", 600).await;
-    beta.lease("build", "cc-d", 600).await;
-    let three = |lease: Option<&Lease>| {
+    let two = |lease: Option<&Lease>| {
         lease.is_some_and(|lease| {
             let sessions = |list: &[zirc_core::leases::Holder]| {
                 list.iter().map(|it| it.session.clone()).collect::<Vec<_>>()
             };
-            sessions(&lease.holders) == ["cc-a", "cc-b", "cc-c"]
-                && sessions(&lease.waiting) == ["cc-d"]
+            sessions(&lease.holders) == ["cc-a", "cc-b"] && sessions(&lease.waiting) == ["cc-c"]
         })
     };
     alpha
-        .sees("build", "three holders and one waiting", three)
+        .sees("build", "two holders and one waiting", two)
         .await;
-    beta.sees("build", "beta agreeing", three).await;
+    beta.sees("build", "beta agreeing", two).await;
 }
 
 #[tokio::test]

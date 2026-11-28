@@ -33,12 +33,14 @@ pub const MAX_SECONDS: u64 = 4 * 3600;
 /// machine that went away doesn't hold up the queue forever.
 pub const WAIT_LIMIT: u64 = 8 * 3600 * 1000;
 
-/// How many sessions may hold the lease `name` at once: three builds, as this machine has
-/// room for, and one of anything else, such as an emulator. Every machine must agree, so
-/// it's said here, once, and not in each one's config.
+/// How many sessions may hold the lease `name` at once: two builds, and one of anything
+/// else, such as an emulator. Every machine must agree, so it's said here, once, and not in
+/// each one's config. Builds were three until 28 Nov 2026, when one build alone took the
+/// team's 12-core Mac to a load of 50 to 66, its free memory from 74% to 35% and its swap
+/// from 9.6 to 10.9 GB, while builds waited in 2 of 30 half-minute samples (the user's choice).
 #[must_use]
 pub fn slots(name: &str) -> usize {
-    if name == "build" { 3 } else { 1 }
+    if name == "build" { 2 } else { 1 }
 }
 
 /// The longest a session holds a lease in a row by asking for it again while others wait
@@ -617,12 +619,11 @@ mod tests {
     }
 
     #[test]
-    fn three_hold_a_build_at_once_and_the_fourth_takes_whichever_frees_first() {
+    fn two_hold_a_build_at_once_and_the_third_takes_whichever_frees_first() {
         let mut leases = Leases::default();
         leases.apply(want("a", "build", "alpha", "cc-1", 0, 20));
         leases.apply(want("b", "build", "beta", "cc-2", 1_000, 10));
         leases.apply(want("c", "build", "gamma", "cc-3", 2_000, 15));
-        leases.apply(want("d", "build", "delta", "cc-4", 3_000, 10));
         let who = |lease: &Lease| {
             let names = |list: &[Holder]| list.iter().map(|it| it.session.clone()).collect();
             (names(&lease.holders), names(&lease.waiting))
@@ -630,20 +631,14 @@ mod tests {
         let lease = leases.lease("build", 5_000, "alpha");
         assert_eq!(
             who(&lease),
-            (
-                vec!["cc-1".into(), "cc-2".into(), "cc-3".into()],
-                vec!["cc-4".into()]
-            )
+            (vec!["cc-1".into(), "cc-2".into()], vec!["cc-3".into()])
         );
         assert_eq!(lease.holder.unwrap().session, "cc-1");
-        // Beta's ends first: delta gets its slot, while alpha and gamma still hold theirs.
+        // Beta's ends first: gamma gets its slot, while alpha still holds its own.
         let lease = leases.lease("build", 1_000 + SETTLE + 10 * MIN, "alpha");
         assert_eq!(
             who(&lease),
-            (
-                vec!["cc-1".into(), "cc-3".into(), "cc-4".into()],
-                Vec::new()
-            )
+            (vec!["cc-1".into(), "cc-3".into()], Vec::new())
         );
         // A session never holds both: alpha asking again waits for its own to end.
         leases.apply(want("a2", "build", "alpha", "cc-1", 4_000, 10));
