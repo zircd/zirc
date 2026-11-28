@@ -551,7 +551,9 @@ async fn a_session_no_repository_was_added_with_hears_only_what_names_it() {
 /// The next record `session` sent the recorder, as `recorded` hears it, to the recorder
 /// alone. zircd's own come between, such as its count of live sessions (`x-zirc/sessions`),
 /// which a watch starting or ending sends: under load it came before a session's next record
-/// (build 10419).
+/// (build 10419). So does the session's card, which follows that count each time it's told,
+/// and goes when the session's name is known: it came before a wake's outcome (build 11045)
+/// and before a first watch's hint (build 10616).
 async fn next_record_of(recorded: &mut zirc_irc::Incoming, session: &str) -> zirc_proto::Message {
     loop {
         let line = zirc_test_irc::next_matching(recorded, |line| line.command == "TAGMSG").await;
@@ -562,7 +564,9 @@ async fn next_record_of(recorded: &mut zirc_irc::Incoming, session: &str) -> zir
         );
         let record: zirc_proto::Message =
             zirc_proto::from_payload(line.tag(zirc_proto::EVENT_TAG).unwrap()).unwrap();
-        if record.session == session {
+        if record.session == session
+            && zirc_proto::session::SessionCard::of(&record.event).is_none()
+        {
             return record;
         }
     }
@@ -1145,24 +1149,13 @@ async fn starting_to_watch_a_repository_invites_the_machines_owner_to_agents() {
 #[tokio::test]
 async fn a_sessions_first_watch_goes_to_the_recorder_once() {
     use zirc_proto::activity::{HINT_SHOWN_KIND, HintShown, Record, Watching};
-    // What's recorded of cc-login's watches and hints: its card goes to the recorder too,
-    // once, when its name is known, before the first watch's record or after it (build 10616).
-    async fn next_watch_or_hint(recorded: &mut zirc_irc::Incoming) -> zirc_proto::Message {
-        loop {
-            let sent = next_record_of(recorded, "cc-login").await;
-            if Watching::of(&sent.event).is_some() || HintShown::of(&sent.event).is_some() {
-                return sent;
-            }
-        }
-    }
-
     let ergo = require_ergo!();
     let (machine, _main, _main_root, _login_root) = machine_with_a_session_worktree(&ergo).await;
     let (_recorder, mut recorded) =
         zirc_test_irc::person(&ergo, zirc_proto::activity::RECORDER).await;
 
     let first = machine.watch(Some("cc-login")).await;
-    let sent = next_watch_or_hint(&mut recorded).await;
+    let sent = next_record_of(&mut recorded, "cc-login").await;
     assert_eq!(sent.session, "cc-login");
     assert!(sent.is_live(), "never in history");
     assert_eq!(Watching::of(&sent.event), Some(Watching {}));
@@ -1184,6 +1177,6 @@ async fn a_sessions_first_watch_goes_to_the_recorder_once() {
         })
         .await;
     assert!(matches!(done, Response::Done), "{done:?}");
-    let sent = next_watch_or_hint(&mut recorded).await;
+    let sent = next_record_of(&mut recorded, "cc-login").await;
     assert_eq!(HintShown::of(&sent.event), Some(shown), "{sent:?}");
 }
