@@ -1,7 +1,8 @@
 //! What each known tool posts to a role's address, read into what reaches the role
 //! ([`Read`]): Sentry's issue, error and event alerts (its integration's webhooks, and the
-//! older `WebHooks` plugin's), GitHub's `issues` events, Linear's Issue webhooks and
-//! `PagerDuty`'s v3 incident webhooks. Anything else is a message, as it was sent.
+//! older `WebHooks` plugin's), GitHub's issues, pull requests, reviews and Dependabot alerts,
+//! Linear's Issue webhooks and `PagerDuty`'s v3 incident webhooks. Anything else is a message,
+//! as it was sent.
 //!
 //! A tool that signs its posts is checked where the server has the secret it signs with
 //! ([`Signing`]): GitHub's with the address's own secret, which its webhook is set up with,
@@ -19,12 +20,12 @@ use zirc_proto::job_report::{JobReport, Subject};
 pub enum Read {
     /// Something to report to the role: a new error, issue or incident.
     Report(JobReport),
-    /// The tool says what it reported is resolved there: its item, of `kind` and `key`,
-    /// closes.
+    /// The tool says what it reported is resolved there: its items of `kinds` and `key`
+    /// close, as a pull request merged closes its review too.
     Resolved {
-        /// The report's kind.
-        kind: Subject,
-        /// Its key.
+        /// The reports' kinds.
+        kinds: &'static [Subject],
+        /// Their key.
         key: String,
     },
     /// A test, as GitHub's ping: heard, and nobody woken.
@@ -253,7 +254,7 @@ fn sentry(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
             report_of(issue, text(&issue["id"]), issue["project"]["slug"].as_str())
         }
         ("issue", Some("resolved")) => Some(Read::Resolved {
-            kind: Subject::Error,
+            kinds: &[Subject::Error],
             key: format!("sentry:{}", text(&data["issue"]["id"])?),
         }),
         ("event_alert", _) => {
@@ -269,20 +270,28 @@ fn sentry(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
     }
 }
 
-/// GitHub's post: an issue opened or reopened, one closed, or its ping.
+/// GitHub's post: an issue, a pull request, a review or a Dependabot alert, or its ping.
 fn github(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> Option<Read> {
     let event = header("x-github-event")?;
     if !json.is_object() {
         return None;
     }
-    if event == "ping" {
-        return Some(Read::Test);
-    }
-    if event != "issues" {
-        return Some(Read::Ignored);
-    }
-    let issue = &json["issue"];
     let repository = text(&json["repository"]["full_name"]);
+    match event.as_str() {
+        "ping" => Some(Read::Test),
+        "issues" => github_issue(role, json, repository),
+        "pull_request" => github_pull_request(role, json, repository.as_deref()),
+        "pull_request_review" | "pull_request_review_comment" => {
+            github_review(role, &event, json, repository.as_deref())
+        }
+        "dependabot_alert" => github_alert(role, json, repository.as_deref()),
+        _ => Some(Read::Ignored),
+    }
+}
+
+/// GitHub's issue opened or reopened, or one closed.
+fn github_issue(role: &str, json: &Value, repository: Option<String>) -> Option<Read> {
+    let issue = &json["issue"];
     let number = text(&issue["number"])?;
     let key = format!("github:{}#{number}", repository.as_deref().unwrap_or(""));
     match json["action"].as_str() {
@@ -301,7 +310,139 @@ fn github(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
             Some(report(role, Tool::Github, Subject::Issue, &key, known))
         }
         Some("closed") => Some(Read::Resolved {
-            kind: Subject::Issue,
+            kinds: &[Subject::Issue],
+            key,
+        }),
+        _ => Some(Read::Ignored),
+    }
+}
+
+/// What GitHub's pull request `number` in `repository` is kept by: `github:zirc/server#57`,
+/// as its issues are, GitHub numbering both alike.
+fn github_key(repository: Option<&str>, number: &str) -> String {
+    format!("github:{}#{number}", repository.unwrap_or(""))
+}
+
+/// Whether GitHub's `login` is a bot that updates dependencies: Dependabot's, or
+/// Renovate's, hosted (`renovate[bot]`) or run by a team as a user of its own (`renovate-bot`).
+fn updates_dependencies(login: &str) -> bool {
+    let login = login.to_ascii_lowercase();
+    login.starts_with("dependabot") || login.starts_with("renovate")
+}
+
+/// What a pull request's details say: `changes by Codertocat in Codertocat/Hello-World`, its
+/// branch and author and where.
+fn pull_request_details(pull: &Value, repository: Option<&str>) -> Option<String> {
+    let branch = text(&pull["head"]["ref"]);
+    let by = text(&pull["user"]["login"]).map(|login| format!("by {login}"));
+    let place = repository.map(|repository| format!("in {repository}"));
+    let said: Vec<String> = [branch, by, place].into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// GitHub's pull request event: one opened, pushed to, reopened or ready for review is a pull
+/// request to review, or from Dependabot or Renovate, a dependency update; a draft waits until
+/// it's ready (the user's choices, 28 Nov 2026). One closed, merged or not, resolves its items.
+fn github_pull_request(role: &str, json: &Value, repository: Option<&str>) -> Option<Read> {
+    let pull = &json["pull_request"];
+    let number = text(&pull["number"]).or_else(|| text(&json["number"]))?;
+    let key = github_key(repository, &number);
+    match json["action"].as_str() {
+        Some("opened" | "synchronize" | "reopened" | "ready_for_review") => {
+            if pull["draft"].as_bool() == Some(true) {
+                return Some(Read::Ignored);
+            }
+            let bot =
+                text(&pull["user"]["login"]).is_some_and(|login| updates_dependencies(&login));
+            let kind = if bot {
+                Subject::Dependency
+            } else {
+                Subject::PullRequest
+            };
+            let known = Known {
+                summary: text(&pull["title"])?,
+                details: pull_request_details(pull, repository),
+                reference: Some(format!("#{number}")),
+                link: text(&pull["html_url"]),
+            };
+            Some(report(role, Tool::Github, kind, &key, known))
+        }
+        Some("closed") => Some(Read::Resolved {
+            kinds: &[Subject::PullRequest, Subject::Review, Subject::Dependency],
+            key,
+        }),
+        _ => Some(Read::Ignored),
+    }
+}
+
+/// GitHub's review, or review comment, on a pull request: one submitted, or a comment made,
+/// is a review of the pull request, all of them one item until its holder says it's done.
+fn github_review(role: &str, event: &str, json: &Value, repository: Option<&str>) -> Option<Read> {
+    let (thing, action) = match event {
+        "pull_request_review" => (&json["review"], "submitted"),
+        _ => (&json["comment"], "created"),
+    };
+    if json["action"].as_str() != Some(action) {
+        return Some(Read::Ignored);
+    }
+    let pull = &json["pull_request"];
+    let number = text(&pull["number"])?;
+    let who = text(&thing["user"]["login"]);
+    let did = match (event, thing["state"].as_str()) {
+        ("pull_request_review", Some("approved")) => "approved it".to_owned(),
+        ("pull_request_review", Some("changes_requested")) => "asked for changes".to_owned(),
+        ("pull_request_review", _) => "reviewed it".to_owned(),
+        _ => text(&thing["path"]).map_or_else(
+            || "commented".to_owned(),
+            |path| format!("commented on {path}"),
+        ),
+    };
+    let place = repository
+        .map(|repository| format!(" in {repository}"))
+        .unwrap_or_default();
+    let known = Known {
+        summary: text(&pull["title"])?,
+        details: who.map(|who| format!("{who} {did}{place}")),
+        reference: Some(format!("#{number}")),
+        link: text(&thing["html_url"]).or_else(|| text(&pull["html_url"])),
+    };
+    Some(report(
+        role,
+        Tool::Github,
+        Subject::Review,
+        &github_key(repository, &number),
+        known,
+    ))
+}
+
+/// GitHub's Dependabot alert: one created or reopened is a dependency's advisory to act on;
+/// one fixed or dismissed resolves it.
+fn github_alert(role: &str, json: &Value, repository: Option<&str>) -> Option<Read> {
+    let alert = &json["alert"];
+    let number = text(&alert["number"])?;
+    let key = format!("github:{}/dependabot/{number}", repository.unwrap_or(""));
+    match json["action"].as_str() {
+        Some("created" | "reopened" | "auto_reopened" | "reintroduced") => {
+            let advisory = &alert["security_advisory"];
+            // `semver (medium severity) in wolfy1339/pika-pack`.
+            let severity = text(&advisory["severity"])
+                .map(|severity| format!(" ({severity} severity)"))
+                .unwrap_or_default();
+            let place = repository
+                .map(|repository| format!(" in {repository}"))
+                .unwrap_or_default();
+            let details = text(&alert["dependency"]["package"]["name"])
+                .map(|package| format!("{package}{severity}{place}"));
+            let known = Known {
+                summary: text(&advisory["summary"])?,
+                details,
+                reference: None,
+                link: text(&alert["html_url"]),
+            };
+            Some(report(role, Tool::Github, Subject::Dependency, &key, known))
+        }
+        Some("fixed" | "dismissed" | "auto_dismissed") => Some(Read::Resolved {
+            kinds: &[Subject::Dependency],
             key,
         }),
         _ => Some(Read::Ignored),
@@ -332,11 +473,11 @@ fn linear(role: &str, json: &Value) -> Option<Read> {
             Some(report(role, Tool::Linear, Subject::Issue, &key, known))
         }
         Some("remove") => Some(Read::Resolved {
-            kind: Subject::Issue,
+            kinds: &[Subject::Issue],
             key,
         }),
         Some("update") if ended("completedAt") || ended("canceledAt") => Some(Read::Resolved {
-            kind: Subject::Issue,
+            kinds: &[Subject::Issue],
             key,
         }),
         _ => Some(Read::Ignored),
@@ -369,7 +510,7 @@ fn pagerduty(role: &str, json: &Value) -> Option<Read> {
             ))
         }
         "incident.resolved" => Some(Read::Resolved {
-            kind: Subject::Incident,
+            kinds: &[Subject::Incident],
             key: format!("pagerduty:{}", text(&data["id"])?),
         }),
         _ => Some(Read::Ignored),
@@ -501,7 +642,7 @@ mod tests {
             Ok((
                 Tool::Sentry,
                 Read::Resolved {
-                    kind: Subject::Error,
+                    kinds: &[Subject::Error],
                     key: "sentry:4821007".into()
                 }
             ))
@@ -659,8 +800,185 @@ mod tests {
             Ok((
                 Tool::Github,
                 Read::Resolved {
-                    kind: Subject::Issue,
+                    kinds: &[Subject::Issue],
                     key: "github:zirc/server#412".into()
+                }
+            ))
+        );
+    }
+
+    // GitHub's own recorded deliveries, from octokit/webhooks' payload examples (MIT).
+    const PULL_OPENED: &[u8] = include_bytes!("testdata/github_pull_request_opened.json");
+
+    fn github(event: &str, body: &[u8]) -> Result<(Tool, Read), Refused> {
+        post(&[("x-github-event", event)], body, &BTreeMap::new())
+    }
+
+    /// `body` with its pull request's `field` set to `value`.
+    fn with_pull(body: &[u8], field: &str, value: Value) -> Vec<u8> {
+        let mut json: Value = serde_json::from_slice(body).unwrap();
+        json["pull_request"][field] = value;
+        serde_json::to_vec(&json).unwrap()
+    }
+
+    #[test]
+    fn a_pull_request_opened_is_one_to_review_keyed_as_its_issue_would_be() {
+        let report = reported(github("pull_request", PULL_OPENED));
+        assert_eq!(report.kind, Subject::PullRequest);
+        assert_eq!(report.tool, Some(Tool::Github));
+        assert_eq!(report.key, "github:Codertocat/Hello-World#2");
+        assert_eq!(report.summary, "Update the README with new information.");
+        assert_eq!(
+            report.details.as_deref(),
+            Some("changes by Codertocat in Codertocat/Hello-World")
+        );
+        assert_eq!(report.reference.as_deref(), Some("#2"));
+        assert_eq!(
+            report.link.as_deref(),
+            Some("https://github.com/Codertocat/Hello-World/pull/2")
+        );
+        assert_eq!(
+            report.words(),
+            "GitHub: Update the README with new information."
+        );
+        // Pushed to, reopened or made ready: the same item, which counts rather than wakes
+        // while it's open.
+        for (action, file) in [
+            (
+                "synchronize",
+                &include_bytes!("testdata/github_pull_request_synchronize.json")[..],
+            ),
+            (
+                "ready_for_review",
+                include_bytes!("testdata/github_pull_request_ready_for_review.json"),
+            ),
+        ] {
+            let again = reported(github("pull_request", file));
+            assert_eq!(again.id(), report.id(), "{action}");
+        }
+        let reopened = String::from_utf8_lossy(PULL_OPENED).replace("\"opened\"", "\"reopened\"");
+        assert_eq!(
+            reported(github("pull_request", reopened.as_bytes())).id(),
+            report.id()
+        );
+    }
+
+    #[test]
+    fn a_draft_waits_and_other_actions_wake_nobody() {
+        let draft = with_pull(PULL_OPENED, "draft", Value::Bool(true));
+        assert_eq!(
+            github("pull_request", &draft),
+            Ok((Tool::Github, Read::Ignored))
+        );
+        let labeled = String::from_utf8_lossy(PULL_OPENED).replace("\"opened\"", "\"labeled\"");
+        assert_eq!(
+            github("pull_request", labeled.as_bytes()),
+            Ok((Tool::Github, Read::Ignored))
+        );
+    }
+
+    #[test]
+    fn a_pull_request_closed_resolves_it_its_review_and_its_update() {
+        assert_eq!(
+            github(
+                "pull_request",
+                include_bytes!("testdata/github_pull_request_closed.json")
+            ),
+            Ok((
+                Tool::Github,
+                Read::Resolved {
+                    kinds: &[Subject::PullRequest, Subject::Review, Subject::Dependency],
+                    key: "github:Codertocat/Hello-World#2".into()
+                }
+            ))
+        );
+    }
+
+    #[test]
+    fn dependabots_and_renovates_pull_requests_are_dependency_updates() {
+        for login in ["dependabot[bot]", "renovate[bot]", "renovate-bot"] {
+            let body = with_pull(
+                PULL_OPENED,
+                "user",
+                serde_json::json!({"login": login, "type": "Bot"}),
+            );
+            let report = reported(github("pull_request", &body));
+            assert_eq!(report.kind, Subject::Dependency, "{login}");
+            assert_eq!(report.key, "github:Codertocat/Hello-World#2");
+        }
+    }
+
+    #[test]
+    fn a_review_and_a_review_comment_are_one_review_of_the_pull_request() {
+        let review = reported(github(
+            "pull_request_review",
+            include_bytes!("testdata/github_pull_request_review_submitted.json"),
+        ));
+        assert_eq!(review.kind, Subject::Review);
+        assert_eq!(review.key, "github:Codertocat/Hello-World#2");
+        assert_eq!(review.summary, "Update the README with new information.");
+        assert_eq!(
+            review.details.as_deref(),
+            Some("Codertocat reviewed it in Codertocat/Hello-World")
+        );
+        assert_eq!(
+            review.link.as_deref(),
+            Some("https://github.com/Codertocat/Hello-World/pull/2#pullrequestreview-237895671")
+        );
+        let comment = reported(github(
+            "pull_request_review_comment",
+            include_bytes!("testdata/github_pull_request_review_comment_created.json"),
+        ));
+        assert_eq!(comment.id(), review.id());
+        assert_eq!(
+            comment.details.as_deref(),
+            Some("Codertocat commented on README.md in Codertocat/Hello-World")
+        );
+        // Its item isn't the pull request's own.
+        assert_ne!(
+            review.id(),
+            reported(github("pull_request", PULL_OPENED)).id()
+        );
+        let edited = String::from_utf8_lossy(include_bytes!(
+            "testdata/github_pull_request_review_comment_created.json"
+        ))
+        .replace("\"created\"", "\"edited\"");
+        assert_eq!(
+            github("pull_request_review_comment", edited.as_bytes()),
+            Ok((Tool::Github, Read::Ignored))
+        );
+    }
+
+    #[test]
+    fn a_dependabot_alert_is_a_dependency_update_until_fixed() {
+        let alert = reported(github(
+            "dependabot_alert",
+            include_bytes!("testdata/github_dependabot_alert_created.json"),
+        ));
+        assert_eq!(alert.kind, Subject::Dependency);
+        assert_eq!(alert.key, "github:wolfy1339/pika-pack/dependabot/20");
+        assert_eq!(
+            alert.summary,
+            "semver vulnerable to Regular Expression Denial of Service"
+        );
+        assert_eq!(
+            alert.details.as_deref(),
+            Some("semver (medium severity) in wolfy1339/pika-pack")
+        );
+        assert_eq!(
+            alert.link.as_deref(),
+            Some("https://github.com/wolfy1339/pika-pack/security/dependabot/20")
+        );
+        assert_eq!(
+            github(
+                "dependabot_alert",
+                include_bytes!("testdata/github_dependabot_alert_fixed.json")
+            ),
+            Ok((
+                Tool::Github,
+                Read::Resolved {
+                    kinds: &[Subject::Dependency],
+                    key: "github:octocat/hello-world/dependabot/1".into()
                 }
             ))
         );
@@ -694,7 +1012,7 @@ mod tests {
             Ok((
                 Tool::Linear,
                 Read::Resolved {
-                    kind: Subject::Issue,
+                    kinds: &[Subject::Issue],
                     key: report.key.clone()
                 }
             ))
@@ -743,7 +1061,7 @@ mod tests {
             Ok((
                 Tool::Pagerduty,
                 Read::Resolved {
-                    kind: Subject::Incident,
+                    kinds: &[Subject::Incident],
                     key: report.key.clone()
                 }
             ))

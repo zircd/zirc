@@ -213,6 +213,21 @@
           "type": "string",
           "const": "incident",
           "description": "An incident, `PagerDuty`'s: its key is the incident."
+        },
+        {
+          "type": "string",
+          "const": "pull-request",
+          "description": "A pull request opened, updated, reopened or ready for review, GitHub's, from a person:\nits key is the pull request, so pushes while its item is open only count, and one after\nits holder said it's done wakes them again (the user's choice, 28 Nov 2026)."
+        },
+        {
+          "type": "string",
+          "const": "review",
+          "description": "A review, or a review's comment, on a pull request, GitHub's: its key is the pull\nrequest. No ready-made job takes it, as a reviewer's own review comes back as one (the\nuser's choice, 28 Nov 2026): a job takes it only where its admin says so."
+        },
+        {
+          "type": "string",
+          "const": "dependency",
+          "description": "A dependency update or advisory: a pull request Dependabot or Renovate opened, or a\nDependabot alert, GitHub's. Its key is the pull request or the alert."
         }
       ],
       "description": "What a report is about. Kinds are added here; a sidecar older than a kind doesn't read its\nreports, as it couldn't say what they are."
@@ -227,7 +242,7 @@
         {
           "type": "string",
           "const": "github",
-          "description": "GitHub: a repository's `issues` events."
+          "description": "GitHub: a repository's `issues`, `pull_request`, `pull_request_review`,\n`pull_request_review_comment` and `dependabot_alert` events."
         },
         {
           "type": "string",

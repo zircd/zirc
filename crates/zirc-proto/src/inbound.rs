@@ -67,7 +67,8 @@ impl Signs {
 pub enum Tool {
     /// Sentry: its issue and error alerts.
     Sentry,
-    /// GitHub: a repository's `issues` events.
+    /// GitHub: a repository's `issues`, `pull_request`, `pull_request_review`,
+    /// `pull_request_review_comment` and `dependabot_alert` events.
     Github,
     /// Linear: its Issue webhooks.
     Linear,
@@ -125,20 +126,30 @@ impl Tool {
     pub const fn sends(self) -> &'static str {
         match self {
             Self::Sentry => "errors",
-            Self::Github | Self::Linear => "new issues",
+            Self::Github => "issues and pull requests",
+            Self::Linear => "new issues",
             Self::Pagerduty => "incidents",
             Self::Other => "a message",
         }
     }
 
-    /// The kind of report what it posts becomes; none for a tool zirc doesn't know.
+    /// The kinds of report what it posts becomes, the one it's mostly connected for first;
+    /// none for a tool zirc doesn't know. A job takes from a tool of more than one only the
+    /// kinds it takes (the sidecar's `inbound`), so the reviewer and upkeep can share
+    /// GitHub's webhook.
     #[must_use]
-    pub const fn subject(self) -> Option<Subject> {
+    pub const fn subjects(self) -> &'static [Subject] {
         match self {
-            Self::Sentry => Some(Subject::Error),
-            Self::Github | Self::Linear => Some(Subject::Issue),
-            Self::Pagerduty => Some(Subject::Incident),
-            Self::Other => None,
+            Self::Sentry => &[Subject::Error],
+            Self::Github => &[
+                Subject::Issue,
+                Subject::PullRequest,
+                Subject::Review,
+                Subject::Dependency,
+            ],
+            Self::Linear => &[Subject::Issue],
+            Self::Pagerduty => &[Subject::Incident],
+            Self::Other => &[],
         }
     }
 
@@ -160,10 +171,23 @@ impl Tool {
     pub const fn wakes_on(self) -> &'static str {
         match self {
             Self::Sentry => "a Sentry error",
-            Self::Github => "a new GitHub issue",
+            Self::Github => "a GitHub issue or pull request",
             Self::Linear => "a new Linear issue",
             Self::Pagerduty => "a PagerDuty incident",
             Self::Other => "a post from any tool",
+        }
+    }
+
+    /// What a job that takes `subject` from it wakes on: `a GitHub pull request`; its
+    /// [`Tool::wakes_on`] for a tool that sends one kind.
+    #[must_use]
+    pub const fn wakes_on_for(self, subject: Subject) -> &'static str {
+        match (self, subject) {
+            (Self::Github, Subject::Issue) => "a new GitHub issue",
+            (Self::Github, Subject::PullRequest) => "a GitHub pull request",
+            (Self::Github, Subject::Review) => "a review on GitHub",
+            (Self::Github, Subject::Dependency) => "a Dependabot or Renovate update",
+            _ => self.wakes_on(),
         }
     }
 
@@ -173,14 +197,29 @@ impl Tool {
         format!("Open in {}", self.name())
     }
 
-    /// What reported something, as a card heads it: `Sentry`, `GitHub issue #412`,
-    /// `PagerDuty incident #3`, with the tool's own `reference` for it.
+    /// What reported something of `kind`, as a card heads it: `Sentry`, `GitHub issue #412`,
+    /// `GitHub pull request #57`, `PagerDuty incident #3`, with the tool's own `reference`
+    /// for it.
     #[must_use]
-    pub fn source(self, reference: Option<&str>) -> String {
-        let thing = match self {
-            Self::Github | Self::Linear => Some("issue"),
-            Self::Pagerduty => Some("incident"),
-            Self::Sentry | Self::Other => None,
+    pub fn source(self, kind: Subject, reference: Option<&str>) -> String {
+        // Sentry's reference is its own short id, said nowhere else; an update's summary says
+        // which pull request or alert it is.
+        let thing = match (self, kind) {
+            (Self::Github | Self::Linear | Self::Pagerduty, Subject::Issue) => Some("issue"),
+            (Self::Github | Self::Linear | Self::Pagerduty, Subject::Incident) => Some("incident"),
+            (
+                Self::Github | Self::Linear | Self::Pagerduty,
+                Subject::PullRequest | Subject::Review,
+            ) => Some("pull request"),
+            (Self::Sentry | Self::Other, _)
+            | (
+                _,
+                Subject::Dependency
+                | Subject::Warning
+                | Subject::Flaky
+                | Subject::Container
+                | Subject::Error,
+            ) => None,
         };
         match (thing, reference) {
             (Some(thing), Some(reference)) => format!("{} {thing} {reference}", self.name()),
@@ -443,7 +482,7 @@ pub fn card_head(report: &JobReport, held: bool) -> String {
     let source = report
         .tool
         .unwrap_or(Tool::Other)
-        .source(report.reference.as_deref());
+        .source(report.kind, report.reference.as_deref());
     if held {
         format!("{source} · woke {}", report.role)
     } else {
@@ -540,17 +579,26 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
                 .join(", ")
         ),
         format!(
-            "const INBOUND_TOOLS: readonly {{ id: InboundTool; name: string; sends: string; wakesOn: string; openIn: string; subject: JobReportSubject | null; signs: InboundSigns | null }}[] = [{}];",
+            "const INBOUND_TOOLS: readonly {{ id: InboundTool; name: string; sends: string; wakesOn: string; openIn: string; subjects: readonly JobReportSubject[]; wakesOnFor: Partial<Record<JobReportSubject, string>>; signs: InboundSigns | null }}[] = [{}];",
             Tool::ALL
                 .iter()
                 .map(|tool| format!(
-                    "{{ id: {:?}, name: {:?}, sends: {:?}, wakesOn: {:?}, openIn: {:?}, subject: {}, signs: {} }}",
+                    "{{ id: {:?}, name: {:?}, sends: {:?}, wakesOn: {:?}, openIn: {:?}, subjects: [{}], wakesOnFor: {{ {} }}, signs: {} }}",
                     tool.as_str(),
                     tool.name(),
                     tool.sends(),
                     tool.wakes_on(),
                     tool.open_in(),
-                    tool.subject().map_or_else(|| "null".to_owned(), |s| format!("{:?}", s.as_str())),
+                    tool.subjects()
+                        .iter()
+                        .map(|s| format!("{:?}", s.as_str()))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    tool.subjects()
+                        .iter()
+                        .map(|s| format!("{:?}: {:?}", s.as_str(), tool.wakes_on_for(*s)))
+                        .collect::<Vec<_>>()
+                        .join(", "),
                     tool.signs().map_or_else(|| "null".to_owned(), |s| format!("{:?}", s.as_str()))
                 ))
                 .collect::<Vec<_>>()
@@ -723,7 +771,27 @@ mod tests {
         for tool in Tool::ALL {
             assert_eq!(Tool::named(tool.as_str()), Some(tool));
         }
-        assert_eq!(Tool::Pagerduty.source(Some("#3")), "PagerDuty incident #3");
-        assert_eq!(Tool::Sentry.source(Some("WEB-7")), "Sentry");
+        assert_eq!(
+            Tool::Pagerduty.source(Subject::Incident, Some("#3")),
+            "PagerDuty incident #3"
+        );
+        assert_eq!(Tool::Sentry.source(Subject::Error, Some("WEB-7")), "Sentry");
+        assert_eq!(
+            Tool::Github.source(Subject::PullRequest, Some("#57")),
+            "GitHub pull request #57"
+        );
+        assert_eq!(
+            Tool::Github.source(Subject::Issue, Some("#412")),
+            "GitHub issue #412"
+        );
+        assert_eq!(
+            Tool::Github.source(Subject::Dependency, Some("#58")),
+            "GitHub"
+        );
+        assert_eq!(
+            Tool::Github.wakes_on_for(Subject::PullRequest),
+            "a GitHub pull request"
+        );
+        assert_eq!(Tool::Sentry.wakes_on_for(Subject::Error), "a Sentry error");
     }
 }

@@ -183,18 +183,7 @@ impl Items {
             return self.take(report, now);
         }
         if ops && let Some(closing) = Closing::of(&message.event) {
-            let closed = self.close(
-                &closing.role,
-                std::slice::from_ref(&closing.id),
-                closing.end,
-                now,
-            );
-            // Said of one closed already, it still drops a wake left waiting about it, as one
-            // closed before a sidecar that dropped them.
-            if !closed {
-                self.ended.push((closing.role, closing.id));
-            }
-            return closed;
+            return self.closing(closing, now);
         }
         // What a role's holder said it's doing about one, from the role's own nick: its
         // reminders wake nobody from now on, and done closes it.
@@ -277,6 +266,30 @@ impl Items {
             self.items.push(OpenItem::opened(report, now));
         }
         true
+    }
+
+    /// Takes `closing` in at `now`: its item closes. Says whether it was open.
+    pub fn closing(&mut self, closing: Closing, now: u64) -> bool {
+        let closed = self.close(
+            &closing.role,
+            std::slice::from_ref(&closing.id),
+            closing.end,
+            now,
+        );
+        // Said of one closed already, it still drops a wake left waiting about it, as one
+        // closed before a sidecar that dropped them.
+        if !closed {
+            self.ended.push((closing.role, closing.id));
+        }
+        closed
+    }
+
+    /// Takes in what came straight to a job at `now` ([`Direct`]).
+    pub fn direct(&mut self, direct: Direct, now: u64) -> bool {
+        match direct {
+            Direct::Report(report) => self.take(report, now),
+            Direct::Closing(closing) => self.closing(closing, now),
+        }
     }
 
     /// Closes `role`'s open items among `ids` as `end` at `now`.
@@ -378,6 +391,18 @@ impl Items {
     }
 }
 
+/// What comes straight to a job's items, never said in `#ops`
+/// ([`zirc_proto::job_report::Subject::in_ops`]): a report of a new issue, a pull request, a
+/// review or a dependency update, or a tool saying one of those is resolved, so a pull request
+/// merged long after its review was done says nothing in `#ops`.
+#[derive(Debug, Clone)]
+pub enum Direct {
+    /// A report.
+    Report(JobReport),
+    /// An item closing.
+    Closing(Closing),
+}
+
 /// The items kept beside the history at `history`, now: what the account endpoint serves.
 #[must_use]
 pub fn kept(history: &Path) -> Items {
@@ -385,12 +410,12 @@ pub fn kept(history: &Path) -> Items {
 }
 
 /// Keeps the items beside the history at `history` until the process ends, with what comes
-/// to a role `direct`ly, never said in `#ops` (a new issue, [`zirc_proto::job_report::Subject::in_ops`]): every
+/// to a role `direct`ly, never said in `#ops` ([`Direct`]): every
 /// [`EVERY`], what's new in the history, then what's due, each wake handed to `wake`, what
 /// landings closed to `closed`, and each item closed, however, to `ended` (role, id).
 pub async fn keep_items<W, C, E>(
     history: PathBuf,
-    mut direct: tokio::sync::mpsc::UnboundedReceiver<JobReport>,
+    mut direct: tokio::sync::mpsc::UnboundedReceiver<Direct>,
     wake: W,
     closed: C,
     ended: E,
@@ -427,8 +452,8 @@ pub async fn keep_items<W, C, E>(
             }
         };
         // What came straight to its role, never said in `#ops` (a new issue).
-        while let Ok(report) = direct.try_recv() {
-            changed |= items.take(report, crate::now());
+        while let Ok(each) = direct.try_recv() {
+            changed |= items.direct(each, crate::now());
         }
         let wakes = items.due(crate::now());
         changed |= !wakes.is_empty();
@@ -447,8 +472,8 @@ pub async fn keep_items<W, C, E>(
         // Until it's time to read again, or a report comes straight to a role.
         tokio::select! {
             () = tokio::time::sleep(EVERY) => {}
-            Some(report) = direct.recv() => {
-                items.take(report, crate::now());
+            Some(each) = direct.recv() => {
+                items.direct(each, crate::now());
                 if let Err(error) = items.save(&path) {
                     warn!(%error, "couldn't keep roles' items");
                 }

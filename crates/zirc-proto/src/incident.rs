@@ -151,9 +151,12 @@ pub fn head(woke: &Woke) -> Option<Head> {
                 .map(|build| format!("In build {build}"));
             ("Flaky test".to_owned(), detail, Some(report.key.clone()))
         }
-        Subject::Error | Subject::Issue | Subject::Incident => {
-            (summary, details, report.reference.clone())
-        }
+        Subject::Error
+        | Subject::Issue
+        | Subject::Incident
+        | Subject::PullRequest
+        | Subject::Review
+        | Subject::Dependency => (summary, details, report.reference.clone()),
     };
     Some(Head {
         source,

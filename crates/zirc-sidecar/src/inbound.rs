@@ -39,6 +39,7 @@ use zirc_proto::job_report::{Closing, End, item_id};
 use zirc_proto::woke::Woke;
 
 use crate::coworkers::Coworkers;
+use crate::items::Direct;
 use senders::{Read, Refused, Signing};
 
 /// When each role last heard each tool, kept beside the history.
@@ -167,9 +168,9 @@ pub struct Inbound {
     pub roles: Coworkers,
     /// When each tool was heard.
     pub store: Store,
-    /// Where a report that's never said in `#ops` goes straight to its role's items (a new
-    /// issue, [`zirc_proto::job_report::Subject::in_ops`]).
-    pub items: tokio::sync::mpsc::UnboundedSender<zirc_proto::job_report::JobReport>,
+    /// Where a report, or a closing, that's never said in `#ops` goes straight to its role's
+    /// items ([`crate::items::Direct`]).
+    pub items: tokio::sync::mpsc::UnboundedSender<crate::items::Direct>,
 }
 
 /// The endpoint's route, `POST /in/{role}/{secret}`, its bodies held to [`MAX_BODY`].
@@ -277,22 +278,39 @@ pub fn take(
             Refused::Signature => StatusCode::UNAUTHORIZED,
             Refused::Unreadable => StatusCode::UNPROCESSABLE_ENTITY,
         })?;
+    // What the job takes of what a tool sends: of GitHub's, its own kinds alone
+    // ([`zirc_proto::coworkers::Job::takes_from`]).
+    let job = inbound.roles.job(role);
+    let takes = |kind| job.as_ref().is_none_or(|job| job.takes_from(tool, kind));
     let outcome = match read {
+        Read::Report(report) if !takes(report.kind) => Outcome::Ignored,
         Read::Report(report) => {
             // Said in `#ops` by a coworker's nick; with no coworker to say it, or for a kind
             // never said there, straight to the job's items.
             if !(report.kind.in_ops() && inbound.roles.report(&report)) {
-                let _ = inbound.items.send(report);
+                let _ = inbound.items.send(Direct::Report(report));
             }
             Outcome::Reported
         }
-        Read::Resolved { kind, key } => {
-            inbound.roles.close(&Closing {
-                role: role.to_owned(),
-                id: item_id(role, kind, &key),
-                end: End::Resolved,
-            });
-            Outcome::Resolved
+        Read::Resolved { kinds, key } => {
+            let closes: Vec<_> = kinds.iter().copied().filter(|kind| takes(*kind)).collect();
+            for kind in &closes {
+                let closing = Closing {
+                    role: role.to_owned(),
+                    id: item_id(role, *kind, &key),
+                    end: End::Resolved,
+                };
+                if kind.in_ops() {
+                    inbound.roles.close(&closing);
+                } else {
+                    let _ = inbound.items.send(Direct::Closing(closing));
+                }
+            }
+            if closes.is_empty() {
+                Outcome::Ignored
+            } else {
+                Outcome::Resolved
+            }
         }
         Read::Test => Outcome::Test,
         Read::Ignored => Outcome::Ignored,
@@ -590,7 +608,9 @@ mod tests {
             Ok((Tool::Github, Outcome::Reported))
         );
         assert!(said.try_recv().is_err(), "nothing said in #ops");
-        let report = direct.try_recv().unwrap();
+        let Ok(Direct::Report(report)) = direct.try_recv() else {
+            panic!("a report straight to its items");
+        };
         assert_eq!(report.kind, zirc_proto::job_report::Subject::Issue);
     }
 
@@ -615,6 +635,133 @@ mod tests {
                 "sentry:4821007"
             )
         );
+    }
+
+    /// The inbound endpoint with a reviewer and an upkeep job, sharing GitHub's webhook, and
+    /// what comes straight to their items.
+    fn reviewer_and_upkeep(
+        dir: &Path,
+    ) -> (
+        Inbound,
+        tokio::sync::mpsc::UnboundedReceiver<crate::items::Direct>,
+    ) {
+        let (mut inbound, _said) = inbound(dir);
+        let staff: Staff = serde_json::from_value(serde_json::json!({
+            "coworkers": [
+                {"name": "luca", "jobs": ["reviewer"], "repository": "server"},
+                {"name": "ada", "jobs": ["upkeep"], "repository": "server"},
+            ],
+            "jobs": [
+                {"name": "reviewer", "brief": "Reviews each pull request.", "reports": ["pull-request"]},
+                {"name": "upkeep", "brief": "Keeps dependencies up to date.", "reports": ["dependency"]},
+            ],
+        }))
+        .unwrap();
+        let addresses = ["reviewer", "upkeep"]
+            .map(|role| Address {
+                role: role.into(),
+                digest: Address::digest_of(SECRET),
+                signing: BTreeMap::new(),
+            })
+            .to_vec();
+        inbound
+            .roles
+            .set_staff(Given {
+                staff,
+                addresses,
+                version: "2".into(),
+            })
+            .unwrap();
+        let (items, direct) = tokio::sync::mpsc::unbounded_channel();
+        inbound.items = items;
+        (inbound, direct)
+    }
+
+    #[test]
+    fn each_job_on_githubs_webhook_takes_its_own_kinds() {
+        let dir = tempfile::tempdir().unwrap();
+        let (inbound, mut direct) = reviewer_and_upkeep(dir.path());
+        let pull = headers(&[("x-github-event", "pull_request")]);
+        let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
+        // A person's pull request: the reviewer's, straight to its items; upkeep's not.
+        assert_eq!(
+            take(&inbound, "reviewer", SECRET, &pull, body, 0),
+            Ok((Tool::Github, Outcome::Reported))
+        );
+        let Ok(Direct::Report(report)) = direct.try_recv() else {
+            panic!("a report straight to the reviewer's items");
+        };
+        assert_eq!(report.kind, zirc_proto::job_report::Subject::PullRequest);
+        assert_eq!(
+            take(&inbound, "upkeep", SECRET, &pull, body, 0),
+            Ok((Tool::Github, Outcome::Ignored))
+        );
+        assert!(direct.try_recv().is_err());
+        // Dependabot's: upkeep's alone.
+        let mut json: serde_json::Value = serde_json::from_slice(body).unwrap();
+        json["pull_request"]["user"]["login"] = "dependabot[bot]".into();
+        let bump = serde_json::to_vec(&json).unwrap();
+        assert_eq!(
+            take(&inbound, "reviewer", SECRET, &pull, &bump, 0),
+            Ok((Tool::Github, Outcome::Ignored))
+        );
+        assert_eq!(
+            take(&inbound, "upkeep", SECRET, &pull, &bump, 0),
+            Ok((Tool::Github, Outcome::Reported))
+        );
+        assert!(matches!(direct.try_recv(), Ok(Direct::Report(_))));
+    }
+
+    #[test]
+    fn a_review_wakes_no_ready_made_job_and_a_merge_closes_straight() {
+        let dir = tempfile::tempdir().unwrap();
+        let (inbound, mut direct) = reviewer_and_upkeep(dir.path());
+        let pull = headers(&[("x-github-event", "pull_request")]);
+        let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
+        take(&inbound, "reviewer", SECRET, &pull, body, 0).unwrap();
+        let Ok(Direct::Report(report)) = direct.try_recv() else {
+            panic!("a report straight to the reviewer's items");
+        };
+        // A review wakes neither: no job takes it unless its admin says so.
+        let review = headers(&[("x-github-event", "pull_request_review")]);
+        let reviewed = include_bytes!("inbound/testdata/github_pull_request_review_submitted.json");
+        assert_eq!(
+            take(&inbound, "reviewer", SECRET, &review, reviewed, 0),
+            Ok((Tool::Github, Outcome::Ignored))
+        );
+        // Merged: the reviewer's item closes straight, saying nothing in #ops.
+        let closed = include_bytes!("inbound/testdata/github_pull_request_closed.json");
+        assert_eq!(
+            take(&inbound, "reviewer", SECRET, &pull, closed, 0),
+            Ok((Tool::Github, Outcome::Resolved))
+        );
+        let Ok(Direct::Closing(closing)) = direct.try_recv() else {
+            panic!("a closing straight to the reviewer's items");
+        };
+        assert_eq!(closing.id, report.id());
+        assert!(direct.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_job_that_takes_none_of_githubs_kinds_takes_its_issues_as_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut inbound, _said) = inbound(dir.path());
+        let (items, mut direct) = tokio::sync::mpsc::unbounded_channel();
+        inbound.items = items;
+        let issue = headers(&[("x-github-event", "issues")]);
+        let body = include_bytes!("inbound/testdata/github_issues_opened.json");
+        assert_eq!(
+            take(&inbound, "oncall", SECRET, &issue, body, 0),
+            Ok((Tool::Github, Outcome::Reported))
+        );
+        assert!(matches!(direct.try_recv(), Ok(Direct::Report(_))));
+        let pull = headers(&[("x-github-event", "pull_request")]);
+        let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
+        assert_eq!(
+            take(&inbound, "oncall", SECRET, &pull, body, 0),
+            Ok((Tool::Github, Outcome::Ignored))
+        );
+        assert!(direct.try_recv().is_err());
     }
 
     #[test]

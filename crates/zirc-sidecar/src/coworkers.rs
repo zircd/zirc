@@ -1476,6 +1476,20 @@ impl Coworkers {
         self.with(|brain| (brain.opened(job, secret), Vec::new()))
     }
 
+    /// Job `job` as zirc.dev defined it, if it's one.
+    #[must_use]
+    pub fn job(&self, job: &str) -> Option<zirc_proto::coworkers::Job> {
+        self.with(|brain| {
+            let found = brain
+                .staff()
+                .jobs
+                .iter()
+                .find(|one| one.name == job)
+                .cloned();
+            (found, Vec::new())
+        })
+    }
+
     /// Says `message` in `#ops` for `job` about `repository`, from a coworker's nick
     /// ([`Brain::speaker`]): whether there was one to say it.
     fn say_in_ops(

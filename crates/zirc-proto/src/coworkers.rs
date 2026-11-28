@@ -215,7 +215,7 @@ impl JobKind {
             }
             Self::Triage => "Reads each new issue, labels it, finds a likely owner and asks them.",
             Self::Reviewer => {
-                "Reviews each landing and answers its author; best run in another vendor's tool."
+                "Reviews each pull request before it merges and answers its author on it; best run in another vendor's tool."
             }
             Self::Release => "Cuts and checks releases when you ask, and keeps their notes.",
             Self::Manager => {
@@ -237,7 +237,11 @@ impl JobKind {
             Self::Fixer => &[Subject::Flaky, Subject::Warning],
             Self::Oncall => &[Subject::Error, Subject::Incident],
             Self::Triage => &[Subject::Issue],
-            Self::Reviewer | Self::Release | Self::Manager | Self::Upkeep | Self::Support => &[],
+            // GitHub's pull requests before they merge (the user's choice, 28 Nov 2026), and
+            // Dependabot's and Renovate's for upkeep, which the reviewer leaves to it.
+            Self::Reviewer => &[Subject::PullRequest],
+            Self::Upkeep => &[Subject::Dependency],
+            Self::Release | Self::Manager | Self::Support => &[],
         }
     }
 
@@ -256,11 +260,10 @@ impl JobKind {
     const fn wakes_first(self) -> Option<&'static str> {
         match self {
             Self::Fixer => Some("master breaking"),
-            Self::Reviewer => Some("a landing"),
             Self::Release => Some("a message, or a schedule"),
             Self::Manager => Some("a message, an issue handed to it, once a day for its note"),
             Self::Upkeep => Some("a weekly schedule"),
-            Self::Oncall | Self::Triage | Self::Support => None,
+            Self::Oncall | Self::Triage | Self::Reviewer | Self::Support => None,
         }
     }
 
@@ -274,7 +277,23 @@ impl JobKind {
                 .map(|subject| subject.label())
                 .collect()
         } else {
-            tools.iter().map(|tool| tool.wakes_on()).collect()
+            // A tool that sends more than one kind (GitHub) is said by the kinds taken from it.
+            tools
+                .iter()
+                .flat_map(|tool| {
+                    let taken: Vec<&str> = tool
+                        .subjects()
+                        .iter()
+                        .filter(|subject| self.reports().contains(subject))
+                        .map(|subject| tool.wakes_on_for(*subject))
+                        .collect();
+                    if tool.subjects().len() > 1 && !taken.is_empty() {
+                        taken
+                    } else {
+                        vec![tool.wakes_on()]
+                    }
+                })
+                .collect()
         };
         self.wakes_first()
             .into_iter()
@@ -290,8 +309,9 @@ pub fn tools_of(reports: &[Subject]) -> Vec<Tool> {
     Tool::ALL
         .into_iter()
         .filter(|tool| {
-            tool.subject()
-                .is_some_and(|subject| reports.contains(&subject))
+            tool.subjects()
+                .iter()
+                .any(|subject| reports.contains(subject))
         })
         .collect()
 }
@@ -339,6 +359,24 @@ impl Job {
     #[must_use]
     pub fn tools(&self) -> Vec<Tool> {
         tools_of(&self.reports)
+    }
+
+    /// Whether it takes a report of `kind` that `tool` posted to its address: any from a tool
+    /// that sends one kind; from one that sends more, as GitHub does, only the kinds it takes,
+    /// or for a job that takes none of them, the tool's first (GitHub's issues), as before the
+    /// tool sent more. So a reviewer and an upkeep job can share one webhook, each taking its
+    /// own: pull requests, or Dependabot's and Renovate's (the user's choice, 28 Nov 2026).
+    #[must_use]
+    pub fn takes_from(&self, tool: Tool, kind: Subject) -> bool {
+        let sent = tool.subjects();
+        if sent.len() <= 1 {
+            return true;
+        }
+        if sent.iter().any(|one| self.reports.contains(one)) {
+            self.reports.contains(&kind)
+        } else {
+            sent.first() == Some(&kind)
+        }
     }
 
     /// The rules a job keeps that need nothing but itself.
@@ -933,6 +971,16 @@ mod tests {
         );
         assert_eq!(JobKind::Support.tools(), [Tool::Other]);
         assert_eq!(JobKind::Support.wakes(), "a post from any tool");
+    }
+
+    #[test]
+    fn the_reviewer_and_upkeep_wake_on_what_github_sends_them() {
+        assert_eq!(JobKind::Reviewer.wakes(), "a GitHub pull request");
+        assert_eq!(JobKind::Reviewer.tools(), [Tool::Github]);
+        assert_eq!(
+            JobKind::Upkeep.wakes(),
+            "a weekly schedule, a Dependabot or Renovate update"
+        );
     }
 
     #[test]

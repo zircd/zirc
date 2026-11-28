@@ -84,17 +84,31 @@ pub enum Subject {
     Issue,
     /// An incident, `PagerDuty`'s: its key is the incident.
     Incident,
+    /// A pull request opened, updated, reopened or ready for review, GitHub's, from a person:
+    /// its key is the pull request, so pushes while its item is open only count, and one after
+    /// its holder said it's done wakes them again (the user's choice, 28 Nov 2026).
+    PullRequest,
+    /// A review, or a review's comment, on a pull request, GitHub's: its key is the pull
+    /// request. No ready-made job takes it, as a reviewer's own review comes back as one (the
+    /// user's choice, 28 Nov 2026): a job takes it only where its admin says so.
+    Review,
+    /// A dependency update or advisory: a pull request Dependabot or Renovate opened, or a
+    /// Dependabot alert, GitHub's. Its key is the pull request or the alert.
+    Dependency,
 }
 
 impl Subject {
     /// Every kind.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Warning,
         Self::Flaky,
         Self::Container,
         Self::Error,
         Self::Issue,
         Self::Incident,
+        Self::PullRequest,
+        Self::Review,
+        Self::Dependency,
     ];
 
     /// How it's written: `warning`, `flaky`, `container`.
@@ -107,6 +121,9 @@ impl Subject {
             Self::Error => "error",
             Self::Issue => "issue",
             Self::Incident => "incident",
+            Self::PullRequest => "pull-request",
+            Self::Review => "review",
+            Self::Dependency => "dependency",
         }
     }
 
@@ -126,6 +143,9 @@ impl Subject {
             Self::Error => "error",
             Self::Issue => "new issue",
             Self::Incident => "incident",
+            Self::PullRequest => "pull request",
+            Self::Review => "review",
+            Self::Dependency => "dependency update",
         }
     }
 
@@ -139,6 +159,9 @@ impl Subject {
             Self::Error => "an error",
             Self::Issue => "a new issue",
             Self::Incident => "an incident",
+            Self::PullRequest => "a pull request",
+            Self::Review => "a review on a pull request",
+            Self::Dependency => "a dependency update or advisory",
         }
     }
 
@@ -150,7 +173,12 @@ impl Subject {
         match self {
             Self::Warning | Self::Flaky => Some(CI_REPORTER),
             Self::Container => Some("Alerts"),
-            Self::Error | Self::Issue | Self::Incident => None,
+            Self::Error
+            | Self::Issue
+            | Self::Incident
+            | Self::PullRequest
+            | Self::Review
+            | Self::Dependency => None,
         }
     }
 
@@ -178,7 +206,8 @@ impl Subject {
 
     /// What a report of this kind asks of whoever reads it (the user's table, 25 Nov 2026,
     /// settled through the coordinator): an error for a tool's error or incident, a warning
-    /// for a flaky test, a new warning in CI or a container, info for a new issue. A
+    /// for a flaky test, a new warning in CI or a container, info for a new issue, and for a
+    /// pull request, a review or a dependency update likewise. A
     /// report's event says it whoever sends it ([`crate::Event::level`]), and its wake's
     /// tone follows it ([`crate::woke::Woke::tone`]).
     #[must_use]
@@ -186,30 +215,36 @@ impl Subject {
         match self {
             Self::Error | Self::Incident => crate::Level::Error,
             Self::Warning | Self::Flaky | Self::Container => crate::Level::Warn,
-            Self::Issue => crate::Level::Info,
+            Self::Issue | Self::PullRequest | Self::Review | Self::Dependency => crate::Level::Info,
         }
     }
 
     /// Whether a report of this kind is said in `#ops`, where its role's items take it: all
     /// but a new issue, which goes to its role alone and its card in the agents' room (the
-    /// user: "info for issues as long as they are not posted in #ops").
+    /// user: "info for issues as long as they are not posted in #ops"), and what's info as an
+    /// issue is: a pull request, a review, a dependency update.
     #[must_use]
     pub const fn in_ops(self) -> bool {
-        !matches!(self, Self::Issue)
+        !matches!(
+            self,
+            Self::Issue | Self::PullRequest | Self::Review | Self::Dependency
+        )
     }
 
     /// How long an item of this kind stays open before its holder is reminded, in seconds:
     /// a warning's two hours, as nothing is broken yet; a flaky test's, a container's or an
     /// error's half an hour (the nudges of the workflows they replace); an incident's a quarter
-    /// of an hour, as someone was paged; an issue's a working day, as it's to be read, not
-    /// fixed at once.
+    /// of an hour, as someone was paged; an issue's, a review's or a dependency update's a
+    /// working day, as it's to be read, not fixed at once; a pull request's half a day, as its
+    /// author waits on it.
     #[must_use]
     pub const fn remind_after(self) -> u64 {
         match self {
             Self::Warning => 2 * 60 * 60,
             Self::Flaky | Self::Container | Self::Error => 30 * 60,
             Self::Incident => 15 * 60,
-            Self::Issue => 8 * 60 * 60,
+            Self::Issue | Self::Review | Self::Dependency => 8 * 60 * 60,
+            Self::PullRequest => 4 * 60 * 60,
         }
     }
 }
@@ -738,9 +773,14 @@ mod tests {
                 (Subject::Error, Level::Error),
                 (Subject::Issue, Level::Info),
                 (Subject::Incident, Level::Error),
+                (Subject::PullRequest, Level::Info),
+                (Subject::Review, Level::Info),
+                (Subject::Dependency, Level::Info),
             ]
         );
         assert!(!Subject::Issue.in_ops() && Subject::Error.in_ops());
+        assert!(!Subject::PullRequest.in_ops() && !Subject::Dependency.in_ops());
+        assert_eq!(Subject::named("pull-request"), Some(Subject::PullRequest));
         // Its event says it, whoever sends it.
         let report = JobReport::new("fixer", Subject::Flaky, "//a:b");
         assert_eq!(report.event().level(), Some(Level::Warn));
@@ -816,7 +856,7 @@ mod tests {
     fn the_kinds_and_a_trailer_are_said_once() {
         assert_eq!(
             kinds_said(),
-            "warning, flaky, container, error, issue or incident"
+            "warning, flaky, container, error, issue, incident, pull-request, review or dependency"
         );
         assert_eq!(fixes_trailer("3f2a1b9c"), "Fixes: report 3f2a1b9c");
         assert_eq!(

@@ -698,7 +698,7 @@ mod tests {
         let last = seat.unwrap().last.as_ref().unwrap();
         assert_eq!(last.session.title.as_deref(), Some("Fix master"));
         let (oncall, _) = standing.role("oncall").unwrap();
-        assert_eq!(oncall.reports, crate::job_report::Subject::ALL[3..]);
+        assert_eq!(oncall.reports, crate::job_report::Subject::ALL[3..6]);
         // And what zirc.dev is answered, the same.
         let shown: StandingShown = serde_json::from_value(answered_today()).unwrap();
         assert_eq!(
