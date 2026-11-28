@@ -77,6 +77,10 @@ pub struct Seen {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub asking: bool,
+    /// When it was last heard from, in seconds since the epoch: what it last said or took on,
+    /// as the reader's chat knows it. What the desks are ordered by ([`last_active`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<u64>,
 }
 
 /// What [`hot_desks`] is given: by zirc-chat, and by zirc.dev through zirc-media's wasm.
@@ -169,15 +173,31 @@ fn badge(seen: &Seen, taken: &[String]) -> Badge {
     }
 }
 
-/// The hot desks of the sessions `facts` says were seen, at its `now`.
+/// When `seen` was last active, at `now`, for ordering the desks (the user's choice, 28 Nov
+/// 2026: newest activity first, in every app): when it was last heard from, else when its
+/// watch closed, else now while one is open; never, for one with none of these.
+#[must_use]
+pub fn last_active(seen: &Seen, now: u64) -> u64 {
+    seen.active
+        .or(seen.away_since)
+        .unwrap_or(if seen.online { now } else { 0 })
+}
+
+/// The hot desks of the sessions `facts` says were seen, at its `now`: those in the office,
+/// then the rest folded, each the most recently active first, by name where that's the same.
 #[must_use]
 pub fn hot_desks(facts: &Facts) -> HotDesks {
     let (mut shown, mut folded): (Vec<&Seen>, Vec<&Seen>) = facts
         .seen
         .iter()
         .partition(|s| s.asking || in_office(s.online, s.away_since, facts.now));
-    shown.sort_by(|a, b| b.online.cmp(&a.online).then_with(|| a.name.cmp(&b.name)));
-    folded.sort_by(|a, b| a.name.cmp(&b.name));
+    let newest = |a: &&Seen, b: &&Seen| {
+        last_active(b, facts.now)
+            .cmp(&last_active(a, facts.now))
+            .then_with(|| a.name.cmp(&b.name))
+    };
+    shown.sort_by(newest);
+    folded.sort_by(newest);
     HotDesks {
         heading: HEADING.to_owned(),
         away: (!folded.is_empty()).then(|| away(folded.len())),
@@ -239,7 +259,7 @@ mod tests {
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
         assert_eq!(desks.heading, "Hot desks");
         assert_eq!(names(&desks.shown), ["gamma", "beta"]);
-        assert_eq!(names(&desks.folded), ["alpha", "delta", "zeta"]);
+        assert_eq!(names(&desks.folded), ["zeta", "alpha", "delta"]);
         assert_eq!(desks.away.as_deref(), Some("3 away"));
         assert_eq!(away(1), "1 away");
         let one = Facts {
@@ -258,6 +278,28 @@ mod tests {
             now,
         };
         assert_eq!(names(&hot_desks(&asking).shown), ["tls"]);
+    }
+
+    #[test]
+    fn the_desks_are_the_most_recently_active_first() {
+        let now = 100_000;
+        let desks = hot_desks(&Facts {
+            seen: vec![
+                Seen {
+                    active: Some(now - 600),
+                    ..seen("quiet", true, None)
+                },
+                Seen {
+                    active: Some(now - 5),
+                    ..seen("busy", true, None)
+                },
+                seen("left", false, Some(now - 60)),
+            ],
+            taken: Vec::new(),
+            now,
+        });
+        let names: Vec<_> = desks.shown.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!(names, ["busy", "left", "quiet"]);
     }
 
     #[test]

@@ -848,6 +848,7 @@ impl Chat {
                 if let Some(asked) = asking {
                     questions.insert(key.clone(), (asked, self.session_label(&session)));
                 }
+                let active = self.last_active(&nick, &session);
                 zirc_proto::hot_desks::Seen {
                     key,
                     session: session.clone(),
@@ -859,6 +860,7 @@ impl Chat {
                     online,
                     away_since,
                     asking: asking.is_some(),
+                    active,
                 }
             })
             .collect();
@@ -890,6 +892,14 @@ impl Chat {
                 .collect()
         };
         (drawn(desks.shown), desks.away, drawn(desks.folded))
+    }
+
+    /// When session `session` on machine `nick` last said or took on something, as its row
+    /// has it, in seconds since the epoch: what the hot desks are ordered by.
+    fn last_active(&self, nick: &str, session: &str) -> Option<u64> {
+        self.last_said(&super::agent_channel(nick, session))
+            .max(self.claim(nick, session).map(|(_, at)| at))
+            .and_then(|at| u64::try_from(at.timestamp()).ok())
     }
 
     /// Whether the session at hot desk `desk` is paused by its person.
