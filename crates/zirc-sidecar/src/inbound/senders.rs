@@ -12,13 +12,13 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 use zirc_proto::inbound::{MAX_MESSAGE, Signs, Tool};
-use zirc_proto::role_report::{RoleReport, Subject};
+use zirc_proto::job_report::{JobReport, Subject};
 
 /// What a post comes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Read {
     /// Something to report to the role: a new error, issue or incident.
-    Report(RoleReport),
+    Report(JobReport),
     /// The tool says what it reported is resolved there: its item, of `kind` and `key`,
     /// closes.
     Resolved {
@@ -178,13 +178,13 @@ struct Known {
 /// A report from `tool` to `role` of `kind` about `key`, with what's `known` of it: a link
 /// only to an `https://` address.
 fn report(role: &str, tool: Tool, kind: Subject, key: &str, known: Known) -> Read {
-    Read::Report(RoleReport {
+    Read::Report(JobReport {
         summary: known.summary,
         details: known.details,
         reference: known.reference,
         link: known.link.filter(|link| link.starts_with("https://")),
         tool: Some(tool),
-        ..RoleReport::new(role, kind, key)
+        ..JobReport::new(role, kind, key)
     })
 }
 
@@ -426,7 +426,7 @@ mod tests {
         zirc_proto::sign_hex(secret, body)
     }
 
-    fn reported(result: Result<(Tool, Read), Refused>) -> RoleReport {
+    fn reported(result: Result<(Tool, Read), Refused>) -> JobReport {
         match result {
             Ok((_, Read::Report(report))) => report,
             other => panic!("not a report: {other:?}"),

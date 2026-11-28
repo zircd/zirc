@@ -73,7 +73,7 @@ pub struct Definition {
     /// How many seats it has: [`SEATS`].
     #[serde(default = "one_seat")]
     pub seats: u8,
-    /// The kinds of report it takes ([`crate::role_report::Subject`]), as its admins chose
+    /// The kinds of report it takes ([`crate::job_report::Subject`]), as its admins chose
     /// them on zirc.dev's Roles tab. A kind this reader doesn't know is left out
     /// ([`crate::lenient`]), as it couldn't take one.
     #[serde(
@@ -81,9 +81,9 @@ pub struct Definition {
         skip_serializing_if = "Vec::is_empty",
         with = "crate::lenient::known_ones"
     )]
-    #[ts(as = "Vec<crate::role_report::Subject>")]
-    #[schemars(with = "Vec<crate::role_report::Subject>")]
-    pub reports: Vec<crate::role_report::Subject>,
+    #[ts(as = "Vec<crate::job_report::Subject>")]
+    #[schemars(with = "Vec<crate::job_report::Subject>")]
+    pub reports: Vec<crate::job_report::Subject>,
     /// The picture its admins picked for it, one of [`crate::characters::CHARACTERS`] or [`crate::AGENT_AVATARS`]; without one,
     /// the one its name tells ([`Definition::picture`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -377,7 +377,7 @@ pub struct StandingShown {
     /// The coworkers and jobs the roles are ([`Standing::staff`]).
     #[serde(default)]
     pub staff: crate::coworkers::Staff,
-    /// When the server last heard each of [`crate::role_report::Subject::reporters`], for
+    /// When the server last heard each of [`crate::job_report::Subject::reporters`], for
     /// every role that takes its kinds. Empty from a server older than it.
     #[serde(default)]
     pub reporters: Vec<crate::inbound::HeardReporter>,
@@ -698,7 +698,7 @@ mod tests {
         let last = seat.unwrap().last.as_ref().unwrap();
         assert_eq!(last.session.title.as_deref(), Some("Fix master"));
         let (oncall, _) = standing.role("oncall").unwrap();
-        assert_eq!(oncall.reports, crate::role_report::Subject::ALL[3..]);
+        assert_eq!(oncall.reports, crate::job_report::Subject::ALL[3..]);
         // And what zirc.dev is answered, the same.
         let shown: StandingShown = serde_json::from_value(answered_today()).unwrap();
         assert_eq!(
@@ -733,8 +733,8 @@ mod tests {
         assert_eq!(
             fixer.reports,
             [
-                crate::role_report::Subject::Warning,
-                crate::role_report::Subject::Flaky
+                crate::job_report::Subject::Warning,
+                crate::job_report::Subject::Flaky
             ]
         );
         assert_eq!(fixer.wakes_on(), ["master is broken", WAKES_ON_MESSAGE]);

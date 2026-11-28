@@ -794,16 +794,16 @@ mod tests {
     /// reminders of it, then saying, from the fixer's nick, what it's doing about it.
     fn fixer_on_a_pod() -> Chat {
         use zirc_proto::incident::Outcome;
-        use zirc_proto::role_report::{OpenItem, RoleReport, Subject};
+        use zirc_proto::job_report::{JobReport, OpenItem, Subject};
         use zirc_proto::woke::Woke;
         let mut chat = with_fixer();
         let host = zirc_proto::names::machine_host("henrik");
         feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
         cc1_takes_the_fixer(&mut chat, "08:00:00");
         let item = OpenItem::opened(
-            RoleReport {
+            JobReport {
                 summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
-                ..RoleReport::new("fixer", Subject::Container, "web/web")
+                ..JobReport::new("fixer", Subject::Container, "web/web")
             },
             0,
         );
@@ -985,13 +985,13 @@ mod tests {
     #[test]
     fn a_tools_report_is_the_roles_card_in_the_room_naming_the_tool() {
         use zirc_proto::inbound::{Tool, card_event};
-        use zirc_proto::role_report::{OpenItem, RoleReport, Subject};
+        use zirc_proto::job_report::{JobReport, OpenItem, Subject};
         let mut chat = with_fixer();
-        let report = RoleReport {
+        let report = JobReport {
             tool: Some(Tool::Sentry),
             summary: "TypeError in web: Cannot read properties of undefined".into(),
             link: Some("https://zirc.sentry.io/issues/7/".into()),
-            ..RoleReport::new("fixer", Subject::Error, "sentry:7")
+            ..JobReport::new("fixer", Subject::Error, "sentry:7")
         };
         let item = OpenItem::opened(report, 0);
         from_fixer(&mut chat, "#api", "10:00:00", &card_event(&item, true));

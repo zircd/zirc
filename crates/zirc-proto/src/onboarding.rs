@@ -923,7 +923,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::coworkers::{Coworker, Job};
-    use crate::role_report::Subject;
+    use crate::job_report::Subject;
     use serde_json::json;
 
     #[test]

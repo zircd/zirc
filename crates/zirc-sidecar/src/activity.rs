@@ -258,7 +258,7 @@ pub fn firsts(connection: &Connection) -> rusqlite::Result<Vec<zirc_proto::onboa
     Ok(kept)
 }
 
-/// When the organisation last heard each of [`zirc_proto::role_report::Subject::reporters`],
+/// When the organisation last heard each of [`zirc_proto::job_report::Subject::reporters`],
 /// in unix seconds, whichever role it reported to: CI by anything only it says
 /// ([`zirc_proto::ci::only_cis`], kept as words from anyone else), and each by a report of a
 /// kind it finds. One never heard, or no longer in the history, isn't listed.
@@ -269,7 +269,7 @@ pub fn firsts(connection: &Connection) -> rusqlite::Result<Vec<zirc_proto::onboa
 pub fn reporters_heard(
     connection: &Connection,
 ) -> rusqlite::Result<std::collections::BTreeMap<&'static str, u64>> {
-    use zirc_proto::role_report::{CI_REPORTER, Subject};
+    use zirc_proto::job_report::{CI_REPORTER, Subject};
     let mut heard = std::collections::BTreeMap::new();
     let mut note = |reporter: &'static str, nanotime: i64| {
         let at = u64::try_from(nanotime / 1_000_000_000).unwrap_or_default();
@@ -288,7 +288,7 @@ pub fn reporters_heard(
         "SELECT json_extract(data, '$.kind'), max(nanotime) FROM rows
          WHERE kind = ?1 AND data IS NOT NULL GROUP BY 1",
     )?;
-    let found = reports.query_map([zirc_proto::role_report::KIND], |row| {
+    let found = reports.query_map([zirc_proto::job_report::KIND], |row| {
         Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?))
     })?;
     for each in found {
@@ -465,7 +465,7 @@ pub fn metadata(message: &Message) -> Option<Value> {
                 zirc_proto::state::KIND => &["name", "level", "owner"],
                 // A report to a role: to which, and of what kind, for when each reporter was
                 // last heard ([`reporters_heard`]), never what it says.
-                zirc_proto::role_report::KIND => &["role", "kind"],
+                zirc_proto::job_report::KIND => &["role", "kind"],
                 zirc_proto::LEASE_KIND => &["name", "action", "session", "until"],
                 // A question to a person: which one, where it stands and whether a yes can
                 // be undone ([`zirc_proto::request::Request`]), never the question.
@@ -1564,7 +1564,7 @@ mod tests {
 
     #[test]
     fn hears_ci_by_what_only_it_says_and_each_reporter_by_its_reports_to_any_role() {
-        use zirc_proto::role_report::{RoleReport, Subject};
+        use zirc_proto::job_report::{JobReport, Subject};
         let dir = tempfile::tempdir().unwrap();
         let path = history(dir.path());
         let mut store = open(&path_for(&path)).unwrap();
@@ -1602,7 +1602,7 @@ mod tests {
             "ada-mbp",
             &zirc(&landing),
         );
-        let container = RoleReport::new("fixer", Subject::Container, "web/web");
+        let container = JobReport::new("fixer", Subject::Container, "web/web");
         let report = Message::new("alerts", container.event());
         add(
             &path,

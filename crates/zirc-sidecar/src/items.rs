@@ -1,4 +1,4 @@
-//! Roles' open items ([`zirc_proto::role_report`]): one per role, kind and key, from the
+//! Roles' open items ([`zirc_proto::job_report`]): one per role, kind and key, from the
 //! reports said in `#ops`, kept until a landing that names it passes or its holder says it's
 //! done or baselined.
 //!
@@ -10,7 +10,7 @@
 //!
 //! A new item wakes the role's holder; while no one holds the role the wake waits for the
 //! next. One left open past its kind's time is said again
-//! ([`zirc_proto::role_report::OpenItem::remind_at`]). Whom a role is held by, and how a wake
+//! ([`zirc_proto::job_report::OpenItem::remind_at`]). Whom a role is held by, and how a wake
 //! reaches them, is the roles' ([`Wake`] is what's handed on).
 
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 use zirc_proto::ci::{self, LANDING_KIND};
-use zirc_proto::role_report::{self, Closing, End, OpenItem, OpenItems, RoleReport};
+use zirc_proto::job_report::{self, Closing, End, JobReport, OpenItem, OpenItems};
 use zirc_proto::{Event, Message};
 
 use crate::exporter::{self, Opened};
@@ -64,7 +64,7 @@ impl Wake {
         }
     }
 
-    /// What the holder's watch shows of it ([`zirc_proto::role_report::OpenItem::told`]).
+    /// What the holder's watch shows of it ([`zirc_proto::job_report::OpenItem::told`]).
     #[must_use]
     pub fn text(&self) -> String {
         self.item.told(self.reminder)
@@ -175,7 +175,7 @@ impl Items {
         now: u64,
     ) -> bool {
         let ops = channel.eq_ignore_ascii_case(zirc_proto::state::CHANNEL);
-        if ops && let Some(mut report) = RoleReport::of(&message.event) {
+        if ops && let Some(mut report) = JobReport::of(&message.event) {
             // One that names no repository is about the one its line was said for.
             if report.repository.is_none() {
                 report.repository.clone_from(&message.repo);
@@ -226,7 +226,7 @@ impl Items {
             && data.state() == Some(zirc_proto::card::State::Passed)
             && !data.tried
         {
-            let ids = role_report::fixed_by(&data.fixes);
+            let ids = job_report::fixed_by(&data.fixes);
             let mut roles: Vec<String> = self
                 .items
                 .iter()
@@ -266,7 +266,7 @@ impl Items {
 
     /// Takes `report` in at `now`: it opens an item, or counts again on the open one. Says
     /// whether anything changed: nothing, for one that isn't a report.
-    pub fn take(&mut self, report: RoleReport, now: u64) -> bool {
+    pub fn take(&mut self, report: JobReport, now: u64) -> bool {
         let Ok(report) = report.checked() else {
             return false;
         };
@@ -385,12 +385,12 @@ pub fn kept(history: &Path) -> Items {
 }
 
 /// Keeps the items beside the history at `history` until the process ends, with what comes
-/// to a role `direct`ly, never said in `#ops` (a new issue, [`zirc_proto::role_report::Subject::in_ops`]): every
+/// to a role `direct`ly, never said in `#ops` (a new issue, [`zirc_proto::job_report::Subject::in_ops`]): every
 /// [`EVERY`], what's new in the history, then what's due, each wake handed to `wake`, what
 /// landings closed to `closed`, and each item closed, however, to `ended` (role, id).
 pub async fn keep_items<W, C, E>(
     history: PathBuf,
-    mut direct: tokio::sync::mpsc::UnboundedReceiver<RoleReport>,
+    mut direct: tokio::sync::mpsc::UnboundedReceiver<JobReport>,
     wake: W,
     closed: C,
     ended: E,
@@ -460,7 +460,7 @@ pub async fn keep_items<W, C, E>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zirc_proto::role_report::Subject;
+    use zirc_proto::job_report::Subject;
 
     fn said(event: Event) -> Message {
         Message::new("cc-1", event)
@@ -468,9 +468,9 @@ mod tests {
 
     fn flaky(test: &str) -> Message {
         said(
-            RoleReport {
+            JobReport {
                 build: Some("612".into()),
-                ..RoleReport::new("fixer", Subject::Flaky, test)
+                ..JobReport::new("fixer", Subject::Flaky, test)
             }
             .event(),
         )

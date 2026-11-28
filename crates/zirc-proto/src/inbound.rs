@@ -3,7 +3,7 @@
 //! organisation's own server, so what a tool posts never passes zirc.dev.
 //!
 //! What the known tools post ([`Tool`]: Sentry's errors, GitHub's and Linear's new issues,
-//! `PagerDuty`'s incidents) becomes a typed report ([`crate::role_report`]), one open item per
+//! `PagerDuty`'s incidents) becomes a typed report ([`crate::job_report`]), one open item per
 //! upstream issue, so 40 events wake the role once. Anything else arrives as a plain message
 //! to the role, as it was sent ([`crate::woke::What::Webhook`]).
 //!
@@ -19,7 +19,7 @@ use ts_rs::TS;
 
 use crate::Event;
 use crate::card::{self, Card};
-use crate::role_report::{OpenItem, RoleReport, Subject};
+use crate::job_report::{JobReport, OpenItem, Subject};
 
 /// The sidecar's account endpoint for when a role last heard each tool ([`Heard`]): `GET
 /// /v1/roles/<role>/heard`.
@@ -421,7 +421,7 @@ pub const ONE_OPEN_ITEM: &str = "one open item";
 /// What a wake says of a tool's report: `Sentry: TypeError in web · 37 events, one open
 /// item`, `still open: …` for a reminder.
 #[must_use]
-pub fn woke_words(report: &RoleReport, events: u32, reminder: bool) -> String {
+pub fn woke_words(report: &JobReport, events: u32, reminder: bool) -> String {
     let still = if reminder { "still open: " } else { "" };
     format!(
         "{still}{} · {}, {ONE_OPEN_ITEM}",
@@ -439,7 +439,7 @@ pub fn webhook_words(excerpt: &str) -> String {
 /// What a role's card in the agents' room heads a tool's report with: `Sentry · woke
 /// on-call`, `GitHub issue #412 · desk empty`.
 #[must_use]
-pub fn card_head(report: &RoleReport, held: bool) -> String {
+pub fn card_head(report: &JobReport, held: bool) -> String {
     let source = report
         .tool
         .unwrap_or(Tool::Other)
@@ -513,7 +513,7 @@ pub fn card_event(item: &OpenItem, held: bool) -> Event {
     let mut data = serde_json::to_value(report).expect("a report serialises");
     data[card::KEY] = serde_json::to_value(card(item, held)).expect("a card serialises");
     Event::Custom {
-        kind: crate::role_report::KIND.to_owned(),
+        kind: crate::job_report::KIND.to_owned(),
         data,
         text: format!("{}: {}", card_head(report, held), report.summary),
     }
@@ -540,7 +540,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
                 .join(", ")
         ),
         format!(
-            "const INBOUND_TOOLS: readonly {{ id: InboundTool; name: string; sends: string; wakesOn: string; openIn: string; subject: RoleReportSubject | null; signs: InboundSigns | null }}[] = [{}];",
+            "const INBOUND_TOOLS: readonly {{ id: InboundTool; name: string; sends: string; wakesOn: string; openIn: string; subject: JobReportSubject | null; signs: InboundSigns | null }}[] = [{}];",
             Tool::ALL
                 .iter()
                 .map(|tool| format!(
@@ -563,13 +563,13 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn sentry() -> RoleReport {
-        RoleReport {
+    fn sentry() -> JobReport {
+        JobReport {
             tool: Some(Tool::Sentry),
             summary: "TypeError in web, reading 'slug' of undefined".into(),
             details: Some("web/src/app/orgs/[slug]/page.tsx:41".into()),
             link: Some("https://zirc.sentry.io/issues/7/".into()),
-            ..RoleReport::new("oncall", Subject::Error, "sentry:7")
+            ..JobReport::new("oncall", Subject::Error, "sentry:7")
         }
     }
 
@@ -631,12 +631,12 @@ mod tests {
         );
         assert_eq!(held.links[0].label, "Open in Sentry");
         let issue = OpenItem::opened(
-            RoleReport {
+            JobReport {
                 tool: Some(Tool::Github),
                 reference: Some("#412".into()),
                 summary: "Reconnect drops history on iPad after sleep".into(),
                 details: Some("opened by a customer".into()),
-                ..RoleReport::new("triage", Subject::Issue, "github:zircd/monorepo#412")
+                ..JobReport::new("triage", Subject::Issue, "github:zircd/monorepo#412")
             },
             0,
         );
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(vacant.fields[0].value, "`zirc desk take triage`");
         // The card's event reads back as its report, and isn't a wake.
         let event = card_event(&issue, false);
-        assert_eq!(RoleReport::of(&event), Some(issue.report));
+        assert_eq!(JobReport::of(&event), Some(issue.report));
     }
 
     #[test]

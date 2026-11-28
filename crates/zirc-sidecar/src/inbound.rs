@@ -35,7 +35,7 @@ use axum::routing::post;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use zirc_proto::inbound::{A_MINUTE, Heard, HeardState, HeardTool, MAX_BODY, Tool};
-use zirc_proto::role_report::{Closing, End, item_id};
+use zirc_proto::job_report::{Closing, End, item_id};
 use zirc_proto::woke::Woke;
 
 use crate::coworkers::Coworkers;
@@ -168,8 +168,8 @@ pub struct Inbound {
     /// When each tool was heard.
     pub store: Store,
     /// Where a report that's never said in `#ops` goes straight to its role's items (a new
-    /// issue, [`zirc_proto::role_report::Subject::in_ops`]).
-    pub items: tokio::sync::mpsc::UnboundedSender<zirc_proto::role_report::RoleReport>,
+    /// issue, [`zirc_proto::job_report::Subject::in_ops`]).
+    pub items: tokio::sync::mpsc::UnboundedSender<zirc_proto::job_report::JobReport>,
 }
 
 /// The endpoint's route, `POST /in/{role}/{secret}`, its bodies held to [`MAX_BODY`].
@@ -549,12 +549,12 @@ mod tests {
         assert_eq!(outs[0].to, "#ops");
         // An error, said so by the sender (the user's table).
         assert_eq!(outs[0].message.level, Some(zirc_proto::Level::Error));
-        let report = zirc_proto::role_report::RoleReport::of(&outs[0].message.event).unwrap();
+        let report = zirc_proto::job_report::JobReport::of(&outs[0].message.event).unwrap();
         assert_eq!(report.tool, Some(Tool::Sentry));
         // Its items open one and wake the role, which nobody holds: its card says it waits.
         let wake = crate::items::Wake {
             role: "oncall".into(),
-            item: zirc_proto::role_report::OpenItem::opened(report, 0),
+            item: zirc_proto::job_report::OpenItem::opened(report, 0),
             reminder: false,
             quiet: false,
         };
@@ -591,7 +591,7 @@ mod tests {
         );
         assert!(said.try_recv().is_err(), "nothing said in #ops");
         let report = direct.try_recv().unwrap();
-        assert_eq!(report.kind, zirc_proto::role_report::Subject::Issue);
+        assert_eq!(report.kind, zirc_proto::job_report::Subject::Issue);
     }
 
     #[test]
@@ -611,7 +611,7 @@ mod tests {
             closing.id,
             item_id(
                 "oncall",
-                zirc_proto::role_report::Subject::Error,
+                zirc_proto::job_report::Subject::Error,
                 "sentry:4821007"
             )
         );

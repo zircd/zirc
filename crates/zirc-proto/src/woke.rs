@@ -111,7 +111,7 @@ pub enum What {
     Committed,
     /// A post in a topic it joined, or that names its files.
     Posted,
-    /// Something was reported to the role it holds ([`crate::role_report`]), or an item of
+    /// Something was reported to the role it holds ([`crate::job_report`]), or an item of
     /// it is still open ([`Woke::reminder`]).
     Reported,
     /// A tool zirc doesn't know posted to the role's address ([`crate::inbound`]): what it
@@ -223,7 +223,7 @@ pub struct Woke {
     /// with it, `main-fix woke as fixer: master is broken`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// For a report: the item it opened ([`crate::role_report::OpenItem::id`]) and what was
+    /// For a report: the item it opened ([`crate::job_report::OpenItem::id`]) and what was
     /// reported, which its line says, as CI's build is. One of a kind this reader doesn't
     /// know is none, and the wake still wakes.
     #[serde(
@@ -259,7 +259,7 @@ pub struct Reported {
     /// The item's id.
     pub id: String,
     /// What was reported.
-    pub report: crate::role_report::RoleReport,
+    pub report: crate::job_report::JobReport,
     /// Whether it's a reminder of an item still open.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reminder: bool,
@@ -326,7 +326,7 @@ impl Woke {
 
     /// A wake for an item reported to `role`: new, or a reminder of one still open.
     #[must_use]
-    pub fn reported(item: &crate::role_report::OpenItem, reminder: bool) -> Self {
+    pub fn reported(item: &crate::job_report::OpenItem, reminder: bool) -> Self {
         Self {
             role: Some(item.report.role.clone()),
             build: item.report.build.clone(),
@@ -1012,15 +1012,15 @@ mod tests {
 
     #[test]
     fn a_report_says_what_was_reported_and_its_item() {
-        let report = crate::role_report::RoleReport {
+        let report = crate::job_report::JobReport {
             build: Some("612".into()),
-            ..crate::role_report::RoleReport::new(
+            ..crate::job_report::JobReport::new(
                 "fixer",
-                crate::role_report::Subject::Warning,
+                crate::job_report::Subject::Warning,
                 "unused import",
             )
         };
-        let item = crate::role_report::OpenItem::opened(report, 0);
+        let item = crate::job_report::OpenItem::opened(report, 0);
         let woke = Woke::reported(&item, false);
         // Who found what, then the build; never its id, which only the holder's own watch
         // shows (the user's choice, 25 Nov 2026).

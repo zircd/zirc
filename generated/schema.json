@@ -108,7 +108,7 @@
       ],
       "description": "How it stands."
     },
-    "RoleReport": {
+    "JobReport": {
       "type": "object",
       "properties": {
         "role": {
@@ -2282,7 +2282,7 @@
               "type": "null"
             }
           ],
-          "description": "For a report: the item it opened ([`crate::role_report::OpenItem::id`]) and what was\nreported, which its line says, as CI's build is. One of a kind this reader doesn't\nknow is none, and the wake still wakes."
+          "description": "For a report: the item it opened ([`crate::job_report::OpenItem::id`]) and what was\nreported, which its line says, as CI's build is. One of a kind this reader doesn't\nknow is none, and the wake still wakes."
         },
         "closed": {
           "type": "integer",
@@ -2405,7 +2405,7 @@
         {
           "type": "string",
           "const": "reported",
-          "description": "Something was reported to the role it holds ([`crate::role_report`]), or an item of\nit is still open ([`Woke::reminder`])."
+          "description": "Something was reported to the role it holds ([`crate::job_report`]), or an item of\nit is still open ([`Woke::reminder`])."
         },
         {
           "type": "string",
@@ -2493,7 +2493,7 @@
           "description": "The item's id."
         },
         "report": {
-          "$ref": "#/$defs/RoleReport",
+          "$ref": "#/$defs/JobReport",
           "description": "What was reported."
         },
         "reminder": {
@@ -3133,7 +3133,7 @@
           "items": {
             "$ref": "#/$defs/Subject"
           },
-          "description": "The kinds of report it takes ([`crate::role_report::Subject`]), as its admins chose\nthem on zirc.dev's Roles tab. A kind this reader doesn't know is left out\n([`crate::lenient`]), as it couldn't take one."
+          "description": "The kinds of report it takes ([`crate::job_report::Subject`]), as its admins chose\nthem on zirc.dev's Roles tab. A kind this reader doesn't know is left out\n([`crate::lenient`]), as it couldn't take one."
         },
         "picture": {
           "type": [
@@ -4273,7 +4273,7 @@
               "description": "Who's reporting: an agent session, a person, or a script."
             },
             "report": {
-              "$ref": "#/$defs/RoleReport",
+              "$ref": "#/$defs/JobReport",
               "description": "The report."
             }
           },
@@ -4283,7 +4283,7 @@
             "session",
             "report"
           ],
-          "description": "Report something to a role ([`zirc_proto::role_report`]), in the organisation's\n`#ops`, where the tenant's sidecar keeps one open item per kind and key and wakes the\nrole's holder for a new one. Answered with [`Response::Channel`].",
+          "description": "Report something to a role ([`zirc_proto::job_report`]), in the organisation's\n`#ops`, where the tenant's sidecar keeps one open item per kind and key and wakes the\nrole's holder for a new one. Answered with [`Response::Channel`].",
           "title": "ReportRequest"
         },
         {
@@ -4312,7 +4312,7 @@
             "session",
             "closing"
           ],
-          "description": "Say a role's open item is done or baselined ([`zirc_proto::role_report::Closing`]),\nin `#ops`. Answered with [`Response::Channel`].",
+          "description": "Say a role's open item is done or baselined ([`zirc_proto::job_report::Closing`]),\nin `#ops`. Answered with [`Response::Channel`].",
           "title": "CloseReportRequest"
         },
         {

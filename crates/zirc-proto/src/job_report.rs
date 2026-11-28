@@ -1,6 +1,6 @@
 //! Reports: how work reaches a role (step 2, the user's choices of 24 Nov 2026). Something
 //! that needs a role's holder, such as a new warning in CI's logs, a flaky test or a
-//! container restarting, is said once as a typed report ([`RoleReport`], an
+//! container restarting, is said once as a typed report ([`JobReport`], an
 //! [`Event::Custom`] of [`KIND`] in the organisation's `#ops`), by `zirc report <role>`, by CI
 //! through zirc.dev (`ops/say.sh report`), or by the alert bridge.
 //!
@@ -13,7 +13,7 @@
 //! <role> --done`). zirc.dev's Roles tab reads the open ones and those closed today from the
 //! sidecar ([`ITEMS_PATH`], [`OpenItems`]).
 //!
-//! Every word a wake or a card says of a report is decided here ([`RoleReport::words`]), so
+//! Every word a wake or a card says of a report is decided here ([`JobReport::words`]), so
 //! no app or script types its own.
 
 use schemars::JsonSchema;
@@ -67,7 +67,7 @@ pub const CI_REPORTER: &str = "CI";
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-#[ts(rename = "RoleReportSubject")]
+#[ts(rename = "JobReportSubject")]
 pub enum Subject {
     /// A new warning or deprecation notice in CI's logs: its key is the warning's line, as
     /// `ops/lib.sh`'s `warnings` prints it.
@@ -216,7 +216,7 @@ impl Subject {
 
 /// A report to a role: what an [`Event::Custom`] of [`KIND`] carries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-pub struct RoleReport {
+pub struct JobReport {
     /// The job it's for, such as `fixer`: whoever holds that job takes it
     /// ([`crate::coworkers::Staff::takers`]). Named `role` since a role was its own job.
     pub role: String,
@@ -265,7 +265,7 @@ pub enum Refused {
     Key,
 }
 
-impl RoleReport {
+impl JobReport {
     /// A report to `role` of `kind` about `key`, its summary the key.
     #[must_use]
     pub fn new(role: &str, kind: Subject, key: &str) -> Self {
@@ -311,7 +311,7 @@ impl RoleReport {
         }
     }
 
-    /// Itself tidied ([`RoleReport::tidied`]), if it may be sent.
+    /// Itself tidied ([`JobReport::tidied`]), if it may be sent.
     ///
     /// # Errors
     ///
@@ -458,7 +458,7 @@ pub fn fixed_by(fixes: &[String]) -> Vec<String> {
 /// How an item ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
-#[ts(rename = "RoleReportEnd")]
+#[ts(rename = "JobReportEnd")]
 pub enum End {
     /// A landing that names it passed.
     Landed,
@@ -490,7 +490,7 @@ impl End {
 /// The holder says an item is done or baselined: what an [`Event::Custom`] of
 /// [`CLOSED_KIND`] carries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(rename = "RoleReportClosing")]
+#[ts(rename = "JobReportClosing")]
 pub struct Closing {
     /// The role it's for.
     pub role: String,
@@ -543,8 +543,8 @@ pub struct OpenItem {
     /// Its id ([`item_id`]).
     pub id: String,
     /// The first report of it; later ones only count.
-    pub report: RoleReport,
-    /// What the dashboard's card says of it ([`RoleReport::words`]), so no app words its own.
+    pub report: JobReport,
+    /// What the dashboard's card says of it ([`JobReport::words`]), so no app words its own.
     #[serde(default)]
     pub words: String,
     /// When it was first reported, in unix seconds.
@@ -584,7 +584,7 @@ pub struct OpenItem {
 impl OpenItem {
     /// An item opened by `report` at `now`.
     #[must_use]
-    pub fn opened(report: RoleReport, now: u64) -> Self {
+    pub fn opened(report: JobReport, now: u64) -> Self {
         Self {
             id: report.id(),
             words: report.words(),
@@ -685,7 +685,7 @@ pub fn closed_words(closed: &[OpenItem]) -> String {
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
         Subject::decl(config),
-        RoleReport::decl(config),
+        JobReport::decl(config),
         End::decl(config),
         Closing::decl(config),
         OpenItem::decl(config),
@@ -693,7 +693,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const ROLE_ITEMS_PATH = {ITEMS_PATH:?};"),
         format!("const ROLE_ITEM_NUDGED = {NUDGED:?};"),
         format!(
-            "const ROLE_REPORT_SUBJECTS: readonly {{ id: RoleReportSubject; phrase: string; label: string; reporter: string | null }}[] = [{}];",
+            "const JOB_REPORT_SUBJECTS: readonly {{ id: JobReportSubject; phrase: string; label: string; reporter: string | null }}[] = [{}];",
             Subject::ALL
                 .iter()
                 .map(|kind| format!(
@@ -714,11 +714,11 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn warning() -> RoleReport {
-        RoleReport {
+    fn warning() -> JobReport {
+        JobReport {
             build: Some("612".into()),
             link: Some("https://ci/612".into()),
-            ..RoleReport::new("fixer", Subject::Warning, "warning: unused import `N`")
+            ..JobReport::new("fixer", Subject::Warning, "warning: unused import `N`")
         }
     }
 
@@ -742,7 +742,7 @@ mod tests {
         );
         assert!(!Subject::Issue.in_ops() && Subject::Error.in_ops());
         // Its event says it, whoever sends it.
-        let report = RoleReport::new("fixer", Subject::Flaky, "//a:b");
+        let report = JobReport::new("fixer", Subject::Flaky, "//a:b");
         assert_eq!(report.event().level(), Some(Level::Warn));
         let closing = Closing {
             role: "fixer".into(),
@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn a_report_reads_back_from_its_event() {
         let report = warning();
-        assert_eq!(RoleReport::of(&report.event()), Some(report));
+        assert_eq!(JobReport::of(&report.event()), Some(report));
     }
 
     #[test]
@@ -791,23 +791,23 @@ mod tests {
             data: serde_json::json!({"role": "fixer", "kind": "disk-full", "key": "/data", "summary": ""}),
             text: String::new(),
         };
-        assert_eq!(RoleReport::of(&event), None);
+        assert_eq!(JobReport::of(&event), None);
         assert_eq!(Subject::named("flaky"), Some(Subject::Flaky));
     }
 
     #[test]
     fn a_report_is_one_line_cut_short_and_needs_a_role_and_key() {
         let long = "x ".repeat(400);
-        let report = RoleReport::new("Fixer", Subject::Flaky, &long);
+        let report = JobReport::new("Fixer", Subject::Flaky, &long);
         assert_eq!(report.role, "fixer");
         assert_eq!(report.key.chars().count(), KEY_MAX);
         assert!(report.key.ends_with('…'));
         assert_eq!(
-            RoleReport::new("", Subject::Flaky, "a").checked(),
+            JobReport::new("", Subject::Flaky, "a").checked(),
             Err(Refused::Role(crate::names::role_problem("").unwrap()))
         );
         assert_eq!(
-            RoleReport::new("fixer", Subject::Flaky, " ").checked(),
+            JobReport::new("fixer", Subject::Flaky, " ").checked(),
             Err(Refused::Key)
         );
     }
@@ -842,7 +842,7 @@ mod tests {
         assert_eq!(item.remind_at(), 1_000 + 2 * 3600);
         item.reminded = 1;
         assert_eq!(item.remind_at(), 1_000 + 4 * 3600);
-        let flaky = OpenItem::opened(RoleReport::new("fixer", Subject::Flaky, "//a:b"), 0);
+        let flaky = OpenItem::opened(JobReport::new("fixer", Subject::Flaky, "//a:b"), 0);
         assert_eq!(flaky.remind_at(), 30 * 60);
     }
 

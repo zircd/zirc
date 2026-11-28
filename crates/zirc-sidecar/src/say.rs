@@ -167,8 +167,8 @@ impl Say {
             _ => data,
         };
         // A report to a role is said as zirc words it, whatever text CI sent with it.
-        let event = if self.kind == zirc_proto::role_report::KIND {
-            serde_json::from_value::<zirc_proto::role_report::RoleReport>(data)
+        let event = if self.kind == zirc_proto::job_report::KIND {
+            serde_json::from_value::<zirc_proto::job_report::JobReport>(data)
                 .map_err(|e| format!("the report: {e}"))?
                 .checked()
                 .map_err(|e| format!("the report: {e}"))?
@@ -409,10 +409,10 @@ mod tests {
     fn cis_report_to_a_role_is_worded_by_zirc() {
         let data = json!({"role": "fixer", "kind": "flaky", "key": "//web:e2e", "summary": "",
                           "build": "612", "pipeline": "monorepo"});
-        let message = ci(zirc_proto::role_report::KIND, "anything", data)
+        let message = ci(zirc_proto::job_report::KIND, "anything", data)
             .message()
             .unwrap();
-        let report = zirc_proto::role_report::RoleReport::of(&message.event).unwrap();
+        let report = zirc_proto::job_report::JobReport::of(&message.event).unwrap();
         assert_eq!(report.build.as_deref(), Some("612"));
         let Event::Custom { text, .. } = &message.event else {
             unreachable!()
@@ -423,7 +423,7 @@ mod tests {
         );
         let unkeyed = json!({"role": "fixer", "kind": "flaky", "key": "", "summary": ""});
         assert!(
-            ci(zirc_proto::role_report::KIND, "x", unkeyed)
+            ci(zirc_proto::job_report::KIND, "x", unkeyed)
                 .message()
                 .is_err()
         );

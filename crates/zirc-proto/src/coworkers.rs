@@ -31,7 +31,7 @@ use ts_rs::TS;
 use std::collections::BTreeSet;
 
 use crate::inbound::Tool;
-use crate::role_report::Subject;
+use crate::job_report::Subject;
 use crate::roles::{self, Address, Definition};
 use crate::trigger::Trigger;
 

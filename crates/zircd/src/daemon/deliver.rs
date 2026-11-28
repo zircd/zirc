@@ -480,7 +480,7 @@ impl Daemon {
             && (zirc_core::gotchas::is_kind(kind)
                 || kind == zirc_proto::hints::CHANGED_KIND
                 || zirc_proto::woke::is_kind(kind)
-                || zirc_proto::role_report::is_kind(kind)
+                || zirc_proto::job_report::is_kind(kind)
                 || zirc_proto::incident::is_kind(kind))
         {
             return None;

@@ -131,7 +131,7 @@ impl Daemon {
                 closing,
             } => {
                 anyhow::ensure!(
-                    closing.end != zirc_proto::role_report::End::Landed,
+                    closing.end != zirc_proto::job_report::End::Landed,
                     "only CI says an item landed, from a landing's `Fixes: report <id>`"
                 );
                 Response::channel(self.say_in_ops(&repo, &session, closing.event()).await?)

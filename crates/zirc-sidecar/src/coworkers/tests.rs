@@ -397,10 +397,10 @@ fn how_roles_stand_never_says_their_addresses() {
 fn a_closed_items_wake_no_longer_waits_for_the_next_holder() {
     let mut brain = brain();
     let item = |key: &str| {
-        zirc_proto::role_report::OpenItem::opened(
-            zirc_proto::role_report::RoleReport::new(
+        zirc_proto::job_report::OpenItem::opened(
+            zirc_proto::job_report::JobReport::new(
                 "fixer",
-                zirc_proto::role_report::Subject::Flaky,
+                zirc_proto::job_report::Subject::Flaky,
                 key,
             ),
             0,
@@ -609,12 +609,12 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
     brain.tick(LATER + zirc_proto::leases::SETTLE);
     let at = LATER + zirc_proto::leases::SETTLE + 1000;
     let item = |repository: Option<&str>| {
-        zirc_proto::role_report::OpenItem::opened(
-            zirc_proto::role_report::RoleReport {
+        zirc_proto::job_report::OpenItem::opened(
+            zirc_proto::job_report::JobReport {
                 repository: repository.map(str::to_owned),
-                ..zirc_proto::role_report::RoleReport::new(
+                ..zirc_proto::job_report::JobReport::new(
                     "fixer",
-                    zirc_proto::role_report::Subject::Flaky,
+                    zirc_proto::job_report::Subject::Flaky,
                     "//a:b",
                 )
             },
@@ -648,12 +648,12 @@ fn a_quiet_reminder_is_said_in_the_agents_room_and_wakes_no_one() {
     sit_at(&mut brain, "grace", "henrik-mbp", "cc-2", LATER);
     brain.tick(LATER + zirc_proto::leases::SETTLE);
     let at = LATER + zirc_proto::leases::SETTLE + 1000;
-    let item = zirc_proto::role_report::OpenItem::opened(
-        zirc_proto::role_report::RoleReport {
+    let item = zirc_proto::job_report::OpenItem::opened(
+        zirc_proto::job_report::JobReport {
             repository: Some("api".into()),
-            ..zirc_proto::role_report::RoleReport::new(
+            ..zirc_proto::job_report::JobReport::new(
                 "fixer",
-                zirc_proto::role_report::Subject::Flaky,
+                zirc_proto::job_report::Subject::Flaky,
                 "//a:b",
             )
         },

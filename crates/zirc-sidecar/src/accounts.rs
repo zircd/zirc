@@ -474,7 +474,7 @@ fn routes(ergo: Arc<Ergo>) -> Router {
         )
         .route("/v1/server", get(describe))
         .route(zirc_proto::coworkers::ACCOUNTS_PATH, put(set_staff))
-        .route(zirc_proto::role_report::ITEMS_PATH, get(role_items))
+        .route(zirc_proto::job_report::ITEMS_PATH, get(role_items))
         .route(zirc_proto::inbound::HEARD_PATH, get(role_heard))
         .route("/v1/roles/{role}/heard/{tool}", delete(forget_heard))
         .route("/v1/channels", get(list_channels))
@@ -851,7 +851,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
     .into_response()
 }
 
-/// Each of [`zirc_proto::role_report::Subject::reporters`] as the Roles tab shows it on every
+/// Each of [`zirc_proto::job_report::Subject::reporters`] as the Roles tab shows it on every
 /// role that takes its kinds, from the activity store ([`crate::activity::reporters_heard`]):
 /// none where the store can't be read, which is logged.
 async fn reporters_heard(ergo: &Ergo) -> Vec<zirc_proto::inbound::HeardReporter> {
@@ -875,7 +875,7 @@ async fn reporters_heard(ergo: &Ergo) -> Vec<zirc_proto::inbound::HeardReporter>
         .as_second()
         .try_into()
         .unwrap_or_default();
-    zirc_proto::role_report::Subject::reporters()
+    zirc_proto::job_report::Subject::reporters()
         .into_iter()
         .map(|reporter| {
             zirc_proto::inbound::HeardReporter::new(reporter, heard.get(reporter).copied(), now)

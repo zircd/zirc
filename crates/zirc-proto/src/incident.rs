@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Event;
 use crate::card::State;
-use crate::role_report::{End, Subject};
+use crate::job_report::{End, Subject};
 use crate::woke::{Tone, Woke};
 
 /// The kind of an outcome's event.
@@ -84,7 +84,7 @@ pub fn is_kind(kind: &str) -> bool {
 }
 
 /// The incident `woke` is about, by key: the item a report opened
-/// ([`crate::role_report::OpenItem::id`]), whatever reported it: an alert, a warning or a
+/// ([`crate::job_report::OpenItem::id`]), whatever reported it: an alert, a warning or a
 /// flaky test in CI, a tool's error or issue. `None` for any other wake, such as a build's,
 /// which stays a line of its own.
 #[must_use]
@@ -422,14 +422,14 @@ impl Incidents {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::role_report::{OpenItem, RoleReport};
+    use crate::job_report::{JobReport, OpenItem};
     use crate::woke::{By, What};
 
     fn pod() -> OpenItem {
         OpenItem::opened(
-            RoleReport {
+            JobReport {
                 summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
-                ..RoleReport::new("fixer", Subject::Container, "web/web")
+                ..JobReport::new("fixer", Subject::Container, "web/web")
             },
             0,
         )
@@ -437,9 +437,9 @@ mod tests {
 
     fn warning() -> OpenItem {
         OpenItem::opened(
-            RoleReport {
+            JobReport {
                 build: Some("10819".into()),
-                ..RoleReport::new(
+                ..JobReport::new(
                     "fixer",
                     Subject::Warning,
                     "WARNING: Build option --@@rules_android+//flags:android_platforms has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advance",

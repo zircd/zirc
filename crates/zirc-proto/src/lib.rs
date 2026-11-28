@@ -31,6 +31,7 @@ pub mod images;
 pub mod inbound;
 pub mod incident;
 pub mod irc;
+pub mod job_report;
 pub mod join;
 pub mod leases;
 pub mod lenient;
@@ -48,7 +49,6 @@ pub mod receipt;
 pub mod report;
 pub mod request;
 pub mod role;
-pub mod role_report;
 pub mod roles;
 pub mod sealed;
 pub mod search;
@@ -838,8 +838,8 @@ impl Event {
     /// ([`live`]: a machine's working set, leases, an intent's renewal) is debug; records of
     /// what happened, which machines read back from history (commits, pushes, intents),
     /// and posts, questions, answers, notes and files are info. zircd's own intents say
-    /// debug. A report to a role ([`role_report::KIND`]) is its kind's level, whoever sends it
-    /// ([`role_report::Subject::level`]): an error, a warning, or info for a new issue (its
+    /// debug. A report to a role ([`job_report::KIND`]) is its kind's level, whoever sends it
+    /// ([`job_report::Subject::level`]): an error, a warning, or info for a new issue (its
     /// closing says nothing more is needed, and says none). `None` for a custom event of
     /// any other kind, which only its sender can say.
     #[must_use]
@@ -847,13 +847,13 @@ impl Event {
         match self {
             Self::Working { .. } => Some(Level::Debug),
             Self::Custom { .. } if live(self) => Some(Level::Debug),
-            // A report's, its kind's ([`role_report::Subject::level`]); a warning for one this
+            // A report's, its kind's ([`job_report::Subject::level`]); a warning for one this
             // reader can't read.
-            Self::Custom { kind, data, .. } if kind == role_report::KIND => Some(
+            Self::Custom { kind, data, .. } if kind == job_report::KIND => Some(
                 data.get("kind")
                     .and_then(serde_json::Value::as_str)
-                    .and_then(role_report::Subject::named)
-                    .map_or(Level::Warn, role_report::Subject::level),
+                    .and_then(job_report::Subject::named)
+                    .map_or(Level::Warn, job_report::Subject::level),
             ),
             Self::Custom { .. } => None,
             Self::Intent { .. }
@@ -2010,16 +2010,15 @@ mod tests {
         assert_eq!(Message::new("cc-1", text()).level(), Some(Level::Info));
         // A report to a role asks its kind's level of its holder (an error's an error), and
         // its closing nothing.
-        let report =
-            role_report::RoleReport::new("oncall", role_report::Subject::Error, "sentry:7");
+        let report = job_report::JobReport::new("oncall", job_report::Subject::Error, "sentry:7");
         assert_eq!(
             Message::new("oncall", report.event()).level(),
             Some(Level::Error)
         );
-        let closing = role_report::Closing {
+        let closing = job_report::Closing {
             role: "oncall".to_owned(),
             id: report.id(),
-            end: role_report::End::Done,
+            end: job_report::End::Done,
         };
         assert_eq!(Message::new("oncall", closing.event()).level(), None);
         assert_eq!(Message::new("cc-1", text()).declared_level(), None);

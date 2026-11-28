@@ -1498,7 +1498,7 @@ impl Coworkers {
     /// Has a coworker's nick say `report` in `#ops`, where its job's items take it
     /// ([`crate::items`]): whether there was one to say it.
     #[must_use]
-    pub fn report(&self, report: &zirc_proto::role_report::RoleReport) -> bool {
+    pub fn report(&self, report: &zirc_proto::job_report::JobReport) -> bool {
         self.say_in_ops(&report.role, report.repository.as_deref(), |nick| Message {
             // Its kind's level, said by the sender (the user's choice, 25 Nov 2026).
             level: Some(report.kind.level()),
@@ -1507,7 +1507,7 @@ impl Coworkers {
     }
 
     /// Has a coworker's nick say `closing` in `#ops`, where its job's items take it.
-    pub fn close(&self, closing: &zirc_proto::role_report::Closing) {
+    pub fn close(&self, closing: &zirc_proto::job_report::Closing) {
         let said = self.say_in_ops(&closing.role, None, |nick| {
             Message::new(nick, closing.event())
         });

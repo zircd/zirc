@@ -1,5 +1,5 @@
 //! `zirc report <role>`: something for a role's holder to do, such as a new warning in CI's
-//! logs or a flaky test ([`zirc_proto::role_report`]), sent through zircd to `#ops`, where
+//! logs or a flaky test ([`zirc_proto::job_report`]), sent through zircd to `#ops`, where
 //! the tenant's sidecar keeps one open item per kind and key and wakes the holder for a new
 //! one. The holder closes one with `--done` or `--baselined`; a landing closes it with a
 //! `Fixes: report <id>` trailer.
@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::Result;
 use clap::Args;
 use zirc_core::ipc::{Request, Response};
-use zirc_proto::role_report::{self, Closing, End, RoleReport, Subject};
+use zirc_proto::job_report::{self, Closing, End, JobReport, Subject};
 
 use crate::args::{OrgArg, session_or_user};
 use crate::client::{ask_in, here, org_here};
@@ -59,7 +59,7 @@ pub(super) struct ReportArgs {
 fn subjects() -> impl clap::builder::TypedValueParser<Value = Subject> {
     use clap::builder::TypedValueParser as _;
     clap::builder::PossibleValuesParser::new(Subject::ALL.map(Subject::as_str))
-        .try_map(|word: String| Subject::named(&word).ok_or_else(role_report::kinds_said))
+        .try_map(|word: String| Subject::named(&word).ok_or_else(job_report::kinds_said))
 }
 
 /// `zirc report`.
@@ -73,12 +73,12 @@ pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write
     } else {
         None
     };
-    let report = RoleReport {
+    let report = JobReport {
         summary: args.summary.unwrap_or_default(),
         link: args.link,
         details: args.details,
         build: args.build,
-        ..RoleReport::new(&args.role, args.kind, &args.key)
+        ..JobReport::new(&args.role, args.kind, &args.key)
     }
     .checked()?;
     let id = report.id();
@@ -113,7 +113,7 @@ pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write
             "reported to {} [{id}] in {channel}: {}; a landing closes it with the trailer {}",
             report.role,
             report.words(),
-            role_report::fixes_trailer(&id)
+            job_report::fixes_trailer(&id)
         )?,
     }
     Ok(())
