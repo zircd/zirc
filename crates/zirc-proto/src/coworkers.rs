@@ -72,6 +72,11 @@ pub fn tell_a_session(name: &str) -> String {
     TELL_A_SESSION.replace("{name}", name)
 }
 
+/// What a person tells their first session, from zirc.dev's landing page: [`TELL_A_SESSION`],
+/// and a hello in #agents (`zirc desk say` says it there), which the page shows as it arrives,
+/// then lets them into the office (the user's choice, 28 Nov 2026).
+pub const TELL_A_SESSION_HELLO: &str = "You're {name}. Take your desk and say hi.";
+
 /// The command that sits a session at coworker `name`'s desk.
 #[must_use]
 pub fn desk_command(name: &str) -> String {
@@ -787,6 +792,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const MAX_COWORKERS = {MAX_COWORKERS};"),
         format!("const DESK_COMMAND = {DESK_COMMAND:?};"),
         format!("const TELL_A_SESSION = {TELL_A_SESSION:?};"),
+        format!("const TELL_A_SESSION_HELLO = {TELL_A_SESSION_HELLO:?};"),
         format!("const BADGE_STAFF = {STAFF:?};"),
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
         format!("const ADDED_BY = {ADDED_BY:?};"),
