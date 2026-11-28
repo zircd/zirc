@@ -392,10 +392,10 @@ const COWORKERS: usize = 20;
 
 /// The longest the Office may take to make for the busy organisation with [`COWORKERS`]
 /// coworkers seated and a hot desk for each of its agents, the quickest of 7 runs: every app
-/// makes it on each refresh of its Office tab. The user's choice, 28 Nov 2026: that day it took
-/// 7.8 ms on a Mac in the build tests run (1.6 ms optimised), so this leaves room for CI's
-/// slower agents.
-const OFFICE: f64 = 25.0;
+/// makes it on each refresh of its Office tab. Twice what CI's Linux agents took in the build
+/// tests run, with the crate's other tests beside it (the user's choice, 28 Nov 2026): 37 ms
+/// there, 7.8 ms on a Mac, 1.6 ms optimised. 25 ms, set from the Mac's, failed on CI.
+const OFFICE: f64 = 75.0;
 
 #[test]
 fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
