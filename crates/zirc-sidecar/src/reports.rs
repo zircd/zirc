@@ -21,6 +21,10 @@ use zirc_proto::job_report::{JobReport, RECENT, RecentWake, RecentWakes, Subject
 use crate::coworkers::Coworkers;
 use crate::exporter::{self, Opened, PRIVMSG};
 
+/// The file an older sidecar kept its open items in, beside the history, which [`follow`]
+/// deletes on start: nothing reads it since 29 Nov 2026.
+const OLD_ITEMS: &str = "zirc_items.json";
+
 /// How often [`follow`] reads what's new in `#ops`.
 pub const EVERY: Duration = Duration::from_secs(15);
 
@@ -282,6 +286,8 @@ fn read(history: &Path, reading: &mut Reading, now: u64) -> rusqlite::Result<Fou
 /// them once a kind's time. A report older than its kind's time, read back on start, wakes no
 /// one: it would have by now.
 pub async fn follow(history: PathBuf, coworkers: Coworkers) {
+    // The open items an older sidecar kept beside the history, read by nothing now.
+    let _ = std::fs::remove_file(history.with_file_name(OLD_ITEMS));
     let mut reading = Reading::default();
     loop {
         let now = crate::now();
