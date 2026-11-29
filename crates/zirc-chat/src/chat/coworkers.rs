@@ -1162,6 +1162,40 @@ mod tests {
         );
     }
 
+    /// A coworker's desk left and taken and what it then says are one run (the user's choice,
+    /// 29 Nov 2026: "Yes, one run"), hours apart, and whichever session said its words.
+    #[test]
+    fn a_coworkers_desk_lines_and_its_words_are_one_run() {
+        let mut chat = with_fixer();
+        let change = |took| SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: holder(),
+            took,
+        };
+        from_fixer(&mut chat, "#api", "04:31:00", &change(false).event());
+        from_fixer(&mut chat, "#api", "08:23:00", &change(true).event());
+        let said = zirc_proto::Event::Text {
+            body: "The desk wasn't listening; I'm back on build 11,482.".into(),
+        };
+        from_fixer(&mut chat, "#api", "08:23:30", &said);
+        // Its words come from the session at its desk, its desk's lines from the coworker.
+        let api = chat.position("#api").unwrap();
+        chat.conversations[api].entries.last_mut().unwrap().kind =
+            EntryKind::Zirc(Message::new("cc-1", said));
+        let lines = chat.lines("#api", utc(), false);
+        // Everything it said, its desk's lines then its words: headed once, by the first.
+        let said: Vec<&crate::chat::lines::Line> =
+            lines.iter().filter(|line| line.speaker.is_some()).collect();
+        assert!(said.len() >= 3, "{lines:#?}");
+        assert!(said.last().unwrap().text.contains("back on build"));
+        let run: Vec<bool> = said.iter().map(|line| line.continues).collect();
+        assert!(
+            !run[0] && run[1..].iter().all(|carries| *carries),
+            "{run:?}"
+        );
+    }
+
     #[test]
     fn a_line_ops_hides_is_not_what_its_row_previews() {
         let mut chat = with_fixer();

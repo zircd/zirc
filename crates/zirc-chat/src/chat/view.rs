@@ -1636,22 +1636,23 @@ fn integration_post(entry: &Entry) -> bool {
         && sender_kind(&entry.from, entry.owner.as_deref()) == SenderKind::Integration
 }
 
-/// Whether `next` carries on `previous`'s run: one sender's talk, or one integration's
-/// posts, within [`super::describe::RUN_GAP`].
-fn carries_on(previous: &Entry, next: &Entry) -> bool {
+/// Whether `next` carries on `previous`'s run: the same sender's talk, or the same
+/// integration's posts, however long after, as each line says its own time (the user's rule,
+/// 29 Nov 2026: a run lasts "until someone else speaks, day changes, or more than 7
+/// messages"; the day is [`items`]'s to end it on, the count [`super::lines`]'s). `role`
+/// says whether a nick is a coworker's: everything a coworker says is its own, its desk taken
+/// and left as much as its words, whichever session sat there when.
+fn carries_on(previous: &Entry, next: &Entry, role: &dyn Fn(&str) -> bool) -> bool {
     if integration_post(previous) || integration_post(next) {
         return integration_post(previous)
             && integration_post(next)
-            && previous.from.eq_ignore_ascii_case(&next.from)
-            && next.time - previous.time < super::describe::RUN_GAP;
+            && previous.from.eq_ignore_ascii_case(&next.from);
     }
     let (Some(said), Some(says)) = (talker(previous), talker(next)) else {
         return false;
     };
     // Another agent session on the same machine is another speaker.
-    said.eq_ignore_ascii_case(says)
-        && session_of(previous) == session_of(next)
-        && next.time - previous.time < super::describe::RUN_GAP
+    said.eq_ignore_ascii_case(says) && (role(says) || session_of(previous) == session_of(next))
 }
 
 /// Who's talking in `entry`, when it's drawn as talk: a message, notice or action, or any
@@ -1738,7 +1739,7 @@ impl super::Chat {
             session: &|session| self.session_label(session),
             tool: &|nick, session| self.presence.tool_of(nick, session),
         };
-        items(conversation, day, names)
+        items(conversation, day, names, &|nick| self.is_role(nick))
     }
 }
 
@@ -1797,6 +1798,7 @@ pub(crate) fn items<'a>(
     conversation: &'a Conversation,
     day: impl Fn(DateTime<Utc>) -> NaiveDate,
     names: Names<'_>,
+    role: &dyn Fn(&str) -> bool,
 ) -> Vec<Item<'a>> {
     let entries = &conversation.entries;
     let hidden = reconnects(entries);
@@ -1823,7 +1825,7 @@ pub(crate) fn items<'a>(
             talk = None;
         }
         let system_row = system(entry);
-        let continues = !system_row && talk.is_some_and(|p| carries_on(p, entry));
+        let continues = !system_row && talk.is_some_and(|p| carries_on(p, entry, role));
         previous = Some(entry);
         if !system_row {
             talk = Some(entry);

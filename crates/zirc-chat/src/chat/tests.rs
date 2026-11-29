@@ -18,6 +18,7 @@ mod perf;
 mod plain_words;
 mod room_directory;
 mod room_tabs;
+mod runs;
 mod scene;
 mod sidebar;
 mod sidebar_parts;

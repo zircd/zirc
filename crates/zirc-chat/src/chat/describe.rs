@@ -4,14 +4,14 @@
 
 use std::fmt::Write as _;
 
-use chrono::TimeDelta;
 use zirc_proto::Event;
 
 use super::conversation::{Entry, EntryKind};
 use super::strip_formatting;
 
-/// Messages from one sender this close together read as one run, as in Slack and Discord.
-pub const RUN_GAP: TimeDelta = TimeDelta::minutes(5);
+/// How many lines a run of one sender's has at most, its head among them: the next one is
+/// headed again, with their picture and name (the user's rule, 29 Nov 2026).
+pub const RUN_MAX: usize = 7;
 
 /// What sort of event, for its badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -800,6 +800,7 @@ impl Chat {
             super::agents_room::fold_started_work(&mut lines);
         }
         settle_briefs(&mut lines);
+        cap_runs(&mut lines);
         lines
     }
 
@@ -870,7 +871,27 @@ impl Chat {
             }
             last.clone_from(&line.room);
         }
+        cap_runs(&mut lines);
         lines
+    }
+}
+
+/// Heads again the line after a run's [`super::RUN_MAX`]th, so no run is longer: counted
+/// here, last, once every other reason to head a line has had its say.
+/// A quiet line in a run, such as people coming and going, has no head and counts for nothing.
+fn cap_runs(lines: &mut [Line]) {
+    let mut run = 0;
+    for line in lines {
+        if !line.continues {
+            if line.speaker.is_some() {
+                run = 1;
+            }
+        } else if run == super::RUN_MAX {
+            line.continues = false;
+            run = 1;
+        } else {
+            run += 1;
+        }
     }
 }
 
