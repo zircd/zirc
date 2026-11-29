@@ -26,7 +26,9 @@
 //!   /playbook/usage` how often each hint and gotcha was used lately, by id, and `GET
 //!   /playbook/uses?hint=<id>` (or `gotcha=<message id>`) one's uses: how many each day,
 //!   and a page of them. `GET /roles` says how the organisation's roles stand
-//!   (`zirc_proto::roles::Standing`, `crate::coworkers`). `GET /conversations/<nick>` is the
+//!   (`zirc_proto::roles::Standing`, `crate::coworkers`), and `GET /sessions` how its agent
+//!   sessions do (`zirc_proto::working::Standing`), as zirc.dev reads it, for an app that has
+//!   just connected: machines say their lists only live. `GET /conversations/<nick>` is the
 //!   person's direct conversation with `nick`, whole, for a page that shows one
 //!   (`zirc_proto::conversation`), and `POST` to it (`{"text"}`) says what they wrote there,
 //!   as them: the server signs in to its own Ergo as the person with a pass of its own, good
@@ -245,6 +247,10 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         .route(&at("/hints/{id}"), delete(remove_hint))
         .route(&at("/gotchas"), get(list_gotchas))
         .route(&at(zirc_proto::roles::PATH), get(roles_standing))
+        .route(
+            &at(zirc_proto::working::PATH),
+            get(super::sessions_standing),
+        )
         .route(&at(zirc_proto::coworkers::DESK_PATH), post(sit_at_desk))
         .route(&at(zirc_proto::desk::HANDOVER_PATH), get(desk_handover))
         .route(&at("/playbook/usage"), get(playbook_usage))

@@ -1,5 +1,6 @@
 //! How each machine's agent sessions stand now, for a reader that isn't in the organisation's
-//! channels: zirc.dev's dashboard, through the tenant's sidecar. A machine says which of its
+//! channels, zirc.dev's dashboard, through the tenant's sidecar, and for an app that has just
+//! joined them, through its content API ([`Standing::machines`]). A machine says which of its
 //! sessions are online and which away ([`crate::session::Live`]) in the channels, live only;
 //! it tells the tenant's recorder the same ([`crate::activity::RECORDER`]), again every
 //! [`TELL_EVERY_SECS`], and the sidecar answers what it last heard at [`PATH`]: each session
@@ -197,6 +198,43 @@ pub fn standing(
     Standing { sessions }
 }
 
+impl Standing {
+    /// Each machine's list and its sessions' cards, as [`standing`] read them, by account: what
+    /// an app connecting takes in before each machine says its list again in the channels,
+    /// which it says only live. What the list had beyond who's online and who's away (who's
+    /// paused, the grace, its zircd's version) waits for the machine's own.
+    #[must_use]
+    pub fn machines(&self) -> BTreeMap<String, (Live, Vec<SessionCard>)> {
+        let mut machines: BTreeMap<String, (Live, Vec<SessionCard>)> = BTreeMap::new();
+        for session in &self.sessions {
+            let (live, cards) = machines.entry(session.machine.clone()).or_default();
+            match session.away_since {
+                Some(since) if !session.online => {
+                    let away = crate::session::Away {
+                        since,
+                        waiting: session.waiting,
+                    };
+                    live.away.insert(session.session.clone(), away);
+                }
+                _ => live.sessions.push(session.session.clone()),
+            }
+            let tool = crate::TOOL_NAMES
+                .iter()
+                .find(|(_, name)| *name == session.tool)
+                .map(|(id, _)| (*id).to_owned());
+            if session.name.is_some() || session.title.is_some() || tool.is_some() {
+                cards.push(SessionCard {
+                    session: session.session.clone(),
+                    name: session.name.clone(),
+                    title: session.title.clone(),
+                    tool,
+                });
+            }
+        }
+        machines
+    }
+}
+
 /// These as TypeScript, for the web app's generated file.
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
@@ -284,6 +322,39 @@ mod tests {
         assert_eq!(
             said.sessions[1].line,
             "cc-b · session · Not listening for 17 min · 1 message waiting"
+        );
+    }
+
+    #[test]
+    fn a_standing_reads_back_as_each_machines_list_and_cards() {
+        let machines = adas().machines();
+
+        let (live, cards) = &machines["ada-mbp"];
+        // Online, asking or not; away, each since its watch closed with what waits.
+        assert_eq!(live.sessions, ["cc-a", "cc-d"]);
+        assert_eq!(
+            live.away["cc-b"],
+            Away {
+                since: 1_000,
+                waiting: 1
+            }
+        );
+        assert_eq!(
+            live.away["cc-c"],
+            Away {
+                since: 400,
+                waiting: 0
+            }
+        );
+        // Only cc-a has a card, its tool by its id again.
+        assert_eq!(
+            cards,
+            &[SessionCard {
+                session: "cc-a".into(),
+                name: Some("tls-rotation".into()),
+                title: Some("Rotate the server's TLS certificates".into()),
+                tool: Some(crate::CLAUDE_CODE.into()),
+            }]
         );
     }
 }

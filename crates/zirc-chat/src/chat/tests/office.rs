@@ -257,6 +257,60 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     assert!(character.is_some() && ground.is_none());
 }
 
+/// What henrik's machine last told the server: cc-2 online, as checkout-form in Claude Code,
+/// and cc-3 away since a minute before noon.
+fn henriks_sessions() -> zirc_proto::working::Standing {
+    let away = Away {
+        since: past_noon(-1),
+        waiting: 0,
+    };
+    let listed = Live {
+        sessions: vec!["cc-2".into()],
+        away: [("cc-3".to_owned(), away)].into(),
+        ..Live::default()
+    };
+    let card = SessionCard {
+        session: "cc-2".into(),
+        name: Some("checkout-form".into()),
+        title: None,
+        tool: Some(zirc_proto::CLAUDE_CODE.into()),
+    };
+    let machines = [("henrik-mbp".to_owned(), listed)].into();
+    let cards = [(("henrik-mbp".to_owned(), "cc-2".to_owned()), card)].into();
+    zirc_proto::working::standing(
+        &machines,
+        &cards,
+        &std::collections::BTreeSet::default(),
+        past_noon(0),
+    )
+}
+
+/// The office's hot desks, each as its conversation, name, whose it is and whether online, in one line.
+fn desk_lines(scene: &Scene) -> Vec<String> {
+    let office = scene.office(utc());
+    let line = |d: HotDesk| format!("{} {} ({}) {}", d.conversation, d.name, d.whose, d.online);
+    office.hot_desks.into_iter().map(line).collect()
+}
+
+#[test]
+fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_its_own() {
+    let mut scene = office();
+    let said = henriks_sessions();
+    scene.learn_sessions(&said);
+    assert_eq!(
+        desk_lines(&scene),
+        [
+            "henrik-mbp/cc-2 checkout-form (henrik's · Claude Code) true",
+            "henrik-mbp/cc-3 cc-3 (henrik's) false",
+        ]
+    );
+    // The machine's own list, said live, wins, and the server's word heard after it doesn't
+    // undo it.
+    scene.hears(&[&live("henrik-mbp", &["cc-4"], &[])]);
+    scene.learn_sessions(&said);
+    assert_eq!(desk_lines(&scene), ["henrik-mbp/cc-4 cc-4 (henrik's) true"]);
+}
+
 #[test]
 fn hot_desks_show_who_is_in_the_office_and_fold_the_rest_under_one_line() {
     let mut scene = office();

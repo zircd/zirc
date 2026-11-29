@@ -127,6 +127,32 @@ impl Chat {
         }
     }
 
+    /// How the sessions stood as the organisation's server last heard each machine say
+    /// ([`zirc_proto::working::Standing`], from its content API): taken as said before anything
+    /// heard, so a machine's own list, said live when it hears we joined, always wins. Until
+    /// it does, the Office has its hot desks at once: a machine says its list only to whoever
+    /// it hears join, and an app attaching to an account that's in the channels joins nothing.
+    pub fn learn_sessions(&mut self, standing: &zirc_proto::working::Standing) {
+        let before = DateTime::<Utc>::MIN_UTC;
+        for (machine, (live, cards)) in standing.machines() {
+            self.learn_live(&machine, live, before);
+            for card in cards {
+                // What it goes by and its tool, until one of its messages says them.
+                if let Some(name) = card.name.as_deref().and_then(zirc_proto::session_name) {
+                    self.session_names
+                        .entry(card.session.clone())
+                        .or_insert(name);
+                }
+                if let Some(tool) = &card.tool {
+                    self.session_tools
+                        .entry(card.session.clone())
+                        .or_insert_with(|| tool.clone());
+                }
+                self.learn_title(card, before);
+            }
+        }
+    }
+
     /// Our own agent sessions their machines name, live or away, by their conversations'
     /// names: each has a row in Messages from its first watch, before it says anything (the
     /// user's choice, 24 Nov 2026); a teammate's only once something's said with it.
