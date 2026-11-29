@@ -143,6 +143,37 @@ pub const CONNECT_CI: &str = "Connect CI to see your default branch, builds and 
 /// The quiet row in place of production, while no deploy has said anything.
 pub const CONNECT_DEPLOY: &str = "Have your deploy tell Zirc to see production";
 
+/// What the default branch's row says while no job of a push build of it is failing.
+pub const FINE: &str = "Fine";
+
+/// What it says while one is.
+pub const BROKEN: &str = "Broken";
+
+/// What the office server's row says while it's open.
+pub const OPEN: &str = "Open";
+
+/// What the landings' row says of today: `12 today · 1 reverted` ([`landed_today`]).
+pub const LANDED_TODAY: &str = "{landed} today · {reverted} reverted";
+
+/// What the overlaps' row says of today: `4 settled · 1 clashed today` ([`overlaps_today`]).
+pub const OVERLAPS_TODAY: &str = "{settled} settled · {clashed} clashed today";
+
+/// [`LANDED_TODAY`] for `landed` landings, `reverted` of them reverted.
+#[must_use]
+pub fn landed_today(landed: u32, reverted: u32) -> String {
+    LANDED_TODAY
+        .replace("{landed}", &landed.to_string())
+        .replace("{reverted}", &reverted.to_string())
+}
+
+/// [`OVERLAPS_TODAY`] for `settled` overlaps settled and `clashed` that clashed.
+#[must_use]
+pub fn overlaps_today(settled: u32, clashed: u32) -> String {
+    OVERLAPS_TODAY
+        .replace("{settled}", &settled.to_string())
+        .replace("{clashed}", &clashed.to_string())
+}
+
 /// A signal as zirc.dev reads it.
 #[derive(Serialize)]
 struct Shown {
@@ -173,6 +204,11 @@ pub fn typescript() -> Vec<String> {
     vec![
         format!("const STANDING_DOCS_PATH = {DOCS_PATH:?};"),
         format!("const STANDING_TITLE = {TITLE:?};"),
+        format!("const STANDING_FINE = {FINE:?};"),
+        format!("const STANDING_BROKEN = {BROKEN:?};"),
+        format!("const STANDING_OPEN = {OPEN:?};"),
+        format!("const STANDING_LANDED_TODAY = {LANDED_TODAY:?};"),
+        format!("const STANDING_OVERLAPS_TODAY = {OVERLAPS_TODAY:?};"),
         format!(
             "const STANDING_SIGNALS: readonly {{ id: string; label: string; line: string; needs: \"nothing\" | \"ci\" | \"deploy\"; missing: string | null }}[] = {};",
             serde_json::to_string(&shown).expect("signals serialize")
@@ -194,6 +230,12 @@ mod tests {
             assert!(s.line().ends_with('.'), "{s:?}");
             assert_eq!(s.missing().is_some(), s.needs() != Needs::Nothing, "{s:?}");
         }
+    }
+
+    #[test]
+    fn todays_rows_say_their_counts() {
+        assert_eq!(landed_today(12, 1), "12 today · 1 reverted");
+        assert_eq!(overlaps_today(4, 0), "4 settled · 0 clashed today");
     }
 
     #[test]
