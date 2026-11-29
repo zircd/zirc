@@ -124,7 +124,7 @@ pub(super) fn live(nick: &str, live: &[&str], away: &[&str]) -> String {
 
 /// What machine `nick` says of its sessions: `live` online, and each of `away` away since its
 /// minutes past noon.
-fn live_away(nick: &str, live: &[&str], away: &[(&str, i64)]) -> String {
+pub(super) fn live_away(nick: &str, live: &[&str], away: &[(&str, i64)]) -> String {
     let message = Message {
         level: Some(zirc_proto::Level::Debug),
         ..Message::new(
@@ -380,6 +380,55 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         ("Desk", "Claude Code on henrik's mbp · since 08:02")
     );
     assert_eq!(about[2], ("Added by", "henrik"));
+}
+
+#[test]
+fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
+    let page = john_handed_over().coworker_page("john", utc()).unwrap();
+    assert_eq!(page.about_label, "About John");
+    assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
+    assert_eq!(page.job_heading, "Job");
+    assert!(page.job_line.starts_with("Fixer · owns a red master"));
+    assert_eq!(page.desk_heading, "Desk");
+    assert_eq!(page.desk_line, "Claude Code on henrik's mbp · since 08:02");
+    assert_eq!(page.wakes_on_line, None);
+    assert_eq!(
+        (page.edit.as_str(), page.remove.as_str()),
+        ("Edit", "Remove")
+    );
+    // Pause is its ⋯ menu's: none for a session on someone else's machine.
+    assert_eq!(page.pause, None);
+}
+
+#[test]
+fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
+    let julien = julien_waits().coworker_page("julien", utc()).unwrap();
+    assert_eq!(julien.pause, None);
+    assert_eq!(julien.desk_line, "Desk empty · 1 waiting");
+}
+
+#[test]
+fn a_coworkers_row_on_a_phone_says_its_job_its_conversations_age_and_last_line() {
+    let mut scene = john_handed_over();
+    // A phone's row (mock M2): its job and its conversation's age, its last line, its count.
+    scene.hears(&[":john!u@h PRIVMSG me :master is fine again"]);
+    let card = scene.office(utc()).coworkers.remove(0);
+    assert!(card.byline.starts_with("Fixer · "), "{}", card.byline);
+    assert_eq!(card.said.as_deref(), Some("master is fine again"));
+    assert_eq!((card.badge, card.badge_label.as_deref()), (1, Some("1")));
+}
+
+#[test]
+fn a_coworkers_conversation_says_where_its_desk_is_then_that_its_private() {
+    let scene = office();
+    assert_eq!(
+        scene.header_line("john").unwrap().text,
+        "At desk on henrik's mbp · private to you"
+    );
+    assert_eq!(
+        scene.header_line("julien").unwrap().text,
+        "Desk empty, in web · private to you"
+    );
 }
 
 /// The office, Raj's message waiting at Julien's empty desk since 07:55.
@@ -847,6 +896,11 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
     // Both online and on something: the header and the hot desks count them.
     assert_eq!(office.working.as_deref(), Some("2 working"));
     assert_eq!(office.hot_desks_count.as_deref(), Some("2 working"));
+    assert!(!office.overlaps[0].settled);
+    assert_eq!(
+        scene.office_health(&office).line,
+        "Needs a look · 1 overlap · 2 working"
+    );
 
     // One of them says they settled it: the card says what they agreed.
     let settled = zirc_proto::woke::Settled {
@@ -874,6 +928,10 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
         scene.office(utc()).overlaps[0].said,
         "Agreed: cc-2 lands first; cc-9 rebases onto it."
     );
+    // Settled, it needs nobody: the health chip doesn't count it.
+    let office = scene.office(utc());
+    assert!(office.overlaps[0].settled);
+    assert!(!scene.office_health(&office).line.contains("overlap"));
 }
 
 #[test]
@@ -1072,7 +1130,12 @@ fn a_coworkers_page_says_its_day_and_what_wakes_it() {
         .iter()
         .map(|c| (c.count.as_str(), c.label.as_str()))
         .collect();
-    assert_eq!(today, [("2", "wakes"), ("0", "questions to you")]);
+    assert_eq!(today, [("2", "wakes today"), ("0", "questions to you")]);
+    // Beside its conversation (mock M1): what wakes it in one line.
+    assert_eq!(
+        page.wakes_on_line.as_deref(),
+        Some("A message to John · master breaking")
+    );
 }
 
 #[test]

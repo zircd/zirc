@@ -117,7 +117,9 @@ mod unread;
 mod view;
 mod waiting;
 mod wide;
-pub use wide::{Place, PlaceKind, WideSidebar};
+pub use wide::{
+    ActivityLink, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_HOT_DESKS, WideSidebar,
+};
 mod room_tabs;
 pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, RoomTab, RoomTabs};
 mod woke;

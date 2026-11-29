@@ -4,11 +4,71 @@
 //! Messages page (board 4, the user's choice, 28 Nov 2026): people, then coworkers, the
 //! person's sessions' conversations being on their desks in the Office; You stays at its foot,
 //! as it is. What's open beside the Office, a conversation or a question, is the app's.
+//!
+//! Mock M1 (the user's choices, 29 Nov 2026) makes the Mac's sidebar the whole office, with no
+//! Office pane: the health chip under Jump to, the rooms, the people, the coworkers, the first
+//! [`SIDEBAR_HOT_DESKS`] hot desks with the rest folded, then Activity. The phones' list (M2)
+//! reads the same parts.
 
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::{Chat, ListOptions, ListRow, MessagesPage, Office, SidebarSection};
+use zirc_proto::standing::{ALL_FINE, NEEDS_A_LOOK, SERVER};
+use zirc_proto::state::{self, Level, State};
+
+use super::conversation::EntryKind;
+use super::{Chat, HotDesk, ListOptions, ListRow, MessagesPage, Office, SidebarSection};
+
+/// How many hot desks the Mac's sidebar lists before folding the rest under
+/// [`WideSidebar::hot_desks_more`] (mock M1, 29 Nov 2026).
+pub const SIDEBAR_HOT_DESKS: usize = 4;
+
+/// The heading of the sidebar's last part, over [`super::activity_page::WHAT_CHANGED`].
+pub const ACTIVITY_HEADING: &str = super::words::ACTIVITY;
+
+/// How the office stands, as the health chip's colour says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum HealthTone {
+    /// Nothing's wrong: green.
+    Fine,
+    /// Something's worth a look (a warning, an overlap): amber.
+    Warning,
+    /// Something's broken (master, the server): red.
+    Broken,
+}
+
+/// The health chip atop the sidebar, under Jump to (mock M1, the user's choices, 29 Nov 2026),
+/// in zirc.dev's chip's words ([`zirc_proto::standing::ALL_FINE`]): fine, it names what it
+/// checked; else what's wrong, red for broken, amber for a warning or an overlap, and a click
+/// opens [`OfficeHealth::opens`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct OfficeHealth {
+    /// Its colour.
+    pub tone: HealthTone,
+    /// Where there's room, the Mac's: `All fine · master, server · 7 working`, `Needs a
+    /// look · master · 7 working`.
+    pub line: String,
+    /// On a phone: `All fine · 7 working`, `Needs a look · master · 7 working`.
+    pub short: String,
+    /// What a click opens: `#ops`, where states are said.
+    pub opens: String,
+}
+
+/// The sidebar's Activity part: its heading and its one row, which opens Activity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct ActivityLink {
+    /// [`ACTIVITY_HEADING`].
+    pub heading: String,
+    /// [`super::activity_page::WHAT_CHANGED`].
+    pub title: String,
+    /// Its unread rows at its end, `4`; `None` for none.
+    pub count: Option<String>,
+}
 
 /// What a place atop the wide sidebar opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -46,6 +106,22 @@ pub struct WideSidebar {
     /// The phones' Messages page (board 4): people, then coworkers, and where the person's
     /// sessions' conversations went ([`Chat::messages_page`]).
     pub messages: MessagesPage,
+    /// Under Jump to: how the office stands ([`Chat::office_health`]).
+    pub health: OfficeHealth,
+    /// Over the hot desks: `Hot desks · 7 working`.
+    pub hot_desks_heading: String,
+    /// The first [`SIDEBAR_HOT_DESKS`] of the office's hot desks, as it orders them.
+    pub hot_desks: Vec<HotDesk>,
+    /// Under them, what folds: `+ 3 more · 13 away`, which opens to show
+    /// [`WideSidebar::hot_desks_rest`]; `None` when nothing does.
+    pub hot_desks_more: Option<String>,
+    /// The rest: the office's other hot desks, then those away.
+    pub hot_desks_rest: Vec<HotDesk>,
+    /// The sidebar's last part, over You.
+    pub activity: ActivityLink,
+    /// The room the window opens on while nothing's picked: the first of the rooms that
+    /// matter, `#agents` ([`super::FIRST_ROOMS`]).
+    pub first_room: String,
 }
 
 impl Chat {
@@ -72,6 +148,132 @@ impl Chat {
                 tab: Some(SidebarSection::Channels),
             }),
             messages: self.messages_page(),
+            health: self.office_health(office),
+            hot_desks_heading: [
+                Some(office.hot_desks_heading.clone()),
+                office.hot_desks_count.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
+            hot_desks: office
+                .hot_desks
+                .iter()
+                .take(SIDEBAR_HOT_DESKS)
+                .cloned()
+                .collect(),
+            hot_desks_more: hot_desks_more(office),
+            hot_desks_rest: office
+                .hot_desks
+                .iter()
+                .skip(SIDEBAR_HOT_DESKS)
+                .chain(&office.hot_desks_folded)
+                .cloned()
+                .collect(),
+            first_room: super::FIRST_ROOMS[0].to_owned(),
+            activity: ActivityLink {
+                heading: ACTIVITY_HEADING.to_owned(),
+                title: super::activity_page::WHAT_CHANGED.to_owned(),
+                count: (activity > 0).then(|| activity.to_string()),
+            },
         }
     }
+
+    /// How the office stands, for the health chip (the user's choices, 29 Nov 2026): the
+    /// newest state of each name said in `#ops` ([`zirc_proto::state`]) that hasn't ended,
+    /// the server, fine while connected, and the overlaps among sessions `office` lists that
+    /// they haven't settled, each worth a look; then how many are working.
+    #[must_use]
+    pub fn office_health(&self, office: &Office) -> OfficeHealth {
+        let now = (self.clock)().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        // The newest of each name, whichever repository said it: the chip names no
+        // repository.
+        let mut newest: Vec<State> = Vec::new();
+        for entry in self
+            .conversation(state::CHANNEL)
+            .map(|c| c.entries.as_slice())
+            .unwrap_or_default()
+        {
+            let EntryKind::Zirc(message) = &entry.kind else {
+                continue;
+            };
+            let Some(said) = State::of(&message.event) else {
+                continue;
+            };
+            newest.retain(|known| known.name != said.name);
+            newest.push(said);
+        }
+        newest.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut fine = Vec::new();
+        let mut wrong: Vec<(Level, String)> = Vec::new();
+        for said in &newest {
+            match said.level {
+                _ if said.ended(&now) => fine.push(said.name.clone()),
+                Level::Ok => fine.push(said.name.clone()),
+                level => wrong.push((level, said.name.clone())),
+            }
+        }
+        if self.is_connected() {
+            fine.push(SERVER.to_owned());
+        } else {
+            wrong.push((Level::Broken, SERVER.to_owned()));
+        }
+        // An overlap its sessions settled needs nobody.
+        match office.overlaps.iter().filter(|o| !o.settled).count() {
+            0 => {}
+            1 => wrong.push((Level::Warning, "1 overlap".to_owned())),
+            n => wrong.push((Level::Warning, format!("{n} overlaps"))),
+        }
+        // The broken first.
+        wrong.sort_by_key(|(level, _)| std::cmp::Reverse(*level));
+        let working = office.working.clone();
+        let joined = |parts: Vec<String>| {
+            parts
+                .into_iter()
+                .chain(working.clone())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        };
+        let (tone, line, short) = match wrong.first().map(|(level, _)| *level) {
+            None => (
+                HealthTone::Fine,
+                joined(vec![ALL_FINE.to_owned(), fine.join(", ")]),
+                joined(vec![ALL_FINE.to_owned()]),
+            ),
+            Some(level) => {
+                let said = joined(vec![
+                    NEEDS_A_LOOK.to_owned(),
+                    wrong
+                        .into_iter()
+                        .map(|(_, words)| words)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ]);
+                let tone = if level == Level::Broken {
+                    HealthTone::Broken
+                } else {
+                    HealthTone::Warning
+                };
+                (tone, said.clone(), said)
+            }
+        };
+        OfficeHealth {
+            tone,
+            line,
+            short,
+            opens: state::CHANNEL.to_owned(),
+        }
+    }
+}
+
+/// What folds under the sidebar's hot desks: `+ 3 more · 13 away`, `+ 13 away`.
+fn hot_desks_more(office: &Office) -> Option<String> {
+    let more = office.hot_desks.len().saturating_sub(SIDEBAR_HOT_DESKS);
+    let parts: Vec<String> = (more > 0)
+        .then(|| format!("{more} more"))
+        .into_iter()
+        .chain(office.hot_desks_away.clone())
+        .collect();
+    (!parts.is_empty()).then(|| format!("+ {}", parts.join(" · ")))
 }

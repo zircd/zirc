@@ -364,8 +364,19 @@ impl Seat {
 /// How a seat with no holder and no repository yet stands ([`Seat::status`]).
 pub const VACANT_NOWHERE: &str = EMPTY;
 
-/// The private conversation's header line before the seat's status ([`Seat::status`]).
+/// The private conversation's header line, alone while its seat isn't known.
 pub const PRIVATE: &str = "Private to you";
+
+/// After where its desk stands in the private conversation's header line: `At desk on your
+/// m3-mac · private to you` (mock M1, 29 Nov 2026).
+pub const PRIVATE_AFTER: &str = "private to you";
+
+/// Where a coworker's desk's session is, in its conversation's header: `At desk on your
+/// m3-mac`. No pronoun: a coworker has none (the user's choice, 29 Nov 2026).
+#[must_use]
+pub fn at_desk_on(machine: &str) -> String {
+    format!("At desk on {machine}")
+}
 
 /// That `who` left coworker `role`'s desk: `main-fix left john's desk`, as a
 /// seat left is said everywhere ([`SeatChange::words`], zircd's lease event).

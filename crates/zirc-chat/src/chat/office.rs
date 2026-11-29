@@ -24,6 +24,7 @@ use zirc_proto::roles::{Look, Standing};
 
 use super::face::Face;
 use super::office_overlap::OfficeOverlap;
+use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::{Chat, conversation::fold, profile};
 
@@ -124,6 +125,12 @@ pub const NO_JOB: &str = zirc_proto::coworkers::NO_JOB_BRIEF;
 
 /// What an empty desk's row offers in its ⋯'s place, which opens its sheet.
 pub const SEAT: &str = "Seat";
+
+/// A coworker's page's button that opens its page on zirc.dev to edit it.
+pub const EDIT: &str = "Edit";
+
+/// A coworker's page's button that opens its page on zirc.dev, where it's removed.
+pub const REMOVE: &str = "Remove";
 
 /// How many of the office's rows are on something, beside its name: `4 working`.
 #[must_use]
@@ -335,6 +342,18 @@ pub struct CoworkerCard {
     /// In the ⋯'s place on an empty desk's row, the button that opens its sheet
     /// ([`Chat::empty_desk`]): [`SEAT`]. `None` while a session sits there.
     pub seat: Option<String>,
+    /// What's unread in its conversation, as its row in Messages counts it ([`Chat::badge`]);
+    /// 0 for none.
+    pub badge: u32,
+    /// That count as drawn at the row's end, `3`, `99+` ([`super::badge_label`]); `None` for
+    /// none.
+    pub badge_label: Option<String>,
+    /// After its name on a phone's list (mock M2): its job and how long since its
+    /// conversation last heard something, `Fixer · 2h`.
+    pub byline: String,
+    /// Under it there: what its conversation last said, as Messages previews it; `None`
+    /// before anything has.
+    pub said: Option<String>,
 }
 
 /// A session at a hot desk, in the office, drawn as a temporary badge: as a coworker's, but
@@ -472,10 +491,38 @@ pub struct CoworkerPage {
     pub now: Option<String>,
     /// Under it, muted: what last woke it, `Woke 09:12 · CI woke it: build 431 failed`.
     pub now_under: Option<String>,
-    /// Its Message button: `Message John`.
+    /// Its Message button: `Message John`. Not drawn beside its conversation, whose field
+    /// says it (the user's word on mock M1, 29 Nov 2026).
     pub message: String,
+    /// What the button that opens this beside its conversation is called, where it's an icon
+    /// (the phones' ⓘ, mock M3): `About John`.
+    pub about_label: String,
+    /// Under its name where its job isn't a part of its own (the phones' sheet, mock M4):
+    /// `Fixer · @john · joined 27 Nov`.
+    pub title_line: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
+    /// What heads its job beside its conversation (mock M1): [`JOB`].
+    pub job_heading: String,
+    /// Its job in one line: `Fixer · owns a red master and failures nobody else owns.`, or
+    /// [`NO_JOB`].
+    pub job_line: String,
+    /// What wakes it in one line, as its server says each: `master breaking · a flaky test`.
+    /// `None` before its server says.
+    pub wakes_on_line: Option<String>,
+    /// What heads its desk: [`DESK`].
+    pub desk_heading: String,
+    /// Its desk: `Claude Code on your m3-mac · since 08:23`, `Desk empty · 1 waiting`.
+    pub desk_line: String,
+    /// The button that opens its page on zirc.dev to edit it ([`coworker_web_page`]):
+    /// [`EDIT`].
+    pub edit: String,
+    /// Pause, or Resume while it's paused, as its ⋯ menu has them ([`Chat::desk_menu`]):
+    /// `None` while nobody sits at its desk.
+    pub pause: Option<DeskMenuItem>,
+    /// The button that opens its page on zirc.dev, where it's removed: [`REMOVE`], in the
+    /// danger colour.
+    pub remove: String,
     /// What heads what its desk has under way: [`IN_FLIGHT`].
     pub in_flight_heading: String,
     /// Its seated session's branches with changes, then what it landed today; empty while
@@ -624,6 +671,39 @@ impl Chat {
                 None => job.brief.clone(),
             },
         }
+    }
+
+    /// Pause, or Resume, as the ⋯ menu of the desk `key` has it ([`Chat::desk_menu`]): `None`
+    /// where it has neither.
+    fn desk_pause(&self, key: &str) -> Option<DeskMenuItem> {
+        self.desk_menu(key)?
+            .items
+            .into_iter()
+            .find(|item| matches!(item.action, DeskAction::Pause | DeskAction::Resume))
+    }
+
+    /// Coworker `nick`'s job in one line, beside its conversation (mock M1): its job's name,
+    /// then what it does, `Fixer · owns a red master and failures nobody else owns.`; what
+    /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
+    fn coworker_job_line(&self, nick: &str) -> String {
+        let staff = self.office.staff.as_ref();
+        let coworker = self.coworker_of(nick);
+        let Some(job) = coworker
+            .and_then(|c| c.jobs.first())
+            .and_then(|name| staff?.job(name))
+        else {
+            return NO_JOB.to_owned();
+        };
+        let title = coworker
+            .and_then(Coworker::job_title)
+            .unwrap_or_else(|| job.name.clone());
+        let does = job.kind().map_or(job.brief.as_str(), |kind| kind.line());
+        let mut does = does.chars();
+        let does: String = does
+            .next()
+            .map(|first| first.to_lowercase().chain(does).collect())
+            .unwrap_or_default();
+        format!("{title} · {does}")
     }
 
     /// What the session at coworker `nick`'s desk is on, in words: its live intent or
@@ -809,6 +889,13 @@ impl Chat {
                 now,
             )
         });
+        let direct = self.direct_row(fold(nick));
+        let unread = self.badge(&fold(nick));
+        let byline = [job.clone(), direct.when]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
         let label = [Some(name.clone()), job.clone(), Some(state.clone())]
             .into_iter()
             .flatten()
@@ -827,6 +914,10 @@ impl Chat {
             desk,
             question,
             label,
+            badge: u32::try_from(unread).unwrap_or(u32::MAX),
+            badge_label: (unread > 0).then(|| super::badge_label(unread)),
+            byline,
+            said: direct.preview,
         }
     }
 
@@ -1114,12 +1205,13 @@ impl Chat {
                     (None, true) => HERE.to_owned(),
                     (None, false) => AWAY.to_owned(),
                 };
+                let line = if at_work == 0 {
+                    standing
+                } else {
+                    format!("{standing} · {}", super::list::sessions(at_work))
+                };
                 OfficePerson {
-                    line: if at_work == 0 {
-                        standing
-                    } else {
-                        format!("{standing} · {}", super::list::sessions(at_work))
-                    },
+                    line,
                     you: person.me.then(|| super::YOU.to_owned()),
                     face: self.face(&super::Avatar::Person {
                         nick: person.nick.clone(),
@@ -1189,9 +1281,10 @@ impl Chat {
             label: JOB.to_owned(),
             text: self.coworker_job_words(nick),
         }];
+        let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
         about.push(AboutRow {
             label: DESK.to_owned(),
-            text: self.desk_words(nick, seat.as_ref(), offset, now),
+            text: desk_line.clone(),
         });
         if let Some(by) = self.coworker_of(nick).and_then(|c| c.added_by.as_deref()) {
             about.push(AboutRow {
@@ -1212,8 +1305,8 @@ impl Chat {
         let today = vec![
             counted(
                 seat.as_ref().map_or(0, |seat| seat.woke_today),
-                "wake",
-                "wakes",
+                "wake today",
+                "wakes today",
             ),
             counted(asked, "question to you", "questions to you"),
         ];
@@ -1223,6 +1316,19 @@ impl Chat {
             .unwrap_or_default();
         let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
         Some(CoworkerPage {
+            about_label: format!("About {}", card.name),
+            title_line: card.job.as_ref().map_or_else(
+                || card.handle.clone(),
+                |job| format!("{job} · {}", card.handle),
+            ),
+            job_heading: JOB.to_owned(),
+            job_line: self.coworker_job_line(nick),
+            wakes_on_line: (!wakes_on.is_empty()).then(|| wakes_on.join(" · ")),
+            desk_heading: DESK.to_owned(),
+            desk_line,
+            edit: EDIT.to_owned(),
+            pause: self.desk_pause(nick),
+            remove: REMOVE.to_owned(),
             nick: card.nick,
             office: self.office_name(),
             staff: zirc_proto::coworkers::STAFF.to_owned(),

@@ -54,6 +54,9 @@ pub struct OfficeOverlap {
     pub opens: String,
     /// What a screen reader says of the card: its tag, title, sides and what was said.
     pub label: String,
+    /// Whether its sessions said what they agreed ([`OfficeOverlap::said`]): then it needs
+    /// nobody, and the health chip doesn't count it ([`Chat::office_health`]).
+    pub settled: bool,
 }
 
 /// One session of an overlap.
@@ -152,7 +155,9 @@ impl Chat {
                         })
                     })
                     .collect();
-                let said = self.settled_between(&first.who).map_or_else(
+                let settled = self.settled_between(&first.who);
+                let agreed = settled.is_some();
+                let said = settled.map_or_else(
                     || unsettled_words(same_lines).to_owned(),
                     |settled| {
                         agreed_words(
@@ -184,6 +189,7 @@ impl Chat {
                         opens,
                         label,
                         sides,
+                        settled: agreed,
                     },
                 ))
             })

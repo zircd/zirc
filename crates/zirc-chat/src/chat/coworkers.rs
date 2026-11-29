@@ -176,8 +176,9 @@ impl Chat {
         self.machine_said(&holder.machine)
     }
 
-    /// The line under a role's name in our conversation with it: `Private to you · main-fix
-    /// at the desk, on Henrik's mbp`, `Private to you · Desk empty, in monorepo`.
+    /// The line under a role's name in our conversation with it, where its desk stands first
+    /// (mock M1, 29 Nov 2026): `At desk on Henrik's mbp · private to you`, `Desk empty, in
+    /// monorepo · private to you`; `Private to you` while its seat isn't known.
     #[must_use]
     pub fn role_header(&self, nick: &str) -> Option<String> {
         if !self.is_role(nick) {
@@ -186,12 +187,11 @@ impl Chat {
         let Some(seat) = self.role_seat(nick) else {
             return Some(desk::PRIVATE.to_owned());
         };
-        let machine = seat
-            .holder
-            .as_ref()
-            .map(|holder| self.holder_machine(holder))
-            .unwrap_or_default();
-        Some(format!("{} · {}", desk::PRIVATE, seat.status(&machine)))
+        let stands = match &seat.holder {
+            Some(holder) => desk::at_desk_on(&self.holder_machine(holder)),
+            None => seat.status(""),
+        };
+        Some(format!("{stands} · {}", desk::PRIVATE_AFTER))
     }
 
     /// A seat taken or left as the conversation called `name` says it: of one of our
@@ -968,7 +968,7 @@ mod tests {
         from_fixer(&mut chat, "me", "10:00:00", &vacant.event());
         assert_eq!(
             chat.header_line("fixer").unwrap().text,
-            "Private to you · Desk empty, in monorepo"
+            "Desk empty, in monorepo · private to you"
         );
         let lines = chat.lines("fixer", utc(), false);
         let line = lines
