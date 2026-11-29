@@ -916,6 +916,9 @@ pub struct Avatar {
     /// The corner of an avatar that isn't a person's, an agent's or an app's rounded square,
     /// as a share of its side: only people are round (the user's choice, 26 Nov 2026).
     pub corner: f32,
+    /// How opaque a face is drawn while its owner isn't there (a person away, an empty desk,
+    /// a desk left), from 0 to 1: every app dims it by this much.
+    pub dimmed: f32,
 }
 
 impl Avatar {
@@ -926,12 +929,13 @@ impl Avatar {
     }
 
     /// Its tokens as `:root`'s variables, each a percentage: `--zirc-avatar-saturation`,
-    /// `-lightness` and `-corner`.
+    /// `-lightness`, `-corner` and `-dimmed`.
     fn css(&self) -> String {
         [
             ("saturation", self.saturation),
             ("lightness", self.lightness),
             ("corner", self.corner),
+            ("dimmed", self.dimmed),
         ]
         .iter()
         .fold(String::new(), |mut css, (name, share)| {
