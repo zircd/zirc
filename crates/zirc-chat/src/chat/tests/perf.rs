@@ -208,7 +208,12 @@ fn phone(chat: &Chat, zone: FixedOffset) -> usize {
     rows + sidebar
         + chat.tabs().len()
         + usize::from(chat.waiting_card(Some(chat.tab()), zone).is_some())
-        + chat.office(zone).hot_desks.len()
+        + {
+            // The Office tab draws the office and, as its one list (mocks M2, 29 Nov 2026), the
+            // wide sidebar made from it.
+            let office = chat.office(zone);
+            office.hot_desks.len() + chat.wide_sidebar(&office).rooms.len()
+        }
         + chat.lines(OPEN, zone, false).len()
         + chat.activity().len()
         + usize::from(chat.badges().total > 0)
