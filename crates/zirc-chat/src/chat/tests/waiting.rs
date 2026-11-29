@@ -219,7 +219,7 @@ fn a_yes_that_cant_be_undone_says_so_and_can_be_stopped_while_held() {
     let item = scene.waiting(utc()).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("A yes can't be undone: it waits a minute, which Stop ends")
+        Some("A yes can't be undone: it waits 10 minutes, which Stop ends")
     );
     assert_eq!(labels(&item.menu), ["Tell me more"], "never the agent's");
     let yours = scene.answer_waiting("me-mbp/1", WaitingAction::Yours);

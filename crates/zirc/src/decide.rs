@@ -352,7 +352,7 @@ pub(crate) struct RequestArgs {
     /// The answer you recommend, shown first.
     #[arg(long, value_parser = ["yes", "no"])]
     pub(crate) recommend: Option<String>,
-    /// Acting on a yes can't be undone: the yes reaches you only after a minute in which
+    /// Acting on a yes can't be undone: the yes reaches you only after 10 minutes in which
     /// a 👎 stops it.
     #[arg(long)]
     pub(crate) irreversible: bool,

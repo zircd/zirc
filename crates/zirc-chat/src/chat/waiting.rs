@@ -347,9 +347,10 @@ impl Chat {
                         "Your {} is sent: waiting for {machine} to take it",
                         answer.said()
                     )),
-                    (_, None) if irreversible => {
-                        Some("A yes can't be undone: it waits a minute, which Stop ends".to_owned())
-                    }
+                    (_, None) if irreversible => Some(format!(
+                        "A yes can't be undone: it waits {}, which Stop ends",
+                        request::held_for()
+                    )),
                     _ => None,
                 };
                 let yes = WaitingButton::of(WaitingAction::Yes, !no_first, sent);

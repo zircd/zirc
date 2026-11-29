@@ -33,8 +33,20 @@ pub const KIND: &str = "x-zirc/request";
 /// The organisation's channel requests are asked in.
 pub const CHANNEL: &str = "#decisions";
 
-/// How long a yes to an irreversible request waits before it counts, in seconds.
-pub const HOLD_SECONDS: u64 = 60;
+/// How long a yes to an irreversible request waits before it counts, in seconds: 10 minutes
+/// (the user's choice, 29 Nov 2026; a minute before). `zirc request --help` says it in words
+/// too, as clap's help can't read it (zirc's lib.rs and decide.rs).
+pub const HOLD_SECONDS: u64 = 10 * 60;
+
+/// [`HOLD_SECONDS`] in words, as what waits says it: `10 minutes`, `a minute`.
+#[must_use]
+pub fn held_for() -> String {
+    match HOLD_SECONDS / 60 {
+        0 => format!("{HOLD_SECONDS} seconds"),
+        1 => "a minute".to_owned(),
+        minutes => format!("{minutes} minutes"),
+    }
+}
 
 /// What the person is asked, by whom, and what each answer does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -347,9 +359,12 @@ impl Request {
                     self.by,
                     self.yours_offered(),
                     if self.irreversible {
-                        " (a yes can't be undone, so it waits a minute, which a 👎 stops)"
+                        format!(
+                            " (a yes can't be undone, so it waits {}, which a 👎 stops)",
+                            held_for()
+                        )
                     } else {
-                        ""
+                        String::new()
                     }
                 ),
             ),

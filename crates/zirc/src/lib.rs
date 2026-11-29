@@ -544,7 +544,7 @@ enum Command {
     /// any app: 👍 (or ✅ 🙌) yes, 👎 (or ❌) no, ❓ (or 🤔 👀) tell me more. Only a reaction
     /// their own account gives counts, never anyone else's, nor any session's. Their answer
     /// comes to your watch as `#decisions <them> answered yes (👍) to <id>: …`; with --wait,
-    /// this waits for it and prints it. With --irreversible a yes is held a minute before it
+    /// this waits for it and prints it. With --irreversible a yes is held 10 minutes before it
     /// reaches you, which a 👎 stops. On a ❓, tell them more with `zirc dm`.
     /// --withdraw <id> takes back one you no longer need answered; finishing your task
     /// (`done:`, `dropped:`, or its landing) withdraws what you still asked.
