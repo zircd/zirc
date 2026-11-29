@@ -1,0 +1,141 @@
+//! What a sidebar's parts say as the user chose them on 30 Nov 2026: a person in one line
+//! with one last word, the rooms and the hot desks as a few rows then how many more, with
+//! what's unread or asked never held back, and a folded part's count and whether it asked.
+
+use super::office::*;
+use super::*;
+
+/// The office with henrik and his machine, and andre away at lunch.
+fn peopled() -> Scene {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":henrik-mbp!u@machine/henrik JOIN #agents",
+        ":andre!u@h JOIN #agents",
+        ":andre!u@h AWAY :lunch",
+    ]);
+    scene
+}
+
+#[test]
+fn a_persons_one_line_row_ends_with_their_sessions_or_that_theyre_away() {
+    let mut scene = peopled();
+    scene.hears(&[&live_away("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);
+    let office = scene.office(utc());
+    let states: Vec<(&str, Option<&str>)> = office
+        .people
+        .iter()
+        .map(|p| (p.nick.as_str(), p.state.as_deref()))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("me", None),
+            ("henrik", Some("3 sessions")),
+            ("andre", Some("away"))
+        ]
+    );
+    assert_eq!(office.people_count.as_deref(), Some("2 here"));
+}
+
+/// The hot desks' conversations.
+fn conversations(desks: &[HotDesk]) -> Vec<&str> {
+    desks.iter().map(|d| d.conversation.as_str()).collect()
+}
+
+#[test]
+fn a_sidebar_lists_the_first_four_hot_desks_then_how_many_more() {
+    let mut scene = office();
+    let online = ["cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7"];
+    scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -180)])]);
+    let office = scene.office(utc());
+    assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
+    assert_eq!(
+        conversations(&office.hot_desks_shown),
+        conversations(&office.hot_desks[..SIDEBAR_HOT_DESKS])
+    );
+    // The office's other two, then the one away.
+    assert_eq!(office.hot_desks_hidden.len(), 3);
+    assert_eq!(
+        office.hot_desks_hidden.last().unwrap().conversation,
+        "henrik-mbp/cc-8"
+    );
+    assert_eq!(office.hot_desks_more.as_deref(), Some("3 more"));
+}
+
+#[test]
+fn a_sidebar_with_few_hot_desks_holds_none_back() {
+    let mut scene = office();
+    scene.hears(&[&live_away("henrik-mbp", &["cc-2", "cc-3"], &[])]);
+    let office = scene.office(utc());
+    assert_eq!(office.hot_desks_shown.len(), 2);
+    assert!(office.hot_desks_hidden.is_empty());
+    assert_eq!(office.hot_desks_more, None);
+}
+
+#[test]
+fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
+    let mut scene = tls_asks();
+    let online = ["cc-2", "cc-3", "cc-4", "cc-5", "cc-6"];
+    scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
+    let office = scene.office(utc());
+    assert!(office.hot_desks.len() > SIDEBAR_HOT_DESKS);
+    assert!(conversations(&office.hot_desks_shown).contains(&"me-mbp/cc-9"));
+    assert!(office.hot_desks_hidden.iter().all(|d| d.question.is_none()));
+    assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("1 asked you"));
+    assert_eq!(office.folds.hot_desks.count, office.hot_desks_count);
+    assert_eq!(office.folds.coworkers.asked, None);
+}
+
+#[test]
+fn a_folded_parts_count_is_what_its_heading_says_open() {
+    let office = peopled().office(utc());
+    assert_eq!(office.folds.coworkers.count, office.count);
+    assert_eq!(office.folds.people.count.as_deref(), Some("2 here"));
+    assert_eq!(office.folds.people.asked, None);
+}
+
+/// In #api, #agents, #ops, #web and #zebra.
+fn roomy() -> Scene {
+    let mut scene = Scene::in_api();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":me!u@h JOIN #ops",
+        ":me!u@h JOIN #web",
+        ":me!u@h JOIN #zebra",
+    ]);
+    let at = scene.position("#agents").unwrap();
+    let _ = scene.select(at);
+    scene
+}
+
+#[test]
+fn a_sidebar_lists_the_rooms_that_matter_then_how_many_more() {
+    let rooms = roomy().room_tabs();
+    let names = |tabs: &[RoomTab]| tabs.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&rooms.shown), ["#agents", "#ops"]);
+    assert_eq!(names(&rooms.hidden), ["#api", "#web", "#zebra"]);
+    assert_eq!(rooms.more.as_deref(), Some("3 more rooms"));
+    assert_eq!(rooms.fold, SectionFold::default());
+}
+
+#[test]
+fn a_room_with_something_unread_is_never_held_back_and_the_folded_rooms_count_it() {
+    let mut scene = roomy();
+    scene.hears(&["@time=2026-10-30T11:10:00.000Z :bob!u@h PRIVMSG #web :lunch?"]);
+    let rooms = scene.room_tabs();
+    let names = |tabs: &[RoomTab]| tabs.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&rooms.shown), ["#agents", "#ops", "#web"]);
+    assert_eq!(names(&rooms.hidden), ["#api", "#zebra"]);
+    assert_eq!(rooms.more.as_deref(), Some("2 more rooms"));
+    assert_eq!(rooms.fold.count.as_deref(), Some("1 unread"));
+    assert_eq!(rooms.fold.asked, None);
+}
+
+#[test]
+fn one_room_held_back_is_one_more_room() {
+    let mut scene = Scene::in_api();
+    scene.hears(&[":me!u@h JOIN #agents"]);
+    assert_eq!(scene.room_tabs().more.as_deref(), Some("1 more room"));
+}

@@ -20,6 +20,7 @@ mod room_directory;
 mod room_tabs;
 mod scene;
 mod sidebar;
+mod sidebar_parts;
 mod stepping_in;
 mod waiting;
 mod wide;

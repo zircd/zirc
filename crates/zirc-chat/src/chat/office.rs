@@ -102,6 +102,9 @@ pub const HERE: &str = "Here";
 /// A person's line on the Office while only their machines are.
 pub const AWAY: &str = "Away";
 
+/// A one-line row's last word for a person who isn't here and has no session at work.
+pub const AWAY_STATE: &str = "away";
+
 /// A count of a coworker's day, `2` wakes: `1 wake`, `2 wakes`, `0 questions to you`.
 fn counted(n: u32, one: &str, many: &str) -> TodayCount {
     TodayCount {
@@ -268,6 +271,62 @@ pub struct Office {
     pub hot_desks_away: Option<String>,
     /// The rest, by name, shown once [`Office::hot_desks_away`] is opened.
     pub hot_desks_folded: Vec<HotDesk>,
+    /// Beside the people's heading: how many are here, `2 here`. `None` while nobody is.
+    pub people_count: Option<String>,
+    /// The hot desks a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
+    /// many more): the first [`super::SIDEBAR_HOT_DESKS`] as the office orders them, and any
+    /// other that asked the person, which never hides.
+    pub hot_desks_shown: Vec<HotDesk>,
+    /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
+    pub hot_desks_more: Option<String>,
+    /// The rest: the office's other hot desks, then those away.
+    pub hot_desks_hidden: Vec<HotDesk>,
+    /// What each part says beside its heading while it's folded ([`SectionFold`]).
+    pub folds: OfficeFolds,
+}
+
+/// What a folded part of a sidebar still says beside its heading (the user's choice, 30 Nov
+/// 2026): its count, and that something in it asked the person, which an app draws in the
+/// warning colour.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct SectionFold {
+    /// As beside the heading while it's open: `3 of 4 at a desk`, `2 here`, `5 working`; for
+    /// the rooms, how many have something unread, `2 unread`. `None` with nothing to count.
+    pub count: Option<String>,
+    /// `1 asked you`, while a row in it waits on the person's answer. `None` while none does.
+    pub asked: Option<String>,
+}
+
+/// The Office's parts' summaries while folded; the rooms' is [`super::RoomTabs::fold`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct OfficeFolds {
+    /// The coworkers'.
+    pub coworkers: SectionFold,
+    /// The people's.
+    pub people: SectionFold,
+    /// The hot desks'.
+    pub hot_desks: SectionFold,
+}
+
+/// `n asked you`, a folded part's words while rows in it wait on the person; none for none.
+#[must_use]
+pub fn asked_you_count(n: usize) -> Option<String> {
+    (n > 0).then(|| format!("{n} asked you"))
+}
+
+/// `n more`, what opens the rows a sidebar's part holds back, of what where it says, as one
+/// and as many (`1 more room`, `2 more rooms`); none for none.
+#[must_use]
+pub fn more_count(n: usize, what: Option<(&str, &str)>) -> Option<String> {
+    (n > 0).then(|| match what {
+        Some((one, _)) if n == 1 => format!("1 more {one}"),
+        Some((_, many)) => format!("{n} more {many}"),
+        None => format!("{n} more"),
+    })
 }
 
 /// A person's row on the Office: their face, their name, and whether they're here with how
@@ -290,6 +349,10 @@ pub struct OfficePerson {
     pub here: bool,
     /// Under their name: `Here · 2 sessions`, `Away: lunch · 1 session`, `Away`.
     pub line: String,
+    /// At the end of a one-line row (the user's choice, 30 Nov 2026), the one thing to say of
+    /// them: how many sessions they have at work, `6 sessions`, else [`AWAY_STATE`] while
+    /// they aren't here. `None` for someone here with none.
+    pub state: Option<String>,
 }
 
 /// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
@@ -1202,18 +1265,61 @@ impl Chat {
                 .iter()
                 .filter(|d| d.online && d.question.is_none() && !self.hot_desk_paused(d))
                 .count();
+        let people = self.office_people();
+        let here = people.iter().filter(|person| person.here).count();
+        let people_count = (here > 0).then(|| format!("{here} here"));
+        let count =
+            (!coworkers.is_empty()).then(|| format!("{seated} of {} at a desk", coworkers.len()));
+        let hot_desks_count = working(online_desks);
+        // A sidebar's few: the first of them, and whoever asked, wherever it stands.
+        let (mut hot_desks_shown, mut held) = (Vec::new(), Vec::new());
+        for (at, desk) in hot_desks.iter().enumerate() {
+            if at < super::SIDEBAR_HOT_DESKS || desk.question.is_some() {
+                hot_desks_shown.push(desk.clone());
+            } else {
+                held.push(desk.clone());
+            }
+        }
+        let hot_desks_hidden: Vec<HotDesk> = held
+            .into_iter()
+            .chain(hot_desks_folded.iter().cloned())
+            .collect();
+        let folds = OfficeFolds {
+            coworkers: SectionFold {
+                count: count.clone(),
+                asked: asked_you_count(coworkers.iter().filter(|c| c.question.is_some()).count()),
+            },
+            people: SectionFold {
+                count: people_count.clone(),
+                asked: None,
+            },
+            hot_desks: SectionFold {
+                count: hot_desks_count.clone(),
+                asked: asked_you_count(
+                    hot_desks
+                        .iter()
+                        .chain(&hot_desks_folded)
+                        .filter(|d| d.question.is_some())
+                        .count(),
+                ),
+            },
+        };
         Office {
             name: self.office_name(),
             working: working(busy),
             overlaps: self.office_overlaps(),
             people_heading: PEOPLE.to_owned(),
-            people: self.office_people(),
-            hot_desks_count: working(online_desks),
+            people,
+            people_count,
+            hot_desks_more: more_count(hot_desks_hidden.len(), None),
+            hot_desks_shown,
+            hot_desks_hidden,
+            folds,
+            hot_desks_count,
             staff: zirc_proto::coworkers::STAFF.to_owned(),
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),
-            count: (!coworkers.is_empty())
-                .then(|| format!("{seated} of {} at a desk", coworkers.len())),
+            count,
             no_coworkers: coworkers.is_empty().then(|| NoCoworkers {
                 line: NO_COWORKERS.to_owned(),
                 hire: HIRE.to_owned(),
@@ -1342,13 +1448,19 @@ impl Chat {
                 } else {
                     format!("{standing} · {}", super::list::sessions(at_work))
                 };
+                let here = row.here && person.away.is_none();
                 OfficePerson {
                     line,
+                    state: if at_work > 0 {
+                        Some(super::list::sessions(at_work))
+                    } else {
+                        (!here).then(|| AWAY_STATE.to_owned())
+                    },
                     you: person.me.then(|| super::YOU.to_owned()),
                     face: self.face(&super::Avatar::Person {
                         nick: person.nick.clone(),
                     }),
-                    here: row.here && person.away.is_none(),
+                    here,
                     name: person.name,
                     nick: person.nick,
                 }

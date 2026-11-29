@@ -12,6 +12,9 @@ use super::{Chat, ListOptions, ListRow, SidebarSection, fold};
 /// What opens the rest of the rooms, beside the tabs.
 pub const ALL_ROOMS: &str = "All rooms";
 
+/// What `1 more room` and `2 more rooms` count, after their number.
+pub const MORE_ROOMS: (&str, &str) = ("room", "rooms");
+
 /// The rooms that are tabs, in this order, where the person's in them.
 pub const FIRST_ROOMS: [&str; 4] = ["#agents", "#ops", "#general", "#gotchas"];
 
@@ -29,6 +32,17 @@ pub struct RoomTabs {
     pub all: String,
     /// The rest of the rooms the person's in, as the sidebar lists them.
     pub rest: Vec<RoomTab>,
+    /// The rooms a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how many
+    /// more): [`RoomTabs::tabs`], then any of the rest with something unread, which never
+    /// hides.
+    pub shown: Vec<RoomTab>,
+    /// Under them, what opens the others: `2 more rooms`. `None` when every room is shown.
+    pub more: Option<String>,
+    /// The others: the rest with nothing unread.
+    pub hidden: Vec<RoomTab>,
+    /// What the rooms' heading says beside it while they're folded: how many have something
+    /// unread, `2 unread`; never that one asked, as no room asks.
+    pub fold: super::SectionFold,
 }
 
 /// A room among the Office's tabs, or under [`RoomTabs::all`].
@@ -78,15 +92,27 @@ impl Chat {
             .filter_map(|row| Some((first(row)?, tab(row))))
             .collect();
         tabs.sort_by_key(|(at, _)| *at);
+        let tabs: Vec<RoomTab> = tabs.into_iter().map(|(_, tab)| tab).collect();
+        let rest: Vec<RoomTab> = rooms
+            .iter()
+            .filter(|row| first(row).is_none())
+            .map(tab)
+            .collect();
+        let (pinned, hidden): (Vec<RoomTab>, Vec<RoomTab>) =
+            rest.iter().cloned().partition(|room| room.unread);
+        let unread = tabs.iter().chain(&rest).filter(|room| room.unread).count();
         RoomTabs {
             heading: SidebarSection::Channels.label().to_owned(),
-            tabs: tabs.into_iter().map(|(_, tab)| tab).collect(),
+            shown: tabs.iter().cloned().chain(pinned).collect(),
+            more: super::office::more_count(hidden.len(), Some(MORE_ROOMS)),
+            hidden,
+            fold: super::SectionFold {
+                count: (unread > 0).then(|| format!("{unread} unread")),
+                asked: None,
+            },
+            tabs,
             all: ALL_ROOMS.to_owned(),
-            rest: rooms
-                .iter()
-                .filter(|row| first(row).is_none())
-                .map(tab)
-                .collect(),
+            rest,
         }
     }
 }
