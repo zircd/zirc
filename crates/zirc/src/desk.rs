@@ -71,6 +71,10 @@ pub(crate) enum DeskCommand {
     },
 }
 
+/// How long past [`zirc_proto::leases::SETTLE`] `zirc desk take` waits, for the lease's turn
+/// to have started here as the server sees it.
+const SETTLE_MARGIN_MS: u64 = 500;
+
 /// `zirc desk`.
 pub(crate) async fn desk(
     socket: &Path,
@@ -95,6 +99,12 @@ pub(crate) async fn desk(
             else {
                 return Err(unexpected());
             };
+            // The desk is this session's once its lease settles: only then does what it says
+            // as the coworker reach anyone, so it says it sits there only then.
+            tokio::time::sleep(std::time::Duration::from_millis(
+                zirc_proto::leases::SETTLE + SETTLE_MARGIN_MS,
+            ))
+            .await;
             writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
             writeln!(out, "  ↳ brief: {}", role.brief.trim())?;
             writeln!(out, "  ↳ wakes on: {}", role.wakes_on().join("; "))?;
