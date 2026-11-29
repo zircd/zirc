@@ -3154,7 +3154,8 @@ fn a_people_row_is_the_wire_record_every_app_draws() {
     );
     assert!(matches!(
         &session.face,
-        Some(Face::Agent { owner, session: Some(id), .. }) if owner == "alice" && id == "cc-1"
+        // Drawn as a character, so with no owner's small face.
+        Some(Face::Agent { owner, session: Some(id), character: Some(_), .. }) if owner.is_empty() && id == "cc-1"
     ));
     assert_eq!(session.both, None);
 }

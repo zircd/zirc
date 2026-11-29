@@ -881,16 +881,7 @@ impl Chat {
                     session: Some(session.clone()),
                 };
                 let key = super::agent_channel(&nick, &session);
-                // Without its owner's small face: whose it is is the badge's own line.
-                let mut face = self.face(&avatar);
-                if let Face::Agent {
-                    owner, owner_photo, ..
-                } = &mut face
-                {
-                    owner.clear();
-                    *owner_photo = None;
-                }
-                faces.insert(key.clone(), face);
+                faces.insert(key.clone(), self.face(&avatar));
                 if let Some(asked) = asking {
                     questions.insert(key.clone(), (asked, self.session_label(&session)));
                 }
