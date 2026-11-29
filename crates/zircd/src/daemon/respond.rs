@@ -125,17 +125,6 @@ impl Daemon {
                 );
                 Response::channel(self.say_in_ops(&repo, &session, report.event()).await?)
             }
-            Request::CloseReport {
-                repo,
-                session,
-                closing,
-            } => {
-                anyhow::ensure!(
-                    closing.end != zirc_proto::job_report::End::Landed,
-                    "only CI says an item landed, from a landing's `Fixes: report <id>`"
-                );
-                Response::channel(self.say_in_ops(&repo, &session, closing.event()).await?)
-            }
             Request::AskOwner {
                 session,
                 question,

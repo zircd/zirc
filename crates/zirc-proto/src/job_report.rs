@@ -4,14 +4,13 @@
 //! [`Event::Custom`] of [`KIND`] in the organisation's `#ops`), by `zirc report <role>`, by CI
 //! through zirc.dev (`ops/say.sh report`), or by the alert bridge.
 //!
-//! The tenant's sidecar keeps one open item ([`OpenItem`]) per role, kind and key: the same
-//! thing reported again adds nothing but a count, and wakes no one. A new item wakes the
-//! role's holder; while no one holds it, it waits for the next. One still open after its
-//! kind's time ([`Subject::remind_after`]) is said again, each time twice as late. It closes
-//! when a landing that names it passes (a `Fixes: report <id>` trailer, [`fixed_by`]), or
-//! when the holder says it's done or baselined ([`Closing`], [`CLOSED_KIND`], `zirc report
-//! <role> --done`). zirc.dev's Roles tab reads the open ones and those closed today from the
-//! sidecar ([`ITEMS_PATH`], [`OpenItems`]).
+//! The tenant's sidecar wakes the job's holder once for each thing reported, by role, kind
+//! and key ([`item_id`]): the same thing reported again within its kind's time
+//! ([`Subject::wakes_once_for`]) adds nothing and wakes no one. It keeps nothing of its own
+//! to know that: the earlier wake is in the organisation's history. Nothing is tracked as open
+//! or closed (the user's choice, 29 Nov 2026): the holder remembers what it's working on.
+//! zirc.dev's job page reads what woke the job's holders today, and what they said back, from
+//! the sidecar ([`WAKES_PATH`], [`RecentWakes`]).
 //!
 //! Every word a wake or a card says of a report is decided here ([`JobReport::words`]), so
 //! no app or script types its own.
@@ -26,22 +25,18 @@ use crate::Event;
 /// The kind of a report's event.
 pub const KIND: &str = "x-zirc/report";
 
-/// The kind of the event that closes an open item: its holder said it's done or baselined.
-pub const CLOSED_KIND: &str = "x-zirc/report-closed";
+/// The sidecar's account endpoint for what woke a job's holders today ([`RecentWakes`]): `GET
+/// /v1/roles/<role>/wakes`.
+pub const WAKES_PATH: &str = "/v1/roles/{role}/wakes";
 
-/// The sidecar's account endpoint for a role's items ([`OpenItems`]): `GET
-/// /v1/roles/<role>/items`.
-pub const ITEMS_PATH: &str = "/v1/roles/{role}/items";
+/// How far back [`WAKES_PATH`] reads, in seconds: a day.
+pub const RECENT: u64 = 24 * 60 * 60;
 
 /// The job CI's and the cluster's reports go to: the fixer job, as an organisation defines it
 /// on zirc.dev, taken by whichever coworker holds it for the repository a report is about
 /// ([`crate::coworkers::Staff::takers`]), whatever the coworker is named. `ops/lib.sh` has a
 /// copy, as a shell script can't read this.
 pub const FIXER: &str = "fixer";
-
-/// What a `Fixes:` trailer says before an item's id to close it when the landing passes:
-/// `Fixes: report 3f2a1b9c`.
-pub const FIXES_PREFIX: &str = "report ";
 
 /// The most characters a key keeps: a warning's whole line is its key, and a key rides an
 /// IRC line beside the rest.
@@ -52,10 +47,6 @@ pub const SUMMARY_MAX: usize = 300;
 
 /// The most characters a build's name keeps.
 pub const BUILD_MAX: usize = 32;
-
-/// What a role's card says of an open item whose holder was already reminded of it
-/// ([`OpenItem::reminded`]): `build 609 · 2 h · nudged`.
-pub const NUDGED: &str = "nudged";
 
 /// CI, as a reporter ([`Subject::reporter`]): it reports warnings and flaky tests, and is
 /// heard by anything it says ([`crate::ci::only_cis`]).
@@ -219,7 +210,7 @@ impl Subject {
         }
     }
 
-    /// Whether a report of this kind is said in `#ops`, where its role's items take it: all
+    /// Whether a report of this kind is said in `#ops`, where the sidecar hears it: all
     /// but a new issue, which goes to its role alone and its card in the agents' room (the
     /// user: "info for issues as long as they are not posted in #ops"), and what's info as an
     /// issue is: a pull request, a review, a dependency update.
@@ -231,14 +222,14 @@ impl Subject {
         )
     }
 
-    /// How long an item of this kind stays open before its holder is reminded, in seconds:
-    /// a warning's two hours, as nothing is broken yet; a flaky test's, a container's or an
-    /// error's half an hour (the nudges of the workflows they replace); an incident's a quarter
-    /// of an hour, as someone was paged; an issue's, a review's or a dependency update's a
-    /// working day, as it's to be read, not fixed at once; a pull request's half a day, as its
-    /// author waits on it.
+    /// How long a wake for one of this kind stands, in seconds: the same thing reported again
+    /// within it wakes no one, and after it wakes the holder again. A warning's two hours, as
+    /// nothing is broken yet; a flaky test's, a container's or an error's half an hour; an
+    /// incident's a quarter of an hour, as someone was paged; an issue's, a review's or a
+    /// dependency update's a working day, as it's to be read, not fixed at once; a pull
+    /// request's half a day, as its author waits on it. (The reminders' times these were.)
     #[must_use]
-    pub const fn remind_after(self) -> u64 {
+    pub const fn wakes_once_for(self) -> u64 {
         match self {
             Self::Warning => 2 * 60 * 60,
             Self::Flaky | Self::Container | Self::Error => 30 * 60,
@@ -362,7 +353,7 @@ impl JobReport {
         Ok(report)
     }
 
-    /// The id of the item it opens or adds to ([`item_id`]).
+    /// What makes it the same as another, wherever it's worked out ([`item_id`]).
     #[must_use]
     pub fn id(&self) -> String {
         item_id(&self.role, self.kind, &self.key)
@@ -384,25 +375,24 @@ impl JobReport {
     }
 
     /// What a wake says it was, after who woke and why, without its id, which only the
-    /// holder's own watch shows: `CI found a flaky test, //a:b · build 612`; `still open: …`
-    /// for a reminder (the user's choice, 25 Nov 2026).
+    /// holder's own watch shows: `CI found a flaky test, //a:b · build 612` (the user's
+    /// choice, 25 Nov 2026).
     #[must_use]
-    pub fn found(&self, reminder: bool) -> String {
-        let still = if reminder { "still open: " } else { "" };
+    pub fn found(&self) -> String {
         let build = self
             .build
             .as_ref()
             .map(|build| format!(" · build {build}"))
             .unwrap_or_default();
         format!(
-            "{still}{} found {}, {}{build}",
+            "{} found {}, {}{build}",
             self.kind.found_by(),
             self.kind.label(),
             self.summary
         )
     }
 
-    /// Its event, whose text plain IRC clients show: its words, and how to close it. It
+    /// Its event, whose text plain IRC clients show: its words and its id. It
     /// names no session, so it wakes no watch by itself: the sidecar wakes the holder.
     ///
     /// # Panics
@@ -426,6 +416,19 @@ impl JobReport {
         }
     }
 
+    /// What its job's holder is told of it: what was reported, its id, which `zirc desk say
+    /// --about` takes, and where to read more. `flaky test in build 612: //a:b [3f2a1b9c]
+    /// https://ci/612`.
+    #[must_use]
+    pub fn told(&self) -> String {
+        let link = self
+            .link
+            .as_ref()
+            .map(|link| format!(" {link}"))
+            .unwrap_or_default();
+        format!("{} [{}]{link}", self.words(), self.id())
+    }
+
     /// The report `event` says, if it's one.
     #[must_use]
     pub fn of(event: &Event) -> Option<Self> {
@@ -440,9 +443,9 @@ impl JobReport {
     }
 }
 
-/// The id of the one item a role keeps for `kind` and `key`: eight hex digits, the same
-/// wherever it's worked out, so a landing's `Fixes: report <id>` and `zirc report --done`
-/// name it without asking the sidecar.
+/// The id of what's reported to `role` of `kind` about `key`: eight hex digits, the same
+/// wherever it's worked out, so its wakes, its card and what its holder says of it
+/// (`zirc desk say --about <id>`) name the one thing without asking the sidecar.
 #[must_use]
 pub fn item_id(role: &str, kind: Subject, key: &str) -> String {
     let mut hash = Sha256::new();
@@ -451,12 +454,6 @@ pub fn item_id(role: &str, kind: Subject, key: &str) -> String {
         hash.update([0]);
     }
     crate::hex(&hash.finalize()[..4])
-}
-
-/// The trailer a landing's commit closes item `id` with, when it passes: `Fixes: report <id>`.
-#[must_use]
-pub fn fixes_trailer(id: &str) -> String {
-    format!("Fixes: {FIXES_PREFIX}{id}")
 }
 
 /// The kinds, as a reader is told them: `warning, flaky or container`.
@@ -470,249 +467,46 @@ pub fn kinds_said() -> String {
     }
 }
 
-/// How a wake and its holder's text start, for an item with `words` and `id`, new or as a
-/// reminder: `new warning in build 612: unused import [3f2a1b9c]`, `still open: …`.
-#[must_use]
-pub fn head(words: &str, id: &str, reminder: bool) -> String {
-    let still = if reminder { "still open: " } else { "" };
-    format!("{still}{words} [{id}]")
-}
-
-/// The ids of the items a landing's `Fixes:` trailers close ([`crate::ci::Data::fixes`]),
-/// each said as `report <id>`.
-#[must_use]
-pub fn fixed_by(fixes: &[String]) -> Vec<String> {
-    fixes
-        .iter()
-        .filter_map(|fix| fix.strip_prefix(FIXES_PREFIX))
-        .map(|id| id.trim().to_lowercase())
-        .filter(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()))
-        .collect()
-}
-
-/// How an item ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-#[ts(rename = "JobReportEnd")]
-pub enum End {
-    /// A landing that names it passed.
-    Landed,
-    /// Its holder said it's done.
-    Done,
-    /// Its holder added it to the baseline: it can't be fixed here, as a dependency's own
-    /// warning.
-    Baselined,
-    /// The tool that reported it said it's resolved there, as Sentry does of an issue.
-    Resolved,
-}
-
-impl End {
-    /// What a card says of it.
-    #[must_use]
-    pub const fn words(self) -> &'static str {
-        match self {
-            Self::Landed => "fixed",
-            Self::Done => "done",
-            Self::Baselined => "to the baseline",
-            Self::Resolved => "resolved",
-        }
-    }
-
-    /// Every end, in the order a count of them is said.
-    pub const ALL: [Self; 4] = [Self::Landed, Self::Done, Self::Baselined, Self::Resolved];
-}
-
-/// The holder says an item is done or baselined: what an [`Event::Custom`] of
-/// [`CLOSED_KIND`] carries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(rename = "JobReportClosing")]
-pub struct Closing {
-    /// The role it's for.
-    pub role: String,
-    /// The item's id ([`item_id`]).
-    pub id: String,
-    /// How it ended: done or baselined by the holder, resolved by the tool that reported it
-    /// (said by the role's nick), never landed, which only CI says.
-    pub end: End,
-}
-
-impl Closing {
-    /// Its event.
-    ///
-    /// # Panics
-    /// Never: a closing always serialises.
-    #[must_use]
-    pub fn event(&self) -> Event {
-        Event::Custom {
-            kind: CLOSED_KIND.to_owned(),
-            data: serde_json::to_value(self).expect("a closing serialises"),
-            text: format!("{} [{}]: {}", self.role, self.id, self.end.words()),
-        }
-    }
-
-    /// The closing `event` says, if it's one.
-    #[must_use]
-    pub fn of(event: &Event) -> Option<Self> {
-        match event {
-            Event::Custom { kind, data, .. } if kind == CLOSED_KIND => {
-                serde_json::from_value::<Self>(data.clone())
-                    .ok()
-                    .filter(|closing| closing.end != End::Landed)
-            }
-            _ => None,
-        }
-    }
-}
-
-/// Whether `kind` is a report's or a closing's: neither wakes a watch by itself.
+/// Whether `kind` is a report's: it wakes no watch by itself.
 #[must_use]
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND || kind == CLOSED_KIND
+    kind == KIND
 }
 
-/// One thing a role has to do, as the sidecar keeps it: the first report of its kind and key,
-/// with how often it's been reported since.
+/// A wake about something reported to a job, as its job page shows it ([`RecentWakes`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct OpenItem {
-    /// Its id ([`item_id`]).
+pub struct RecentWake {
+    /// What was reported's id ([`item_id`]).
     pub id: String,
-    /// The first report of it; later ones only count.
+    /// What was reported.
     pub report: JobReport,
-    /// What the dashboard's card says of it ([`JobReport::words`]), so no app words its own.
-    #[serde(default)]
+    /// What the page says of it ([`JobReport::words`]), so no app words its own.
     pub words: String,
-    /// When it was first reported, in unix seconds.
+    /// The coworker woken, by name.
+    pub coworker: String,
+    /// When, in unix seconds.
     #[ts(type = "number")]
-    pub opened: u64,
-    /// When it was last reported.
-    #[ts(type = "number")]
-    pub last: u64,
-    /// How many times it's been reported.
-    pub reports: u32,
-    /// Whether the role's holder was woken for it: while no one holds the role, the wake
-    /// waits for the next.
-    #[serde(default)]
-    pub woke: bool,
-    /// How many times its holder was reminded.
-    #[serde(default)]
-    pub reminded: u32,
-    /// When its holder was first woken for it, in unix seconds; 0 until then. Reminders
-    /// count from it, so one that waited for a holder isn't said again at once.
-    #[serde(default)]
-    #[ts(type = "number")]
-    pub woke_at: u64,
-    /// Whether its holder said what it's doing about it ([`crate::incident::Outcome`]):
-    /// reminders then wake nobody, and are only counted on its card.
-    #[serde(default)]
-    pub answered: bool,
-    /// When it closed, in unix seconds, and how; `None` while it's open.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub closed: Option<u64>,
-    /// How it ended.
+    pub at: u64,
+    /// What the coworker said it did about it, its latest line ([`crate::incident::Outcome`]),
+    /// if it said one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub end: Option<End>,
+    pub said: Option<String>,
+    /// Whether it said that's done.
+    #[serde(default)]
+    pub done: bool,
 }
 
-impl OpenItem {
-    /// An item opened by `report` at `now`.
-    #[must_use]
-    pub fn opened(report: JobReport, now: u64) -> Self {
-        Self {
-            id: report.id(),
-            words: report.words(),
-            report,
-            opened: now,
-            last: now,
-            reports: 1,
-            woke: false,
-            reminded: 0,
-            woke_at: 0,
-            answered: false,
-            closed: None,
-            end: None,
-        }
-    }
-
-    /// What its role's holder is told of it, new or as a reminder: what was reported, its
-    /// id, where to read more and how to close it. `flaky test in build 612: //a:b [3f2a1b9c]
-    /// https://ci/612; close it with the trailer Fixes: report 3f2a1b9c`.
-    #[must_use]
-    pub fn told(&self, reminder: bool) -> String {
-        let link = self
-            .report
-            .link
-            .as_ref()
-            .map(|link| format!(" {link}"))
-            .unwrap_or_default();
-        format!(
-            "{}{link}; close it with the trailer {}",
-            head(&self.words, &self.id, reminder),
-            fixes_trailer(&self.id)
-        )
-    }
-
-    /// When its holder is next reminded, in unix seconds: its kind's time after the holder
-    /// was first woken for it (after it opened, for one kept from before that was known),
-    /// then twice as long after each reminder.
-    #[must_use]
-    pub fn remind_at(&self) -> u64 {
-        let after = self.report.kind.remind_after();
-        let doubled = after.saturating_mul(1u64 << self.reminded.min(16));
-        self.opened.max(self.woke_at).saturating_add(doubled)
-    }
-}
-
-/// A role's items, as the sidecar serves them at [`ITEMS_PATH`]: those open, oldest first,
-/// and those closed in the last day, newest first.
+/// What woke a job's holders in the last day ([`RECENT`]), newest first, as the sidecar serves
+/// it at [`WAKES_PATH`], read from the organisation's history.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct OpenItems {
-    /// The role.
+pub struct RecentWakes {
+    /// The job.
     pub role: String,
-    /// What's open.
-    pub open: Vec<OpenItem>,
-    /// What closed in the last day.
-    pub closed_today: Vec<OpenItem>,
-    /// What the card says of them ([`closed_words`]): `Closed today: 3 (2 fixed, 1 to the
-    /// baseline)`, empty when none did.
-    #[serde(default)]
-    pub closed_today_words: String,
-}
-
-impl OpenItems {
-    /// `role`'s items: those `open`, and those `closed_today`, with what's said of the latter.
-    #[must_use]
-    pub fn new(role: &str, open: Vec<OpenItem>, closed_today: Vec<OpenItem>) -> Self {
-        Self {
-            role: role.to_owned(),
-            closed_today_words: closed_words(&closed_today),
-            open,
-            closed_today,
-        }
-    }
-}
-
-/// What a card says of the items `closed`: `Closed today: 3 (2 fixed, 1 to the baseline)`, or
-/// `Closed today: 1 (fixed)`; empty when there are none.
-#[must_use]
-pub fn closed_words(closed: &[OpenItem]) -> String {
-    if closed.is_empty() {
-        return String::new();
-    }
-    let ends: Vec<String> = End::ALL
-        .into_iter()
-        .filter_map(|end| {
-            let n = closed.iter().filter(|item| item.end == Some(end)).count();
-            (n > 0).then(|| match closed.len() {
-                1 => end.words().to_owned(),
-                _ => format!("{n} {}", end.words()),
-            })
-        })
-        .collect();
-    format!("Closed today: {} ({})", closed.len(), ends.join(", "))
+    /// The wakes.
+    pub wakes: Vec<RecentWake>,
 }
 
 /// These as TypeScript, for the web app's generated file.
@@ -721,12 +515,9 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
         Subject::decl(config),
         JobReport::decl(config),
-        End::decl(config),
-        Closing::decl(config),
-        OpenItem::decl(config),
-        OpenItems::decl(config),
-        format!("const ROLE_ITEMS_PATH = {ITEMS_PATH:?};"),
-        format!("const ROLE_ITEM_NUDGED = {NUDGED:?};"),
+        RecentWake::decl(config),
+        RecentWakes::decl(config),
+        format!("const ROLE_WAKES_PATH = {WAKES_PATH:?};"),
         format!(
             "const JOB_REPORT_SUBJECTS: readonly {{ id: JobReportSubject; phrase: string; label: string; reporter: string | null }}[] = [{}];",
             Subject::ALL
@@ -784,12 +575,6 @@ mod tests {
         // Its event says it, whoever sends it.
         let report = JobReport::new("fixer", Subject::Flaky, "//a:b");
         assert_eq!(report.event().level(), Some(Level::Warn));
-        let closing = Closing {
-            role: "fixer".into(),
-            id: report.id(),
-            end: End::Done,
-        };
-        assert_eq!(closing.event().level(), None);
     }
 
     #[test]
@@ -853,90 +638,28 @@ mod tests {
     }
 
     #[test]
-    fn the_kinds_and_a_trailer_are_said_once() {
+    fn the_kinds_are_said_once() {
         assert_eq!(
             kinds_said(),
             "warning, flaky, container, error, issue, incident, pull-request, review or dependency"
         );
-        assert_eq!(fixes_trailer("3f2a1b9c"), "Fixes: report 3f2a1b9c");
+    }
+
+    #[test]
+    fn a_wake_stands_for_its_kinds_time() {
+        assert_eq!(Subject::Warning.wakes_once_for(), 2 * 3600);
+        assert_eq!(Subject::Flaky.wakes_once_for(), 30 * 60);
+    }
+
+    #[test]
+    fn the_holder_is_told_what_it_is_and_its_id() {
+        let report = warning();
         assert_eq!(
-            fixed_by(&[fixes_trailer("3f2a1b9c")["Fixes: ".len()..].to_owned()]),
-            vec!["3f2a1b9c".to_owned()]
+            report.told(),
+            format!(
+                "new warning in build 612: warning: unused import `N` [{}] https://ci/612",
+                report.id()
+            )
         );
-    }
-
-    #[test]
-    fn a_landings_fixes_name_the_items_it_closes() {
-        let fixes = vec![
-            "0123456789abcdef0123456789abcdef01234567".to_owned(),
-            "build 12".to_owned(),
-            "report 3F2A1B9C".to_owned(),
-            "report nope".to_owned(),
-        ];
-        assert_eq!(fixed_by(&fixes), vec!["3f2a1b9c".to_owned()]);
-    }
-
-    #[test]
-    fn a_reminder_comes_after_its_kinds_time_then_twice_as_late() {
-        let mut item = OpenItem::opened(warning(), 1_000);
-        assert_eq!(item.remind_at(), 1_000 + 2 * 3600);
-        item.reminded = 1;
-        assert_eq!(item.remind_at(), 1_000 + 4 * 3600);
-        let flaky = OpenItem::opened(JobReport::new("fixer", Subject::Flaky, "//a:b"), 0);
-        assert_eq!(flaky.remind_at(), 30 * 60);
-    }
-
-    #[test]
-    fn a_closing_reads_back_but_never_as_landed() {
-        let closing = Closing {
-            role: "fixer".into(),
-            id: "3f2a1b9c".into(),
-            end: End::Baselined,
-        };
-        assert_eq!(Closing::of(&closing.event()), Some(closing.clone()));
-        let landed = Closing {
-            end: End::Landed,
-            ..closing
-        };
-        assert_eq!(Closing::of(&landed.event()), None);
-    }
-
-    #[test]
-    fn what_closed_today_is_counted_by_how_it_ended() {
-        let closed = |end| OpenItem {
-            closed: Some(1),
-            end: Some(end),
-            ..OpenItem::opened(warning(), 0)
-        };
-        assert_eq!(closed_words(&[]), "");
-        assert_eq!(
-            closed_words(&[closed(End::Landed)]),
-            "Closed today: 1 (fixed)"
-        );
-        let items = OpenItems::new(
-            "fixer",
-            Vec::new(),
-            vec![
-                closed(End::Baselined),
-                closed(End::Landed),
-                closed(End::Landed),
-            ],
-        );
-        assert_eq!(
-            items.closed_today_words,
-            "Closed today: 3 (2 fixed, 1 to the baseline)"
-        );
-    }
-
-    #[test]
-    fn the_holder_is_told_what_it_is_and_how_to_close_it() {
-        let item = OpenItem::opened(warning(), 0);
-        let told = item.told(false);
-        assert!(told.starts_with("new warning in build 612: warning: unused import `N` ["));
-        assert!(told.ends_with(&format!(
-            "] https://ci/612; close it with the trailer Fixes: report {}",
-            item.id
-        )));
-        assert!(item.told(true).starts_with("still open: new warning"));
     }
 }

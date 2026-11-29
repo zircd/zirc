@@ -496,10 +496,6 @@ impl Said {
 
 /// A zirc message said in a channel, as [`messages_after`] reads it from the history.
 pub(crate) struct Heard {
-    /// The channel.
-    pub channel: String,
-    /// Its sender's account ([`Said::account`]).
-    pub account: Option<String>,
     /// When, in unix seconds.
     pub at: u64,
     /// The message.
@@ -577,8 +573,6 @@ pub(crate) fn messages_after(
             continue;
         };
         after.heard.push(Heard {
-            channel,
-            account: said.account(),
             at: u64::try_from(nanotime / 1_000_000_000).unwrap_or_default(),
             message,
         });

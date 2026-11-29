@@ -262,54 +262,6 @@
       ],
       "description": "A tool that posts to a role's address."
     },
-    "Closing": {
-      "type": "object",
-      "properties": {
-        "role": {
-          "type": "string",
-          "description": "The role it's for."
-        },
-        "id": {
-          "type": "string",
-          "description": "The item's id ([`item_id`])."
-        },
-        "end": {
-          "$ref": "#/$defs/End",
-          "description": "How it ended: done or baselined by the holder, resolved by the tool that reported it\n(said by the role's nick), never landed, which only CI says."
-        }
-      },
-      "required": [
-        "role",
-        "id",
-        "end"
-      ],
-      "description": "The holder says an item is done or baselined: what an [`Event::Custom`] of\n[`CLOSED_KIND`] carries."
-    },
-    "End": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "landed",
-          "description": "A landing that names it passed."
-        },
-        {
-          "type": "string",
-          "const": "done",
-          "description": "Its holder said it's done."
-        },
-        {
-          "type": "string",
-          "const": "baselined",
-          "description": "Its holder added it to the baseline: it can't be fixed here, as a dependency's own\nwarning."
-        },
-        {
-          "type": "string",
-          "const": "resolved",
-          "description": "The tool that reported it said it's resolved there, as Sentry does of an issue."
-        }
-      ],
-      "description": "How an item ended."
-    },
     "DecisionAnswer": {
       "oneOf": [
         {
@@ -2297,24 +2249,7 @@
               "type": "null"
             }
           ],
-          "description": "For a report: the item it opened ([`crate::job_report::OpenItem::id`]) and what was\nreported, which its line says, as CI's build is. One of a kind this reader doesn't\nknow is none, and the wake still wakes."
-        },
-        "closed": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "description": "For a landing that closed items of the role it was woken as (`Fixes: report <id>`):\nhow many, which its line says after the landing, `· the item is closed`."
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "For that landing, the items it closed, by id, which their cards say closed\n([`crate::incident`])."
-        },
-        "quiet": {
-          "type": "boolean",
-          "description": "Said without waking anyone: a reminder of an item its holder already said what it's\ndoing about ([`crate::incident::Outcome`]), which its card counts and nobody hears."
+          "description": "For a report: its id ([`crate::job_report::item_id`]) and what was reported, which\nits line says, as CI's build is. One of a kind this reader doesn't\nknow is none, and the wake still wakes."
         },
         "excerpt": {
           "type": [
@@ -2420,7 +2355,7 @@
         {
           "type": "string",
           "const": "reported",
-          "description": "Something was reported to the role it holds ([`crate::job_report`]), or an item of\nit is still open ([`Woke::reminder`])."
+          "description": "Something was reported to the role it holds ([`crate::job_report`])."
         },
         {
           "type": "string",
@@ -2505,21 +2440,11 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "The item's id."
+          "description": "Its id ([`crate::job_report::item_id`])."
         },
         "report": {
           "$ref": "#/$defs/JobReport",
           "description": "What was reported."
-        },
-        "reminder": {
-          "type": "boolean",
-          "description": "Whether it's a reminder of an item still open."
-        },
-        "events": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "description": "How many times it's been reported so far, for a tool's: `37 events`."
         }
       },
       "required": [
@@ -4298,37 +4223,8 @@
             "session",
             "report"
           ],
-          "description": "Report something to a role ([`zirc_proto::job_report`]), in the organisation's\n`#ops`, where the tenant's sidecar keeps one open item per kind and key and wakes the\nrole's holder for a new one. Answered with [`Response::Channel`].",
+          "description": "Report something to a role ([`zirc_proto::job_report`]), in the organisation's\n`#ops`, where the tenant's sidecar wakes the role's holder once for each kind and key.\nAnswered with [`Response::Channel`].",
           "title": "ReportRequest"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "op": {
-              "type": "string",
-              "const": "close-report"
-            },
-            "repo": {
-              "type": "string",
-              "description": "Anywhere inside a watched repository."
-            },
-            "session": {
-              "type": "string",
-              "description": "Who's saying it: the role's holder."
-            },
-            "closing": {
-              "$ref": "#/$defs/Closing",
-              "description": "Which item, and how it ended."
-            }
-          },
-          "required": [
-            "op",
-            "repo",
-            "session",
-            "closing"
-          ],
-          "description": "Say a role's open item is done or baselined ([`zirc_proto::job_report::Closing`]),\nin `#ops`. Answered with [`Response::Channel`].",
-          "title": "CloseReportRequest"
         },
         {
           "type": "object",

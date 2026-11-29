@@ -474,7 +474,7 @@ impl Daemon {
         // retiring is no one's news either, nor the team's hints changing, which zircd reads.
         // Nor a wake's own line or an overlap settled, which are for people to see: a wake
         // that woke another would never end. Nor a report to a role, whose holder the
-        // tenant's sidecar wakes once for each open item, however often it's reported. Nor
+        // tenant's sidecar wakes once for each thing reported, however often it is. Nor
         // a coworker's word on what it did about one, which is for its card.
         if let Event::Custom { kind, .. } = &delivery.message.event
             && (zirc_core::gotchas::is_kind(kind)

@@ -1,7 +1,7 @@
 //! Incident cards, as every app draws them ([`zirc_proto::incident`]; the user's choice, 27
 //! Nov 2026, mock `FixerAfter`): a coworker's wakes about one alert, build or issue as one
 //! card ([`super::RowShape::Incident`]) where its first wake was, with its source chip, a
-//! short title, one time, how it stands, the coworker's line on it and a button that shows
+//! short title, one time, how often it woke, the coworker's line on it and a button that shows
 //! the wakes themselves. Every word is the core's; apps keep only whether a card is open.
 
 use serde::Serialize;
@@ -21,8 +21,8 @@ pub struct IncidentCard {
     pub tone: String,
     /// What it is, in bold: `Web pod is failing`.
     pub title: String,
-    /// How it stands, muted, under the title: `Still open · woke fixer 4 times, last 20:41`;
-    /// none once it ended, its pill saying how, having woken once.
+    /// How often it woke its coworker, muted, under the title: `woke fixer 4 times, last
+    /// 20:41`; none for one that woke it once.
     pub status: Option<String>,
     /// What the tool said, cut to its gist, muted, under the status.
     pub detail: Option<String>,
@@ -36,7 +36,7 @@ pub struct IncidentCard {
     pub show: String,
     /// What it says while they're shown: [`zirc_proto::incident::HIDE`].
     pub hide: String,
-    /// Whether it's still open, for a screen reader's label and the outcome's pill.
+    /// Whether its coworker hasn't said it's done, for a screen reader's label.
     pub open: bool,
 }
 
@@ -49,7 +49,7 @@ pub struct IncidentOutcome {
     pub speaker: Option<LineSpeaker>,
     /// What it said.
     pub text: String,
-    /// How it ended, in a pill after the words: `Done`, `Fixed`; none while it's open.
+    /// In a pill after the words, `Done` once the coworker said so; none before.
     pub pill: Option<String>,
 }
 
@@ -95,7 +95,7 @@ impl IncidentCard {
                 .collect(),
             show: incident.show(),
             hide: incident::HIDE.to_owned(),
-            open: incident.end.is_none(),
+            open: !incident.done,
         }
     }
 

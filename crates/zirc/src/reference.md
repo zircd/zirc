@@ -307,15 +307,13 @@ zirc desk leave --session cc-1a2b3c
 ```
 
 Work reaches a coworker as a report: its kind (`warning`, `flaky` or `container`) and a key
-that makes it the same as an earlier one. The server keeps one open item per kind and key,
-wakes the session at the desk once for it, or the next to sit there while it's empty, and
-reminds it while it stays open. A landing whose commit has the trailer `Fixes: report <id>`
-closes it when it passes; so does the session at the desk, with `--done`, or `--baselined`
-when it can't be fixed here:
+that makes it the same as an earlier one. The server wakes the session at the desk once for
+each kind and key, or the next to sit there while it's empty; the same reported again within
+its kind's time (half an hour for a flaky test, two hours for a warning) wakes no one. Nothing
+is kept open or closed: the session at the desk remembers what it's working on.
 
 ```bash
 zirc report john --kind flaky --key //web:e2e --build 612 --link https://ci.example/612
-zirc report john --kind flaky --key //web:e2e --done
 ```
 
 CI reports the same way through `zirc.dev/ci`, as kind `report` with `{role, kind, key}` in its

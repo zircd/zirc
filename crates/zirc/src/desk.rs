@@ -45,11 +45,11 @@ pub(crate) enum DeskCommand {
         /// Whom to, by nick: someone who wrote to the coworker. Without it, #agents.
         #[arg(long, conflicts_with = "about")]
         to: Option<String>,
-        /// The item a wake was about, by the id in brackets on its line: this says what you
+        /// What a wake was about, by the id in brackets on its line: this says what you
         /// did about it.
         #[arg(long)]
         about: Option<String>,
-        /// With --about: it's done, which closes the item.
+        /// With --about: it's done, so a wake about it after this is a card of its own.
         #[arg(long, requires = "about")]
         done: bool,
         /// The message it answers, by the id your watch showed.

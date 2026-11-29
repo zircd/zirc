@@ -264,28 +264,11 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
     }
     spawn_roles(&ergo);
     tokio::spawn(retire_workflow_accounts(ergo.clone()));
-    // Roles' open items (crate::items), from the reports said in #ops: each new one, and each
-    // reminder, wakes the role's holder through its nick, or waits for the next.
-    let roles = ergo.roles.clone();
-    let closing = ergo.roles.clone();
-    // What a tool reports straight to its role, never said in #ops (crate::inbound).
-    let (direct, directly) = tokio::sync::mpsc::unbounded_channel();
-    let ending = ergo.roles.clone();
-    tokio::spawn(crate::items::keep_items(
+    // What's reported in #ops (crate::reports): each wakes the job's holder once a kind's
+    // time, through the coworker's nick, or waits for the next.
+    tokio::spawn(crate::reports::follow(
         ergo.history.clone(),
-        directly,
-        move |wake| {
-            roles.reported(&wake);
-        },
-        move |closed| {
-            closing.wake_job(
-                &closed.role,
-                closed.repository.as_deref(),
-                closed.woke(),
-                &closed.text(),
-            );
-        },
-        move |_job, id| ending.drop_waiting(id),
+        ergo.roles.clone(),
     ));
     // Ergo's logins: when the socket can't be had, passphrases still work, as Ergo checks
     // them itself when the sidecar doesn't answer, and everything else here goes on.
@@ -305,7 +288,6 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
     let inbound = crate::inbound::router(crate::inbound::Inbound {
         roles: ergo.roles.clone(),
         store: ergo.inbound.clone(),
-        items: direct,
     });
     tokio::spawn(axum::serve(public, content::router(ergo.clone()).merge(inbound)).into_future());
     axum::serve(tokio::net::TcpListener::bind(listen).await?, routes(ergo)).await
@@ -474,7 +456,7 @@ fn routes(ergo: Arc<Ergo>) -> Router {
         )
         .route("/v1/server", get(describe))
         .route(zirc_proto::coworkers::ACCOUNTS_PATH, put(set_staff))
-        .route(zirc_proto::job_report::ITEMS_PATH, get(role_items))
+        .route(zirc_proto::job_report::WAKES_PATH, get(role_wakes))
         .route(zirc_proto::inbound::HEARD_PATH, get(role_heard))
         .route("/v1/roles/{role}/heard/{tool}", delete(forget_heard))
         .route("/v1/channels", get(list_channels))
@@ -1507,13 +1489,16 @@ async fn find_messages(State(ergo): State<Arc<Ergo>>, Query(search): Query<Searc
     }
 }
 
-/// `GET /v1/roles/<role>/items`: the role's open items and those closed today
-/// ([`crate::items`]), for the dashboard's card of the role.
-async fn role_items(State(ergo): State<Arc<Ergo>>, Path(role): Path<String>) -> Response {
+/// `GET /v1/roles/<role>/wakes`: what woke the job's holders in the last day, and what they
+/// said back ([`crate::reports::recent`]), for its page on the dashboard.
+async fn role_wakes(State(ergo): State<Arc<Ergo>>, Path(role): Path<String>) -> Response {
     let history = ergo.history.clone();
-    let items = tokio::task::spawn_blocking(move || crate::items::kept(&history)).await;
-    match items {
-        Ok(items) => Json(items.listing(&role, crate::now())).into_response(),
+    let recent =
+        tokio::task::spawn_blocking(move || crate::reports::recent(&history, &role, crate::now()))
+            .await;
+    match recent {
+        Ok(Ok(recent)) => Json(recent).into_response(),
+        Ok(Err(failure)) => history_failed(failure),
         Err(failure) => history_failed(failure),
     }
 }

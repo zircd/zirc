@@ -240,8 +240,8 @@ pub enum Request {
         until: Option<String>,
     },
     /// Report something to a role ([`zirc_proto::job_report`]), in the organisation's
-    /// `#ops`, where the tenant's sidecar keeps one open item per kind and key and wakes the
-    /// role's holder for a new one. Answered with [`Response::Channel`].
+    /// `#ops`, where the tenant's sidecar wakes the role's holder once for each kind and key.
+    /// Answered with [`Response::Channel`].
     Report {
         /// Anywhere inside a watched repository.
         repo: PathBuf,
@@ -249,16 +249,6 @@ pub enum Request {
         session: String,
         /// The report.
         report: zirc_proto::job_report::JobReport,
-    },
-    /// Say a role's open item is done or baselined ([`zirc_proto::job_report::Closing`]),
-    /// in `#ops`. Answered with [`Response::Channel`].
-    CloseReport {
-        /// Anywhere inside a watched repository.
-        repo: PathBuf,
-        /// Who's saying it: the role's holder.
-        session: String,
-        /// Which item, and how it ended.
-        closing: zirc_proto::job_report::Closing,
     },
     /// Ask this machine's owner `question` in `#decisions` ([`zirc_proto::request`]), to
     /// answer with a reaction: answered with [`Response::Requested`], and their answer, once
@@ -1461,6 +1451,10 @@ pub async fn request_in(
 
 /// Something heard while watching.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a message is most of what's heard: boxing it would allocate once more for each"
+)]
 pub enum Heard {
     /// A message someone sent.
     Message(Delivery),

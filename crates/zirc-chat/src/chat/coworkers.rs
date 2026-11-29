@@ -799,28 +799,23 @@ mod tests {
         assert!(names(&chat).contains(&"henrik-mbp/cc-1".to_owned()));
     }
 
-    /// The fixer held by henrik's cc-1, woken in `#api` by a web pod's alert and three
-    /// reminders of it, then saying, from the fixer's nick, what it's doing about it.
+    /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,
+    /// then saying, from the fixer's nick, what it's doing about it.
     fn fixer_on_a_pod() -> Chat {
         use zirc_proto::incident::Outcome;
-        use zirc_proto::job_report::{JobReport, OpenItem, Subject};
+        use zirc_proto::job_report::{JobReport, Subject};
         use zirc_proto::woke::Woke;
         let mut chat = with_fixer();
         let host = zirc_proto::names::machine_host("henrik");
         feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
         cc1_takes_the_fixer(&mut chat, "08:00:00");
-        let item = OpenItem::opened(
-            JobReport {
-                summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
-                ..JobReport::new("fixer", Subject::Container, "web/web")
-            },
-            0,
-        );
-        // The mock's wall of wakes: the alert, then three reminders of it.
-        let first = Woke::reported(&item, false).event();
-        from_cc1(&mut chat, "#api", "08:33:00", first);
-        for time in ["08:35:00", "08:38:00", "08:41:00"] {
-            from_cc1(&mut chat, "#api", time, Woke::reported(&item, true).event());
+        let item = JobReport {
+            summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
+            ..JobReport::new("fixer", Subject::Container, "web/web")
+        };
+        // The mock's wall of wakes: the alert, four times.
+        for time in ["08:33:00", "08:35:00", "08:38:00", "08:41:00"] {
+            from_cc1(&mut chat, "#api", time, Woke::reported(&item).event());
         }
         // Said by the fixer's nick in the room, as its sidecar says it.
         let role = zirc_proto::names::role_host("fixer");
@@ -834,7 +829,7 @@ mod tests {
             .unwrap();
         let outcome = Outcome {
             role: "fixer".into(),
-            about: item.id.clone(),
+            about: item.id(),
             done: false,
         };
         let text = "Looking into it: the pod crashes on start.";
@@ -874,14 +869,14 @@ mod tests {
         );
         assert_eq!(
             card.status.as_deref(),
-            Some("Still open · woke fixer 4 times, last 08:41")
+            Some("woke fixer 4 times, last 08:41")
         );
         assert_eq!(card.reference.as_deref(), Some("web-7ff4…"));
         assert_eq!(
             (card.show.as_str(), card.wakes.len()),
             ("Show the 4 wakes", 4)
         );
-        assert!(card.wakes[1].text.starts_with("still open: Alerts found"));
+        assert!(card.wakes[1].text.starts_with("Alerts found"));
         let said = card.outcome.unwrap();
         assert_eq!(said.text, "Looking into it: the pod crashes on start.");
         assert_eq!(said.pill, None);
@@ -994,7 +989,7 @@ mod tests {
     #[test]
     fn a_tools_report_is_the_roles_card_in_the_room_naming_the_tool() {
         use zirc_proto::inbound::{Tool, card_event};
-        use zirc_proto::job_report::{JobReport, OpenItem, Subject};
+        use zirc_proto::job_report::{JobReport, Subject};
         let mut chat = with_fixer();
         let report = JobReport {
             tool: Some(Tool::Sentry),
@@ -1002,8 +997,7 @@ mod tests {
             link: Some("https://zirc.sentry.io/issues/7/".into()),
             ..JobReport::new("fixer", Subject::Error, "sentry:7")
         };
-        let item = OpenItem::opened(report, 0);
-        from_fixer(&mut chat, "#api", "10:00:00", &card_event(&item, true));
+        from_fixer(&mut chat, "#api", "10:00:00", &card_event(&report, true));
         let lines = chat.lines("#api", utc(), false);
         let line = lines.last().unwrap();
         assert_eq!(line.shape, RowShape::System);
@@ -1029,7 +1023,7 @@ mod tests {
             [
                 "TypeError in web: Cannot read properties of undefined",
                 "Open in Sentry",
-                "Sentry · woke fixer · one open item",
+                "Sentry · woke fixer",
             ]
         );
     }

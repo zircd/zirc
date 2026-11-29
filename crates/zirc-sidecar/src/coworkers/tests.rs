@@ -394,39 +394,47 @@ fn how_roles_stand_never_says_their_addresses() {
 }
 
 #[test]
-fn a_closed_items_wake_no_longer_waits_for_the_next_holder() {
-    let mut brain = brain();
-    let item = |key: &str| {
-        zirc_proto::job_report::OpenItem::opened(
-            zirc_proto::job_report::JobReport::new(
-                "fixer",
-                zirc_proto::job_report::Subject::Flaky,
-                key,
-            ),
-            0,
+fn the_same_report_wakes_once_a_kinds_time() {
+    let mut brain = staffed();
+    sit_at(&mut brain, "grace", "henrik-mbp", "cc-2", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+    let at = LATER + zirc_proto::leases::SETTLE + 1000;
+    let report = zirc_proto::job_report::JobReport {
+        repository: Some("api".into()),
+        ..zirc_proto::job_report::JobReport::new(
+            "fixer",
+            zirc_proto::job_report::Subject::Flaky,
+            "//a:b",
         )
     };
-    let (closed, open) = (item("//a:b"), item("//c:d"));
-    for each in [&closed, &open] {
-        let woke = zirc_proto::woke::Woke::reported(each, false);
-        assert!(
-            brain
-                .wake_job("fixer", None, woke, &each.told(false), LATER)
-                .is_empty()
-        );
-    }
-    assert_eq!(brain.standing(LATER).seats[0].waiting, 2);
-    brain.drop_waiting(&closed.id);
-    assert_eq!(brain.standing(LATER).seats[0].waiting, 1);
-    assert_eq!(
-        brain.kept.pending[0]
-            .waiting
-            .woke
-            .report
-            .as_ref()
-            .map(|reported| reported.id.as_str()),
-        Some(open.id.as_str())
+    assert_eq!(brain.reported(&report, at).len(), 1);
+    let window = report.kind.wakes_once_for() * 1000;
+    assert!(brain.reported(&report, at + window - 1000).is_empty());
+    assert_eq!(brain.reported(&report, at + window).len(), 1);
+    // A wake the history says came before a restart counts too.
+    let other = zirc_proto::job_report::JobReport {
+        key: "//c:d".into(),
+        ..report
+    };
+    brain.woke_about(&other.id(), at / 1000);
+    assert!(brain.reported(&other, at + 1000).is_empty());
+    // Its holder done with it, the same again wakes it again.
+    brain.done_with(&other.id());
+    assert_eq!(brain.reported(&other, at + 2000).len(), 1);
+}
+
+#[test]
+fn a_report_again_while_its_wake_waits_adds_nothing() {
+    let mut brain = brain();
+    let report = zirc_proto::job_report::JobReport::new(
+        "fixer",
+        zirc_proto::job_report::Subject::Flaky,
+        "//a:b",
     );
+    for _ in 0..3 {
+        assert!(brain.reported(&report, LATER).is_empty());
+    }
+    assert_eq!(brain.standing(LATER).seats[0].waiting, 1);
 }
 
 /// A staff of the fixer job, held by `ada` in web, `grace` in api and `hedy`, whom no session
@@ -608,30 +616,23 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
     sit_at(&mut brain, "grace", "henrik-mbp", "cc-2", LATER);
     brain.tick(LATER + zirc_proto::leases::SETTLE);
     let at = LATER + zirc_proto::leases::SETTLE + 1000;
-    let item = |repository: Option<&str>| {
-        zirc_proto::job_report::OpenItem::opened(
-            zirc_proto::job_report::JobReport {
-                repository: repository.map(str::to_owned),
-                ..zirc_proto::job_report::JobReport::new(
-                    "fixer",
-                    zirc_proto::job_report::Subject::Flaky,
-                    "//a:b",
-                )
+    let report = |repository: Option<&str>| zirc_proto::job_report::JobReport {
+        repository: repository.map(str::to_owned),
+        ..zirc_proto::job_report::JobReport::new(
+            "fixer",
+            zirc_proto::job_report::Subject::Flaky,
+            if repository == Some("api") {
+                "//a:b"
+            } else {
+                "//c:d"
             },
-            0,
         )
     };
-    let wake = |item| crate::items::Wake {
-        role: "fixer".into(),
-        item,
-        reminder: false,
-        quiet: false,
-    };
-    let outs = brain.reported(&wake(item(Some("api"))), at);
+    let outs = brain.reported(&report(Some("api")), at);
     assert_eq!(outs.len(), 1);
     assert_eq!(outs[0].role, "grace");
     // ada holds it in web, with no session at her desk: it waits for her.
-    assert!(brain.reported(&wake(item(Some("web"))), at).is_empty());
+    assert!(brain.reported(&report(Some("web")), at).is_empty());
     assert_eq!(brain.standing(at).seats[0].waiting, 1);
     // Who says a job's report: its holder there, else a holder, else anyone.
     assert_eq!(
@@ -640,37 +641,6 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
     );
     assert_eq!(brain.speaker("fixer", Some("docs")).as_deref(), Some("ada"));
     assert_eq!(brain.speaker("oncall", None).as_deref(), Some("ada"));
-}
-
-#[test]
-fn a_quiet_reminder_is_said_in_the_agents_room_and_wakes_no_one() {
-    let mut brain = staffed();
-    sit_at(&mut brain, "grace", "henrik-mbp", "cc-2", LATER);
-    brain.tick(LATER + zirc_proto::leases::SETTLE);
-    let at = LATER + zirc_proto::leases::SETTLE + 1000;
-    let item = zirc_proto::job_report::OpenItem::opened(
-        zirc_proto::job_report::JobReport {
-            repository: Some("api".into()),
-            ..zirc_proto::job_report::JobReport::new(
-                "fixer",
-                zirc_proto::job_report::Subject::Flaky,
-                "//a:b",
-            )
-        },
-        0,
-    );
-    let wake = crate::items::Wake {
-        role: "fixer".into(),
-        item,
-        reminder: true,
-        quiet: true,
-    };
-    let outs = brain.reported(&wake, at);
-    assert_eq!(outs.len(), 1);
-    assert_eq!(outs[0].to, zirc_proto::AGENTS_CHANNEL);
-    let said = Woke::of(&outs[0].message.event).unwrap();
-    assert!(said.quiet);
-    assert_eq!(said.role.as_deref(), Some("grace"));
 }
 
 #[test]

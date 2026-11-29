@@ -11,10 +11,11 @@
 //! takes [`A_MINUTE`] posts a minute (429 beyond), each at most [`MAX_BODY`] bytes (413).
 //!
 //! What the known tools post is read into reports ([`senders`]), which the role's nick says in
-//! `#ops`, where its items take them ([`crate::items`]): one open item per upstream issue, so
-//! the same Sentry issue firing 40 times wakes the holder once. A tool saying it's resolved
-//! closes the item. An unknown tool's post wakes the holder as it was sent, or waits for the
-//! next, as a direct message does. When each role last heard each tool is kept beside the
+//! `#ops`, where the sidecar hears them ([`crate::reports`]), or, for a kind never said there,
+//! which go straight to the job's holder: keyed by the upstream issue, so the same Sentry issue
+//! firing 40 times wakes the holder once ([`crate::coworkers::Brain::reported`]). A tool
+//! saying it's resolved changes nothing: nothing is open here to close. An unknown tool's post
+//! wakes the holder as it was sent, or waits for the next, as a direct message does. When each role last heard each tool is kept beside the
 //! history ([`Store`]), each known tool heard org-wide ([`Tool::org_wide`]), and read by zirc.dev ([`zirc_proto::inbound::HEARD_PATH`]).
 //!
 //! Only counts and outcomes are logged: which tool, and what came of it; never a word it
@@ -35,11 +36,9 @@ use axum::routing::post;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use zirc_proto::inbound::{A_MINUTE, Heard, HeardState, HeardTool, MAX_BODY, Tool};
-use zirc_proto::job_report::{Closing, End, item_id};
 use zirc_proto::woke::Woke;
 
 use crate::coworkers::Coworkers;
-use crate::items::Direct;
 use senders::{Read, Refused, Signing};
 
 /// When each role last heard each tool, kept beside the history.
@@ -168,9 +167,6 @@ pub struct Inbound {
     pub roles: Coworkers,
     /// When each tool was heard.
     pub store: Store,
-    /// Where a report, or a closing, that's never said in `#ops` goes straight to its role's
-    /// items ([`crate::items::Direct`]).
-    pub items: tokio::sync::mpsc::UnboundedSender<crate::items::Direct>,
 }
 
 /// The endpoint's route, `POST /in/{role}/{secret}`, its bodies held to [`MAX_BODY`].
@@ -186,10 +182,8 @@ pub fn router(inbound: Inbound) -> Router {
 /// What came of a post, as it's logged and answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// A report said for the role's items.
+    /// A report, for the role's holder.
     Reported,
-    /// An item closed, as its tool resolved it.
-    Resolved,
     /// A test, heard.
     Test,
     /// Nothing to wake anyone for.
@@ -202,7 +196,6 @@ impl Outcome {
     const fn as_str(self) -> &'static str {
         match self {
             Self::Reported => "reported",
-            Self::Resolved => "resolved",
             Self::Test => "test",
             Self::Ignored => "ignored",
             Self::Message => "message",
@@ -286,31 +279,11 @@ pub fn take(
         Read::Report(report) if !takes(report.kind) => Outcome::Ignored,
         Read::Report(report) => {
             // Said in `#ops` by a coworker's nick; with no coworker to say it, or for a kind
-            // never said there, straight to the job's items.
+            // never said there, straight to the job's holder.
             if !(report.kind.in_ops() && inbound.roles.report(&report)) {
-                let _ = inbound.items.send(Direct::Report(report));
+                inbound.roles.reported(&report);
             }
             Outcome::Reported
-        }
-        Read::Resolved { kinds, key } => {
-            let closes: Vec<_> = kinds.iter().copied().filter(|kind| takes(*kind)).collect();
-            for kind in &closes {
-                let closing = Closing {
-                    role: role.to_owned(),
-                    id: item_id(role, *kind, &key),
-                    end: End::Resolved,
-                };
-                if kind.in_ops() {
-                    inbound.roles.close(&closing);
-                } else {
-                    let _ = inbound.items.send(Direct::Closing(closing));
-                }
-            }
-            if closes.is_empty() {
-                Outcome::Ignored
-            } else {
-                Outcome::Resolved
-            }
         }
         Read::Test => Outcome::Test,
         Read::Ignored => Outcome::Ignored,
@@ -366,7 +339,6 @@ mod tests {
             Inbound {
                 roles,
                 store: Store::beside(&history),
-                items: tokio::sync::mpsc::unbounded_channel().0,
             },
             said,
         )
@@ -569,83 +541,71 @@ mod tests {
         assert_eq!(outs[0].message.level, Some(zirc_proto::Level::Error));
         let report = zirc_proto::job_report::JobReport::of(&outs[0].message.event).unwrap();
         assert_eq!(report.tool, Some(Tool::Sentry));
-        // Its items open one and wake the role, which nobody holds: its card says it waits.
-        let wake = crate::items::Wake {
-            role: "oncall".into(),
-            item: zirc_proto::job_report::OpenItem::opened(report, 0),
-            reminder: false,
-            quiet: false,
-        };
-        inbound.roles.reported(&wake);
+        // It wakes the role, which nobody holds: its card says it waits.
+        inbound.roles.reported(&report);
         let outs = said.try_recv().unwrap();
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].to, zirc_proto::AGENTS_CHANNEL);
         assert_eq!(outs[0].message.repo.as_deref(), Some("server"));
         assert_eq!(
             outs[0].message.event,
-            zirc_proto::inbound::card_event(&wake.item, false)
+            zirc_proto::inbound::card_event(&report, false)
         );
         assert_eq!(inbound.roles.standing().seats[0].waiting, 1);
-        // A reminder wakes again but says no card.
-        inbound.roles.reported(&crate::items::Wake {
-            reminder: true,
-            quiet: false,
-            ..wake
-        });
+        // Reported again, it adds nothing while its wake waits.
+        inbound.roles.reported(&report);
         assert!(said.try_recv().is_err());
+        assert_eq!(inbound.roles.standing().seats[0].waiting, 1);
+    }
+
+    /// The report of the card said in the agents' room among `outs`, if one is.
+    fn carded(outs: &[crate::coworkers::Out]) -> Option<zirc_proto::job_report::JobReport> {
+        outs.iter()
+            .filter(|out| out.to == zirc_proto::AGENTS_CHANNEL)
+            .find_map(|out| zirc_proto::job_report::JobReport::of(&out.message.event))
     }
 
     #[test]
-    fn a_new_issue_goes_straight_to_its_roles_items_never_to_ops() {
+    fn a_new_issue_goes_straight_to_its_role_never_to_ops() {
         let dir = tempfile::tempdir().unwrap();
-        let (mut inbound, mut said) = inbound(dir.path());
-        let (items, mut direct) = tokio::sync::mpsc::unbounded_channel();
-        inbound.items = items;
+        let (inbound, mut said) = inbound(dir.path());
         let github = headers(&[("x-github-event", "issues")]);
         let body = include_bytes!("inbound/testdata/github_issues_opened.json");
         assert_eq!(
             take(&inbound, "oncall", SECRET, &github, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        assert!(said.try_recv().is_err(), "nothing said in #ops");
-        let Ok(Direct::Report(report)) = direct.try_recv() else {
-            panic!("a report straight to its items");
-        };
+        let outs = said.try_recv().unwrap();
+        assert!(
+            outs.iter().all(|out| out.to != "#ops"),
+            "nothing said in #ops"
+        );
+        let report = carded(&outs).expect("its card in the agents' room");
         assert_eq!(report.kind, zirc_proto::job_report::Subject::Issue);
     }
 
     #[test]
-    fn a_tools_resolving_closes_its_item() {
+    fn a_tools_resolving_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (inbound, mut said) = inbound(dir.path());
         let sentry = headers(&[("sentry-hook-resource", "issue")]);
         let body = include_bytes!("inbound/testdata/sentry_issue_resolved.json");
         assert_eq!(
             take(&inbound, "oncall", SECRET, &sentry, body, 0),
-            Ok((Tool::Sentry, Outcome::Resolved))
+            Ok((Tool::Sentry, Outcome::Ignored))
         );
-        let outs = said.try_recv().unwrap();
-        let closing = Closing::of(&outs[0].message.event).unwrap();
-        assert_eq!(closing.end, End::Resolved);
-        assert_eq!(
-            closing.id,
-            item_id(
-                "oncall",
-                zirc_proto::job_report::Subject::Error,
-                "sentry:4821007"
-            )
-        );
+        assert!(said.try_recv().is_err());
     }
 
     /// The inbound endpoint with a reviewer and an upkeep job, sharing GitHub's webhook, and
-    /// what comes straight to their items.
+    /// what their nicks say.
     fn reviewer_and_upkeep(
         dir: &Path,
     ) -> (
         Inbound,
-        tokio::sync::mpsc::UnboundedReceiver<crate::items::Direct>,
+        tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>,
     ) {
-        let (mut inbound, _said) = inbound(dir);
+        let (inbound, said) = inbound(dir);
         let staff: Staff = serde_json::from_value(serde_json::json!({
             "coworkers": [
                 {"name": "luca", "jobs": ["reviewer"], "repository": "server"},
@@ -672,9 +632,7 @@ mod tests {
                 version: "2".into(),
             })
             .unwrap();
-        let (items, direct) = tokio::sync::mpsc::unbounded_channel();
-        inbound.items = items;
-        (inbound, direct)
+        (inbound, said)
     }
 
     #[test]
@@ -683,14 +641,12 @@ mod tests {
         let (inbound, mut direct) = reviewer_and_upkeep(dir.path());
         let pull = headers(&[("x-github-event", "pull_request")]);
         let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
-        // A person's pull request: the reviewer's, straight to its items; upkeep's not.
+        // A person's pull request: the reviewer's, straight to it; upkeep's not.
         assert_eq!(
             take(&inbound, "reviewer", SECRET, &pull, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        let Ok(Direct::Report(report)) = direct.try_recv() else {
-            panic!("a report straight to the reviewer's items");
-        };
+        let report = carded(&direct.try_recv().unwrap()).expect("the reviewer's card");
         assert_eq!(report.kind, zirc_proto::job_report::Subject::PullRequest);
         assert_eq!(
             take(&inbound, "upkeep", SECRET, &pull, body, 0),
@@ -709,19 +665,21 @@ mod tests {
             take(&inbound, "upkeep", SECRET, &pull, &bump, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        assert!(matches!(direct.try_recv(), Ok(Direct::Report(_))));
+        assert!(carded(&direct.try_recv().unwrap()).is_some());
     }
 
     #[test]
-    fn a_review_wakes_no_ready_made_job_and_a_merge_closes_straight() {
+    fn a_review_wakes_no_ready_made_job_and_a_merge_nobody() {
         let dir = tempfile::tempdir().unwrap();
         let (inbound, mut direct) = reviewer_and_upkeep(dir.path());
         let pull = headers(&[("x-github-event", "pull_request")]);
         let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
         take(&inbound, "reviewer", SECRET, &pull, body, 0).unwrap();
-        let Ok(Direct::Report(report)) = direct.try_recv() else {
-            panic!("a report straight to the reviewer's items");
-        };
+        assert!(carded(&direct.try_recv().unwrap()).is_some());
+        // Pushed to: the same pull request, which woke the reviewer already.
+        let pushed = include_bytes!("inbound/testdata/github_pull_request_opened.json");
+        take(&inbound, "reviewer", SECRET, &pull, pushed, 0).unwrap();
+        assert!(direct.try_recv().is_err());
         // A review wakes neither: no job takes it unless its admin says so.
         let review = headers(&[("x-github-event", "pull_request_review")]);
         let reviewed = include_bytes!("inbound/testdata/github_pull_request_review_submitted.json");
@@ -729,32 +687,26 @@ mod tests {
             take(&inbound, "reviewer", SECRET, &review, reviewed, 0),
             Ok((Tool::Github, Outcome::Ignored))
         );
-        // Merged: the reviewer's item closes straight, saying nothing in #ops.
+        // Merged: nothing to wake anyone for.
         let closed = include_bytes!("inbound/testdata/github_pull_request_closed.json");
         assert_eq!(
             take(&inbound, "reviewer", SECRET, &pull, closed, 0),
-            Ok((Tool::Github, Outcome::Resolved))
+            Ok((Tool::Github, Outcome::Ignored))
         );
-        let Ok(Direct::Closing(closing)) = direct.try_recv() else {
-            panic!("a closing straight to the reviewer's items");
-        };
-        assert_eq!(closing.id, report.id());
         assert!(direct.try_recv().is_err());
     }
 
     #[test]
     fn a_job_that_takes_none_of_githubs_kinds_takes_its_issues_as_before() {
         let dir = tempfile::tempdir().unwrap();
-        let (mut inbound, _said) = inbound(dir.path());
-        let (items, mut direct) = tokio::sync::mpsc::unbounded_channel();
-        inbound.items = items;
+        let (inbound, mut direct) = inbound(dir.path());
         let issue = headers(&[("x-github-event", "issues")]);
         let body = include_bytes!("inbound/testdata/github_issues_opened.json");
         assert_eq!(
             take(&inbound, "oncall", SECRET, &issue, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        assert!(matches!(direct.try_recv(), Ok(Direct::Report(_))));
+        assert!(carded(&direct.try_recv().unwrap()).is_some());
         let pull = headers(&[("x-github-event", "pull_request")]);
         let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
         assert_eq!(

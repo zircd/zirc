@@ -111,8 +111,7 @@ pub enum What {
     Committed,
     /// A post in a topic it joined, or that names its files.
     Posted,
-    /// Something was reported to the role it holds ([`crate::job_report`]), or an item of
-    /// it is still open ([`Woke::reminder`]).
+    /// Something was reported to the role it holds ([`crate::job_report`]).
     Reported,
     /// A tool zirc doesn't know posted to the role's address ([`crate::inbound`]): what it
     /// sent arrives as it was sent ([`Woke::excerpt`] begins it).
@@ -223,8 +222,8 @@ pub struct Woke {
     /// with it, `main-fix woke as fixer: master is broken`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// For a report: the item it opened ([`crate::job_report::OpenItem::id`]) and what was
-    /// reported, which its line says, as CI's build is. One of a kind this reader doesn't
+    /// For a report: its id ([`crate::job_report::item_id`]) and what was reported, which
+    /// its line says, as CI's build is. One of a kind this reader doesn't
     /// know is none, and the wake still wakes.
     #[serde(
         default,
@@ -232,18 +231,6 @@ pub struct Woke {
         deserialize_with = "crate::lenient::known::deserialize"
     )]
     pub report: Option<Box<Reported>>,
-    /// For a landing that closed items of the role it was woken as (`Fixes: report <id>`):
-    /// how many, which its line says after the landing, `· the item is closed`.
-    #[serde(default, skip_serializing_if = "crate::is_zero")]
-    pub closed: u32,
-    /// For that landing, the items it closed, by id, which their cards say closed
-    /// ([`crate::incident`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<String>,
-    /// Said without waking anyone: a reminder of an item its holder already said what it's
-    /// doing about ([`crate::incident::Outcome`]), which its card counts and nobody hears.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub quiet: bool,
     /// For a post from a tool zirc doesn't know, how what it sent begins
     /// ([`EXCERPT_MAX`] characters), which its line says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -256,16 +243,10 @@ pub const EXCERPT_MAX: usize = 120;
 /// What a report's wake says of it ([`What::Reported`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Reported {
-    /// The item's id.
+    /// Its id ([`crate::job_report::item_id`]).
     pub id: String,
     /// What was reported.
     pub report: crate::job_report::JobReport,
-    /// Whether it's a reminder of an item still open.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub reminder: bool,
-    /// How many times it's been reported so far, for a tool's: `37 events`.
-    #[serde(default, skip_serializing_if = "crate::is_zero")]
-    pub events: u32,
 }
 
 impl Woke {
@@ -288,29 +269,6 @@ impl Woke {
             role: None,
             report: None,
             excerpt: None,
-            closed: 0,
-            items: Vec::new(),
-            quiet: false,
-        }
-    }
-
-    /// A wake for `role`, whose `closed` items a landing of `branch` in `build` closed, as it
-    /// passed: `CI landed ops-watch · build 1502 · the item is closed`.
-    #[must_use]
-    pub fn closed_by_landing(
-        role: &str,
-        build: Option<String>,
-        branch: Option<String>,
-        closed: u32,
-    ) -> Self {
-        Self {
-            role: Some(role.to_owned()),
-            build,
-            branch,
-            state: Some(State::Passed),
-            landing: true,
-            closed,
-            ..Self::new(What::Build, By::Ci)
         }
     }
 
@@ -324,17 +282,15 @@ impl Woke {
         }
     }
 
-    /// A wake for an item reported to `role`: new, or a reminder of one still open.
+    /// A wake for `report`, to the holder of the job it's for.
     #[must_use]
-    pub fn reported(item: &crate::job_report::OpenItem, reminder: bool) -> Self {
+    pub fn reported(report: &crate::job_report::JobReport) -> Self {
         Self {
-            role: Some(item.report.role.clone()),
-            build: item.report.build.clone(),
+            role: Some(report.role.clone()),
+            build: report.build.clone(),
             report: Some(Box::new(Reported {
-                id: item.id.clone(),
-                report: item.report.clone(),
-                reminder,
-                events: item.reports,
+                id: report.id(),
+                report: report.clone(),
             })),
             ..Self::new(What::Reported, By::Zirc)
         }
@@ -496,11 +452,7 @@ impl Woke {
             return format!("{who} has news for it");
         }
         match self.what {
-            What::Build => match self.closed {
-                0 => self.build_words(),
-                1 => format!("{} · the item is closed", self.build_words()),
-                n => format!("{} · {n} items are closed", self.build_words()),
-            },
+            What::Build => self.build_words(),
             What::State => {
                 let name = branch.unwrap_or("the default branch");
                 match self.level {
@@ -529,14 +481,9 @@ impl Woke {
             What::Committed => format!("{who} committed to its files"),
             What::Posted => format!("{who} posted{place}"),
             What::Reported => match self.report.as_deref() {
-                Some(Reported {
-                    report,
-                    reminder,
-                    events,
-                    ..
-                }) => match report.tool {
-                    Some(_) => crate::inbound::woke_words(report, *events, *reminder),
-                    None => report.found(*reminder),
+                Some(Reported { report, .. }) => match report.tool {
+                    Some(_) => report.words(),
+                    None => report.found(),
                 },
                 None => "something was reported".to_owned(),
             },
@@ -1026,8 +973,7 @@ mod tests {
                 "unused import",
             )
         };
-        let item = crate::job_report::OpenItem::opened(report, 0);
-        let woke = Woke::reported(&item, false);
+        let woke = Woke::reported(&report);
         // Who found what, then the build; never its id, which only the holder's own watch
         // shows (the user's choice, 25 Nov 2026).
         assert_eq!(
@@ -1043,11 +989,6 @@ mod tests {
         assert_eq!(
             text,
             "woke as fixer: CI found a new warning, unused import · build 612"
-        );
-        assert!(
-            Woke::reported(&item, true)
-                .words(None)
-                .starts_with("still open: ")
         );
         assert_eq!(Woke::of(&woke.event()), Some(woke));
     }

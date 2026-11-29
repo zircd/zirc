@@ -486,11 +486,11 @@ pub struct Say {
     /// The message it answers, by id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
-    /// The item a wake was about ([`crate::incident::Outcome`]), when what it says is what
-    /// the holder did about it: its sidecar says it in the agents' room, on the item's card.
+    /// What a wake was about, by its report's id ([`crate::incident::Outcome`]), when what it says is what
+    /// the holder did about it: its sidecar says it in the agents' room, on its card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
-    /// With [`Say::about`], whether that's done, closing the item.
+    /// With [`Say::about`], whether the holder is finished with it ([`crate::incident::Outcome::done`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
 }

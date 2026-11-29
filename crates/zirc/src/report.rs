@@ -1,8 +1,7 @@
 //! `zirc report <role>`: something for a role's holder to do, such as a new warning in CI's
 //! logs or a flaky test ([`zirc_proto::job_report`]), sent through zircd to `#ops`, where
-//! the tenant's sidecar keeps one open item per kind and key and wakes the holder for a new
-//! one. The holder closes one with `--done` or `--baselined`; a landing closes it with a
-//! `Fixes: report <id>` trailer.
+//! the tenant's sidecar wakes the holder once for each kind and key, and not again for the
+//! same within its kind's time. Nothing is kept open: the holder remembers its work.
 
 use std::io::Write;
 use std::path::Path;
@@ -10,7 +9,7 @@ use std::path::Path;
 use anyhow::Result;
 use clap::Args;
 use zirc_core::ipc::{Request, Response};
-use zirc_proto::job_report::{self, Closing, End, JobReport, Subject};
+use zirc_proto::job_report::{self, JobReport, Subject};
 
 use crate::args::{OrgArg, session_or_user};
 use crate::client::{ask_in, here, org_here};
@@ -26,7 +25,7 @@ pub(super) struct ReportArgs {
     #[arg(long, value_parser = subjects())]
     kind: Subject,
     /// What makes it the same as an earlier one: a warning's line, a test, a workload.
-    /// Reported again while it's open, it adds nothing.
+    /// Reported again soon after, it wakes no one again.
     #[arg(long)]
     key: String,
     /// What it says, in a line. Defaults to the key.
@@ -41,12 +40,6 @@ pub(super) struct ReportArgs {
     /// The CI build it was seen in.
     #[arg(long)]
     build: Option<String>,
-    /// Close the open item instead: it's done.
-    #[arg(long, conflicts_with = "baselined")]
-    done: bool,
-    /// Close the open item instead: it can't be fixed here and its key is in the baseline.
-    #[arg(long)]
-    baselined: bool,
     /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     session: Option<String>,
@@ -66,13 +59,6 @@ fn subjects() -> impl clap::builder::TypedValueParser<Value = Subject> {
 pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write) -> Result<()> {
     let org = org_here(socket, args.org).await?;
     let session = session_or_user(args.session);
-    let end = if args.done {
-        Some(End::Done)
-    } else if args.baselined {
-        Some(End::Baselined)
-    } else {
-        None
-    };
     let report = JobReport {
         summary: args.summary.unwrap_or_default(),
         link: args.link,
@@ -82,39 +68,19 @@ pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write
     }
     .checked()?;
     let id = report.id();
-    let request = match end {
-        Some(end) => Request::CloseReport {
-            repo: here(None)?,
-            session,
-            closing: Closing {
-                id: id.clone(),
-                role: report.role.clone(),
-                end,
-            },
-        },
-        None => Request::Report {
-            repo: here(None)?,
-            session,
-            report: report.clone(),
-        },
+    let request = Request::Report {
+        repo: here(None)?,
+        session,
+        report: report.clone(),
     };
     let Response::Channel { channel, .. } = ask_in(socket, org.as_deref(), request).await? else {
         return Err(crate::client::unexpected());
     };
-    match end {
-        Some(end) => writeln!(
-            out,
-            "{} [{id}] closed, {}, said in {channel}",
-            report.role,
-            end.words()
-        )?,
-        None => writeln!(
-            out,
-            "reported to {} [{id}] in {channel}: {}; a landing closes it with the trailer {}",
-            report.role,
-            report.words(),
-            job_report::fixes_trailer(&id)
-        )?,
-    }
+    writeln!(
+        out,
+        "reported to {} [{id}] in {channel}: {}",
+        report.role,
+        report.words()
+    )?;
     Ok(())
 }

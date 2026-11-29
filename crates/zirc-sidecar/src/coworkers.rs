@@ -15,7 +15,8 @@
 //! ([`desk::Wake`]), whose zircd takes it only from the role's own account for a session
 //! holding the role there: a direct message to the role, from a person, or what one of its
 //! triggers matches ([`zirc_proto::trigger`]): a state said, words said where it listens, a
-//! person's reaction, a landing's paths, a time coming round. Reports wake it too. What comes
+//! person's reaction, a landing's paths, a time coming round. Reports wake it too, once a
+//! kind's time for each thing reported ([`Brain::reported`]). What comes
 //! for a job, by a trigger, a report or a tool's post, wakes one coworker ([`Brain::wake_job`]):
 //! of those holding the job in the repository it's about, or anywhere when it's about none,
 //! the one at its desk that was woken longest ago; with none at a desk it waits for the first
@@ -249,6 +250,11 @@ pub struct Brain {
     /// When it started, or a nick last asked the machines what they hold, in unix
     /// milliseconds: until [`LISTEN_FIRST`] after, seats are learnt, never said.
     listens_from: u64,
+    /// When each thing reported last woke its job's holder, or was left waiting for one, by
+    /// its id, in unix seconds: what [`Brain::reported`] wakes once for. Not kept: the
+    /// wakes are in the organisation's history, which [`crate::reports`] reads it from on
+    /// start ([`Brain::woke_about`]).
+    woken: BTreeMap<String, u64>,
     /// Whether what's kept changed since it was last written.
     changed: bool,
 }
@@ -867,60 +873,67 @@ impl Brain {
             .map(|coworker| coworker.name.clone())
     }
 
-    /// Forgets what waits about the item `id`, which closed: nobody is woken for what's done.
-    pub fn drop_waiting(&mut self, id: &str) {
-        let about = |waited: &Waiting| {
-            waited
+    /// That the job's holder was woken about what was reported as `id` at `at` (unix
+    /// seconds), as the history says: [`Brain::reported`] wakes no one again for it within
+    /// its kind's time.
+    pub fn woke_about(&mut self, id: &str, at: u64) {
+        let last = self.woken.entry(id.to_owned()).or_default();
+        *last = (*last).max(at);
+    }
+
+    /// That the job's holder said it's done with `id`, as the history says
+    /// ([`zirc_proto::incident::Outcome::done`]): reported again, it wakes the holder again.
+    pub fn done_with(&mut self, id: &str) {
+        self.woken.remove(id);
+    }
+
+    /// Wakes one holder of `report`'s job at `now` (unix milliseconds), or keeps it for the
+    /// first to sit; for a tool's report, a card in the agents' room too, from whoever takes
+    /// it, saying whether it woke them or waits ([`zirc_proto::inbound::card`]). The same thing
+    /// reported again within its kind's time ([`Subject::wakes_once_for`]) of the last wake
+    /// about it, or while a wake about it waits, adds nothing and wakes no one, unless its
+    /// holder said since that it's done with it.
+    ///
+    /// [`Subject::wakes_once_for`]: zirc_proto::job_report::Subject::wakes_once_for
+    pub fn reported(&mut self, report: &zirc_proto::job_report::JobReport, now: u64) -> Vec<Out> {
+        let id = report.id();
+        let seconds = now / 1000;
+        let window = report.kind.wakes_once_for();
+        let waits = self.kept.pending.iter().any(|pending| {
+            pending
+                .waiting
                 .woke
                 .report
                 .as_ref()
                 .is_some_and(|reported| reported.id == id)
-        };
-        let before =
-            self.kept.pending.len() + self.kept.waiting.values().map(Vec::len).sum::<usize>();
-        self.kept.pending.retain(|pending| !about(&pending.waiting));
-        for waiting in self.kept.waiting.values_mut() {
-            waiting.retain(|waited| !about(waited));
+        });
+        if waits
+            || self
+                .woken
+                .get(&id)
+                .is_some_and(|last| seconds < last.saturating_add(window))
+        {
+            return Vec::new();
         }
-        let after =
-            self.kept.pending.len() + self.kept.waiting.values().map(Vec::len).sum::<usize>();
-        if after != before {
-            self.changed = true;
-        }
-    }
-
-    /// Wakes one holder of `wake`'s job for one of its items at `now`, or keeps it for the
-    /// first to sit; for a tool's new report, a card in the agents' room too, from whoever
-    /// takes it, saying whether it woke them or waits ([`zirc_proto::inbound::card`]).
-    pub fn reported(&mut self, wake: &crate::items::Wake, now: u64) -> Vec<Out> {
-        let repository = wake.item.report.repository.as_deref();
-        // A reminder of one its holder said it's on wakes nobody: it's said in the agents'
-        // room, from the coworker that takes it, for its card to count.
-        if wake.quiet {
-            let Some(name) = self.speaker(&wake.role, repository) else {
-                return Vec::new();
-            };
-            let quiet = Woke {
-                role: Some(name.clone()),
-                ..wake.woke()
-            };
-            return vec![Out {
-                role: name.clone(),
-                to: zirc_proto::AGENTS_CHANNEL.to_owned(),
-                message: Message {
-                    repo: self.role(&name).and_then(repo_of),
-                    ..Message::new(&name, quiet.event())
-                },
-            }];
-        }
-        let mut outs = self.wake_job(&wake.role, repository, wake.woke(), &wake.text(), now);
-        if wake.reminder || wake.item.report.tool.is_none() {
+        let longest = crate::reports::longest();
+        self.woken
+            .retain(|_, last| seconds < last.saturating_add(longest));
+        self.woken.insert(id, seconds);
+        let repository = report.repository.as_deref();
+        let mut outs = self.wake_job(
+            &report.role,
+            repository,
+            Woke::reported(report),
+            &report.told(),
+            now,
+        );
+        if report.tool.is_none() {
             return outs;
         }
         let woken = outs.first().map(|out| out.role.clone());
         let held = woken.is_some();
         let Some(role) = woken
-            .or_else(|| self.speaker(&wake.role, repository))
+            .or_else(|| self.speaker(&report.role, repository))
             .and_then(|name| self.role(&name).cloned())
         else {
             return outs;
@@ -930,10 +943,7 @@ impl Brain {
             to: zirc_proto::AGENTS_CHANNEL.to_owned(),
             message: Message {
                 repo: repo_of(&role),
-                ..Message::new(
-                    &role.name,
-                    zirc_proto::inbound::card_event(&wake.item, held),
-                )
+                ..Message::new(&role.name, zirc_proto::inbound::card_event(report, held))
             },
         });
         outs
@@ -1063,6 +1073,11 @@ impl Brain {
                     });
                 let out = match (said, woke) {
                     (Some((say, text)), _) if say.role == role => {
+                        // Done with what it was woken about: the same reported again wakes
+                        // it again, as a pull request pushed to after its review.
+                        if let Some(about) = say.about.as_ref().filter(|_| say.done) {
+                            self.woken.remove(about);
+                        }
                         Some(Self::say_as(&definition, message, say, text))
                     }
                     (_, Some(woke)) if woke.role.as_deref() == Some(role) => {
@@ -1123,8 +1138,8 @@ impl Brain {
 
     /// What the holder says as the role, from the role's nick, as its session.
     fn say_as(role: &Definition, message: &Message, say: Say, text: &str) -> Out {
-        // What the holder did about a wake goes on its item's card, which the agents' room
-        // has for every member and the items read ([`crate::items`]).
+        // What the holder did about a wake goes on its card, which the agents' room has for
+        // every member, and on its job page ([`crate::reports::recent`]).
         let event = match say.about {
             Some(about) => zirc_proto::incident::Outcome {
                 role: role.name.clone(),
@@ -1509,8 +1524,8 @@ impl Coworkers {
         self.outs.send(vec![out]).is_ok()
     }
 
-    /// Has a coworker's nick say `report` in `#ops`, where its job's items take it
-    /// ([`crate::items`]): whether there was one to say it.
+    /// Has a coworker's nick say `report` in `#ops`, where the sidecar hears it
+    /// ([`crate::reports`]): whether there was one to say it.
     #[must_use]
     pub fn report(&self, report: &zirc_proto::job_report::JobReport) -> bool {
         self.say_in_ops(&report.role, report.repository.as_deref(), |nick| Message {
@@ -1520,26 +1535,23 @@ impl Coworkers {
         })
     }
 
-    /// Has a coworker's nick say `closing` in `#ops`, where its job's items take it.
-    pub fn close(&self, closing: &zirc_proto::job_report::Closing) {
-        let said = self.say_in_ops(&closing.role, None, |nick| {
-            Message::new(nick, closing.event())
-        });
-        if !said {
-            info!("a job's item closed with no coworker to say so: left open");
-        }
+    /// Wakes one holder of `report`'s job, once a kind's time ([`Brain::reported`]).
+    pub fn reported(&self, report: &zirc_proto::job_report::JobReport) {
+        self.with(|brain| ((), brain.reported(report, crate::now_ms())));
     }
 
-    /// Wakes one holder of a job for one of its items, or keeps it for the first to sit: and
-    /// for a tool's new report, has a nick say its card in the agents' room.
-    pub fn reported(&self, wake: &crate::items::Wake) {
-        self.with(|brain| ((), brain.reported(wake, crate::now_ms())));
-    }
-
-    /// Forgets what waits about the item `id`, which closed ([`Brain::drop_waiting`]).
-    pub fn drop_waiting(&self, id: &str) {
+    /// That the job's holder was woken about `id` at `at` ([`Brain::woke_about`]).
+    pub fn woke_about(&self, id: &str, at: u64) {
         self.with(|brain| {
-            brain.drop_waiting(id);
+            brain.woke_about(id, at);
+            ((), Vec::new())
+        });
+    }
+
+    /// That the job's holder said it's done with `id` ([`Brain::done_with`]).
+    pub fn done_with(&self, id: &str) {
+        self.with(|brain| {
+            brain.done_with(id);
             ((), Vec::new())
         });
     }

@@ -20,17 +20,10 @@ use zirc_proto::job_report::{JobReport, Subject};
 pub enum Read {
     /// Something to report to the role: a new error, issue or incident.
     Report(JobReport),
-    /// The tool says what it reported is resolved there: its items of `kinds` and `key`
-    /// close, as a pull request merged closes its review too.
-    Resolved {
-        /// The reports' kinds.
-        kinds: &'static [Subject],
-        /// Their key.
-        key: String,
-    },
     /// A test, as GitHub's ping: heard, and nobody woken.
     Test,
-    /// Something the tool sends that no role is woken for, such as a comment.
+    /// Something the tool sends that no role is woken for, such as a comment, or what it
+    /// reported resolved there: nothing is open here to close.
     Ignored,
     /// From a tool zirc doesn't know: what it sent, as it was sent.
     Message(String),
@@ -253,10 +246,7 @@ fn sentry(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
             let issue = &data["issue"];
             report_of(issue, text(&issue["id"]), issue["project"]["slug"].as_str())
         }
-        ("issue", Some("resolved")) => Some(Read::Resolved {
-            kinds: &[Subject::Error],
-            key: format!("sentry:{}", text(&data["issue"]["id"])?),
-        }),
+        ("issue", Some("resolved")) => Some(Read::Ignored),
         ("event_alert", _) => {
             let event = &data["event"];
             report_of(event, text(&event["issue_id"]), None)
@@ -309,10 +299,6 @@ fn github_issue(role: &str, json: &Value, repository: Option<String>) -> Option<
             };
             Some(report(role, Tool::Github, Subject::Issue, &key, known))
         }
-        Some("closed") => Some(Read::Resolved {
-            kinds: &[Subject::Issue],
-            key,
-        }),
         _ => Some(Read::Ignored),
     }
 }
@@ -367,10 +353,6 @@ fn github_pull_request(role: &str, json: &Value, repository: Option<&str>) -> Op
             };
             Some(report(role, Tool::Github, kind, &key, known))
         }
-        Some("closed") => Some(Read::Resolved {
-            kinds: &[Subject::PullRequest, Subject::Review, Subject::Dependency],
-            key,
-        }),
         _ => Some(Read::Ignored),
     }
 }
@@ -441,10 +423,6 @@ fn github_alert(role: &str, json: &Value, repository: Option<&str>) -> Option<Re
             };
             Some(report(role, Tool::Github, Subject::Dependency, &key, known))
         }
-        Some("fixed" | "dismissed" | "auto_dismissed") => Some(Read::Resolved {
-            kinds: &[Subject::Dependency],
-            key,
-        }),
         _ => Some(Read::Ignored),
     }
 }
@@ -459,9 +437,6 @@ fn linear(role: &str, json: &Value) -> Option<Read> {
     }
     let data = &json["data"];
     let key = format!("linear:{}", text(&data["id"])?);
-    let ended = |field: &str| {
-        !data[field].is_null() && json["updatedFrom"].get(field).is_some_and(Value::is_null)
-    };
     match json["action"].as_str() {
         Some("create") => {
             let known = Known {
@@ -472,14 +447,6 @@ fn linear(role: &str, json: &Value) -> Option<Read> {
             };
             Some(report(role, Tool::Linear, Subject::Issue, &key, known))
         }
-        Some("remove") => Some(Read::Resolved {
-            kinds: &[Subject::Issue],
-            key,
-        }),
-        Some("update") if ended("completedAt") || ended("canceledAt") => Some(Read::Resolved {
-            kinds: &[Subject::Issue],
-            key,
-        }),
         _ => Some(Read::Ignored),
     }
 }
@@ -509,10 +476,6 @@ fn pagerduty(role: &str, json: &Value) -> Option<Read> {
                 known,
             ))
         }
-        "incident.resolved" => Some(Read::Resolved {
-            kinds: &[Subject::Incident],
-            key: format!("pagerduty:{}", text(&data["id"])?),
-        }),
         _ => Some(Read::Ignored),
     }
 }
@@ -639,13 +602,7 @@ mod tests {
                 include_bytes!("testdata/sentry_issue_resolved.json"),
                 &none
             ),
-            Ok((
-                Tool::Sentry,
-                Read::Resolved {
-                    kinds: &[Subject::Error],
-                    key: "sentry:4821007".into()
-                }
-            ))
+            Ok((Tool::Sentry, Read::Ignored))
         );
         assert_eq!(
             post(
@@ -797,13 +754,7 @@ mod tests {
         let closed = String::from_utf8_lossy(GITHUB_ISSUE).replace("\"opened\"", "\"closed\"");
         assert_eq!(
             post(&[("x-github-event", "issues")], closed.as_bytes(), &none),
-            Ok((
-                Tool::Github,
-                Read::Resolved {
-                    kinds: &[Subject::Issue],
-                    key: "github:zirc/server#412".into()
-                }
-            ))
+            Ok((Tool::Github, Read::Ignored))
         );
     }
 
@@ -884,13 +835,7 @@ mod tests {
                 "pull_request",
                 include_bytes!("testdata/github_pull_request_closed.json")
             ),
-            Ok((
-                Tool::Github,
-                Read::Resolved {
-                    kinds: &[Subject::PullRequest, Subject::Review, Subject::Dependency],
-                    key: "github:Codertocat/Hello-World#2".into()
-                }
-            ))
+            Ok((Tool::Github, Read::Ignored))
         );
     }
 
@@ -974,13 +919,7 @@ mod tests {
                 "dependabot_alert",
                 include_bytes!("testdata/github_dependabot_alert_fixed.json")
             ),
-            Ok((
-                Tool::Github,
-                Read::Resolved {
-                    kinds: &[Subject::Dependency],
-                    key: "github:octocat/hello-world/dependabot/1".into()
-                }
-            ))
+            Ok((Tool::Github, Read::Ignored))
         );
     }
 
@@ -1009,13 +948,7 @@ mod tests {
         let done = include_bytes!("testdata/linear_issue_done.json");
         assert_eq!(
             post(&[("linear-event", "Issue")], done, &BTreeMap::new()),
-            Ok((
-                Tool::Linear,
-                Read::Resolved {
-                    kinds: &[Subject::Issue],
-                    key: report.key.clone()
-                }
-            ))
+            Ok((Tool::Linear, Read::Ignored))
         );
         assert_eq!(
             post(
@@ -1058,13 +991,7 @@ mod tests {
                 include_bytes!("testdata/pagerduty_incident_resolved.json"),
                 &none
             ),
-            Ok((
-                Tool::Pagerduty,
-                Read::Resolved {
-                    kinds: &[Subject::Incident],
-                    key: report.key.clone()
-                }
-            ))
+            Ok((Tool::Pagerduty, Read::Ignored))
         );
         assert_eq!(
             post(&[], include_bytes!("testdata/pagerduty_ping.json"), &none),

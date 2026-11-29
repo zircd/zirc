@@ -25,13 +25,15 @@ What it does:
   nick of its own that speaks for the session holding its seat, wakes it for what its triggers
   match and for a direct message, and keeps what comes while it's vacant for the next holder.
   An IRC client that hears its channels live and catches up over `CHATHISTORY` when it joins.
-- **Reports** (`items`): one open item per role, kind and key from the reports said in `#ops`
-  (`zirc report`, CI, the alert bridge), each waking the role's holder once, with a reminder,
-  until a landing names it in a `Fixes: report <id>` trailer or the holder closes it.
+- **Reports** (`reports`): the reports said in `#ops` (`zirc report`, CI, the alert bridge),
+  each waking the job's holder once for its role, kind and key within its kind's time. Nothing
+  is kept for it: the earlier wake is read from Ergo's history, as is what woke a job's holders
+  today and what they said back, for the job's page (`/v1/roles/<role>/wakes`). Nothing is open
+  or closed: the holder remembers its work.
 - **Roles' addresses** (`inbound`): `POST /in/<role>/<secret>` on the server's own host, where
   tools post to a role without passing zirc.dev. Sentry's errors, GitHub's and Linear's new
-  issues and PagerDuty's incidents become reports (one open item per upstream issue), a tool's
-  resolving closes the item, and anything else wakes the role as it was sent. Signed posts are
+  issues and PagerDuty's incidents become reports (keyed by the upstream issue, so 40 events
+  wake the holder once), and anything else wakes the role as it was sent. Signed posts are
   checked where the server has the secret; only counts and outcomes are logged.
 - **Teams and channels** (`teams`, `janitor`, `say`, `profiles`, `config`): making a
   server's channels, ops, posts by integrations, names and pictures, and its config file match

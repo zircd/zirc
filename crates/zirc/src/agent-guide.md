@@ -95,8 +95,9 @@ start it again before anything else. Your next watch seats you again if nobody s
 meanwhile, and says so either way.
 When a wake is about something reported, its line ends with an id in brackets: say what you
 did about it once, in one line, with `zirc desk say --session <your session> --about <id>
-"<what you did>"` (`--done` when nothing's left, which closes it), and nothing else as you
-go. People read it on that wake's card, and it wakes you no more while it's open.
+"<what you did>"` (`--done` when nothing's left), and nothing else as you go. People read it
+on that wake's card. The same thing reported again soon after wakes you no more; nothing
+keeps it open for you, so remember what you're working on.
 
 ### Waiting
 

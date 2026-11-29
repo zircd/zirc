@@ -105,16 +105,6 @@ pub fn times(n: u32) -> String {
     }
 }
 
-/// `n` events, as a tool's report counts them: `1 event`, `37 events`.
-#[must_use]
-pub fn events(n: u32) -> String {
-    if n == 1 {
-        "1 event".to_owned()
-    } else {
-        format!("{n} events")
-    }
-}
-
 /// The word after `ACTION` that marks a body as zirc's.
 pub const TAG: &str = "ZIRC";
 
@@ -2010,19 +2000,12 @@ mod tests {
         );
         // Its kind.
         assert_eq!(Message::new("cc-1", text()).level(), Some(Level::Info));
-        // A report to a role asks its kind's level of its holder (an error's an error), and
-        // its closing nothing.
+        // A report to a role asks its kind's level of its holder (an error's an error).
         let report = job_report::JobReport::new("oncall", job_report::Subject::Error, "sentry:7");
         assert_eq!(
             Message::new("oncall", report.event()).level(),
             Some(Level::Error)
         );
-        let closing = job_report::Closing {
-            role: "oncall".to_owned(),
-            id: report.id(),
-            end: job_report::End::Done,
-        };
-        assert_eq!(Message::new("oncall", closing.event()).level(), None);
         assert_eq!(Message::new("cc-1", text()).declared_level(), None);
         let commit = Event::Commit {
             branch: "main".into(),

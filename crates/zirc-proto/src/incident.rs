@@ -2,21 +2,19 @@
 //! (the user's choice, 27 Nov 2026, mock `FixerAfter`): the same alert, the same warning or
 //! flaky target in CI, or the same issue, however often it woke the coworker, as one card with where it
 //! came from (`ALERTS`, `CI`), a short title and detail worked out of the tool's words, how
-//! often and when, whether it's still open, and what the coworker said it did about it.
+//! often and when, and what the coworker said it did about it.
 //!
 //! A coworker says what it did about a wake in one line tied to it ([`Outcome`]): `zirc desk
-//! say --about <id>`, which its sidecar says from the coworker's nick in the agents' room,
-//! and which closes the item with `--done`. While it has said one, the sidecar wakes it no
-//! more for that item while it's open, and says each reminder quietly ([`crate::woke::Woke::quiet`]),
-//! which the card counts.
+//! say --about <id>`, which its sidecar says from the coworker's nick in the agents' room;
+//! with `--done`, that it's finished with it, so a wake about it after that is a card of its
+//! own. Nothing else says an incident is open or closed: the coworker remembers its work.
 //!
 //! Every word a card says is decided here; the apps draw the cards zirc-chat makes of them.
 
 use serde::{Deserialize, Serialize};
 
 use crate::Event;
-use crate::card::State;
-use crate::job_report::{End, Subject};
+use crate::job_report::Subject;
 use crate::woke::{Tone, Woke};
 
 /// The kind of an outcome's event.
@@ -34,8 +32,8 @@ pub const OUTCOME_MAX: usize = 300;
 /// What a card's button says while its wakes are shown, to hide them.
 pub const HIDE: &str = "Hide the wakes";
 
-/// What a card says of an incident still open.
-pub const STILL_OPEN: &str = "Still open";
+/// What a card's pill says once its coworker said it's done ([`Outcome::done`]).
+pub const DONE: &str = "Done";
 
 /// What a coworker said it did about an incident: what an [`Event::Custom`] of
 /// [`OUTCOME_KIND`] carries, said from the coworker's nick, its text the line itself.
@@ -45,7 +43,7 @@ pub struct Outcome {
     pub role: String,
     /// The incident's key ([`key`]): an item's id, as the wake's line showed it in brackets.
     pub about: String,
-    /// Whether it's done: the item closes.
+    /// Whether it's done: the coworker is finished with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
 }
@@ -83,8 +81,8 @@ pub fn is_kind(kind: &str) -> bool {
     kind == OUTCOME_KIND
 }
 
-/// The incident `woke` is about, by key: the item a report opened
-/// ([`crate::job_report::OpenItem::id`]), whatever reported it: an alert, a warning or a
+/// The incident `woke` is about, by key: what was reported's id
+/// ([`crate::job_report::item_id`]), whatever reported it: an alert, a warning or a
 /// flaky test in CI, a tool's error or issue. `None` for any other wake, such as a build's,
 /// which stays a line of its own.
 #[must_use]
@@ -167,16 +165,6 @@ pub fn head(woke: &Woke) -> Option<Head> {
             .map(|detail| crate::clip(&capitalised(&detail), DETAIL_MAX)),
         reference,
     })
-}
-
-/// The incidents a wake says closed, by key: a landing's items (`Fixes: report <id>`).
-#[must_use]
-pub fn closes(woke: &Woke) -> &[String] {
-    if woke.landing && woke.state == Some(State::Passed) {
-        &woke.items
-    } else {
-        &[]
-    }
 }
 
 /// `text` cut to its gist, as a card says what a tool said: a level's prefix (`WARNING:`),
@@ -280,11 +268,9 @@ pub struct Seen {
     pub at_ms: i64,
     /// The wake's words whole, as its line said them.
     pub words: String,
-    /// Whether it was said without waking anyone ([`Woke::quiet`]).
-    pub quiet: bool,
 }
 
-/// One incident: its wakes about one thing, how it ended and what its coworker said of it.
+/// One incident: its wakes about one thing, and what its coworker said of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Incident {
     /// Its key ([`key`]).
@@ -293,8 +279,8 @@ pub struct Incident {
     pub head: Head,
     /// Its wakes, oldest first.
     pub seen: Vec<Seen>,
-    /// How it ended, once it did.
-    pub end: Option<End>,
+    /// Whether its coworker said it's done.
+    pub done: bool,
     /// The coworker's latest word on it, and when.
     pub outcome: Option<(i64, String)>,
 }
@@ -306,35 +292,19 @@ impl Incident {
         self.seen.first().map_or(0, |seen| seen.at_ms)
     }
 
-    /// What its card says of how it stands, `who` being the coworker as the reader knows
-    /// it and `clock` how the reader's clock says a time: `Still open`, `Still open · woke
-    /// fixer 4 times, last 20:41`, `Fixed · woke fixer twice, last 20:41`, `Still open · 5
-    /// times, woke fixer once, last 21:30`. How it ended goes unsaid where the coworker's
-    /// line says it in its pill ([`Incident::pill`]), so `None` for one ended that woke once.
+    /// What its card says of how often it woke its coworker, `who` being the coworker as
+    /// the reader knows it and `clock` how the reader's clock says a time: `woke fixer 4
+    /// times, last 20:41`; `None` for one that woke it once.
     #[must_use]
     pub fn status(&self, who: &str, clock: impl Fn(i64) -> String) -> Option<String> {
-        let state = match self.end {
-            None => Some(STILL_OPEN.to_owned()),
-            Some(_) if self.outcome.is_some() => None,
-            Some(end) => Some(capitalised(end.words())),
-        };
-        let all = self.seen.len();
-        let woke = self.seen.iter().filter(|seen| !seen.quiet).count();
-        let last = self
-            .seen
-            .last()
-            .map(|seen| clock(seen.at_ms))
-            .unwrap_or_default();
-        let counts = match (all, woke) {
-            (0 | 1, _) => None,
-            (all, woke) if all == woke => Some(format!("woke {who} {}, last {last}", times(woke))),
-            (all, woke) => Some(format!(
-                "{all} times, woke {who} {}, last {last}",
-                times(woke)
-            )),
-        };
-        let said: Vec<String> = [state, counts].into_iter().flatten().collect();
-        (!said.is_empty()).then(|| said.join(" · "))
+        let last = self.seen.last()?;
+        (self.seen.len() > 1).then(|| {
+            format!(
+                "woke {who} {}, last {}",
+                times(self.seen.len()),
+                clock(last.at_ms)
+            )
+        })
     }
 
     /// What its button says to show its wakes: `Show the wake`, `Show the 4 wakes`.
@@ -346,11 +316,10 @@ impl Incident {
         }
     }
 
-    /// What the coworker's line on it says after it, in a pill: how it ended, `Done`, once
-    /// it did.
+    /// What the coworker's line on it says after it, in a pill: `Done`, once it said so.
     #[must_use]
     pub fn pill(&self) -> Option<String> {
-        self.end.map(|end| capitalised(end.words()))
+        self.done.then(|| DONE.to_owned())
     }
 }
 
@@ -372,31 +341,25 @@ impl Incidents {
         self.all.iter_mut().find(|incident| incident.key == key)
     }
 
-    /// Takes in `woke`, said at `at_ms` in `words`: it opens an incident or adds to its
-    /// open one, closes those it says closed, or is none's. The key of the incident it went
-    /// to, when it went to one: its line is then the card's.
+    /// Takes in `woke`, said at `at_ms` in `words`: it opens an incident or adds to the one
+    /// its coworker isn't done with, or is none's. The key of the incident it went to, when
+    /// it went to one: its line is then the card's.
     pub fn woke(&mut self, at_ms: i64, woke: &Woke, words: &str) -> Option<String> {
-        for key in closes(woke) {
-            if let Some(incident) = self.get_mut(key).filter(|incident| incident.end.is_none()) {
-                incident.end = Some(End::Landed);
-            }
-        }
         let key = key(woke)?;
         let seen = Seen {
             at_ms,
             words: words.to_owned(),
-            quiet: woke.quiet,
         };
-        if let Some(incident) = self.get_mut(&key).filter(|incident| incident.end.is_none()) {
+        if let Some(incident) = self.get_mut(&key).filter(|incident| !incident.done) {
             incident.seen.push(seen);
         } else {
-            // One that closed and came again is an incident of its own.
+            // One its coworker was done with, come again, is an incident of its own.
             let head = head(woke)?;
             self.all.push(Incident {
                 key: key.clone(),
                 head,
                 seen: vec![seen],
-                end: None,
+                done: false,
                 outcome: None,
             });
         }
@@ -404,7 +367,7 @@ impl Incidents {
     }
 
     /// Takes in `outcome`, the line `text` said at `at_ms`: the latest incident it's about
-    /// has it, and closes when it's done. Whether one did.
+    /// has it, and is done when it says so. Whether one did.
     pub fn outcome(&mut self, at_ms: i64, outcome: &Outcome, text: &str) -> bool {
         let Some(incident) = self
             .all
@@ -415,9 +378,7 @@ impl Incidents {
             return false;
         };
         incident.outcome = Some((at_ms, text.to_owned()));
-        if outcome.done && incident.end.is_none() {
-            incident.end = Some(End::Done);
-        }
+        incident.done |= outcome.done;
         true
     }
 }
@@ -425,36 +386,31 @@ impl Incidents {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::job_report::{JobReport, OpenItem};
+    use crate::card::State;
+    use crate::job_report::JobReport;
     use crate::woke::{By, What};
 
-    fn pod() -> OpenItem {
-        OpenItem::opened(
-            JobReport {
-                summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
-                ..JobReport::new("fixer", Subject::Container, "web/web")
-            },
-            0,
-        )
+    fn pod() -> JobReport {
+        JobReport {
+            summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
+            ..JobReport::new("fixer", Subject::Container, "web/web")
+        }
     }
 
-    fn warning() -> OpenItem {
-        OpenItem::opened(
-            JobReport {
-                build: Some("10819".into()),
-                ..JobReport::new(
-                    "fixer",
-                    Subject::Warning,
-                    "WARNING: Build option --@@rules_android+//flags:android_platforms has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advance",
-                )
-            },
-            0,
-        )
+    fn warning() -> JobReport {
+        JobReport {
+            build: Some("10819".into()),
+            ..JobReport::new(
+                "fixer",
+                Subject::Warning,
+                "WARNING: Build option --@@rules_android+//flags:android_platforms has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advance",
+            )
+        }
     }
 
     #[test]
     fn a_pod_alert_is_headed_by_its_workload_and_short_pod() {
-        let head = head(&Woke::reported(&pod(), false)).unwrap();
+        let head = head(&Woke::reported(&pod())).unwrap();
         assert_eq!(head.source, "ALERTS");
         assert_eq!(head.title, "Web pod is failing");
         assert_eq!(head.reference.as_deref(), Some("web-7ff4…"));
@@ -463,7 +419,7 @@ mod tests {
 
     #[test]
     fn a_long_bazel_warning_is_cut_to_its_gist() {
-        let head = head(&Woke::reported(&warning(), false)).unwrap();
+        let head = head(&Woke::reported(&warning())).unwrap();
         assert_eq!(head.source, "CI");
         assert_eq!(head.title, "New warning in build 10819");
         assert_eq!(
@@ -482,81 +438,52 @@ mod tests {
     }
 
     #[test]
-    fn wakes_about_one_item_are_one_incident_counted_with_one_time() {
+    fn wakes_about_one_thing_are_one_incident_counted_with_one_time() {
         let mut incidents = Incidents::default();
         let item = pod();
-        let words = |reminder| Woke::reported(&item, reminder).words(None);
+        let words = Woke::reported(&item).words(None);
         let at = |minutes: i64| minutes * 60_000;
         assert!(
             incidents
-                .woke(at(0), &Woke::reported(&item, false), &words(false))
+                .woke(at(0), &Woke::reported(&item), &words)
                 .is_some()
         );
         let other = warning();
-        incidents.woke(at(1), &Woke::reported(&other, false), "w");
+        incidents.woke(at(1), &Woke::reported(&other), "w");
         for minute in [3, 5, 8] {
-            incidents.woke(at(minute), &Woke::reported(&item, true), &words(true));
+            incidents.woke(at(minute), &Woke::reported(&item), &words);
         }
         assert_eq!(incidents.all.len(), 2);
-        let incident = incidents.get(&item.id).unwrap();
+        let incident = incidents.get(&item.id()).unwrap();
         assert_eq!(incident.seen.len(), 4);
         assert_eq!(incident.first_ms(), 0);
         let clock = |ms: i64| format!("20:{:02}", 33 + ms / 60_000);
         assert_eq!(
             incident.status("fixer", clock).as_deref(),
-            Some("Still open · woke fixer 4 times, last 20:41")
+            Some("woke fixer 4 times, last 20:41")
         );
         assert_eq!(incident.show(), "Show the 4 wakes");
-        assert!(incident.seen[1].words.starts_with("still open: "));
         assert_eq!(
-            incidents
-                .get(&other.id)
-                .unwrap()
-                .status("fixer", clock)
-                .as_deref(),
-            Some(STILL_OPEN)
+            incidents.get(&other.id()).unwrap().status("fixer", clock),
+            None
         );
     }
 
     #[test]
-    fn a_quiet_repeat_counts_but_didnt_wake() {
-        let mut incidents = Incidents::default();
-        let item = pod();
-        incidents.woke(0, &Woke::reported(&item, false), "a");
-        for at in [1, 2] {
-            let quiet = Woke {
-                quiet: true,
-                ..Woke::reported(&item, true)
-            };
-            incidents.woke(at * 60_000, &quiet, "b");
-        }
-        let status = incidents
-            .get(&item.id)
-            .unwrap()
-            .status("fixer", |_| "20:35".into());
-        assert_eq!(
-            status.as_deref(),
-            Some("Still open · 3 times, woke fixer once, last 20:35")
-        );
-    }
-
-    #[test]
-    fn an_outcome_goes_on_its_incident_and_done_closes_it() {
+    fn an_outcome_goes_on_its_incident_and_one_after_done_is_new() {
         let mut incidents = Incidents::default();
         let item = warning();
-        incidents.woke(0, &Woke::reported(&item, false), "w");
+        incidents.woke(0, &Woke::reported(&item), "w");
         let outcome = Outcome {
             role: "fixer".into(),
-            about: item.id.clone(),
+            about: item.id(),
             done: true,
         };
         let (read, text) = Outcome::of(&outcome.event("Not a failure.")).unwrap();
         assert!(incidents.outcome(5, &read, &text));
-        let incident = incidents.get(&item.id).unwrap();
+        let incident = incidents.get(&item.id()).unwrap();
         assert_eq!(incident.outcome, Some((5, "Not a failure.".into())));
-        assert_eq!(incident.pill().as_deref(), Some("Done"));
-        // Said once, in the pill.
-        assert_eq!(incident.status("fixer", |_| String::new()), None);
+        assert_eq!(incident.pill().as_deref(), Some(DONE));
         assert!(!incidents.outcome(
             6,
             &Outcome {
@@ -565,22 +492,9 @@ mod tests {
             },
             "x"
         ));
-    }
-
-    #[test]
-    fn a_landing_closes_its_items_and_one_reported_again_is_new() {
-        let mut incidents = Incidents::default();
-        let item = pod();
-        incidents.woke(0, &Woke::reported(&item, false), "a");
-        let landed = Woke {
-            items: vec![item.id.clone()],
-            ..Woke::closed_by_landing("fixer", Some("613".into()), Some("fix".into()), 1)
-        };
-        assert_eq!(incidents.woke(1, &landed, "landed"), None);
-        assert_eq!(incidents.get(&item.id).unwrap().end, Some(End::Landed));
-        incidents.woke(2, &Woke::reported(&item, false), "again");
+        incidents.woke(7, &Woke::reported(&item), "again");
         assert_eq!(incidents.all.len(), 2);
-        assert_eq!(incidents.all[1].end, None);
+        assert!(!incidents.all[1].done);
     }
 
     #[test]

@@ -182,7 +182,6 @@ const EXAMPLES: &[(&str, &[&str])] = &[
         "report",
         &[
             "zirc report fixer --kind flaky --key //web:e2e --build 612 --link https://ci.example/612",
-            "zirc report fixer --kind flaky --key //web:e2e --done",
         ],
     ),
     (
@@ -869,12 +868,10 @@ enum Command {
     /// Report something to a coworker, such as a flaky test to John.
     ///
     /// Report something for the session at a coworker's desk to do, such as a flaky test or
-    /// a new warning in CI's logs. It goes to #ops, where the server keeps one open item per
-    /// kind and key: the same reported again adds nothing, and only a new one wakes the
-    /// session at the desk, or waits for the next while the desk is empty. One left open is
-    /// said again later. A landing whose commit has the trailer Fixes: report <id> closes it
-    /// when it passes; the session at the desk closes one with --done, or --baselined when it
-    /// can't be fixed here.
+    /// a new warning in CI's logs. It goes to #ops, where the server wakes the session at the
+    /// desk once for each kind and key, or keeps the wake for the next while the desk is
+    /// empty: the same reported again soon after adds nothing. Nothing is kept open: the
+    /// session at the desk remembers what it's working on.
     #[command(after_long_help = examples("report", ""))]
     Report(report::ReportArgs),
     /// Show who holds and who's waiting for each lease.

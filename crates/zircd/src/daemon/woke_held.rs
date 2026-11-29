@@ -103,13 +103,13 @@ mod tests {
     use super::*;
 
     fn landed(role: Option<&str>, build: &str, wake: Option<&str>) -> Woke {
-        let mut line = match role {
-            Some(role) => Woke::closed_by_landing(role, Some(build.into()), Some("fix".into()), 1),
-            None => Woke {
-                build: Some(build.into()),
-                landing: true,
-                ..Woke::new(What::Build, zirc_proto::woke::By::Ci)
-            },
+        let mut line = Woke {
+            role: role.map(str::to_owned),
+            build: Some(build.into()),
+            branch: role.map(|_| "fix".to_owned()),
+            state: role.map(|_| zirc_proto::card::State::Passed),
+            landing: true,
+            ..Woke::new(What::Build, zirc_proto::woke::By::Ci)
         };
         line.wake = wake.map(str::to_owned);
         line

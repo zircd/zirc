@@ -3,7 +3,7 @@
 //! organisation's own server, so what a tool posts never passes zirc.dev.
 //!
 //! What the known tools post ([`Tool`]: Sentry's errors, GitHub's and Linear's new issues,
-//! `PagerDuty`'s incidents) becomes a typed report ([`crate::job_report`]), one open item per
+//! `PagerDuty`'s incidents) becomes a typed report ([`crate::job_report`]), keyed by its
 //! upstream issue, so 40 events wake the role once. Anything else arrives as a plain message
 //! to the role, as it was sent ([`crate::woke::What::Webhook`]).
 //!
@@ -19,7 +19,7 @@ use ts_rs::TS;
 
 use crate::Event;
 use crate::card::{self, Card};
-use crate::job_report::{JobReport, OpenItem, Subject};
+use crate::job_report::{JobReport, Subject};
 
 /// The sidecar's account endpoint for when a role last heard each tool ([`Heard`]): `GET
 /// /v1/roles/<role>/heard`.
@@ -454,21 +454,6 @@ pub struct Heard {
     pub tools: Vec<HeardTool>,
 }
 
-/// What a wake and a card say of a tool's report: it's one item however often it's sent.
-pub const ONE_OPEN_ITEM: &str = "one open item";
-
-/// What a wake says of a tool's report: `Sentry: TypeError in web · 37 events, one open
-/// item`, `still open: …` for a reminder.
-#[must_use]
-pub fn woke_words(report: &JobReport, events: u32, reminder: bool) -> String {
-    let still = if reminder { "still open: " } else { "" };
-    format!(
-        "{still}{} · {}, {ONE_OPEN_ITEM}",
-        report.words(),
-        crate::events(events.max(1))
-    )
-}
-
 /// What a wake says of a post from a tool zirc doesn't know, which began `excerpt`.
 #[must_use]
 pub fn webhook_words(excerpt: &str) -> String {
@@ -493,21 +478,15 @@ pub fn card_head(report: &JobReport, held: bool) -> String {
 /// What a vacant role's card labels the command that sits a session at its desk with.
 pub const TAKE_IT: &str = "Take the desk";
 
-/// The card a role's nick says in the agents' room when a tool's report `item` wakes it, or
+/// The card a role's nick says in the agents' room when a tool's `report` wakes it, or
 /// waits for its next holder: what was reported, by which tool, and where to open it.
 #[must_use]
-pub fn card(item: &OpenItem, held: bool) -> Card {
-    let report = &item.report;
+pub fn card(report: &JobReport, held: bool) -> Card {
     let tool = report.tool.unwrap_or(Tool::Other);
     let mut note = vec![card_head(report, held)];
     note.extend(report.details.clone());
-    if item.reports > 1 {
-        note.push(crate::events(item.reports));
-    }
     let mut fields = Vec::new();
-    if held {
-        note.push(ONE_OPEN_ITEM.to_owned());
-    } else {
+    if !held {
         note.push(format!(
             "waiting for whoever sits at {}'s desk",
             report.role
@@ -527,7 +506,7 @@ pub fn card(item: &OpenItem, held: bool) -> Card {
         })
         .collect();
     Card {
-        id: format!("report/{}", item.id),
+        id: format!("report/{}", report.id()),
         title: crate::clip_line(&report.summary, 80),
         // Its title as the tool said it: a state's word after it ("failed") would misread.
         state: card::State::Info,
@@ -542,15 +521,15 @@ pub fn card(item: &OpenItem, held: bool) -> Card {
 }
 
 /// The event a role's nick says its card with ([`card`]): a report's, whose text says it for
-/// plain clients, so it wakes no watch and no one's items count it, as only `#ops`'s do.
+/// plain clients, so it wakes no watch, and the sidecar takes it for no report, as it reads
+/// only `#ops`'s.
 ///
 /// # Panics
 /// Never: a report and a card always serialise.
 #[must_use]
-pub fn card_event(item: &OpenItem, held: bool) -> Event {
-    let report = &item.report;
+pub fn card_event(report: &JobReport, held: bool) -> Event {
     let mut data = serde_json::to_value(report).expect("a report serialises");
-    data[card::KEY] = serde_json::to_value(card(item, held)).expect("a card serialises");
+    data[card::KEY] = serde_json::to_value(card(report, held)).expect("a card serialises");
     Event::Custom {
         kind: crate::job_report::KIND.to_owned(),
         data,
@@ -622,37 +601,13 @@ mod tests {
     }
 
     #[test]
-    fn a_tools_wake_names_the_tool_and_counts_its_events() {
-        assert_eq!(
-            woke_words(&sentry(), 37, false),
-            "Sentry: TypeError in web, reading 'slug' of undefined · 37 events, one open item"
-        );
-        assert!(woke_words(&sentry(), 1, true).starts_with("still open: Sentry: "));
-        let mut item = OpenItem::opened(sentry(), 0);
-        item.reports = 37;
-        let woke = crate::woke::Woke::reported(&item, false);
+    fn a_tools_wake_names_the_tool() {
+        let woke = crate::woke::Woke::reported(&sentry());
         assert_eq!(woke.tone(), crate::woke::Tone::Failed);
         assert_eq!(
             woke.words(None),
-            "Sentry: TypeError in web, reading 'slug' of undefined · 37 events, one open item"
+            "Sentry: TypeError in web, reading 'slug' of undefined"
         );
-    }
-
-    #[test]
-    fn a_landing_that_closes_a_roles_item_says_so() {
-        let woke = crate::woke::Woke::closed_by_landing(
-            "oncall",
-            Some("1502".into()),
-            Some("ops-watch".into()),
-            1,
-        );
-        assert_eq!(
-            woke.words(None),
-            "CI landed its branch ops-watch · build 1502 · the item is closed"
-        );
-        assert_eq!(woke.tone(), crate::woke::Tone::Passed);
-        let two = crate::woke::Woke { closed: 2, ..woke };
-        assert!(two.words(None).contains("· 2 items are closed"));
     }
 
     #[test]
@@ -669,25 +624,21 @@ mod tests {
 
     #[test]
     fn a_card_names_the_tool_and_opens_it_there() {
-        let item = OpenItem::opened(sentry(), 0);
-        let held = card(&item, true);
+        let held = card(&sentry(), true);
         held.validate().unwrap();
         assert_eq!(held.title, "TypeError in web, reading 'slug' of undefined");
         assert_eq!(
             held.note.as_deref(),
-            Some("Sentry · woke oncall · web/src/app/orgs/[slug]/page.tsx:41 · one open item")
+            Some("Sentry · woke oncall · web/src/app/orgs/[slug]/page.tsx:41")
         );
         assert_eq!(held.links[0].label, "Open in Sentry");
-        let issue = OpenItem::opened(
-            JobReport {
-                tool: Some(Tool::Github),
-                reference: Some("#412".into()),
-                summary: "Reconnect drops history on iPad after sleep".into(),
-                details: Some("opened by a customer".into()),
-                ..JobReport::new("triage", Subject::Issue, "github:zircd/monorepo#412")
-            },
-            0,
-        );
+        let issue = JobReport {
+            tool: Some(Tool::Github),
+            reference: Some("#412".into()),
+            summary: "Reconnect drops history on iPad after sleep".into(),
+            details: Some("opened by a customer".into()),
+            ..JobReport::new("triage", Subject::Issue, "github:zircd/monorepo#412")
+        };
         let vacant = card(&issue, false);
         vacant.validate().unwrap();
         assert_eq!(
@@ -700,7 +651,7 @@ mod tests {
         assert_eq!(vacant.fields[0].value, "`zirc desk take triage`");
         // The card's event reads back as its report, and isn't a wake.
         let event = card_event(&issue, false);
-        assert_eq!(JobReport::of(&event), Some(issue.report));
+        assert_eq!(JobReport::of(&event), Some(issue));
     }
 
     #[test]
