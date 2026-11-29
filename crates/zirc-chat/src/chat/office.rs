@@ -400,9 +400,10 @@ pub struct HotDesk {
     pub name: String,
     /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`.
     pub whose: String,
-    /// What it's doing, in the badge's strip: `Changing the payment form`, or `Asked you ·
-    /// Revoke last month's TLS certificate?` while [`HotDesk::question`] waits. `None` while
-    /// nothing's said.
+    /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
+    /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what it
+    /// last wrote ([`HotDesk::said`]); its title ([`HotDesk::title`]) (the user's choice, 29 Nov
+    /// 2026). `None` while there's none of these.
     pub doing: Option<String>,
     /// What it asked the person, which a tap opens in place of its conversation, its strip
     /// drawn in the warning colour: `None` while nothing waits.
@@ -421,6 +422,32 @@ pub struct HotDesk {
     /// What its ⋯ says, which opens the menu to step in ([`Chat::desk_menu`]): `Step in
     /// with checkout-form`.
     pub menu: String,
+    /// What it last wrote, in any room or conversation the person reads, its first line:
+    /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`HotDesk::doing`] says it
+    /// unless a question or a pause comes first; a view that wants it alone reads it here.
+    pub said: Option<String>,
+    /// Its title, where it says more than its name: `Rotate the TLS certificates`. What
+    /// [`HotDesk::doing`] says before it has written anything.
+    pub title: Option<String>,
+    /// How long since it last wrote or took something on, short, as a Messages row's time:
+    /// `now`, `4m`, `3h`, `2d` ([`super::profile::ago_short`]); at the row's right, before its
+    /// dot (the user's choice, 29 Nov 2026). `None` while it has done neither.
+    pub active: Option<String>,
+}
+
+/// What a hot desk's row takes beside what [`zirc_proto::hot_desks`] reads of it
+/// ([`Chat::hot_desk_read`]).
+struct DeskRead<'a> {
+    /// Its dealt face.
+    face: Face,
+    /// What it asked the person, while it waits.
+    asking: Option<&'a Asked>,
+    /// [`HotDesk::said`].
+    said: Option<String>,
+    /// [`HotDesk::title`].
+    title: Option<String>,
+    /// When it was last active, in seconds since the epoch.
+    active: Option<u64>,
 }
 
 /// A question an agent asked the person, opened from its asker's row on the Office, as a
@@ -969,8 +996,6 @@ impl Chat {
     /// office, online first, then by name; the line the rest fold under; and the rest.
     fn hot_desks(&self, asked: &[Asked]) -> (Vec<HotDesk>, Option<String>, Vec<HotDesk>) {
         let now = (self.clock)();
-        let mut faces = HashMap::new();
-        let mut questions: HashMap<String, (&Asked, String)> = HashMap::new();
         // Every session its machine names, and any other asking the person: its question
         // is on its row, so it has one.
         let mut sessions = self.named_sessions();
@@ -982,57 +1007,15 @@ impl Chat {
                 sessions.push((asked.machine.clone(), asked.session.clone()));
             }
         }
+        // Each desk as read, by its key, for its row once the rule has placed it.
+        let mut read: HashMap<String, DeskRead> = HashMap::new();
         let seen: Vec<zirc_proto::hot_desks::Seen> = sessions
             .into_iter()
             .filter(|(nick, session)| self.desk_of(nick, session).is_none())
             .map(|(nick, session)| {
-                let (online, away_since) = match self.listening(&nick, &session) {
-                    Some(super::Listening::Online) => (true, None),
-                    Some(super::Listening::Away { since, .. }) => {
-                        (false, u64::try_from(since.timestamp()).ok())
-                    }
-                    Some(super::Listening::Ended { .. }) | None => (false, None),
-                };
-                let owner = self.whose(&nick).map(|(owner, _)| self.owner_name(&owner));
-                let mine = owner.as_deref() == Some(super::speaker::YOU);
-                let title = self.agent_title(&nick, &session);
-                let mut doing = self.agent_handle(&session, &title).map(|_| title);
-                let asking = asked_by(asked, &nick, &session);
-                if let Some(asked) = asking {
-                    doing = Some(zirc_proto::request::asked_you(&asked.item.question));
-                }
-                if let Some(paused) = self.paused_words(&nick, &session) {
-                    doing = Some(paused);
-                }
-                let tool = self.session_tools.get(&session);
-                let avatar = super::Avatar::Agent {
-                    tool: tool.cloned(),
-                    picture: self.session_pictures.get(&session).cloned(),
-                    hue: super::nick_degrees(&session),
-                    owner: self
-                        .whose(&nick)
-                        .map_or_else(|| nick.clone(), |(owner, _)| owner),
-                    session: Some(session.clone()),
-                };
-                let key = super::agent_channel(&nick, &session);
-                faces.insert(key.clone(), self.face(&avatar));
-                if let Some(asked) = asking {
-                    questions.insert(key.clone(), (asked, self.session_label(&session)));
-                }
-                let active = self.last_active(&nick, &session);
-                zirc_proto::hot_desks::Seen {
-                    key,
-                    session: session.clone(),
-                    name: self.session_label(&session),
-                    owner: owner.filter(|_| !mine),
-                    mine,
-                    tool: tool.map(|t| zirc_proto::tool_name(t)),
-                    doing,
-                    online,
-                    away_since,
-                    asking: asking.is_some(),
-                    active,
-                }
+                let (seen, desk) = self.hot_desk_read(&nick, &session, asked);
+                read.insert(seen.key.clone(), desk);
+                seen
             })
             .collect();
         let desks = zirc_proto::hot_desks::hot_desks(&zirc_proto::hot_desks::Facts {
@@ -1045,8 +1028,15 @@ impl Chat {
             badges
                 .into_iter()
                 .filter_map(|badge| {
-                    let question = questions.get(&badge.key).map(|(asked, name)| {
-                        self.office_question(asked, name.clone(), true, badge.whose.clone(), now)
+                    let desk = read.get(&badge.key)?;
+                    let question = desk.asking.map(|asked| {
+                        self.office_question(
+                            asked,
+                            badge.name.clone(),
+                            true,
+                            badge.whose.clone(),
+                            now,
+                        )
                     });
                     let tone = if question.is_some() {
                         "warning"
@@ -1055,11 +1045,18 @@ impl Chat {
                     } else {
                         "muted"
                     };
+                    let active = desk
+                        .active
+                        .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0))
+                        .map(|at| super::profile::ago_short(at, now));
                     Some(HotDesk {
                         question,
+                        said: desk.said.clone(),
+                        title: desk.title.clone(),
+                        active,
                         tone: tone.to_owned(),
                         menu: super::stepping_in::menu_label(&badge.name),
-                        face: faces.get(&badge.key)?.clone(),
+                        face: desk.face.clone(),
                         conversation: badge.key,
                         name: badge.name,
                         whose: badge.whose,
@@ -1073,10 +1070,74 @@ impl Chat {
         (drawn(desks.shown), desks.away, drawn(desks.folded))
     }
 
+    /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
+    /// reads it, and what its row takes beside: its second line the first of its question to
+    /// the person among `asked`, its pause, its last words and its title (the user's choice, 29
+    /// Nov 2026).
+    fn hot_desk_read<'a>(
+        &self,
+        nick: &str,
+        session: &str,
+        asked: &'a [Asked],
+    ) -> (zirc_proto::hot_desks::Seen, DeskRead<'a>) {
+        let (online, away_since) = match self.listening(nick, session) {
+            Some(super::Listening::Online) => (true, None),
+            Some(super::Listening::Away { since, .. }) => {
+                (false, u64::try_from(since.timestamp()).ok())
+            }
+            Some(super::Listening::Ended { .. }) | None => (false, None),
+        };
+        let owner = self.whose(nick).map(|(owner, _)| self.owner_name(&owner));
+        let mine = owner.as_deref() == Some(super::speaker::YOU);
+        let title = self.agent_title(nick, session);
+        let title = self.agent_handle(session, &title).map(|_| title);
+        let said = self.last_words(nick, session);
+        let asking = asked_by(asked, nick, session);
+        let doing = asking
+            .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
+            .or_else(|| self.paused_words(nick, session))
+            .or_else(|| said.as_ref().map(|(_, words)| words.clone()))
+            .or_else(|| title.clone());
+        let tool = self.session_tools.get(session);
+        let avatar = super::Avatar::Agent {
+            tool: tool.cloned(),
+            picture: self.session_pictures.get(session).cloned(),
+            hue: super::nick_degrees(session),
+            owner: self
+                .whose(nick)
+                .map_or_else(|| nick.to_owned(), |(owner, _)| owner),
+            session: Some(session.to_owned()),
+        };
+        let active = self.last_active(nick, session, said.as_ref().map(|(at, _)| *at));
+        let seen = zirc_proto::hot_desks::Seen {
+            key: super::agent_channel(nick, session),
+            session: session.to_owned(),
+            name: self.session_label(session),
+            owner: owner.filter(|_| !mine),
+            mine,
+            tool: tool.map(|t| zirc_proto::tool_name(t)),
+            doing,
+            online,
+            away_since,
+            asking: asking.is_some(),
+            active,
+        };
+        let desk = DeskRead {
+            face: self.face(&avatar),
+            asking,
+            said: said.map(|(_, words)| words),
+            title,
+            active,
+        };
+        (seen, desk)
+    }
+
     /// When session `session` on machine `nick` last said or took on something, as its row
-    /// has it, in seconds since the epoch: what the hot desks are ordered by.
-    fn last_active(&self, nick: &str, session: &str) -> Option<u64> {
+    /// has it, its last words anywhere at `wrote`, in seconds since the epoch: what the hot
+    /// desks are ordered by, and what their time says.
+    fn last_active(&self, nick: &str, session: &str, wrote: Option<DateTime<Utc>>) -> Option<u64> {
         self.last_said(&super::agent_channel(nick, session))
+            .max(wrote)
             .max(self.claim(nick, session).map(|(_, at)| at))
             .and_then(|at| u64::try_from(at.timestamp()).ok())
     }

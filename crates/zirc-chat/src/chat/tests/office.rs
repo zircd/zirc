@@ -648,6 +648,8 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
         (desk.name.as_str(), desk.whose.as_str()),
         ("checkout-form", "henrik's · Claude Code")
     );
+    // Its `taking:` is a status line, not what it wrote: its task is its title.
+    assert_eq!(desk.said, None);
     assert_eq!(desk.doing.as_deref(), Some("Changing the payment form"));
     assert_eq!(
         desk.label,
@@ -660,6 +662,36 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
         "{:?}",
         desk.face
     );
+}
+
+#[test]
+fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
+    let mut scene = office();
+    let wrote = Message {
+        name: Some("checkout-form".into()),
+        ..Message::new(
+            "cc-2",
+            Event::Text {
+                body: "Rebased onto **master**\nlanding now".into(),
+            },
+        )
+    };
+    // Four minutes before noon, its first line what shows, Markdown's marks gone.
+    let said = zirc("henrik-mbp", &wrote);
+    scene.hears(&[
+        &live("henrik-mbp", &["cc-1", "cc-2"], &[]),
+        &format!("@time=2026-10-30T11:56:00.000Z {said}"),
+    ]);
+    let desk = &scene.office(utc()).hot_desks[0];
+    assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
+    assert_eq!(desk.doing, desk.said);
+    assert_eq!(desk.title, None);
+    assert_eq!(desk.active.as_deref(), Some("4m"));
+    // Before it has done anything, no time.
+    scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);
+    let quiet = scene.office(utc()).hot_desks;
+    let cc3 = quiet.iter().find(|d| d.conversation.ends_with("cc-3"));
+    assert_eq!(cc3.map(|d| d.active.clone()), Some(None));
 }
 
 #[test]

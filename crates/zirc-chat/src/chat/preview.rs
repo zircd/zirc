@@ -39,16 +39,7 @@ impl Chat {
         } else {
             self.speaker(entry).name
         };
-        // Its first line as Activity's excerpt reads ([`Chat::shown_text`]): Markdown's marks
-        // and IRC's codes gone, each mention by the name it shows as.
-        let line = |text: &str| {
-            self.shown_text(text)
-                .lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .unwrap_or_default()
-                .to_owned()
-        };
+        let line = |text: &str| self.first_line(text);
         // The person a one-to-one conversation is with goes unnamed: its title names them, as
         // an agent's own conversation names it. A machine's own conversation holds its
         // agents', so each is named.
@@ -88,6 +79,54 @@ impl Chat {
         })
     }
 
+    /// `text`'s first line as Activity's excerpt reads ([`Chat::shown_text`]): Markdown's
+    /// marks and IRC's codes gone, each mention by the name it shows as. What a preview and a
+    /// hot desk's last words say.
+    fn first_line(&self, text: &str) -> String {
+        self.shown_text(text)
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// What the agent session `session` on the machine `nick` last wrote, in any room or
+    /// conversation the person can read, and when: its newest text a conversation lists, as
+    /// its first line ([`Chat::first_line`]). Never an event, such as a push or a working set
+    /// (the user's choice, 29 Nov 2026), nor a status line, `taking: …`, `done: …`: a hot
+    /// desk's second line.
+    pub(super) fn last_words(&self, nick: &str, session: &str) -> Option<(DateTime<Utc>, String)> {
+        self.conversations
+            .iter()
+            .filter_map(|conversation| {
+                conversation
+                    .entries
+                    .iter()
+                    .rev()
+                    .find_map(|entry| match &entry.kind {
+                        EntryKind::Zirc(message)
+                            if message.session == session
+                                && fold(&entry.from) == fold(nick)
+                                && conversation.lists(entry) =>
+                        {
+                            match &message.event {
+                                // A status line is said for it, by `zirc intend` and its
+                                // landing: its task is its title already.
+                                Event::Text { body } if !status_line(body) => {
+                                    Some((entry.time, body))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    })
+            })
+            .max_by_key(|(at, _)| *at)
+            .map(|(at, body)| (at, self.first_line(body)))
+            .filter(|(_, line)| !line.is_empty())
+    }
+
     /// The previews of the conversations called `names`: the newest of them, as a row
     /// holding several, a person and their agents', previews.
     #[must_use]
@@ -97,6 +136,14 @@ impl Chat {
             .filter_map(|name| self.preview(name))
             .max_by_key(|preview| preview.at)
     }
+}
+
+/// Whether `body` is a session's status line, `taking: …`, `done: …`, `dropped: …`
+/// ([`zirc_proto::STATUS`]).
+fn status_line(body: &str) -> bool {
+    zirc_proto::STATUS
+        .iter()
+        .any(|label| zirc_proto::says(body, label))
 }
 
 /// The files `entries` end with, from the last one's sender, as a preview counts them:
