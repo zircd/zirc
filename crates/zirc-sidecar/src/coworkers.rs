@@ -1233,6 +1233,10 @@ impl Brain {
         }
         let words = match event {
             Some(Event::Text { body }) => body.as_str(),
+            // An integration's word of its own kind, by what it shows: CI's first test to fail
+            // on master while its check still runs is an `x-zirc/check` (ops/stream_tests.py),
+            // which the fixer's `said` trigger never heard (build 11583, 29 Nov 2026).
+            Some(Event::Custom { text, .. }) if sender == Sender::Integration => text.as_str(),
             Some(_) => return Vec::new(),
             None => text,
         };

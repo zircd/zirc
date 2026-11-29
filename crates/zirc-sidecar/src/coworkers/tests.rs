@@ -176,6 +176,50 @@ fn a_trigger_wakes_the_holder_and_its_words_say_the_role() {
 }
 
 #[test]
+fn an_integrations_line_of_its_own_kind_wakes_on_the_words_it_shows() {
+    let mut given = given();
+    given.staff = serde_json::from_value(serde_json::json!({
+        "coworkers": [{"name": "fixer", "jobs": ["fixer"], "repository": "monorepo"}],
+        "jobs": [{
+            "name": "fixer",
+            "brief": "Owns a broken master and flaky tests.",
+            "triggers": [{"said": "first test to fail on master"}],
+        }],
+    }))
+    .unwrap();
+    let mut brain = Brain::new(Kept::default(), START);
+    brain.set_staff(given, START).unwrap();
+    take(&mut brain, "henrik-mbp", "cc-1", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+    // As ops/stream_tests.py says it while master's check still runs.
+    let check = |sender: Sender, id: &str| Input::Said {
+        channel: "#ops".into(),
+        from: "zirc-ci".into(),
+        sender,
+        id: Some(id.into()),
+        message: Some(Message::new(
+            "ci",
+            Event::Custom {
+                kind: "x-zirc/check".into(),
+                data: serde_json::json!({}),
+                text: "fixer: //a:t is the first test to fail on master, while build 7 still runs"
+                    .into(),
+            },
+        )),
+        text: String::new(),
+    };
+    let outs = brain.heard(check(Sender::Integration, "c1"), LATER + 5000);
+    assert_eq!(outs.len(), 1, "{outs:?}");
+    assert_eq!(wake_of(&outs[0]).0.woke.line.as_deref(), Some("c1"));
+    // An agent's own kind of line wakes nobody on its words, as before.
+    assert!(
+        brain
+            .heard(check(Sender::Machine, "c2"), LATER + 6000)
+            .is_empty()
+    );
+}
+
+#[test]
 fn only_the_holders_session_speaks_as_the_role() {
     let mut brain = brain();
     take(&mut brain, "henrik-mbp", "cc-1", LATER);
