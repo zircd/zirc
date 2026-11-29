@@ -560,6 +560,8 @@ pub struct Words {
     pub message: String,
     /// The people list's heading, and what shows it: `People`.
     pub people: String,
+    /// The rooms, as the sidebar heads them and their directory is titled: `Rooms`.
+    pub rooms: String,
     /// The heading over a conversation's apps: `Apps`.
     pub apps: String,
     /// The heading over a conversation's coworkers: `Coworkers`.
@@ -894,6 +896,7 @@ pub fn words() -> Words {
         mark_read: menu::MARK_READ.to_owned(),
         message: agent_card::MESSAGE.to_owned(),
         people: plain::PEOPLE_SECTION.to_owned(),
+        rooms: super::SidebarSection::Channels.label().to_owned(),
         apps: plain::APPS_SECTION.to_owned(),
         roles: super::office::COWORKERS.to_owned(),
         agent_tag: speaker::AGENT_TAG.to_owned(),

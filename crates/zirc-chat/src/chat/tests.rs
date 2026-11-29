@@ -15,6 +15,7 @@ mod live;
 mod navigate;
 mod office;
 mod perf;
+mod room_directory;
 mod room_tabs;
 mod scene;
 mod sidebar;

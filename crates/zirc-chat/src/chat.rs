@@ -122,6 +122,8 @@ pub use wide::{
     ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_HOT_DESKS,
     WideSidebar,
 };
+mod room_directory;
+pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod room_tabs;
 pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, RoomTab, RoomTabs};
 mod woke;
