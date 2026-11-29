@@ -26,7 +26,7 @@ text = "A lockfile in both: no need to agree; whoever lands second regenerates i
 [[hint]]
 kind = "overlap.same-lines"
 level = "tell"
-text = "The same lines in both: ask the other session now (zirc who names it) with zirc ask --session <your session> --to <machine>/<session>, naming what you change in each file and asking what it changes there and who lands first. Tell the user its answer; once you've agreed, say it for people to see: zirc settle --session <your session> --with <their session> --first <me|them> <files>, with --same-lines if so."
+text = "The same lines in both. Where theirs is pushed and yours can build on it, do that rather than wait: rebase onto their branch, zirc stack --session <your session> <their branch>, keep working, and land when ready, as your landing queues behind theirs and lands after it; say so with zirc settle --session <your session> --with <their session> --builds-on <files>. Otherwise ask the other session now (zirc who names it) with zirc ask --session <your session> --to <machine>/<session>, naming what you change in each file and asking what it changes there and who lands first. Tell the user its answer; once you've agreed, say it for people to see: zirc settle --session <your session> --with <their session> --first <me|them> <files>, with --same-lines if so."
 
 [[hint]]
 kind = "conflict-ahead"
@@ -56,7 +56,7 @@ text = "It moved under your files: update before you commit. Your watch wakes wh
 [[hint]]
 kind = "push.stacked-on"
 level = "tell"
-text = "Their branch is built on yours, which hasn't landed. Land yours as it is if you can; before you amend, rebase or force-push it, tell them with zirc note, and after, so they rebase onto it. Never wait on them to land theirs first: it holds yours."
+text = "Their branch is built on yours, which hasn't landed, and their landing queues behind yours: land yours as it is if you can. Before you amend, rebase or force-push it, tell them with zirc note, and after, so they rebase onto it and land again, as a landing of other commits than theirs holds stops theirs. Never wait on them to land theirs first: it holds yours."
 
 [[hint]]
 kind = "commit"
@@ -86,12 +86,12 @@ text = "Update from the default branch, resolve keeping both sides' intent, land
 [[hint]]
 kind = "landing.overlapping"
 level = "act"
-text = "It changed your files: update onto it before committing more there, and tell the user in one line. If your branch is stacked on it, `zirc stack --rebase` rebases yours past it; then land."
+text = "It changed your files: update onto it before committing more there, and tell the user in one line. If your branch is stacked on it and not yet landing, `zirc stack --rebase` rebases yours past it; then land. A landing of yours already queued behind it lands by itself."
 
 [[hint]]
 kind = "landing.yours.tried"
 level = "act"
-text = "Your try passed and landed nothing. Carry on; land {branch} when it's ready. If it's stacked on a branch still to land, your watch wakes when that lands: then `zirc stack --rebase`, and land."
+text = "Your try passed and landed nothing. Carry on; land {branch} when it's ready. Stacked on a branch still landing, land it now all the same: it queues behind that landing and lands after it, testing only what that doesn't cover."
 
 [[hint]]
 kind = "landing.default-broken"

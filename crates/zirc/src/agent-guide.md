@@ -58,8 +58,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      task grows. zircd sees what you change as you change it, compares it with what each
      other session changes, and wakes the two of you only when your changes reach the
      same lines of a file.
-   - So carry on and land without waiting for anyone's answer. Wait only for what you're
-     stacked on, or for an answer you asked for. Ask another session about an overlap only
+   - So carry on and land without waiting for anyone's answer, or for what you're stacked
+     on: wait only for an answer you asked for. Ask another session about an overlap only
      once zircd says your lines meet. `zirc who --owns <path>` lists who works on some
      code: `zirc ask --session <your session> --to <machine>/<session> "<question>"` often
      answers in seconds what costs many files to read.
@@ -105,9 +105,12 @@ For a landing or a deploy you can name, start `zirc wait landed <branch or build
 wait deployed <branch, build or commit>` with `--session <your session>`, as a background
 command of its own: it ends when CI says it happened or failed, or when your user writes
 to you or another agent asks you something (a teammate's note doesn't end it: your watch
-prints those). Work that depends on another branch needn't wait: branch from it, carry on, and `zirc
-stack --session <your session>` wakes you when it lands, for `zirc stack --rebase`, or when
-it's deleted unlanded: then never land it yourself, but rebase past it. Where CI builds
+prints those). Work that depends on another branch needn't wait: branch from it, `zirc stack
+--session <your session> <branch>`, carry on, and land when yours is ready. Where CI queues a
+stacked landing behind its base's, it lands after it with your commits alone, and tells you
+if the base's landing doesn't land; where CI refuses one, your watch wakes when the base
+lands, for `zirc stack --rebase`, and you land then. If it's deleted unlanded, never land it
+yourself, but rebase past it. Where CI builds
 pushed branches without landing them, your watch wakes by itself when a build of a branch
 you pushed fails; to hear it pass too, `zirc wait-for --session <your session> <branch>`.
 Where no CI says landings in zirc at all, `zirc wait landed <session>` ends when that
@@ -131,7 +134,9 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   `overlap: <nick> pushed <branch>, which changes …`, `<nick>/<session>: about to change <paths>`, `pushed <branch>`,
   `committed on <branch>`: others' work meeting yours. A path marked `(same lines: …)` will
   conflict; `(a lockfile: …)` needn't be agreed. One that wakes you says the same lines,
-  and is a question to ask at once, never something to wait out: `zirc ask` the other
+  and is a question to ask at once, never something to wait out. When theirs is a pushed
+  branch yours can build on, build on it: rebase onto it, `zirc stack <their branch>`, keep
+  working and land when ready, as yours queues behind theirs. Otherwise `zirc ask` the other
   session, naming each file and the lines you change in it, and tell your user the answer.
   One that came with another wake, as different files or other parts of yours, or as a
   plan with nothing changed yet, needs nothing: don't ask about it.

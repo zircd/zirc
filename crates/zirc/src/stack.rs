@@ -167,7 +167,9 @@ async fn stack_on(zircd: &Zircd<'_>, branch: &str, drop: bool, out: &mut impl Wr
     writeln!(
         out,
         "stacked on {branch} at {}: your watch wakes when it lands or moves, and `zirc stack \
-         --rebase` then rebases yours past it. Land yours only after it has.",
+         --rebase` then rebases yours past it. Land yours when it's ready: where CI queues a \
+         stacked landing behind its base's, it lands after it; where CI refuses one, land \
+         yours once that has.",
         short(&tip)
     )?;
     Ok(())
@@ -257,7 +259,8 @@ fn step(stack: &Stack, has_tip: bool, default: &str) -> Step {
             line: format!(
                 "{branch} landed: `zirc stack --rebase` rebases yours onto {default} past the \
                  head you built on (`git fetch origin {default} && git rebase --onto \
-                 origin/{default} {tip}`), then land"
+                 origin/{default} {tip}`), then land, unless yours is queued behind it: that \
+                 landing lands it"
             ),
             blocks: true,
         };

@@ -189,7 +189,7 @@
         "output": "#backend overlap: henrik-mbp/cc-7d3a is also changing tests/e2e/harness.rs (same lines: 1)"
       },
       {
-        "output": "  ↳ hint (default): The same lines in both: ask the other session now (zirc who names it) with zirc ask --session <your session> --to <machine>/<session>, naming what you change in each file and asking what it changes there and who lands first. Tell the user its answer; once you've agreed, say it for people to see: zirc settle --session <your session> --with <their session> --first <me|them> <files>, with --same-lines if so."
+        "output": "  ↳ hint (default): The same lines in both. Where theirs is pushed and yours can build on it, do that rather than wait: rebase onto their branch, zirc stack --session <your session> <their branch>, keep working, and land when ready, as your landing queues behind theirs and lands after it; say so with zirc settle --session <your session> --with <their session> --builds-on <files>. Otherwise ask the other session now (zirc who names it) with zirc ask --session <your session> --to <machine>/<session>, naming what you change in each file and asking what it changes there and who lands first. Tell the user its answer; once you've agreed, say it for people to see: zirc settle --session <your session> --with <their session> --first <me|them> <files>, with --same-lines if so."
       },
       {
         "output": "#agents ci-runner/ci: cc-91b7: main-fix landed as 9c1e2ab (build 1419): rebase onto it [id 7f3a2c]"

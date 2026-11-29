@@ -277,9 +277,14 @@ load goes once to the `flakes` topic (`zirc post --topic flakes`).
 **Stacking.** Work that depends on a branch still to land, yours or another session's, needn't
 wait for it: branch from it and carry on. `zirc stack --session <s>` finds from git what your
 branch is stacked on (or say it, `zirc stack --session <s> <their branch>`), and your watch
-wakes when it lands or moves. Then `zirc stack --session <s> --rebase` rebases yours past the
-head you built on, keeping your branch as it was under `refs/zirc/backup/` and aborting on a
-conflict, and you land. `zirc stack --check` fails while you shouldn't land yet.
+wakes when it lands or moves. Land yours when it's ready, without waiting for theirs: where CI
+queues a stacked landing behind its base's, it tests your own change on theirs now and lands
+it, your commits alone, once theirs has, testing again only what landed meanwhile reaches; if
+theirs doesn't land (failed, cancelled, replaced), yours stops and says so, and a conflict
+with what landed is said at once. Where CI refuses one, `zirc stack --session <s> --rebase`
+rebases yours past the head you built on once it lands, keeping your branch as it was under
+`refs/zirc/backup/` and aborting on a conflict, and you land then. The same rebase follows a
+base that moved. `zirc stack --check` fails while git alone can't land yours yet.
 
 **Decisions.** A record of what a person decided, quoting them, for every session to find:
 
