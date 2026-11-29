@@ -80,8 +80,8 @@ mod notify;
 mod office;
 pub use office::{
     AboutRow, CameRow, CoworkerCard, CoworkerPage, DeskState, EmptyDesk, FlightRow, HotDesk,
-    NoCoworkers, Office, OfficePerson, OfficeQuestion, OfficeSpan, TodayCount, coworker_web_page,
-    hire_page,
+    NoCoworkers, Office, OfficePerson, OfficeQuestion, OfficeSpan, REMOVE, TodayCount,
+    coworker_web_page, hire_page,
 };
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide};
