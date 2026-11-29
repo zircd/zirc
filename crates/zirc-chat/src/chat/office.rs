@@ -144,8 +144,9 @@ pub const COPY: &str = "Copy";
 /// What closes the empty desk's sheet.
 pub const DONE: &str = "Done";
 
-/// Where zirc.dev adds a coworker to the organisation `{org}`, under its address.
-pub const HIRE_PAGE_PATH: &str = "/orgs/{org}/add";
+/// Where zirc.dev adds a coworker to the organisation `{org}`, under its address: under
+/// zirc-proto's `OFFICE_PAGE_PATH`, which a test checks, as a `const` can't be built from another.
+pub const HIRE_PAGE_PATH: &str = "/office/{org}/add";
 
 /// zirc.dev's page at `web` that hires a coworker into the organisation `org`.
 #[must_use]

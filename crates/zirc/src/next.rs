@@ -77,9 +77,9 @@ pub(crate) async fn say(
     if ticked {
         writeln!(
             out,
-            "  Your Get started page has ticked this step off: {}/orgs/{}",
+            "  Your Get started page has ticked this step off: {}{}",
             team.client.web(),
-            team.name
+            zirc_proto::profile::office_page_path(&team.name)
         )?;
     }
     let seen = PromptSeen {
@@ -180,7 +180,7 @@ mod tests {
         let (out, web, _) = said_after(Some(zirc_proto::onboarding::id::SIGN_UP)).await;
         assert!(
             out.ends_with(&format!(
-                "  Your Get started page has ticked this step off: {web}/orgs/zirc\n"
+                "  Your Get started page has ticked this step off: {web}/office/zirc\n"
             )),
             "{out}"
         );

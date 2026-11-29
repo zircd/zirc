@@ -312,8 +312,10 @@ fn an_office_with_no_coworkers_offers_to_hire_one() {
     );
     assert_eq!(
         hire_page("https://zirc.dev/", "acme"),
-        "https://zirc.dev/orgs/acme/add"
+        "https://zirc.dev/office/acme/add"
     );
+    // Under the core's office page path, which HIRE_PAGE_PATH copies.
+    assert!(hire_page("", "acme").starts_with(&zirc_proto::profile::office_page_path("acme")));
 }
 
 /// The office, John's desk handing over what he was on and that build 431 woke him at 09:12.
@@ -565,7 +567,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     assert_eq!(page.give_a_name.as_deref(), Some("Give them a name"));
     assert_eq!(
         coworker_web_page("https://zirc.dev/", "acme", "Fixer"),
-        "https://zirc.dev/orgs/acme/coworkers/fixer#name"
+        "https://zirc.dev/office/acme/coworkers/fixer#name"
     );
 }
 

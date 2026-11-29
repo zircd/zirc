@@ -27,15 +27,28 @@ pub const ME_PATH: &str = "/api/me";
 /// picture and handles are set, and it's deleted. Every app's Settings opens it from Profile.
 pub const ACCOUNT_PAGE_PATH: &str = "/account";
 
-/// The signed-in person's organisations on the web app, under its address: where one is made
-/// or joined. Web chat's Add organisation and Create or join one open it.
-pub const ORGANISATIONS_PAGE_PATH: &str = "/orgs";
+/// The signed-in person's offices on the web app, under its address: where one is made or
+/// joined. Web chat's Add organisation and Create or join one open it. `/orgs` until 29 Nov
+/// 2026, which zirc.dev sends on here.
+pub const ORGANISATIONS_PAGE_PATH: &str = "/offices";
+
+/// Where an office's own pages are on the web app, under its address, each under the office's
+/// slug: `/office/<slug>` is its Office, `/office/<slug>/coworkers` its Coworkers. Every path
+/// to an office's page starts with it (`/orgs/<slug>` until 29 Nov 2026, which zirc.dev sends
+/// on here).
+pub const OFFICE_PAGE_PATH: &str = "/office";
+
+/// The office `org`'s own page on the web app, by its slug, under its address: its Office.
+#[must_use]
+pub fn office_page_path(org: &str) -> String {
+    format!("{OFFICE_PAGE_PATH}/{org}")
+}
 
 /// The office `org`'s own settings on the web app, by its slug, under its address: its name,
 /// rooms, history and plan, which the web chat's Settings links to at its foot.
 #[must_use]
 pub fn office_settings_path(org: &str) -> String {
-    format!("{ORGANISATIONS_PAGE_PATH}/{org}/server")
+    format!("{}/server", office_page_path(org))
 }
 
 /// Where the signed-in person's account picture is, under the web app's address.
@@ -139,6 +152,18 @@ pub(crate) fn typescript(config: &ts_rs::Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_office_page_is_under_the_office_page_path() {
+        assert_eq!(office_page_path("acme"), "/office/acme");
+        assert_eq!(office_settings_path("acme"), "/office/acme/server");
+        // The paths kept as constants elsewhere, as a const can't be built from another.
+        let coworker = crate::coworkers::COWORKER_NAME_PATH.replace("{org}", "acme");
+        assert!(
+            coworker.starts_with(&office_page_path("acme")),
+            "{coworker}"
+        );
+    }
 
     #[test]
     fn names_are_trimmed_and_kept_short() {

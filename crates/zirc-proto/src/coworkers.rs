@@ -450,8 +450,9 @@ pub fn badge_handle(nick: &str, hired: Option<&str>) -> String {
 pub const GIVE_A_NAME: &str = "Give them a name";
 
 /// Where [`GIVE_A_NAME`] opens, under zirc.dev's address: coworker `{name}`'s page in the
-/// organisation `{org}`, at its form for its name (`#name`).
-pub const COWORKER_NAME_PATH: &str = "/orgs/{org}/coworkers/{name}#name";
+/// organisation `{org}`, at its form for its name (`#name`). Under [`crate::profile::OFFICE_PAGE_PATH`],
+/// which a test checks, as a `const` can't be built from another.
+pub const COWORKER_NAME_PATH: &str = "/office/{org}/coworkers/{name}#name";
 
 /// A named agent with a desk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
