@@ -1,0 +1,11 @@
+[package]
+name = "zirc-link"
+description = "Links to a conversation, or to one message in it, that every Zirc app opens: built and read, with no dependencies."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

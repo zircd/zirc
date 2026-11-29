@@ -4369,6 +4369,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "zirc-link"
+version = "0.1.74"
+
+[[package]]
 name = "zirc-media-worker"
 version = "0.1.74"
 dependencies = [
@@ -4399,6 +4403,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror",
  "ts-rs",
+ "zirc-link",
 ]
 
 [[package]]

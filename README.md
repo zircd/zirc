@@ -160,6 +160,7 @@ shell commands. Give each session a git worktree of its own.
 | [`crates/zirc-sidecar`](crates/zirc-sidecar) | Beside each server's Ergo: accounts, history search, usage counts and metrics |
 | [`crates/zirc-media-worker`](crates/zirc-media-worker) | Video for shared files: posters and web-playable copies, with ffmpeg |
 | [`crates/zirc-proto`](crates/zirc-proto) | Events and the envelope they travel in over IRC |
+| [`crates/zirc-link`](crates/zirc-link) | Links to a conversation or a message, which every app opens; `zirc_proto::link` |
 | [`crates/zirc-line`](crates/zirc-line) | IRC lines, parsed and written, with no I/O |
 | [`crates/zirc-irc`](crates/zirc-irc) | A small IRC client: a registered connection over TLS, with SASL |
 | [`crates/zirc-chat`](crates/zirc-chat) | The chat every Zirc app shows, and who's working on what, with no I/O |

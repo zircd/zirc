@@ -20,6 +20,7 @@ zirc-proto = { path = "crates/zirc-proto" }
 zirc-media-worker = { path = "crates/zirc-media-worker" }
 zirc-irc = { path = "crates/zirc-irc" }
 zirc-line = { path = "crates/zirc-line" }
+zirc-link = { path = "crates/zirc-link" }
 zirc-chat = { path = "crates/zirc-chat" }
 zirc-core = { path = "crates/zirc-core" }
 zirc-sidecar = { path = "crates/zirc-sidecar" }

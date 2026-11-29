@@ -36,7 +36,6 @@ pub mod join;
 pub mod leases;
 pub mod lenient;
 pub mod lines;
-pub mod link;
 pub mod logging;
 pub mod login;
 pub mod media;
@@ -65,6 +64,10 @@ pub mod uploads;
 pub mod version;
 pub mod woke;
 pub mod working;
+
+/// Links to a conversation, or to one message in it: in a crate of their own (zirc-link), so
+/// that what only links doesn't depend on every event, and here under the name they've had.
+pub use zirc_link as link;
 
 use std::collections::BTreeMap;
 

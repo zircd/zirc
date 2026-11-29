@@ -1,0 +1,12 @@
+load("//bazel:rust.bzl", "zirc_rust_library")
+
+# Apart from zirc-proto, which gives it as zirc_proto::link, so that what only links to a
+# conversation (the test results' pages, and the CI runner through them) doesn't depend on
+# every event: each change to zirc-proto rebuilt, tested and deployed both, 158 landings
+# from 24 to 29 Nov 2026.
+zirc_rust_library(
+    name = "zirc-link",
+    surface = "app-core",
+    # The web client runs it, through zirc-proto.
+    wasm = True,
+)
