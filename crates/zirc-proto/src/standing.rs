@@ -167,6 +167,39 @@ pub const NEEDS_A_LOOK: &str = "Needs a look";
 /// How the chip names the office's server among what it checked.
 pub const SERVER: &str = "server";
 
+/// What a room heard today, as zirc.dev's Office says beside #agents and any app may: each
+/// number's label, then the line under it, `{…}` filled in by whoever counts.
+pub mod today {
+    /// Wakes in the last day.
+    pub const WAKES: &str = "Wakes";
+    /// Under it, where zircd recorded what came of them.
+    pub const ACTED: &str = "{acted} of {outcome} acted on";
+    /// Under it, while none has an outcome yet.
+    pub const NO_OUTCOME: &str = "none with an outcome yet";
+    /// Under it, with no wakes.
+    pub const NO_WAKES: &str = "no session was woken";
+    /// Builds that failed their first try and landed after.
+    pub const FIXED: &str = "CI failures fixed";
+    /// Its number: `3 of 4`.
+    pub const FIXED_OF: &str = "{fixed} of {failed}";
+    /// Under it.
+    pub const FIXED_UNDER: &str = "landed after a failed first try";
+    /// Under it, while none failed.
+    pub const NONE_FAILED: &str = "no first try failed";
+    /// The median time from a failed build to its landing.
+    pub const RED_TO_GREEN: &str = "Red to green";
+    /// Under it.
+    pub const RED_TO_GREEN_UNDER: &str = "median, from a failed build to its landing";
+    /// Overlaps between sessions.
+    pub const OVERLAPS: &str = "Overlaps";
+    /// Under it: `45 settled · 16 conflicts`.
+    pub const OVERLAPS_UNDER: &str = "{settled} settled · {conflicts}";
+    /// One conflict, and many: `1 conflict`, `16 conflicts`.
+    pub const CONFLICT: &str = "conflict";
+    /// Many.
+    pub const CONFLICTS: &str = "conflicts";
+}
+
 /// What the landings' row says of today: `12 today · 1 reverted` ([`landed_today`]).
 pub const LANDED_TODAY: &str = "{landed} today · {reverted} reverted";
 
@@ -223,6 +256,23 @@ pub fn typescript() -> Vec<String> {
         format!("const STANDING_FINE = {FINE:?};"),
         format!("const STANDING_BROKEN = {BROKEN:?};"),
         format!("const STANDING_OPEN = {OPEN:?};"),
+        format!(
+            "const TODAY = {{ WAKES: {:?}, ACTED: {:?}, NO_OUTCOME: {:?}, NO_WAKES: {:?}, FIXED: {:?}, FIXED_OF: {:?}, FIXED_UNDER: {:?}, NONE_FAILED: {:?}, RED_TO_GREEN: {:?}, RED_TO_GREEN_UNDER: {:?}, OVERLAPS: {:?}, OVERLAPS_UNDER: {:?}, CONFLICT: {:?}, CONFLICTS: {:?} }} as const;",
+            today::WAKES,
+            today::ACTED,
+            today::NO_OUTCOME,
+            today::NO_WAKES,
+            today::FIXED,
+            today::FIXED_OF,
+            today::FIXED_UNDER,
+            today::NONE_FAILED,
+            today::RED_TO_GREEN,
+            today::RED_TO_GREEN_UNDER,
+            today::OVERLAPS,
+            today::OVERLAPS_UNDER,
+            today::CONFLICT,
+            today::CONFLICTS,
+        ),
         format!("const STANDING_ALL_FINE = {ALL_FINE:?};"),
         format!("const STANDING_NEEDS_A_LOOK = {NEEDS_A_LOOK:?};"),
         format!("const STANDING_SERVER = {SERVER:?};"),

@@ -70,6 +70,8 @@ pub enum Context {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct RoomContext {
+    /// The room, `#agents`.
+    pub name: String,
     /// Its name as the sidebar writes it: `# agents`.
     pub title: String,
     /// What it's for: its people, threads and topic, as its header says
@@ -79,7 +81,8 @@ pub struct RoomContext {
     pub here_heading: String,
     /// The faces of the people and coworkers here, the person's own among them.
     pub here: Vec<HereFace>,
-    /// After them: the rest, `+4 sessions`, `+3`; `None` when every face is shown.
+    /// After them, as a last chip: how many more are here, people and sessions, `+26`;
+    /// `None` when every face is shown.
     pub here_more: Option<String>,
     /// [`HEARD_TODAY`], over the numbers the page brings, for the office's room alone
     /// ([`zirc_proto::AGENTS_CHANNEL`]), where CI and every session say how the day went;
@@ -87,9 +90,11 @@ pub struct RoomContext {
     pub heard_today: Option<String>,
     /// [`WHO_POSTS`].
     pub posters_heading: String,
-    /// Who said something in it lately, those who said most first: `CI · Lisa · ship`;
-    /// `None` before anyone has.
-    pub posters: Option<String>,
+    /// Who said something in it lately, those who said most first, a few of them, each a
+    /// chip: `CI`, `Lisa`, `ship`; none before anyone has.
+    pub posters: Vec<String>,
+    /// After them, as a last chip: how many more said something, `+4`; `None` when all are shown.
+    pub posters_more: Option<String>,
 }
 
 /// A face in a room's Here now, with the name a screen reader says.
@@ -203,12 +208,10 @@ impl Chat {
             .sum();
         let hidden = here.len().saturating_sub(FACES);
         here.truncate(FACES);
-        let here_more = match (hidden, sessions) {
-            (0, 0) => None,
-            (0, sessions) => Some(format!("+{}", super::list::sessions(sessions))),
-            (hidden, _) => Some(format!("+{}", hidden + sessions)),
-        };
+        let here_more = (hidden + sessions > 0).then(|| format!("+{}", hidden + sessions));
+        let (posters, posters_more) = self.posters(&conversation.entries);
         Some(RoomContext {
+            name: conversation.name.clone(),
             title: format!("# {}", name.trim_start_matches('#')),
             about: self.header_line(name).map(|line| line.text),
             here_heading: format!("{HERE_NOW} · {}", here.len() + hidden + sessions),
@@ -217,13 +220,15 @@ impl Chat {
             heard_today: (fold(name) == fold(zirc_proto::AGENTS_CHANNEL))
                 .then(|| HEARD_TODAY.to_owned()),
             posters_heading: WHO_POSTS.to_owned(),
-            posters: self.posters(&conversation.entries),
+            posters,
+            posters_more,
         })
     }
 
     /// Who said something in `entries`, those who said most first, by the names every row
-    /// gives them: an app's label, a session's name, a person's.
-    fn posters(&self, entries: &[super::Entry]) -> Option<String> {
+    /// gives them (an app's label, a session's name, a person's): the first few, and how
+    /// many more.
+    fn posters(&self, entries: &[super::Entry]) -> (Vec<String>, Option<String>) {
         let mut said: Vec<(String, usize)> = Vec::new();
         for entry in entries {
             let name = match &entry.kind {
@@ -248,11 +253,12 @@ impl Chat {
         }
         // Most first; among equals, who spoke first.
         said.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        let names: Vec<String> = said
+        let more = said.len().saturating_sub(POSTERS);
+        let names = said
             .into_iter()
             .take(POSTERS)
             .map(|(name, _)| name)
             .collect();
-        (!names.is_empty()).then(|| names.join(" · "))
+        (names, (more > 0).then(|| format!("+{more}")))
     }
 }
