@@ -1161,6 +1161,13 @@ impl Chat {
             .unwrap_or_else(|| OFFICE.to_owned())
     }
 
+    /// How many times the office's server has said it kept new firsts since this connection
+    /// began: a page showing what's been reached looks again each time it rises.
+    #[must_use]
+    pub fn firsts_heard(&self) -> u32 {
+        self.firsts_heard
+    }
+
     /// The Office tab, times on a clock `offset` from UTC: see [`Office`].
     #[must_use]
     pub fn office(&self, offset: FixedOffset) -> Office {

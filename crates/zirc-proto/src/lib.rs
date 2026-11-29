@@ -1727,8 +1727,9 @@ pub fn renewed(event: &Event) -> Option<Event> {
 
 /// Whether `event` says only what's true now, and so goes as a `TAGMSG` with
 /// [`EVENT_TAG`], out of every channel's history: a machine's working set, what its
-/// sessions want, release or extend of a lease, an intent's [`renewal`], and which of its
-/// sessions are live ([`session::Live`]).
+/// sessions want, release or extend of a lease, an intent's [`renewal`], which of its
+/// sessions are live ([`session::Live`]), and a first the server just kept
+/// ([`onboarding::FIRST_KIND`]).
 #[must_use]
 pub fn live(event: &Event) -> bool {
     match event {
@@ -1738,6 +1739,7 @@ pub fn live(event: &Event) -> bool {
                 || kind == RENEWAL_KIND
                 || kind == lines::KIND
                 || kind == session::LIVE_KIND
+                || kind == onboarding::FIRST_KIND
                 || activity::KINDS.contains(&kind.as_str())
         }
         _ => false,

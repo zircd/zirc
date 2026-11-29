@@ -236,6 +236,8 @@ pub(crate) fn the_tests_machines() {
         "alice-mbp",
         "bob-mbp",
         "mattias-mbp",
+        // activity.rs's says_a_first_once_as_its_kept, whose firsts no other test makes.
+        "zoe-heard-mbp",
     ]
     .map(String::from);
     agents_are(&accounts);

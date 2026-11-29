@@ -805,3 +805,35 @@ fn a_sessions_row_header_and_cards_read_one_presence_and_change_together() {
     feed(&mut chat, &[&zirc("bob-mbp", &live(&["cc-bob"]))]);
     assert_eq!(bobs_presence(&chat), watching);
 }
+
+/// The office's server saying, live, that it kept new firsts (zirc-proto's `FIRST_KIND`, the
+/// user's choices, 29 Nov 2026): counted each time, for zirc.dev's Get started to look again at
+/// once, and never a line in the room.
+#[test]
+fn the_servers_firsts_are_counted_and_never_shown() {
+    use zirc_proto::onboarding::{FirstHeard, FirstsHeard, Signal};
+    let mut chat = with_mbp();
+    let said = |signal| {
+        let firsts = FirstsHeard {
+            firsts: vec![FirstHeard {
+                signal,
+                account: "zirc-ci".into(),
+            }],
+        };
+        zirc(
+            zirc_proto::names::SYSTEM,
+            &Message::new("server", firsts.event()),
+        )
+    };
+    assert_eq!(chat.firsts_heard(), 0);
+    feed(&mut chat, &[&said(Signal::Ci), &said(Signal::Phone)]);
+    assert_eq!(chat.firsts_heard(), 2);
+    assert!(
+        !chat
+            .conversation("#api")
+            .unwrap()
+            .entries
+            .iter()
+            .any(|entry| matches!(entry.kind, EntryKind::Zirc(_)))
+    );
+}

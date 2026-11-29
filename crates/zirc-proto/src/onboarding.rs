@@ -783,8 +783,55 @@ pub struct First {
     pub at: i64,
 }
 
-/// The sidecar's endpoint for the [`First`]s, `{"firsts": [...]}`, which zirc.dev reads.
+/// The sidecar's endpoint for the [`First`]s, `{"firsts": [...]}`, which zirc.dev reads
+/// (`GET`); and where zirc.dev says a member reached a first it keeps itself, a phone signed
+/// in, as a [`FirstHeard`] (`POST`), for the server to say it ([`FIRST_KIND`]).
 pub const FIRSTS_PATH: &str = "/v1/firsts";
+
+/// What the office's server says as it keeps a new [`First`], or as zirc.dev says a member
+/// reached one it keeps itself ([`FIRSTS_PATH`]) (the user's choices, 29 Nov 2026): the kind of a live event in `#agents` from zirc's
+/// own account ([`crate::names::SYSTEM`]), out of history ([`crate::live`]), which no app shows.
+/// Only a nudge to look again now, so Get started ticks a step off as it happens: what's
+/// reached is read where it's kept ([`FIRSTS_PATH`], and zirc.dev's own), so one missed while
+/// away loses nothing.
+pub const FIRST_KIND: &str = "x-zirc/first";
+
+/// A [`FIRST_KIND`] event's data: the signals newly kept, each with its account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+pub struct FirstsHeard {
+    /// Each signal newly kept and the account it came from.
+    pub firsts: Vec<FirstHeard>,
+}
+
+/// One signal newly kept ([`FirstsHeard`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+pub struct FirstHeard {
+    /// The signal.
+    pub signal: Signal,
+    /// The account it came from.
+    pub account: String,
+}
+
+impl FirstsHeard {
+    /// As the live event the server says it in.
+    ///
+    /// # Panics
+    ///
+    /// Never: a list of signals and accounts serializes to JSON.
+    #[must_use]
+    pub fn event(&self) -> crate::Event {
+        crate::Event::Custom {
+            kind: FIRST_KIND.to_owned(),
+            data: serde_json::to_value(self).expect("firsts heard serialize"),
+            text: self
+                .firsts
+                .iter()
+                .map(|first| format!("{} from {}", first.signal.id(), first.account))
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+}
 
 /// What [`FIRSTS_PATH`] answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -916,12 +963,34 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         First::decl(config),
         format!("const FIRSTS_PATH = {FIRSTS_PATH:?};"),
         Firsts::decl(config),
+        FirstHeard::decl(config),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_first_heard_is_said_live_out_of_history() {
+        let heard = FirstsHeard {
+            firsts: vec![FirstHeard {
+                signal: Signal::Ci,
+                account: "zirc-ci".into(),
+            }],
+        };
+        let message = crate::Message::new("server", heard.event());
+        assert!(crate::live(&message.event));
+        assert!(message.is_live());
+        let crate::Event::Custom { kind, data, .. } = &message.event else {
+            panic!("not custom: {:?}", message.event);
+        };
+        assert_eq!(kind, FIRST_KIND);
+        assert_eq!(
+            serde_json::from_value::<FirstsHeard>(data.clone()).unwrap(),
+            heard
+        );
+    }
     use crate::coworkers::{Coworker, Job};
     use crate::job_report::Subject;
     use serde_json::json;

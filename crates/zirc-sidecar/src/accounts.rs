@@ -223,6 +223,7 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
     tokio::spawn(note_connected(ergo.clone()));
     tokio::spawn(keep_profiles(ergo.clone()));
     tokio::spawn(suggest(ergo.clone()));
+    tokio::spawn(announce_firsts(ergo.clone()));
     // The recorder of machines' activity records, beside the history (crate::recorder).
     let recorder = crate::recorder::Recorder {
         host: ergo.irc.ip().to_string(),
@@ -446,7 +447,10 @@ fn routes(ergo: Arc<Ergo>) -> Router {
         )
         .route("/v1/messages", get(find_messages))
         .route("/v1/activity", get(read_activity))
-        .route(zirc_proto::onboarding::FIRSTS_PATH, get(read_firsts))
+        .route(
+            zirc_proto::onboarding::FIRSTS_PATH,
+            get(read_firsts).post(first_heard),
+        )
         .route(zirc_proto::working::PATH, get(sessions_standing))
         .route("/v1/say", post(say))
         .route("/v1/push", get(push_key))
@@ -1563,6 +1567,17 @@ async fn read_firsts(State(ergo): State<Arc<Ergo>>) -> Response {
     }
 }
 
+/// `POST /v1/firsts`: zirc.dev reached a first it keeps itself for a member (a phone signed
+/// in), to be said with the server's own ([`crate::activity::heard`]): only a nudge for Get
+/// started to look again, so nothing is kept here.
+async fn first_heard(Json(first): Json<zirc_proto::onboarding::FirstHeard>) -> Response {
+    if !valid_name(&first.account) {
+        return error(StatusCode::BAD_REQUEST, "invalid", "not an account name");
+    }
+    crate::activity::heard(first.signal, &first.account.to_lowercase());
+    StatusCode::NO_CONTENT.into_response()
+}
+
 /// `GET /v1/sessions`: how each machine's agent sessions stand now, online or away, by what
 /// the machines connected now last told the recorder ([`zirc_proto::working`]). A machine
 /// that isn't connected says nothing here, whatever it said last.
@@ -1918,6 +1933,8 @@ async fn say(State(ergo): State<Arc<Ergo>>, Json(body): Json<say::Say>) -> Respo
                 kind = body.kind,
                 "an integration said something"
             );
+            // It may be a first, CI's, said once the store has it, not 15 s on.
+            crate::activity::catch_up_soon();
             (StatusCode::OK, Json(json!({"posted": true}))).into_response()
         }
         Err(failure) => {
@@ -2465,6 +2482,33 @@ async fn suggest(ergo: Arc<Ergo>) {
             }
             Ok(Err(error)) => warn!(%error, "couldn't read for suggestions"),
             Err(_) => {}
+        }
+    }
+}
+
+/// How often the announcer looks for firsts newly kept ([`announce_firsts`]).
+const ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// The most firsts one announcement names: it's a nudge to look again, whatever it names, and
+/// fits a live event's tag however many a store's upgrade notes at once.
+const ANNOUNCE_MOST: usize = 20;
+
+/// Says each first the server keeps as it's kept (`crate::activity::heard`), live in
+/// `#agents` as zirc's own account ([`zirc_proto::onboarding::FIRST_KIND`]): those of a moment
+/// in one event. Lost if it can't be said: it's only a nudge to look again.
+async fn announce_firsts(ergo: Arc<Ergo>) {
+    let mut every = tokio::time::interval(ANNOUNCE_EVERY);
+    loop {
+        every.tick().await;
+        let mut firsts = crate::activity::take_heard();
+        if firsts.is_empty() {
+            continue;
+        }
+        firsts.truncate(ANNOUNCE_MOST);
+        let heard = zirc_proto::onboarding::FirstsHeard { firsts };
+        match say_as_zirc(&ergo, zirc_proto::AGENTS_CHANNEL, heard.event(), None).await {
+            Ok(()) => info!(firsts = heard.firsts.len(), "said the firsts just kept"),
+            Err(failure) => warn!(%failure, "couldn't say the firsts just kept"),
         }
     }
 }

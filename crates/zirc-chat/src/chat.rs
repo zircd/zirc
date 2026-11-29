@@ -554,6 +554,10 @@ pub struct Chat {
     /// Whether this connection's first `LIST` has been answered, which is when a person in
     /// no channel is put in the [`DEFAULT_CHANNELS`], never later.
     listed_once: bool,
+    /// How many times the office's server said, live, that it kept new firsts
+    /// ([`zirc_proto::onboarding::FIRST_KIND`]): only ever more, for an app to look again at
+    /// what's been reached, as zirc.dev's Get started does ([`Chat::firsts_heard`]).
+    firsts_heard: u32,
     /// Whether the server keeps our channels, as it does an always-on account's: it has put
     /// us in one unasked on connecting, on this connection or an earlier one. What it then
     /// leaves us out of was left on another device while this one was away, and stays left.
@@ -756,6 +760,7 @@ impl Chat {
             listed: Vec::new(),
             listing: Vec::new(),
             listed_once: false,
+            firsts_heard: 0,
             keeps_channels: false,
             asked: HashSet::new(),
             joins_sent: false,

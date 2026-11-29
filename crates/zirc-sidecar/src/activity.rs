@@ -198,8 +198,35 @@ fn add_firsts(connection: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// The firsts kept since the server last said so ([`take_heard`]), newest last: what
+/// `crate::accounts`'s announcer says live in `#agents` ([`zirc_proto::onboarding::FIRST_KIND`]),
+/// so Get started ticks a step off as it's reached. Only true now, so in memory, never the store.
+static HEARD: std::sync::Mutex<Vec<zirc_proto::onboarding::FirstHeard>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Says `signal` from `account` was just kept, for the next announcement ([`take_heard`]).
+pub fn heard(signal: zirc_proto::onboarding::Signal, account: &str) {
+    HEARD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(zirc_proto::onboarding::FirstHeard {
+            signal,
+            account: account.to_owned(),
+        });
+}
+
+/// The firsts kept since it was last asked, leaving none.
+pub fn take_heard() -> Vec<zirc_proto::onboarding::FirstHeard> {
+    std::mem::take(
+        &mut *HEARD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
 /// Keeps `fact`'s onboarding signal, if it gives one, as its account's first of it unless an
-/// earlier one is kept. Whether it gave one.
+/// earlier one is kept, saying so for the next announcement when it's new ([`heard`]). Whether
+/// it gave one.
 fn note_first(
     connection: &Connection,
     nanotime: i64,
@@ -218,6 +245,9 @@ fn note_first(
     let Some(account) = &fact.account else {
         return Ok(false);
     };
+    let kept_before = connection
+        .prepare_cached("SELECT 1 FROM firsts WHERE signal = ?1 AND account = ?2")?
+        .exists(params![signal.id(), account])?;
     connection
         .prepare_cached(
             "INSERT INTO firsts (signal, account, nanotime) VALUES (?1, ?2, ?3)
@@ -225,6 +255,9 @@ fn note_first(
              WHERE excluded.nanotime < firsts.nanotime",
         )?
         .execute(params![signal.id(), account, nanotime])?;
+    if !kept_before {
+        heard(signal, account);
+    }
     Ok(true)
 }
 
@@ -1070,13 +1103,26 @@ impl Keeper {
     }
 }
 
-/// Keeps the store for the history at `history` up to date until the process ends.
+/// Wakes [`keep_recorded`] before its next round ([`catch_up_soon`]).
+static SOON: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Catches the store up now rather than at its next round: after the server said something
+/// that may be a first, such as CI's first post, so it's announced as it happens.
+pub fn catch_up_soon() {
+    SOON.notify_one();
+}
+
+/// Keeps the store for the history at `history` up to date until the process ends: every
+/// [`EVERY`], and as soon as it's asked to ([`catch_up_soon`]).
 pub async fn keep_recorded(history: PathBuf) {
     let keeper = std::sync::Arc::new(std::sync::Mutex::new(Keeper::new(history)));
     let mut every = tokio::time::interval(EVERY);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        every.tick().await;
+        tokio::select! {
+            _ = every.tick() => {}
+            () = SOON.notified() => {}
+        }
         let keeper = keeper.clone();
         let outcome = tokio::task::spawn_blocking(move || {
             keeper
@@ -1518,6 +1564,35 @@ mod tests {
             .execute("DELETE FROM history", [])
             .unwrap();
         assert_eq!(prune(&mut store, &path).unwrap(), 1);
+    }
+
+    #[test]
+    fn says_a_first_once_as_its_kept() {
+        use zirc_proto::activity::Watching;
+        use zirc_proto::onboarding::{FirstHeard, Signal};
+        crate::machines::the_tests_machines();
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(&path_for(&history(dir.path()))).unwrap();
+        let watching = Message::new("cc-1", Watching {}.event());
+        // Another test's firsts may be waiting too: only this one's account is looked at.
+        let mine = |heard: Vec<FirstHeard>| -> Vec<FirstHeard> {
+            heard
+                .into_iter()
+                .filter(|first| first.account == "zoe-heard-mbp")
+                .collect()
+        };
+        assert!(record_live(&store, 50 * SECOND, Some("zoe-heard-mbp".into()), &watching).unwrap());
+        assert!(record_live(&store, 60 * SECOND, Some("zoe-heard-mbp".into()), &watching).unwrap());
+        assert_eq!(
+            mine(take_heard()),
+            [FirstHeard {
+                signal: Signal::Agent,
+                account: "zoe-heard-mbp".into()
+            }]
+        );
+        // An earlier record of it moves the first back, but it's no new first.
+        assert!(record_live(&store, 40 * SECOND, Some("zoe-heard-mbp".into()), &watching).unwrap());
+        assert_eq!(mine(take_heard()), []);
     }
 
     #[test]

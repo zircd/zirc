@@ -389,6 +389,10 @@ impl Chat {
             self.adopt_agent(from, &message.session);
         }
         self.learn_seat(from, time, &message.event);
+        if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::onboarding::FIRST_KIND)
+        {
+            self.firsts_heard = self.firsts_heard.saturating_add(1);
+        }
         // A repository's forge, from a line in a room every repository shares, is its own.
         let place = crate::names::scope_of(name, message.repo.as_deref());
         self.learn_forge(&place, from, &message.event);
