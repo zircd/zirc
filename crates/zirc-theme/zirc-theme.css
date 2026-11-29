@@ -215,6 +215,7 @@
   --zirc-space-7: 32px;
   --zirc-page-width: 70rem;
   --zirc-page-gutter: 16px;
+  --zirc-page-office: 1040px;
   --zirc-sheet-width: calc(var(--zirc-page-width) - 2 * var(--zirc-page-gutter));
   --zirc-radius-code: 0px;
   --zirc-radius-tag: 4px;

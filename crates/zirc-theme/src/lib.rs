@@ -1158,6 +1158,9 @@ pub struct Page {
     pub width_rem: u16,
     /// The space a header keeps each side of what's in it, in points.
     pub gutter: u16,
+    /// An office's page, its column at most, in points: zirc.dev's office tabs and the Mac's
+    /// badge board.
+    pub office: u16,
 }
 
 /// Corner radii by use, in points.
@@ -1689,6 +1692,7 @@ fn scales(design: &Design) -> String {
     }
     let _ = writeln!(out, "  --zirc-page-width: {}rem;", design.page.width_rem);
     let _ = writeln!(out, "  --zirc-page-gutter: {}px;", design.page.gutter);
+    let _ = writeln!(out, "  --zirc-page-office: {}px;", design.page.office);
     let _ = writeln!(
         out,
         "  --zirc-sheet-width: calc(var(--zirc-page-width) - 2 * var(--zirc-page-gutter));"

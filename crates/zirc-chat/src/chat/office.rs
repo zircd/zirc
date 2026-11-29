@@ -413,8 +413,11 @@ pub struct HotDesk {
     /// Its dealt character, on the muted ground, without its owner's small face: whose it is
     /// is [`HotDesk::whose`].
     pub face: Face,
-    /// Whether a watch of its is open: its dot.
+    /// Whether a watch of its is open.
     pub online: bool,
+    /// Its dot's colour, by zirc-theme's name for it, as a coworker's [`DeskState::tone`]:
+    /// `warning` while its question waits, `ok` while its watch is open, `muted` while away.
+    pub tone: String,
     /// What its ⋯ says, which opens the menu to step in ([`Chat::desk_menu`]): `Step in
     /// with checkout-form`.
     pub menu: String,
@@ -1045,8 +1048,16 @@ impl Chat {
                     let question = questions.get(&badge.key).map(|(asked, name)| {
                         self.office_question(asked, name.clone(), true, badge.whose.clone(), now)
                     });
+                    let tone = if question.is_some() {
+                        "warning"
+                    } else if badge.online {
+                        "ok"
+                    } else {
+                        "muted"
+                    };
                     Some(HotDesk {
                         question,
+                        tone: tone.to_owned(),
                         menu: super::stepping_in::menu_label(&badge.name),
                         face: faces.get(&badge.key)?.clone(),
                         conversation: badge.key,
