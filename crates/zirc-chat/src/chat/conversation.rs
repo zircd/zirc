@@ -420,7 +420,7 @@ pub struct Conversation {
     /// Whether the last `NAMES` reply ended, so the next one starts the list afresh.
     pub(super) names_done: bool,
     /// The least a line asks of its readers for this person to see it here, as they chose
-    /// in the conversation's menu ([`super::Chat::set_threshold`]): [`default_threshold`]
+    /// in the conversation's menu ([`super::Chat::set_threshold`]): [`DEFAULT_THRESHOLD`]
     /// until they do. What's below it is no row and nothing unread, but what's addressed to
     /// them always is.
     pub threshold: Level,
@@ -430,16 +430,11 @@ pub struct Conversation {
 /// Everything, as the user chose (19 Nov 2026). What a view or a test asks for to see them.
 pub const COMMITS_AND_PUSHES_SHOW_AT: Level = Level::Debug;
 
-/// The threshold a conversation called `name` has until the person picks one: warn in
-/// `#ops`, where only what needs someone belongs; info everywhere else.
-#[must_use]
-pub fn default_threshold(name: &str) -> Level {
-    if name.eq_ignore_ascii_case(zirc_proto::state::CHANNEL) {
-        Level::Warn
-    } else {
-        Level::Info
-    }
-}
+/// The threshold every conversation has until the person picks one: info, which shows what
+/// people say and what agents and CI say that isn't debug. `#ops` was warn until 29 Nov 2026,
+/// which hid what a person typed there, even from its writer (the user's choice: "let's
+/// change #ops to show normal messages").
+pub const DEFAULT_THRESHOLD: Level = Level::Info;
 
 impl super::Chat {
     /// What `entry`, in `conversation`, answers, when it's a reply to a message still among
@@ -530,7 +525,7 @@ impl Conversation {
     pub fn new(name: impl Into<String>, kind: Kind) -> Self {
         let name = name.into();
         Self {
-            threshold: default_threshold(&name),
+            threshold: DEFAULT_THRESHOLD,
             name,
             kind,
             entries: Vec::new(),

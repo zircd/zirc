@@ -14,7 +14,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::conversation::{EntryKind, Kind, agent, default_threshold, fold, is_channel};
+use super::conversation::{DEFAULT_THRESHOLD, EntryKind, Kind, agent, fold, is_channel};
 use super::live::Listening;
 use super::{Chat, is_group};
 use zirc_proto::Level;
@@ -344,7 +344,7 @@ impl Chat {
                 self.thresholds
                     .get(&fold(name))
                     .copied()
-                    .unwrap_or_else(|| default_threshold(name))
+                    .unwrap_or(DEFAULT_THRESHOLD)
             },
             |conversation| conversation.threshold,
         )
@@ -356,7 +356,7 @@ impl Chat {
     /// among it, from when it's picked. Kept for a conversation not yet open, too. The
     /// app keeps it per device and organisation, as stars ([`Chat::thresholds`]).
     pub fn set_threshold(&mut self, name: &str, level: Level) {
-        if level == default_threshold(name) {
+        if level == DEFAULT_THRESHOLD {
             self.thresholds.remove(&fold(name));
         } else {
             self.thresholds.insert(fold(name), level);
@@ -405,7 +405,7 @@ impl Chat {
     pub fn set_thresholds(&mut self, thresholds: impl IntoIterator<Item = (String, Level)>) {
         let before: Vec<String> = self.thresholds.keys().cloned().collect();
         for name in before {
-            self.set_threshold(&name, default_threshold(&name));
+            self.set_threshold(&name, DEFAULT_THRESHOLD);
         }
         for (name, level) in thresholds {
             self.set_threshold(&name, level);

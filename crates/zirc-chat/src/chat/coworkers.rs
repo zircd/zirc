@@ -1175,8 +1175,9 @@ mod tests {
                 ),
             ],
         );
-        // What the role says at info: #ops shows what needs someone (warn) until its reader
-        // picks otherwise, as a report does now (a4e303b), so its row previews nothing of it.
+        // What the role says at info, where its reader picked Warnings: its row previews
+        // nothing of it.
+        chat.set_threshold("#ops", zirc_proto::Level::Warn);
         let said = zirc_proto::Event::Text {
             body: "on it".into(),
         };

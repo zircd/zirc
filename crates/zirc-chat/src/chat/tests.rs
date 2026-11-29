@@ -15,6 +15,7 @@ mod live;
 mod navigate;
 mod office;
 mod perf;
+mod plain_words;
 mod room_directory;
 mod room_tabs;
 mod scene;
@@ -8152,11 +8153,11 @@ fn a_conversations_threshold_hides_what_asks_less_but_never_what_names_us() {
     chat.set_thresholds([("#api".to_owned(), zirc_proto::Level::Info)]);
     assert_eq!(shown(&chat).len(), 3);
     assert!(chat.thresholds().is_empty());
-    // #ops shows warn and up until the person picks otherwise, before it's even open.
-    assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Warn);
-    chat.set_threshold("#ops", zirc_proto::Level::Info);
-    feed(&mut chat, &[":me!u@h JOIN #ops"]);
+    // #ops is as any room, info and up, before it's even open; a pick made then holds once it is.
     assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Info);
+    chat.set_threshold("#ops", zirc_proto::Level::Warn);
+    feed(&mut chat, &[":me!u@h JOIN #ops"]);
+    assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Warn);
 }
 
 #[test]

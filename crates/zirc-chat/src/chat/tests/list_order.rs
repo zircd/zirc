@@ -93,6 +93,8 @@ fn ops_with_a_hidden_report() -> Scene {
         },
     );
     feed(&mut chat, &[":me!u@h JOIN #ops"]);
+    // Its reader picked Warnings: no room shows only those by itself.
+    chat.set_threshold("#ops", zirc_proto::Level::Warn);
     let warned = line_from("zirc-alerts", "#ops", &warned).to_string();
     let report = line_from("oncall", "#ops", &report).to_string();
     feed(
@@ -122,7 +124,7 @@ fn channel_at(chat: &Chat, name: &str) -> Option<usize> {
 
 /// A line below a channel's threshold is hidden in it, so its row neither previews it nor
 /// sorts by it: `#ops` showed an oncall report at info, hidden in `#ops` at Warnings, as its
-/// preview (25 Nov 2026).
+/// preview (25 Nov 2026), when the room showed Warnings by itself.
 #[test]
 fn a_row_previews_and_sorts_by_only_what_its_threshold_shows() {
     let mut chat = ops_with_a_hidden_report();
