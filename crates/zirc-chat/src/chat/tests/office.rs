@@ -1094,3 +1094,33 @@ fn a_desk_names_its_repository_only_while_the_office_has_several() {
     let julien = scene.coworker_page("julien", utc()).unwrap();
     assert_eq!(julien.about[1].text, "Desk empty · 1 waiting · in api");
 }
+
+#[test]
+fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
+    let mut scene = office();
+    assert!(
+        scene
+            .coworker_page("john", utc())
+            .unwrap()
+            .in_flight
+            .is_empty()
+    );
+    let event = zirc_proto::Event::Working {
+        paths: vec!["a.rs".into(), "b.rs".into()],
+        continued: false,
+        worktree: Some("checkout".into()),
+        branch: Some("fix-checkout".into()),
+        part: Some([1, 1]),
+        base: None,
+        committed: Vec::new(),
+    };
+    scene.hears(&[&zirc("henrik-mbp", &Message::new("cc-1", event))]);
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert_eq!(page.in_flight_heading, "Work in flight");
+    let rows: Vec<(&str, bool, &str, bool)> = page
+        .in_flight
+        .iter()
+        .map(|r| (r.name.as_str(), r.mono, r.state.as_str(), r.landed))
+        .collect();
+    assert_eq!(rows, [("fix-checkout", true, "2 files changing", false)]);
+}

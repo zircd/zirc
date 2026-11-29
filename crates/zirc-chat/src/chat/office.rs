@@ -68,6 +68,23 @@ pub const HIDE_CONVERSATION: &str = "Hide conversation";
 /// What shows it again.
 pub const SHOW_CONVERSATION: &str = "Show conversation";
 
+/// What heads what a coworker's desk has under way, on its page: its branches with changes,
+/// then what it landed today.
+pub const IN_FLIGHT: &str = "Work in flight";
+
+/// A landing of the day, beside what it was, in [`CoworkerPage::in_flight`].
+pub const LANDED: &str = "landed";
+
+/// How many files a branch is changing: `1 file changing`, `4 files changing`.
+#[must_use]
+pub fn files_changing(n: usize) -> String {
+    if n == 1 {
+        "1 file changing".to_owned()
+    } else {
+        format!("{n} files changing")
+    }
+}
+
 /// What heads a coworker's counts for the day, on its page.
 pub const TODAY: &str = "Today";
 
@@ -237,6 +254,23 @@ pub struct OfficePerson {
     pub here: bool,
     /// Under their name: `Here · 2 sessions`, `Away: lunch · 1 session`, `Away`.
     pub line: String,
+}
+
+/// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
+/// it's changing, `office-apps` · `4 files changing`, or what it landed today, `Hot desks
+/// slide…` · `landed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct FlightRow {
+    /// What it is: a branch's name, or what a landing was.
+    pub name: String,
+    /// Whether [`FlightRow::name`] is a branch's, drawn in mono.
+    pub mono: bool,
+    /// How it stands, muted after it.
+    pub state: String,
+    /// Whether it's landed, which draws its mark as done.
+    pub landed: bool,
 }
 
 /// One of a coworker's counts for the day, on its page: `2` above `wakes`.
@@ -442,6 +476,11 @@ pub struct CoworkerPage {
     pub message: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
+    /// What heads what its desk has under way: [`IN_FLIGHT`].
+    pub in_flight_heading: String,
+    /// Its seated session's branches with changes, then what it landed today; empty while
+    /// nothing is, when apps leave the card out.
+    pub in_flight: Vec<FlightRow>,
     /// What heads its counts for the day: [`TODAY`].
     pub today_heading: String,
     /// Its day, as its server counts it: wakes, then questions to the person waiting.
@@ -973,6 +1012,70 @@ impl Chat {
         }
     }
 
+    /// What the session at the desk `seat` has under way, as [`CoworkerPage::in_flight`]
+    /// lists it: each branch it changes files on, in any room it's heard in, then what it
+    /// landed today on a clock `offset` from UTC.
+    fn in_flight(&self, seat: &Seat, offset: FixedOffset, now: DateTime<Utc>) -> Vec<FlightRow> {
+        let Some(holder) = seat.holder.as_ref() else {
+            return Vec::new();
+        };
+        let ours = |nick: &str, session: Option<&str>| {
+            nick.eq_ignore_ascii_case(&holder.machine)
+                && session.is_some_and(|s| s.eq_ignore_ascii_case(&holder.session.session))
+        };
+        let rooms: Vec<&str> = self
+            .conversations()
+            .iter()
+            .filter(|c| c.joined && c.name.starts_with('#'))
+            .map(|c| c.name.as_str())
+            .collect();
+        let mut branches: Vec<(String, usize)> = Vec::new();
+        for member in rooms.iter().flat_map(|room| self.presence.members(room)) {
+            if !ours(&member.nick, member.session.as_deref()) {
+                continue;
+            }
+            let Some(branch) = member.branch.or(member.name) else {
+                continue;
+            };
+            match branches.iter_mut().find(|(known, _)| *known == branch) {
+                Some((_, files)) => *files = (*files).max(member.paths.len()),
+                None => branches.push((branch, member.paths.len())),
+            }
+        }
+        let today = now.with_timezone(&offset).date_naive();
+        let mut landed: Vec<(u64, String)> = Vec::new();
+        for landing in rooms.iter().flat_map(|room| self.presence.landings(room)) {
+            let on_day = DateTime::from_timestamp(i64::try_from(landing.at).unwrap_or_default(), 0)
+                .is_some_and(|at| at.with_timezone(&offset).date_naive() == today);
+            if !on_day || !ours(&landing.nick, Some(&landing.session)) {
+                continue;
+            }
+            let Some(what) = landing.subjects.last() else {
+                continue;
+            };
+            let what = zirc_proto::clip_line(what, zirc_proto::desk::SHOWN);
+            if !landed.iter().any(|(_, known)| *known == what) {
+                landed.push((landing.at, what));
+            }
+        }
+        landed.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        branches
+            .into_iter()
+            .map(|(name, files)| FlightRow {
+                name,
+                mono: true,
+                state: files_changing(files),
+                landed: false,
+            })
+            .chain(landed.into_iter().map(|(_, name)| FlightRow {
+                name,
+                mono: false,
+                state: LANDED.to_owned(),
+                landed: true,
+            }))
+            .collect()
+    }
+
     /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
     /// everyone joins; before the person has, those in any room they're in, once each.
     fn office_people(&self) -> Vec<OfficePerson> {
@@ -1123,6 +1226,10 @@ impl Chat {
             ),
             counted(asked, "question to you", "questions to you"),
         ];
+        let in_flight = seat
+            .as_ref()
+            .map(|seat| self.in_flight(seat, offset, now))
+            .unwrap_or_default();
         let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
         Some(CoworkerPage {
             nick: card.nick,
@@ -1140,6 +1247,8 @@ impl Chat {
             now: now_words,
             now_under,
             about,
+            in_flight_heading: IN_FLIGHT.to_owned(),
+            in_flight,
             today_heading: TODAY.to_owned(),
             today,
             wakes_on_heading: WAKES_ON.to_owned(),
