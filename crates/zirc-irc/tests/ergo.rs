@@ -15,8 +15,13 @@ fn config(ergo: &Ergo, nick: &str) -> Config {
     }
 }
 
-/// The next line that `matches`, skipping the rest.
-async fn next_matching(incoming: &mut Incoming, matches: impl Fn(&Line) -> bool) -> Line {
+/// The next line that `matches`, skipping the rest; a test fails naming `what` it waited
+/// for, as the restart test's failure on CI said none of its five (build 11572).
+async fn next_matching(
+    incoming: &mut Incoming,
+    what: &str,
+    matches: impl Fn(&Line) -> bool,
+) -> Line {
     tokio::time::timeout(WAIT, async {
         loop {
             let line = incoming.recv().await.expect("connection ended");
@@ -26,11 +31,11 @@ async fn next_matching(incoming: &mut Incoming, matches: impl Fn(&Line) -> bool)
         }
     })
     .await
-    .expect("no matching line in time")
+    .unwrap_or_else(|_| panic!("no {what} within {WAIT:?}"))
 }
 
 async fn joined(incoming: &mut Incoming, nick: &str, channel: &str) {
-    next_matching(incoming, |line| {
+    next_matching(incoming, &format!("{nick}'s JOIN of {channel}"), |line| {
         line.command == "JOIN"
             && line.params.first().is_some_and(|c| c == channel)
             && line
@@ -68,7 +73,10 @@ async fn carries_zirc_messages_between_clients() {
         .privmsg("#api", &zirc_proto::encode(&sent).unwrap())
         .unwrap();
 
-    let line = next_matching(&mut bob_in, |line| line.command == "PRIVMSG").await;
+    let line = next_matching(&mut bob_in, "PRIVMSG to bob", |line| {
+        line.command == "PRIVMSG"
+    })
+    .await;
     assert!(
         line.source
             .as_deref()
@@ -99,7 +107,10 @@ async fn carries_zirc_messages_between_clients() {
         Some(zirc_proto::payload(&working).unwrap()),
     )];
     alice.send(tagged).unwrap();
-    let line = next_matching(&mut bob_in, |line| line.command == "TAGMSG").await;
+    let line = next_matching(&mut bob_in, "TAGMSG to bob", |line| {
+        line.command == "TAGMSG"
+    })
+    .await;
     let payload = line
         .tag(zirc_proto::EVENT_TAG)
         .expect("the event tag came along");
@@ -122,7 +133,10 @@ async fn keeps_client_tags_live_and_in_history() {
     let mut said = Line::new("PRIVMSG", ["#api", "hello"]);
     said.tags = vec![(CLIENT.to_owned(), Some("desktop".to_owned()))];
     alice.send(said).unwrap();
-    let live = next_matching(&mut bob_in, |line| line.command == "PRIVMSG").await;
+    let live = next_matching(&mut bob_in, "live PRIVMSG to bob", |line| {
+        line.command == "PRIVMSG"
+    })
+    .await;
     assert_eq!(live.tag(CLIENT), Some("desktop"), "live: {live}");
 
     let (carol, mut carol_in) = connect(&config(&ergo, "carol")).await.unwrap();
@@ -132,7 +146,7 @@ async fn keeps_client_tags_live_and_in_history() {
         .send(Line::new("CHATHISTORY", ["LATEST", "#api", "*", "10"]))
         .unwrap();
     // History has HistServ's words for the joins too.
-    let replayed = next_matching(&mut carol_in, |line| {
+    let replayed = next_matching(&mut carol_in, "PRIVMSG replayed to carol", |line| {
         line.command == "PRIVMSG" && line.tag("batch").is_some() && line.params[1] == "hello"
     })
     .await;
@@ -169,7 +183,10 @@ async fn keeps_a_long_client_tag_in_history_across_a_restart() {
     said.tags = vec![(TAG.to_owned(), Some(value.clone()))];
     alice.send(said).unwrap();
     // Heard once Ergo has taken it, so it's in history before the restart.
-    let live = next_matching(&mut bob_in, |line| line.command == "PRIVMSG").await;
+    let live = next_matching(&mut bob_in, "live PRIVMSG to bob", |line| {
+        line.command == "PRIVMSG"
+    })
+    .await;
     assert_eq!(live.tag(TAG), Some(value.as_str()), "live: {live}");
     drop((alice, bob));
 
@@ -180,11 +197,15 @@ async fn keeps_a_long_client_tag_in_history_across_a_restart() {
     carol
         .send(Line::new("CHATHISTORY", ["LATEST", "#api", "*", "10"]))
         .unwrap();
-    let replayed = next_matching(&mut carol_in, |line| {
-        line.command == "PRIVMSG"
-            && line.tag("batch").is_some()
-            && line.params[1].contains("[sealed]")
-    })
+    let replayed = next_matching(
+        &mut carol_in,
+        "PRIVMSG replayed to carol after the restart",
+        |line| {
+            line.command == "PRIVMSG"
+                && line.tag("batch").is_some()
+                && line.params[1].contains("[sealed]")
+        },
+    )
     .await;
     assert_eq!(replayed.tag(TAG), Some(value.as_str()), "{}", ergo.log());
 }
@@ -205,7 +226,7 @@ async fn logs_in_to_an_account_with_sasl() {
     // Register the account the way a person would, through NickServ.
     let (carol, mut carol_in) = connect(&config(&ergo, "carol")).await.unwrap();
     carol.privmsg("NickServ", "REGISTER hunter22").unwrap();
-    next_matching(&mut carol_in, |line| {
+    next_matching(&mut carol_in, "NOTICE to carol", |line| {
         line.command == "NOTICE"
             && line
                 .source
