@@ -145,7 +145,12 @@ impl Chat {
             .values()
             .filter_map(|(_, seat)| Some((seat, seat.holder.as_ref()?)))
             .find(|(_, holder)| {
-                holder.session.session == session && holder.machine.eq_ignore_ascii_case(machine)
+                zirc_proto::session::same(
+                    &holder.machine,
+                    &holder.session.session,
+                    machine,
+                    session,
+                )
             })
             .map(|(seat, _)| seat.role.clone())
     }

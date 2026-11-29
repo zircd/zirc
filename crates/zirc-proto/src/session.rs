@@ -155,6 +155,15 @@ pub struct Live {
     pub newer: Option<String>,
 }
 
+/// Whether session `session` on machine `machine` is session `other_session` on
+/// `other_machine`: a machine is its nick, which IRC compares ignoring case, and a session is
+/// its id, exactly. zirc.dev's lib/hot-desks.ts `sitsAt` says it again, for each session of
+/// each desk, where calling the wasm for each pair would cost more than the line.
+#[must_use]
+pub fn same(machine: &str, session: &str, other_machine: &str, other_session: &str) -> bool {
+    session == other_session && machine.eq_ignore_ascii_case(other_machine)
+}
+
 /// What the You tab says of a machine whose zircd found a newer release: `update to 0.1.74`.
 #[must_use]
 pub fn update_line(newer: &str) -> String {
@@ -305,6 +314,13 @@ pub fn title(title: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_session_is_its_machine_ignoring_case_and_its_id_exactly() {
+        assert!(super::same("Henrik-MBP", "cc-1", "henrik-mbp", "cc-1"));
+        assert!(!super::same("henrik-mbp", "cc-1", "henrik-mbp", "CC-1"));
+        assert!(!super::same("henrik-mbp", "cc-1", "andre-mbp", "cc-1"));
+    }
+
     use super::*;
 
     #[test]
