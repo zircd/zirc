@@ -35,7 +35,9 @@ pub const ORGANISATIONS_PAGE_PATH: &str = "/offices";
 /// Where an office's own pages are on the web app, under its address, each under the office's
 /// slug: `/office/<slug>` is its Office, `/office/<slug>/coworkers` its Coworkers. Every path
 /// to an office's page starts with it (`/orgs/<slug>` until 29 Nov 2026, which zirc.dev sends
-/// on here).
+/// on here). Two paths under it are `const`s of their own, as a `const` can't be built from
+/// another: coworkers' `COWORKER_NAME_PATH` and zirc-chat's `HIRE_PAGE_PATH` copy it, and a
+/// test each checks they stay under it.
 pub const OFFICE_PAGE_PATH: &str = "/office";
 
 /// The office `org`'s own page on the web app, by its slug, under its address: its Office.
