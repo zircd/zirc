@@ -138,12 +138,17 @@ impl Chat {
     /// What a conversation says before anything's been said in it, as Discord's: `This is
     /// the start of #design.` and its topic, if it has one, as a second line; for a direct
     /// message, `This is the start of your conversation with Ada Lovelace.`. `None` once
-    /// something has been said, and for the server's own conversation.
+    /// something has been said, while its history is on its way, and for the server's own
+    /// conversation.
     #[must_use]
     pub fn intro(&self, name: &str) -> Option<Vec<String>> {
         let conversation = self.conversation(name)?;
-        // The server's own conversation is its notices, not anyone's to start.
-        if !conversation.entries.is_empty() || conversation.kind == Kind::Server {
+        // The server's own conversation is its notices, not anyone's to start; and while its
+        // history is on its way, what it holds isn't all there is yet.
+        if !conversation.entries.is_empty()
+            || conversation.kind == Kind::Server
+            || self.history_coming(name)
+        {
             return None;
         }
         let mut lines = vec![if is_channel(name) && !is_group(name) {

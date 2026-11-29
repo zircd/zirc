@@ -302,11 +302,13 @@ impl Chat {
 
     /// What the conversation with the agent session `name` says while it has nothing to
     /// show: `Nothing from checkout yet. What it says, changes and lands shows here.`
-    /// `None` once [`Chat::agent_activity`] has anything, and for other conversations.
+    /// `None` once [`Chat::agent_activity`] has anything, while its history is on its way,
+    /// and for other conversations.
     #[must_use]
     pub fn agent_empty(&self, name: &str) -> Option<String> {
         let (_, session) = agent(name)?;
-        self.agent_activity(name).is_empty().then(|| {
+        // Not while its history is on its way: what it holds isn't all there is yet.
+        (self.agent_activity(name).is_empty() && !self.history_coming(name)).then(|| {
             format!(
                 "Nothing from {} yet. What it says, changes and lands shows here.",
                 self.session_label(session)

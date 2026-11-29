@@ -7515,6 +7515,17 @@ fn says_where_a_conversation_starts_until_something_is_said() {
             ":me!u@h JOIN #web",
         ],
     );
+    // Nothing said while their history is on its way: what they hold isn't all there is yet.
+    assert_eq!(chat.intro("#design"), None);
+    feed(
+        &mut chat,
+        &[
+            ":s BATCH +d chathistory #design",
+            ":s BATCH -d",
+            ":s BATCH +w chathistory #web",
+            ":s BATCH -w",
+        ],
+    );
     assert_eq!(
         chat.intro("#design").unwrap(),
         ["This is the start of #design.", "Colours and type"]
