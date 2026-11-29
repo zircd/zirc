@@ -796,7 +796,7 @@ impl Chat {
         let mut sessions = self.named_sessions();
         for asked in asked {
             let named = sessions.iter().any(|(nick, session)| {
-                nick.eq_ignore_ascii_case(&asked.machine) && *session == asked.session
+                zirc_proto::session::same(nick, session, &asked.machine, &asked.session)
             });
             if !named && !asked.machine.is_empty() {
                 sessions.push((asked.machine.clone(), asked.session.clone()));
@@ -1315,5 +1315,5 @@ fn capitalised(words: &str) -> String {
 fn asked_by<'a>(asked: &'a [Asked], machine: &str, session: &str) -> Option<&'a Asked> {
     asked
         .iter()
-        .find(|asked| asked.machine.eq_ignore_ascii_case(machine) && asked.session == session)
+        .find(|asked| zirc_proto::session::same(&asked.machine, &asked.session, machine, session))
 }
