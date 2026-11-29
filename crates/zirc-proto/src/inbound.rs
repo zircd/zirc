@@ -58,6 +58,29 @@ impl Signs {
     }
 }
 
+/// GitHub's event for an issue opened, reopened or closed, as its `X-GitHub-Event` header
+/// names it; and so the four after it.
+pub const GITHUB_ISSUES: &str = "issues";
+/// A pull request opened, pushed to, reopened, made ready or closed.
+pub const GITHUB_PULL_REQUEST: &str = "pull_request";
+/// A review of a pull request submitted.
+pub const GITHUB_REVIEW: &str = "pull_request_review";
+/// A comment in a pull request's review.
+pub const GITHUB_REVIEW_COMMENT: &str = "pull_request_review_comment";
+/// A Dependabot alert raised, reopened, fixed or dismissed.
+pub const GITHUB_ALERT: &str = "dependabot_alert";
+
+/// The events of GitHub's a job's address takes, each by the name GitHub posts it under, which
+/// the office's server reads (zirc-sidecar's inbound senders), and as GitHub's webhook settings
+/// list it to tick, which zirc.dev's connect steps say.
+pub const GITHUB_EVENTS: [(&str, &str); 5] = [
+    (GITHUB_ISSUES, "Issues"),
+    (GITHUB_PULL_REQUEST, "Pull requests"),
+    (GITHUB_REVIEW, "Pull request reviews"),
+    (GITHUB_REVIEW_COMMENT, "Pull request review comments"),
+    (GITHUB_ALERT, "Dependabot alerts"),
+];
+
 /// A tool that posts to a role's address.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, JsonSchema,
@@ -67,8 +90,7 @@ impl Signs {
 pub enum Tool {
     /// Sentry: its issue and error alerts.
     Sentry,
-    /// GitHub: a repository's `issues`, `pull_request`, `pull_request_review`,
-    /// `pull_request_review_comment` and `dependabot_alert` events.
+    /// GitHub: a repository's [`GITHUB_EVENTS`].
     Github,
     /// Linear: its Issue webhooks.
     Linear,
@@ -549,6 +571,10 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         HeardReporter::decl(config),
         Heard::decl(config),
         format!("const INBOUND_HEARD_PATH = {HEARD_PATH:?};"),
+        format!(
+            "const GITHUB_EVENT_LABELS: readonly string[] = {:?};",
+            GITHUB_EVENTS.map(|(_, label)| label)
+        ),
         format!(
             "const INBOUND_HEARD_WORDS: Record<InboundHeardState, string> = {{ {} }};",
             HeardState::ALL

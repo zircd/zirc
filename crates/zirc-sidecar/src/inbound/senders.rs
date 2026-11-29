@@ -12,7 +12,10 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use zirc_proto::inbound::{MAX_MESSAGE, Signs, Tool};
+use zirc_proto::inbound::{
+    GITHUB_ALERT, GITHUB_ISSUES, GITHUB_PULL_REQUEST, GITHUB_REVIEW, GITHUB_REVIEW_COMMENT,
+    MAX_MESSAGE, Signs, Tool,
+};
 use zirc_proto::job_report::{JobReport, Subject};
 
 /// What a post comes to.
@@ -269,12 +272,12 @@ fn github(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
     let repository = text(&json["repository"]["full_name"]);
     match event.as_str() {
         "ping" => Some(Read::Test),
-        "issues" => github_issue(role, json, repository),
-        "pull_request" => github_pull_request(role, json, repository.as_deref()),
-        "pull_request_review" | "pull_request_review_comment" => {
+        GITHUB_ISSUES => github_issue(role, json, repository),
+        GITHUB_PULL_REQUEST => github_pull_request(role, json, repository.as_deref()),
+        GITHUB_REVIEW | GITHUB_REVIEW_COMMENT => {
             github_review(role, &event, json, repository.as_deref())
         }
-        "dependabot_alert" => github_alert(role, json, repository.as_deref()),
+        GITHUB_ALERT => github_alert(role, json, repository.as_deref()),
         _ => Some(Read::Ignored),
     }
 }
@@ -361,7 +364,7 @@ fn github_pull_request(role: &str, json: &Value, repository: Option<&str>) -> Op
 /// is a review of the pull request, all of them one item until its holder says it's done.
 fn github_review(role: &str, event: &str, json: &Value, repository: Option<&str>) -> Option<Read> {
     let (thing, action) = match event {
-        "pull_request_review" => (&json["review"], "submitted"),
+        GITHUB_REVIEW => (&json["review"], "submitted"),
         _ => (&json["comment"], "created"),
     };
     if json["action"].as_str() != Some(action) {
@@ -371,9 +374,9 @@ fn github_review(role: &str, event: &str, json: &Value, repository: Option<&str>
     let number = text(&pull["number"])?;
     let who = text(&thing["user"]["login"]);
     let did = match (event, thing["state"].as_str()) {
-        ("pull_request_review", Some("approved")) => "approved it".to_owned(),
-        ("pull_request_review", Some("changes_requested")) => "asked for changes".to_owned(),
-        ("pull_request_review", _) => "reviewed it".to_owned(),
+        (GITHUB_REVIEW, Some("approved")) => "approved it".to_owned(),
+        (GITHUB_REVIEW, Some("changes_requested")) => "asked for changes".to_owned(),
+        (GITHUB_REVIEW, _) => "reviewed it".to_owned(),
         _ => text(&thing["path"]).map_or_else(
             || "commented".to_owned(),
             |path| format!("commented on {path}"),

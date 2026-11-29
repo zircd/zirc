@@ -242,7 +242,7 @@
         {
           "type": "string",
           "const": "github",
-          "description": "GitHub: a repository's `issues`, `pull_request`, `pull_request_review`,\n`pull_request_review_comment` and `dependabot_alert` events."
+          "description": "GitHub: a repository's [`GITHUB_EVENTS`]."
         },
         {
           "type": "string",
