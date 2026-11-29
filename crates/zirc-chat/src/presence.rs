@@ -691,17 +691,37 @@ impl Presence {
     /// The intents in `channel` that haven't expired at `now`, by nick and session.
     #[must_use]
     pub fn intents(&self, channel: &str, now: u64) -> Vec<Intent> {
+        self.live_intents(channel, now)
+            .map(|intent| self.named(intent))
+            .collect()
+    }
+
+    /// The intent in `channel` of the session `session` on `nick` that hasn't expired at
+    /// `now`: [`Presence::intents`]' for that session alone, as each agent's row asks it,
+    /// without making every other session's.
+    #[must_use]
+    pub fn intent_of(&self, channel: &str, nick: &str, session: &str, now: u64) -> Option<Intent> {
+        self.live_intents(channel, now)
+            .find(|intent| intent.session == session && intent.nick.eq_ignore_ascii_case(nick))
+            .map(|intent| self.named(intent))
+    }
+
+    /// The intents in `channel` that haven't expired at `now`, as kept.
+    fn live_intents<'a>(&'a self, channel: &'a str, now: u64) -> impl Iterator<Item = &'a Intent> {
         self.keys(channel)
             .filter_map(|key| self.intents.get(key))
             .flat_map(BTreeMap::values)
-            .filter(|intent| live(intent, now))
-            .map(|intent| Intent {
-                session_name: self.name_of(&intent.nick, &intent.session),
-                session_tool: self.tool_of(&intent.nick, &intent.session),
-                session_avatar: self.avatar_of(&intent.nick, &intent.session),
-                ..intent.clone()
-            })
-            .collect()
+            .filter(move |intent| live(intent, now))
+    }
+
+    /// `intent` with its session's name, tool and picture, as its latest message said.
+    fn named(&self, intent: &Intent) -> Intent {
+        Intent {
+            session_name: self.name_of(&intent.nick, &intent.session),
+            session_tool: self.tool_of(&intent.nick, &intent.session),
+            session_avatar: self.avatar_of(&intent.nick, &intent.session),
+            ..intent.clone()
+        }
     }
 
     /// The agent tool the session `session` on `nick` runs in, as its latest message said.

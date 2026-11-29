@@ -174,13 +174,11 @@ impl super::Chat {
     /// how long ago it said so; `Nothing in progress` when neither.
     pub(super) fn doing_now(&self, nick: &str, session: &str, now: DateTime<Utc>) -> Doing {
         let seconds = u64::try_from(now.timestamp()).unwrap_or_default();
-        let ours = |n: &str, s: &str| n.eq_ignore_ascii_case(nick) && s == session;
         let intent = self
             .conversations
             .iter()
             .filter(|c| c.kind == Kind::Channel)
-            .flat_map(|c| self.presence.intents(&c.name, seconds))
-            .find(|intent| ours(&intent.nick, &intent.session));
+            .find_map(|c| self.presence.intent_of(&c.name, nick, session, seconds));
         let ago = |at: DateTime<Utc>| ago_short(at, now);
         if let Some(intent) = intent {
             let said = self.said_last(nick, session, |event| matches!(event, Event::Intent { .. }));

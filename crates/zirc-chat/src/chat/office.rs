@@ -939,6 +939,7 @@ impl Chat {
         &self,
         nick: &str,
         asked: &[Asked],
+        wakes: &dyn Fn(&str) -> super::coworker_row::Shown,
         offset: FixedOffset,
         now: DateTime<Utc>,
     ) -> CoworkerCard {
@@ -958,7 +959,11 @@ impl Chat {
                 now,
             )
         });
-        let direct = self.direct_row(fold(nick));
+        let direct = self.direct_row_heard(
+            fold(nick),
+            &|nick, session| self.heard(nick, session),
+            wakes,
+        );
         let unread = self.badge(&fold(nick));
         let byline = [job.clone(), direct.when]
             .into_iter()
@@ -1173,10 +1178,13 @@ impl Chat {
     pub fn office(&self, offset: FixedOffset) -> Office {
         let now = (self.clock)();
         let asked = self.waiting_asked(offset);
+        // Made once, for every card that previews no message.
+        let wakes = std::cell::OnceCell::new();
+        let wakes = |name: &str| wakes.get_or_init(|| self.wakes_shown_all()).of(self, name);
         let coworkers: Vec<CoworkerCard> = self
             .coworker_nicks()
             .iter()
-            .map(|nick| self.coworker_card(nick, &asked, offset, now))
+            .map(|nick| self.coworker_card(nick, &asked, &wakes, offset, now))
             .collect();
         let (hot_desks, hot_desks_away, hot_desks_folded) = self.hot_desks(&asked);
         let seated = coworkers
@@ -1381,7 +1389,13 @@ impl Chat {
             return None;
         }
         let now = (self.clock)();
-        let card = self.coworker_card(nick, &self.waiting_asked(offset), offset, now);
+        let card = self.coworker_card(
+            nick,
+            &self.waiting_asked(offset),
+            &|name| self.wakes_shown(name),
+            offset,
+            now,
+        );
         let seat = self.role_seat(nick);
         let handover = self.office.handovers.get(&fold(nick));
         let pill = match card.desk {
@@ -1401,21 +1415,8 @@ impl Chat {
             let row = self.came_row(came, offset, now);
             format!("Woke {} · {}", row.at, row.text)
         });
-        let mut about = vec![AboutRow {
-            label: JOB.to_owned(),
-            text: self.coworker_job_words(nick),
-        }];
         let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
-        about.push(AboutRow {
-            label: DESK.to_owned(),
-            text: desk_line.clone(),
-        });
-        if let Some(by) = self.coworker_of(nick).and_then(|c| c.added_by.as_deref()) {
-            about.push(AboutRow {
-                label: ADDED_BY.to_owned(),
-                text: self.shown_name(by),
-            });
-        }
+        let about = self.coworker_about(nick, desk_line.clone());
         let recent = handover
             .map(|h| {
                 h.recent
@@ -1477,6 +1478,28 @@ impl Chat {
             recent_heading: RECENT.to_owned(),
             recent,
         })
+    }
+
+    /// What coworker `nick`'s page says about it, a row each: its job, its desk as
+    /// `desk_line` says, and who added it, once known.
+    fn coworker_about(&self, nick: &str, desk_line: String) -> Vec<AboutRow> {
+        let mut about = vec![
+            AboutRow {
+                label: JOB.to_owned(),
+                text: self.coworker_job_words(nick),
+            },
+            AboutRow {
+                label: DESK.to_owned(),
+                text: desk_line,
+            },
+        ];
+        if let Some(by) = self.coworker_of(nick).and_then(|c| c.added_by.as_deref()) {
+            about.push(AboutRow {
+                label: ADDED_BY.to_owned(),
+                text: self.shown_name(by),
+            });
+        }
+        about
     }
 
     /// Whether the office works in more than one repository: its desks' or `#agents`' lines

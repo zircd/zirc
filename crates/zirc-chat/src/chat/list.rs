@@ -1028,6 +1028,7 @@ impl Chat {
     pub fn direct_rows(&self) -> Vec<DirectRow> {
         // When each session was last heard, once for all the rows.
         let heard = self.heard_all();
+        let wakes = std::cell::OnceCell::new();
         let mut rows: Vec<DirectRow> = self
             .list(SidebarSection::Direct)
             .into_iter()
@@ -1051,9 +1052,11 @@ impl Chat {
             })
             .into_iter()
             .map(|name| {
-                self.direct_row_heard(name, &|nick, session| {
-                    heard.get(&(fold(nick), session.to_owned())).copied()
-                })
+                self.direct_row_heard(
+                    name,
+                    &|nick, session| heard.get(&(fold(nick), session.to_owned())).copied(),
+                    &|name| wakes.get_or_init(|| self.wakes_shown_all()).of(self, name),
+                )
             })
             .collect();
         self.order(&mut rows, |row| (&row.name, row.latest));
@@ -1084,15 +1087,20 @@ impl Chat {
     /// app that needs only that one's, such as the open conversation's faces.
     #[must_use]
     pub fn direct_row(&self, name: String) -> DirectRow {
-        self.direct_row_heard(name, &|nick, session| self.heard(nick, session))
+        self.direct_row_heard(name, &|nick, session| self.heard(nick, session), &|name| {
+            self.wakes_shown(name)
+        })
     }
 
-    /// [`Chat::direct_row`], when a session was last heard as `heard` says: [`Chat::heard`]
-    /// for one row, or [`Chat::heard_all`]'s, made once, for many.
-    fn direct_row_heard(
+    /// [`Chat::direct_row`], when a session was last heard as `heard` says and a
+    /// conversation shows the wake lines `wakes` says: [`Chat::heard`] and
+    /// [`Chat::wakes_shown`] for one row, or [`Chat::heard_all`]'s and
+    /// [`Chat::wakes_shown_all`]'s, each made once, for many.
+    pub(super) fn direct_row_heard(
         &self,
         name: String,
         heard: &dyn Fn(&str, &str) -> Option<DateTime<Utc>>,
+        wakes: &dyn Fn(&str) -> super::coworker_row::Shown,
     ) -> DirectRow {
         // A role's row counts and previews its holder's conversation too ([`super::coworker_row`]).
         let names = self.row_names(&name);
@@ -1105,7 +1113,7 @@ impl Chat {
         let (mut preview, mut when) = self.row_preview(names.iter().map(String::as_str));
         // Only wake lines: how many, never "No messages yet" over lines.
         if preview.is_none()
-            && let (wakes @ 1.., newest) = self.wakes_shown(&name)
+            && let (wakes @ 1.., newest) = wakes(&name)
         {
             preview = Some(zirc_proto::woke::wakes(wakes));
             when = newest.map(|at| super::ago_short(at, (self.clock)()));
