@@ -82,10 +82,7 @@ fn an_open_request_from_our_own_agent_waits_with_what_each_answer_does() {
     assert_eq!(item.key, "me-mbp/1");
     assert_eq!(item.kind, WaitingKind::Request);
     assert_eq!(item.agent, "cc-1");
-    // Its session's character, with no owner's small face.
-    assert!(
-        matches!(&item.face, Face::Agent { owner, character: Some(_), .. } if owner.is_empty())
-    );
+    assert!(matches!(&item.face, Face::Agent { owner, .. } if owner == "me"));
     assert_eq!(item.question, "Revoke last month's certificate now?");
     let does: Vec<_> = item
         .does

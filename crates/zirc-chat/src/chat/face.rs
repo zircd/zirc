@@ -189,26 +189,15 @@ impl Chat {
                         .as_deref()
                         .map(|session| self.hot_desk_character(session).to_owned())
                 });
-                let ground = own.as_ref().and(session.as_ref()).map(|_| *hue);
-                let character = own.or(dealt.flatten());
-                // A face drawn as a character carries no owner's small face in its corner, in
-                // any app (the user's word, 29 Nov 2026: "remove" the small round picture of
-                // its owner); whose it is is said in words beside it. Its hue stays, for the
-                // ground of a hot desk's card.
-                let badge = character.is_none();
                 Face::Agent {
                     tool: tool.clone(),
                     hue: *hue,
-                    owner: if badge { owner.clone() } else { String::new() },
-                    owner_initials: if badge {
-                        self.avatar_initials(owner)
-                    } else {
-                        String::new()
-                    },
+                    owner: owner.clone(),
+                    owner_initials: self.avatar_initials(owner),
                     owner_hue: nick_degrees(owner),
-                    owner_photo: if badge { self.photo(owner) } else { None },
-                    ground,
-                    character,
+                    owner_photo: self.photo(owner),
+                    ground: own.as_ref().and(session.as_ref()).map(|_| *hue),
+                    character: own.or(dealt.flatten()),
                     session: session.clone(),
                 }
             }
@@ -340,11 +329,10 @@ mod tests {
             Face::Agent {
                 tool: Some(zirc_proto::CLAUDE_CODE.into()),
                 hue: 42,
-                // Drawn as a character: no owner's small face.
-                owner: String::new(),
-                owner_initials: String::new(),
+                owner: "ada".into(),
+                owner_initials: "AL".into(),
                 owner_hue: nick_degrees("ada"),
-                owner_photo: None,
+                owner_photo: Some("https://zirc.dev/m/zirc/@ada?v=7".into()),
                 session: Some("cc-598aa1".into()),
                 // At a hot desk: dealt a character, drawn on no colour.
                 ground: None,
