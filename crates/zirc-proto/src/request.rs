@@ -34,8 +34,7 @@ pub const KIND: &str = "x-zirc/request";
 pub const CHANNEL: &str = "#decisions";
 
 /// How long a yes to an irreversible request waits before it counts, in seconds: 10 minutes
-/// (the user's choice, 29 Nov 2026; a minute before). `zirc request --help` says it in words
-/// too, as clap's help can't read it (zirc's lib.rs and decide.rs).
+/// (the user's choice, 29 Nov 2026; a minute before).
 pub const HOLD_SECONDS: u64 = 10 * 60;
 
 /// [`HOLD_SECONDS`] in words, as what waits says it: `10 minutes`, `a minute`.

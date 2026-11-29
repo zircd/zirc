@@ -352,9 +352,11 @@ pub(crate) struct RequestArgs {
     /// The answer you recommend, shown first.
     #[arg(long, value_parser = ["yes", "no"])]
     pub(crate) recommend: Option<String>,
-    /// Acting on a yes can't be undone: the yes reaches you only after 10 minutes in which
-    /// a 👎 stops it.
-    #[arg(long)]
+    #[arg(long, help = format!(
+        "Acting on a yes can't be undone: the yes reaches you only after {} in which a 👎 \
+         stops it.",
+        zirc_proto::request::held_for()
+    ))]
     pub(crate) irreversible: bool,
     /// Wait for the answer, and print it.
     #[arg(long)]
