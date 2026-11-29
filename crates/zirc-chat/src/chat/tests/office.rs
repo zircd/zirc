@@ -300,7 +300,7 @@ fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_
     assert_eq!(
         desk_lines(&scene),
         [
-            "henrik-mbp/cc-2 checkout-form (henrik's · Claude Code) true",
+            "henrik-mbp/cc-2 cc-2 (henrik's · Claude Code) true",
             "henrik-mbp/cc-3 cc-3 (henrik's) false",
         ]
     );
@@ -644,16 +644,19 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     ]);
     let office = scene.office(utc());
     let desk = &office.hot_desks[0];
+    // Its title names it, as prose, never the short name its watch made up (the user's
+    // choice, 29 Nov 2026: "title only").
     assert_eq!(
-        (desk.name.as_str(), desk.whose.as_str()),
-        ("checkout-form", "henrik's · Claude Code")
+        (desk.name.as_str(), desk.mono, desk.whose.as_str()),
+        ("Changing the payment form", false, "henrik's · Claude Code")
     );
-    // Its `taking:` is a status line, not what it wrote: its task is its title.
+    // Its `taking:` is a status line, not what it wrote, and its second line never says its
+    // title again.
     assert_eq!(desk.said, None);
-    assert_eq!(desk.doing.as_deref(), Some("Changing the payment form"));
+    assert_eq!(desk.doing, None);
     assert_eq!(
         desk.label,
-        "checkout-form, a session at a hot desk, henrik's · Claude Code, Changing the payment form"
+        "Changing the payment form, a session at a hot desk, henrik's · Claude Code"
     );
     // Whose it is is that line, not the owner's small face on its picture (the user, 28 Nov
     // 2026: "the owner picture in the bottom right corner doesn't look good").
@@ -685,7 +688,8 @@ fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
     let desk = &scene.office(utc()).hot_desks[0];
     assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
     assert_eq!(desk.doing, desk.said);
-    assert_eq!(desk.title, None);
+    // It has no title and is on no task: its id names it, in mono, never the name its watch made up.
+    assert_eq!((desk.name.as_str(), desk.mono), ("cc-2", true));
     assert_eq!(desk.active.as_deref(), Some("4m"));
     // Before it has done anything, no time.
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);

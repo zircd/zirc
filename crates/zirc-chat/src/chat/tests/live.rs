@@ -543,7 +543,7 @@ fn our_agent_is_named_by_its_title_else_its_task_its_name_under_it() {
     assert_eq!(title(&chat), "the login page");
     assert_eq!(
         chat.agent_handle("cc-1", "the login page").as_deref(),
-        Some("checkout")
+        Some("cc-1")
     );
 }
 
@@ -575,9 +575,9 @@ fn our_agents_card_title_leads_and_its_row_starts_with_its_handle() {
     let row = chat.direct_row("me-mbp/cc-1".into());
     assert_eq!(row.title, "Coupon field on phones");
     assert_eq!(chat.short_title("me-mbp/cc-1"), "Coupon field on phones");
-    // Its second line starts with its handle, then what was last said with it (the user's
-    // choice, 25 Nov 2026).
-    assert_eq!(row.preview.as_deref(), Some("checkout · on it"));
+    // Its second line is what was last said with it, no handle before it (the user's
+    // choice, 29 Nov 2026: "title only").
+    assert_eq!(row.preview.as_deref(), Some("on it"));
 }
 
 #[test]

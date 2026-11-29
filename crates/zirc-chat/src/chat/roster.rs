@@ -139,8 +139,11 @@ impl Chat {
 
     /// What the agent session `session` on the machine `nick` is titled on its card, which
     /// says it even when it holds a role: its card's title (as given, else as its tool shows
-    /// it, else its first task), else the task it's on, else the name it goes by, else its
-    /// id ([`zirc_proto::session::agent_title`]).
+    /// it, else its first task), else the task it's on, else its id
+    /// ([`zirc_proto::session::agent_title`]). Never the short name its watch made up
+    /// (`--name`), which no row, header or menu shows (the user's choice, 29 Nov 2026: "title
+    /// only"): a line in a conversation still says it ([`Chat::session_label`]), as a mention
+    /// addresses it.
     #[must_use]
     pub fn agent_title(&self, nick: &str, session: &str) -> String {
         let task = self.claim(nick, session).map(|(task, _)| task);
@@ -153,21 +156,17 @@ impl Chat {
         zirc_proto::session::agent_title(
             card.and_then(|(_, card)| card.title.as_deref()),
             task,
-            self.session_names.get(session).map(String::as_str),
+            None,
             session,
         )
     }
 
     /// The small second line under the agent session's title (`title`, as
-    /// [`Chat::agent_label`] says it): its short name, else its id; `None` when the title
-    /// is that already ([`zirc_proto::session::agent_handle`]).
+    /// [`Chat::agent_label`] says it): its id; `None` when the title is that already
+    /// ([`zirc_proto::session::agent_handle`]).
     #[must_use]
     pub fn agent_handle(&self, session: &str, title: &str) -> Option<String> {
-        zirc_proto::session::agent_handle(
-            title,
-            self.session_names.get(session).map(String::as_str),
-            session,
-        )
+        zirc_proto::session::agent_handle(title, None, session)
     }
 
     /// Which of zirc's apps `nick` is, `alerts`, by its nick, `zirc-alerts`, or else by the

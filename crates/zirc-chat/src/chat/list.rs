@@ -1148,14 +1148,9 @@ impl Chat {
                 .whose(nick)
                 .unwrap_or_else(|| (nick.to_owned(), nick.to_owned()));
             let session = self.session_row(nick, session_id, machine_name);
-            // Its title leads, and its second line starts with its handle, then what was
-            // last said (the user's choice, 25 Nov 2026): `main-fix · on it`.
-            if let Some(handle) = self.agent_handle(session_id, &session.label) {
-                row.preview = Some(match row.preview.take() {
-                    Some(said) => format!("{handle}{}{said}", super::agent_card::SEPARATOR),
-                    None => handle,
-                });
-            }
+            // Its title leads; its second line is what was last said, with no handle before
+            // it: the short name its watch made up is shown nowhere (the user's choice, 29 Nov
+            // 2026: "title only"), and its id would say nothing there.
             row.title = session.label;
             row.avatars = vec![session.avatar];
             // Its row sorts by its own conversation's time, which it shows; when the session

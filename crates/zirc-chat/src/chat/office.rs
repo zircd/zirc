@@ -459,20 +459,23 @@ pub struct CoworkerCard {
 pub struct HotDesk {
     /// Its conversation, `henrik-mbp/cc-1`, which a tap opens.
     pub conversation: String,
-    /// The name it goes by, in mono: `checkout-form`, or its id.
+    /// What it's called: its session's title, `Rotate the TLS certificates`, as its tool
+    /// shows it, else the task it's on; its id, `cc-1a2b3c`, only while it has neither
+    /// ([`Chat::agent_title`]). Never the short name its watch made up (the user's choice, 29
+    /// Nov 2026: "title only").
     pub name: String,
     /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`.
     pub whose: String,
     /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
     /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what it
-    /// last wrote ([`HotDesk::said`]); its title ([`HotDesk::title`]) (the user's choice, 29 Nov
-    /// 2026). `None` while there's none of these.
+    /// last wrote ([`HotDesk::said`]) (the user's choices, 29 Nov 2026). Never its title, which
+    /// is its name. `None` while there's none of these.
     pub doing: Option<String>,
     /// What it asked the person, which a tap opens in place of its conversation, its strip
     /// drawn in the warning colour: `None` while nothing waits.
     pub question: Option<OfficeQuestion>,
-    /// What a screen reader says of the badge: `checkout-form, a session at a hot desk,
-    /// Henrik's · Claude Code, Changing the payment form`.
+    /// What a screen reader says of the badge: `Rotate the TLS certificates, a session at a
+    /// hot desk, Henrik's · Claude Code, Rebased onto master, landing now`.
     pub label: String,
     /// Its dealt character, on the muted ground, without its owner's small face: whose it is
     /// is [`HotDesk::whose`].
@@ -483,15 +486,14 @@ pub struct HotDesk {
     /// `warning` while its question waits, `ok` while its watch is open, `muted` while away.
     pub tone: String,
     /// What its ⋯ says, which opens the menu to step in ([`Chat::desk_menu`]): `Step in
-    /// with checkout-form`.
+    /// with Rotate the TLS certificates`.
     pub menu: String,
     /// What it last wrote, in any room or conversation the person reads, its first line:
     /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`HotDesk::doing`] says it
     /// unless a question or a pause comes first; a view that wants it alone reads it here.
     pub said: Option<String>,
-    /// Its title, where it says more than its name: `Rotate the TLS certificates`. What
-    /// [`HotDesk::doing`] says before it has written anything.
-    pub title: Option<String>,
+    /// Whether [`HotDesk::name`] is its bare id, which is drawn in mono; a title is prose.
+    pub mono: bool,
     /// How long since it last wrote or took something on, short, as a Messages row's time:
     /// `now`, `4m`, `3h`, `2d` ([`super::profile::ago_short`]); at the row's right, before its
     /// dot (the user's choice, 29 Nov 2026). `None` while it has done neither.
@@ -507,8 +509,8 @@ struct DeskRead<'a> {
     asking: Option<&'a Asked>,
     /// [`HotDesk::said`].
     said: Option<String>,
-    /// [`HotDesk::title`].
-    title: Option<String>,
+    /// [`HotDesk::mono`].
+    mono: bool,
     /// When it was last active, in seconds since the epoch.
     active: Option<u64>,
 }
@@ -1106,7 +1108,7 @@ impl Chat {
                         self.office_question(
                             asked,
                             badge.name.clone(),
-                            true,
+                            desk.mono,
                             badge.whose.clone(),
                             now,
                         )
@@ -1125,7 +1127,7 @@ impl Chat {
                     Some(HotDesk {
                         question,
                         said: desk.said.clone(),
-                        title: desk.title.clone(),
+                        mono: desk.mono,
                         active,
                         tone: tone.to_owned(),
                         menu: super::stepping_in::menu_label(&badge.name),
@@ -1145,8 +1147,8 @@ impl Chat {
 
     /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
     /// reads it, and what its row takes beside: its second line the first of its question to
-    /// the person among `asked`, its pause, its last words (`said`) and its title (the user's choice, 29
-    /// Nov 2026).
+    /// the person among `asked`, its pause and its last words (`said`), never its title, which
+    /// names it (the user's choices, 29 Nov 2026).
     fn hot_desk_read<'a>(
         &self,
         nick: &str,
@@ -1163,14 +1165,13 @@ impl Chat {
         };
         let owner = self.whose(nick).map(|(owner, _)| self.owner_name(&owner));
         let mine = owner.as_deref() == Some(super::speaker::YOU);
-        let title = self.agent_title(nick, session);
-        let title = self.agent_handle(session, &title).map(|_| title);
+        let name = self.agent_title(nick, session);
+        let mono = name == session;
         let asking = asked_by(asked, nick, session);
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
             .or_else(|| self.paused_words(nick, session))
-            .or_else(|| said.as_ref().map(|(_, words)| words.clone()))
-            .or_else(|| title.clone());
+            .or_else(|| said.as_ref().map(|(_, words)| words.clone()));
         let tool = self.session_tools.get(session);
         let avatar = super::Avatar::Agent {
             tool: tool.cloned(),
@@ -1185,7 +1186,7 @@ impl Chat {
         let seen = zirc_proto::hot_desks::Seen {
             key: super::agent_channel(nick, session),
             session: session.to_owned(),
-            name: self.session_label(session),
+            name,
             owner: owner.filter(|_| !mine),
             mine,
             tool: tool.map(|t| zirc_proto::tool_name(t)),
@@ -1199,7 +1200,7 @@ impl Chat {
             face: self.face(&avatar),
             asking,
             said: said.map(|(_, words)| words),
-            title,
+            mono,
             active,
         };
         (seen, desk)

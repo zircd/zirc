@@ -3050,7 +3050,7 @@ fn names_agents_first_on_every_kind_of_row() {
     // it is and its tool.
     let card = chat.session_card("alice-mbp", "cc-1", noon(), |at| at.naive_utc());
     assert_eq!(card.title, "the login bug · Alice");
-    assert_eq!(card.ids.as_deref(), Some("analytics · alice-mbp · cc-1"));
+    assert_eq!(card.ids.as_deref(), Some("alice-mbp · cc-1"));
     assert!(
         card.doing
             .as_deref()
@@ -3215,8 +3215,8 @@ fn alice_and_her_named_session() -> Chat {
 #[test]
 fn an_agent_card_with_no_title_card_leads_with_its_task_its_handle_under_it() {
     let chat = alice_and_her_named_session();
-    // Before its card says a title: the task it's on leads, its handle under it (the user's
-    // choice, 25 Nov 2026), with where it runs, what it's doing and when it was heard.
+    // Before its card says a title: the task it's on leads, its id under it, never the short
+    // name its watch made up (the user's choice, 29 Nov 2026), with where it runs, what it's doing and when it was heard.
     let card = chat.agent_card("alice-mbp", "cc-1", noon());
     assert_eq!(
         card,
@@ -3224,7 +3224,7 @@ fn an_agent_card_with_no_title_card_leads_with_its_task_its_handle_under_it() {
             session: "cc-1".into(),
             title: "the login bug".into(),
             titled: true,
-            handle: "analytics".into(),
+            handle: "cc-1".into(),
             whose: Some("Alice's Claude Code".into()),
             after_handle: Some(" · Alice's Claude Code".into()),
             tool: Some("claude-code".into()),
@@ -3274,7 +3274,7 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     let card = chat.agent_card("alice-mbp", "cc-1", noon());
     assert_eq!(card.title, "Fix the login bug on phones");
     assert!(card.titled);
-    assert_eq!(card.handle, "analytics");
+    assert_eq!(card.handle, "cc-1");
     assert_eq!(card.tool.as_deref(), Some("claude-code"));
     assert_eq!(card.place.as_deref(), Some("Claude Code · alice-mbp"));
     // Its live intent, said at 11:52, with its task under it.
@@ -7453,8 +7453,9 @@ fn names_a_conversation_shortly_for_the_composer() {
         ],
     );
     assert_eq!(chat.short_title("#api"), "#api");
-    // An agent session by what it goes by, never its machine; one unnamed by its id.
-    assert_eq!(chat.short_title("alice-mbp/cc-598aa1"), "zirc-chat");
+    // An agent session with no title nor task by its id, never its machine nor the short
+    // name its watch made up.
+    assert_eq!(chat.short_title("alice-mbp/cc-598aa1"), "cc-598aa1");
     assert_eq!(chat.short_title("alice-mbp/cc-ad4f7c"), "cc-ad4f7c");
     // A person by their name.
     assert_eq!(chat.short_title("ada"), "Ada Lovelace");
@@ -8236,7 +8237,7 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
             "session": "cc-1",
             "title": "the login bug",
             "titled": true,
-            "handle": "analytics",
+            "handle": "cc-1",
             "whose": "Alice's Claude Code",
             "afterHandle": " · Alice's Claude Code",
             "tool": "claude-code",

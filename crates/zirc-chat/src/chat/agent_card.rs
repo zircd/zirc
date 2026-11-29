@@ -83,11 +83,11 @@ impl super::Chat {
     /// [`AgentCard`].
     #[must_use]
     pub fn agent_card(&self, nick: &str, session: &str, now: DateTime<Utc>) -> AgentCard {
-        // Its title first, its handle under it, as its row and header (the user's choice, 25
-        // Nov 2026).
+        // Its title first, its id under it: the short name its watch made up is shown nowhere
+        // (the user's choice, 29 Nov 2026: "title only").
         // Its title even when it holds a role, which its row and header say instead.
         let title = self.agent_title(nick, session);
-        let handle = self.session_label(session);
+        let handle = session.to_owned();
         let titled = self.agent_handle(session, &title).is_some();
         let whose_parts = self.whose(nick);
         let mine = whose_parts
