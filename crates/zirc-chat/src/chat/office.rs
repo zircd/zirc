@@ -102,8 +102,9 @@ pub const HERE: &str = "Here";
 /// A person's line on the Office while only their machines are.
 pub const AWAY: &str = "Away";
 
-/// A one-line row's last word for a person who isn't here and has no session at work.
-pub const AWAY_STATE: &str = "away";
+/// A one-line row's last word for a person who isn't here and has no session at work: `away`
+/// alone, as every app says someone away with no reason.
+pub const AWAY_STATE: &str = profile::BARE_AWAY;
 
 /// A count of a coworker's day, `2` wakes: `1 wake`, `2 wakes`, `0 questions to you`.
 fn counted(n: u32, one: &str, many: &str) -> TodayCount {

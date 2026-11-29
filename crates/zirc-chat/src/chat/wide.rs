@@ -384,8 +384,7 @@ impl Chat {
 /// What folds under the sidebar's hot desks: `+ 3 more · 13 away`, `+ 13 away`.
 fn hot_desks_more(office: &Office) -> Option<String> {
     let more = office.hot_desks.len().saturating_sub(SIDEBAR_HOT_DESKS);
-    let parts: Vec<String> = (more > 0)
-        .then(|| format!("{more} more"))
+    let parts: Vec<String> = super::office::more_count(more, None)
         .into_iter()
         .chain(office.hot_desks_away.clone())
         .collect();

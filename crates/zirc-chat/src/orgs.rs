@@ -501,9 +501,10 @@ pub fn sign_out_everything_sheet(
     place: SignOutPlace,
 ) -> SignOutSheet {
     let mut said: Vec<String> = names.iter().take(NAMED).cloned().collect();
-    if names.len() > NAMED {
-        said.push(format!("{} more", names.len() - NAMED));
-    }
+    said.extend(crate::chat::more_count(
+        names.len().saturating_sub(NAMED),
+        None,
+    ));
     if zirc_dev {
         said.push("zirc.dev".to_owned());
     }
