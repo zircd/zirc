@@ -1117,10 +1117,10 @@ fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
     scene.hears(&[&zirc("henrik-mbp", &Message::new("cc-1", event))]);
     let page = scene.coworker_page("john", utc()).unwrap();
     assert_eq!(page.in_flight_heading, "Work in flight");
-    let rows: Vec<(&str, bool, &str, bool)> = page
+    let rows: Vec<(&str, bool, &str, &str)> = page
         .in_flight
         .iter()
-        .map(|r| (r.name.as_str(), r.mono, r.state.as_str(), r.landed))
+        .map(|r| (r.name.as_str(), r.mono, r.state.as_str(), r.tone.as_str()))
         .collect();
-    assert_eq!(rows, [("fix-checkout", true, "2 files changing", false)]);
+    assert_eq!(rows, [("fix-checkout", true, "2 files changing", "signal")]);
 }

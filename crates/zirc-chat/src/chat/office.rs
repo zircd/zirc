@@ -258,7 +258,7 @@ pub struct OfficePerson {
 
 /// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
 /// it's changing, `office-apps` · `4 files changing`, or what it landed today, `Hot desks
-/// slide…` · `landed`.
+/// slide…` · `landed`, each toned as it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -269,8 +269,8 @@ pub struct FlightRow {
     pub mono: bool,
     /// How it stands, muted after it.
     pub state: String,
-    /// Whether it's landed, which draws its mark as done.
-    pub landed: bool,
+    /// Its dot's tone, by zirc-theme's name for it: `ok` once landed, `signal` while under way.
+    pub tone: String,
 }
 
 /// One of a coworker's counts for the day, on its page: `2` above `wakes`.
@@ -1065,13 +1065,13 @@ impl Chat {
                 name,
                 mono: true,
                 state: files_changing(files),
-                landed: false,
+                tone: "signal".to_owned(),
             })
             .chain(landed.into_iter().map(|(_, name)| FlightRow {
                 name,
                 mono: false,
                 state: LANDED.to_owned(),
-                landed: true,
+                tone: "ok".to_owned(),
             }))
             .collect()
     }
