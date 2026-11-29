@@ -236,6 +236,7 @@
   --zirc-callout-tint: 0.1;
   --zirc-callout-border: 0.35;
   --zirc-callout-edge: 3px;
+  --zirc-wash: 0.12;
   --zirc-motion-fast: 120ms;
   --zirc-motion-medium: 200ms;
   --zirc-motion-slow: 300ms;

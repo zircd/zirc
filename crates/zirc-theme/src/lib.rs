@@ -1063,6 +1063,9 @@ pub struct Design {
     /// their corners the card's radius: how strongly its tone tints a box and edges it, and
     /// how wide a wake's edge is.
     pub callout: CalloutLook,
+    /// A tone's share of a chip's, tag's or banner's ground (the health chip, an error
+    /// line, a warning card), from 0 to 1: every app washes it by this much.
+    pub wash: f32,
     /// Shadows: e1 for hover bars and menus, e2 for popovers and sheets.
     pub elevation: Elevations,
     /// How long things take, and how they ease. Apps skip motion when the system asks for
@@ -1702,6 +1705,7 @@ fn scales(design: &Design) -> String {
     let _ = writeln!(out, "  --zirc-callout-tint: {};", callout.tint);
     let _ = writeln!(out, "  --zirc-callout-border: {};", callout.border);
     let _ = writeln!(out, "  --zirc-callout-edge: {}px;", callout.edge);
+    let _ = writeln!(out, "  --zirc-wash: {};", design.wash);
     let motion = design.motion;
     let _ = writeln!(out, "  --zirc-motion-fast: {}ms;", motion.fast_ms);
     let _ = writeln!(out, "  --zirc-motion-medium: {}ms;", motion.medium_ms);
