@@ -1,6 +1,8 @@
 //! The last thing said in a conversation, as every app's lists show it under the title,
 //! as Discord does: `You: quick sync?`, `bob: yeah exactly`, `bob: 2 images`.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use zirc_proto::Event;
 
@@ -82,7 +84,7 @@ impl Chat {
     /// `text`'s first line as Activity's excerpt reads ([`Chat::shown_text`]): Markdown's
     /// marks and IRC's codes gone, each mention by the name it shows as. What a preview and a
     /// hot desk's last words say.
-    fn first_line(&self, text: &str) -> String {
+    pub(super) fn first_line(&self, text: &str) -> String {
         self.shown_text(text)
             .lines()
             .map(str::trim)
@@ -91,40 +93,32 @@ impl Chat {
             .to_owned()
     }
 
-    /// What the agent session `session` on the machine `nick` last wrote, in any room or
-    /// conversation the person can read, and when: its newest text a conversation lists, as
-    /// its first line ([`Chat::first_line`]). Never an event, such as a push or a working set
-    /// (the user's choice, 29 Nov 2026), nor a status line, `taking: …`, `done: …`: a hot
-    /// desk's second line.
-    pub(super) fn last_words(&self, nick: &str, session: &str) -> Option<(DateTime<Utc>, String)> {
-        self.conversations
-            .iter()
-            .filter_map(|conversation| {
-                conversation
-                    .entries
-                    .iter()
-                    .rev()
-                    .find_map(|entry| match &entry.kind {
-                        EntryKind::Zirc(message)
-                            if message.session == session
-                                && fold(&entry.from) == fold(nick)
-                                && conversation.lists(entry) =>
-                        {
-                            match &message.event {
-                                // A status line is said for it, by `zirc intend` and its
-                                // landing: its task is its title already.
-                                Event::Text { body } if !zirc_proto::is_status(body) => {
-                                    Some((entry.time, body))
-                                }
-                                _ => None,
-                            }
-                        }
-                        _ => None,
-                    })
-            })
-            .max_by_key(|(at, _)| *at)
-            .map(|(at, body)| (at, self.first_line(body)))
-            .filter(|(_, line)| !line.is_empty())
+    /// What every agent session last wrote, in any room or conversation the person can read,
+    /// and when, by its machine's nick folded and its id: its newest text a conversation
+    /// lists. Never an event, such as a push or a working set (the user's choice, 29 Nov
+    /// 2026), nor a status line, `taking: …`, `done: …`, which `zirc intend` and its landing
+    /// say for it, its task its title already. The hot desks' second lines, in one pass over
+    /// what's been said, as asking for each desk's would be a pass each ([`Chat::tasks`]).
+    pub(super) fn last_words(&self) -> HashMap<(String, String), (DateTime<Utc>, &str)> {
+        let mut words: HashMap<(String, String), (DateTime<Utc>, &str)> = HashMap::new();
+        for conversation in &self.conversations {
+            for entry in &conversation.entries {
+                let EntryKind::Zirc(message) = &entry.kind else {
+                    continue;
+                };
+                let Event::Text { body } = &message.event else {
+                    continue;
+                };
+                if zirc_proto::is_status(body) || !conversation.lists(entry) {
+                    continue;
+                }
+                let key = (fold(&entry.from), message.session.clone());
+                if words.get(&key).is_none_or(|(at, _)| *at <= entry.time) {
+                    words.insert(key, (entry.time, body.as_str()));
+                }
+            }
+        }
+        words
     }
 
     /// The previews of the conversations called `names`: the newest of them, as a row

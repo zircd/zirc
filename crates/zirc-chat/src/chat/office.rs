@@ -1009,11 +1009,16 @@ impl Chat {
         }
         // Each desk as read, by its key, for its row once the rule has placed it.
         let mut read: HashMap<String, DeskRead> = HashMap::new();
+        let words = self.last_words();
         let seen: Vec<zirc_proto::hot_desks::Seen> = sessions
             .into_iter()
             .filter(|(nick, session)| self.desk_of(nick, session).is_none())
             .map(|(nick, session)| {
-                let (seen, desk) = self.hot_desk_read(&nick, &session, asked);
+                let said = words.get(&(fold(&nick), session.clone()));
+                let said = said
+                    .map(|(at, body)| (*at, self.first_line(body)))
+                    .filter(|(_, line)| !line.is_empty());
+                let (seen, desk) = self.hot_desk_read(&nick, &session, asked, said);
                 read.insert(seen.key.clone(), desk);
                 seen
             })
@@ -1072,13 +1077,14 @@ impl Chat {
 
     /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
     /// reads it, and what its row takes beside: its second line the first of its question to
-    /// the person among `asked`, its pause, its last words and its title (the user's choice, 29
+    /// the person among `asked`, its pause, its last words (`said`) and its title (the user's choice, 29
     /// Nov 2026).
     fn hot_desk_read<'a>(
         &self,
         nick: &str,
         session: &str,
         asked: &'a [Asked],
+        said: Option<(DateTime<Utc>, String)>,
     ) -> (zirc_proto::hot_desks::Seen, DeskRead<'a>) {
         let (online, away_since) = match self.listening(nick, session) {
             Some(super::Listening::Online) => (true, None),
@@ -1091,7 +1097,6 @@ impl Chat {
         let mine = owner.as_deref() == Some(super::speaker::YOU);
         let title = self.agent_title(nick, session);
         let title = self.agent_handle(session, &title).map(|_| title);
-        let said = self.last_words(nick, session);
         let asking = asked_by(asked, nick, session);
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
