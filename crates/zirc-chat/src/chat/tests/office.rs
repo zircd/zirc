@@ -704,7 +704,7 @@ fn intent(summary: &str) -> Message {
 
 /// Our cc-9 at a hot desk, rotating the TLS certificates since 11:30, which asked us at 11:35
 /// whether to revoke last month's.
-fn tls_asks() -> Scene {
+pub(super) fn tls_asks() -> Scene {
     let mut scene = office();
     scene.hears(&[
         ":me!u@h JOIN #decisions",

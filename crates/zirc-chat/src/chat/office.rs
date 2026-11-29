@@ -187,7 +187,35 @@ pub enum DeskState {
     Paused,
 }
 
+impl Office {
+    /// How many questions its rows' sessions asked the person, folded or not.
+    #[must_use]
+    pub fn questions(&self) -> usize {
+        self.coworkers
+            .iter()
+            .filter(|c| c.question.is_some())
+            .count()
+            + self
+                .hot_desks
+                .iter()
+                .chain(&self.hot_desks_folded)
+                .filter(|d| d.question.is_some())
+                .count()
+    }
+}
+
 impl DeskState {
+    /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
+    /// while it works, `warning` while it wants the person, `muted` while it waits.
+    #[must_use]
+    pub const fn tone(self) -> &'static str {
+        match self {
+            Self::Working => "ok",
+            Self::Asked | Self::Empty => "warning",
+            Self::Idle | Self::Paused => "muted",
+        }
+    }
+
     /// Whether the person should look: something asks or waits for them, drawn in the
     /// warning colour.
     #[must_use]
@@ -332,6 +360,8 @@ pub struct CoworkerCard {
     pub state: String,
     /// How its desk stands.
     pub desk: DeskState,
+    /// Its strip's and dot's colour, by zirc-theme's name ([`DeskState::tone`]).
+    pub tone: String,
     /// What its session asked the person, which a tap on the card opens in place of its
     /// page: `None` while nothing waits ([`DeskState::Asked`] while something does).
     pub question: Option<OfficeQuestion>,
@@ -492,8 +522,8 @@ pub struct CoworkerPage {
     pub now: Option<String>,
     /// Under it, muted: what last woke it, `Woke 09:12 · CI woke it: build 431 failed`.
     pub now_under: Option<String>,
-    /// Its Message button: `Message John`. Not drawn beside its conversation, whose field
-    /// says it (the user's word on mock M1, 29 Nov 2026).
+    /// Its Message button, which opens its conversation (the user's choice, 29 Nov 2026): in a
+    /// panel beside the profile on a wide screen, across on a phone: `Message John`.
     pub message: String,
     /// What the button that opens this beside its conversation is called, where it's an icon
     /// (the phones' ⓘ, mock M3): `About John`.
@@ -920,6 +950,7 @@ impl Chat {
             give_a_name,
             face: self.role_face(nick),
             state,
+            tone: desk.tone().to_owned(),
             desk,
             question,
             label,

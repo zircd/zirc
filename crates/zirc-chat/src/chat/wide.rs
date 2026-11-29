@@ -55,7 +55,41 @@ pub struct OfficeHealth {
     pub short: String,
     /// What a click opens: `#ops`, where states are said.
     pub opens: String,
+    /// Over its rows, where it's a column of its own (the Mac's, beside a room's or a
+    /// person's conversation): [`zirc_proto::standing::TITLE`].
+    pub heading: String,
+    /// What it checked, a row each (the user's choice, 29 Nov 2026: what the app knows, no
+    /// new API): each state said in `#ops`, the office's server, the questions waiting for
+    /// the person, the overlaps not yet settled, and who's working.
+    pub rows: Vec<HealthRow>,
 }
+
+/// A row of the office's health column: what it checked, how it stands, and where a click
+/// goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct HealthRow {
+    /// What it is: `master`, `Office server`, `Waiting for you`, `Overlaps`, `Working`.
+    pub label: String,
+    /// How it stands: `Fine`, `Broken · build 431 fails`, `Open`, `2 questions`, `None`,
+    /// `7 working`.
+    pub text: String,
+    /// Its dot's colour.
+    pub tone: HealthTone,
+    /// The conversation a click opens: `#ops` for a state, `#agents` for the overlaps;
+    /// `None` for nothing to open.
+    pub opens: Option<String>,
+}
+
+/// A health row's words for nothing to count.
+pub const NONE: &str = "None";
+
+/// A health row's words for a warning said in `#ops`.
+pub const WARNING: &str = "Warning";
+
+/// The health row's words for a server the app can't reach.
+pub const UNREACHABLE: &str = "Can't be reached";
 
 /// The sidebar's Activity part: its heading and its one row, which opens Activity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -187,24 +221,7 @@ impl Chat {
     #[must_use]
     pub fn office_health(&self, office: &Office) -> OfficeHealth {
         let now = (self.clock)().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        // The newest of each name, whichever repository said it: the chip names no
-        // repository.
-        let mut newest: Vec<State> = Vec::new();
-        for entry in self
-            .conversation(state::CHANNEL)
-            .map(|c| c.entries.as_slice())
-            .unwrap_or_default()
-        {
-            let EntryKind::Zirc(message) = &entry.kind else {
-                continue;
-            };
-            let Some(said) = State::of(&message.event) else {
-                continue;
-            };
-            newest.retain(|known| known.name != said.name);
-            newest.push(said);
-        }
-        newest.sort_by(|a, b| a.name.cmp(&b.name));
+        let newest = self.newest_states();
         let mut fine = Vec::new();
         let mut wrong: Vec<(Level, String)> = Vec::new();
         for said in &newest {
@@ -263,7 +280,104 @@ impl Chat {
             line,
             short,
             opens: state::CHANNEL.to_owned(),
+            heading: zirc_proto::standing::TITLE.to_owned(),
+            rows: self.health_rows(office, &newest, &now),
         }
+    }
+
+    /// The newest state of each name said in `#ops`, whichever repository said it, by name.
+    fn newest_states(&self) -> Vec<State> {
+        let mut newest: Vec<State> = Vec::new();
+        for entry in self
+            .conversation(state::CHANNEL)
+            .map(|c| c.entries.as_slice())
+            .unwrap_or_default()
+        {
+            let EntryKind::Zirc(message) = &entry.kind else {
+                continue;
+            };
+            let Some(said) = State::of(&message.event) else {
+                continue;
+            };
+            newest.retain(|known| known.name != said.name);
+            newest.push(said);
+        }
+        newest.sort_by(|a, b| a.name.cmp(&b.name));
+        newest
+    }
+
+    /// The health column's rows: see [`OfficeHealth::rows`].
+    fn health_rows(&self, office: &Office, states: &[State], now: &str) -> Vec<HealthRow> {
+        use zirc_proto::standing::{BROKEN, FINE, OPEN, Signal};
+        let ops = Some(state::CHANNEL.to_owned());
+        let mut rows: Vec<HealthRow> = states
+            .iter()
+            .map(|said| {
+                let (text, tone) = match said.level {
+                    _ if said.ended(now) => (FINE, HealthTone::Fine),
+                    Level::Ok => (FINE, HealthTone::Fine),
+                    Level::Warning => (WARNING, HealthTone::Warning),
+                    Level::Broken => (BROKEN, HealthTone::Broken),
+                };
+                let text = match (&said.why, tone) {
+                    (Some(why), HealthTone::Warning | HealthTone::Broken) => {
+                        format!("{text} · {why}")
+                    }
+                    _ => text.to_owned(),
+                };
+                HealthRow {
+                    label: said.name.clone(),
+                    text,
+                    tone,
+                    opens: ops.clone(),
+                }
+            })
+            .collect();
+        let connected = self.is_connected();
+        rows.push(HealthRow {
+            label: Signal::Server.label().to_owned(),
+            text: if connected { OPEN } else { UNREACHABLE }.to_owned(),
+            tone: if connected {
+                HealthTone::Fine
+            } else {
+                HealthTone::Broken
+            },
+            opens: None,
+        });
+        let counted = |n: usize, one: &str, many: &str| match n {
+            0 => NONE.to_owned(),
+            1 => format!("1 {one}"),
+            n => format!("{n} {many}"),
+        };
+        let questions = office.questions();
+        rows.push(HealthRow {
+            label: Signal::Waiting.label().to_owned(),
+            text: counted(questions, "question", "questions"),
+            tone: if questions > 0 {
+                HealthTone::Warning
+            } else {
+                HealthTone::Fine
+            },
+            opens: None,
+        });
+        let open = office.overlaps.iter().filter(|o| !o.settled).count();
+        rows.push(HealthRow {
+            label: Signal::Overlaps.label().to_owned(),
+            text: counted(open, "open", "open"),
+            tone: if open > 0 {
+                HealthTone::Warning
+            } else {
+                HealthTone::Fine
+            },
+            opens: (open > 0).then(|| zirc_proto::AGENTS_CHANNEL.to_owned()),
+        });
+        rows.push(HealthRow {
+            label: super::office::WORKING.to_owned(),
+            text: office.working.clone().unwrap_or_else(|| NONE.to_owned()),
+            tone: HealthTone::Fine,
+            opens: None,
+        });
+        rows
     }
 }
 

@@ -4,6 +4,7 @@ use super::*;
 
 mod agent_activity;
 mod agents_room;
+mod board;
 mod busy;
 mod cold_start;
 mod context;

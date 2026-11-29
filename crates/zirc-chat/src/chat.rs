@@ -109,6 +109,7 @@ mod split;
 mod status;
 mod stepping_in;
 pub use stepping_in::{DeskAction, DeskMenu, DeskMenuItem};
+mod board;
 mod thread;
 mod titles;
 mod typing;
@@ -116,9 +117,11 @@ mod unechoed;
 mod unread;
 mod view;
 mod waiting;
+pub use board::{BarItem, BarTab, CHATS, ChatsPage};
 mod wide;
 pub use wide::{
-    ActivityLink, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_HOT_DESKS, WideSidebar,
+    ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_HOT_DESKS,
+    WideSidebar,
 };
 mod room_tabs;
 pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, RoomTab, RoomTabs};
