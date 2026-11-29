@@ -584,6 +584,10 @@ pub struct Words {
     pub activity: String,
     /// The office's tab, first in the phones' tab bar: `Office`.
     pub office: String,
+    /// What hides the conversation beside a coworker's page: `Hide conversation`.
+    pub hide_conversation: String,
+    /// What shows it again: `Show conversation`.
+    pub show_conversation: String,
     /// Activity's empty page in one line: `nothing_yet`, a full stop and `activity_hint`.
     pub activity_empty: String,
     /// Under `nothing_yet` on Activity's empty page: `When someone mentions you, replies to you or
@@ -901,6 +905,8 @@ pub fn words() -> Words {
         no_other_channels: plain::NO_OTHER_CHANNELS.to_owned(),
         activity: ACTIVITY.to_owned(),
         office: super::office::OFFICE.to_owned(),
+        hide_conversation: super::office::HIDE_CONVERSATION.to_owned(),
+        show_conversation: super::office::SHOW_CONVERSATION.to_owned(),
         activity_empty: activity_empty(),
         activity_hint: ACTIVITY_HINT.to_owned(),
         add_organisation: settings_list::ADD_ORGANISATION_NAME.to_owned(),

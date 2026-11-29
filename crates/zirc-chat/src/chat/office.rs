@@ -61,6 +61,13 @@ pub const NOW: &str = "Now";
 /// What heads what lately came for a coworker, on its page.
 pub const RECENT: &str = "Recent";
 
+/// What hides the conversation beside a coworker's page, where there's room for both (the
+/// Mac's, as zirc.dev's board C: the user's choice, 29 Nov 2026).
+pub const HIDE_CONVERSATION: &str = "Hide conversation";
+
+/// What shows it again.
+pub const SHOW_CONVERSATION: &str = "Show conversation";
+
 /// What heads a coworker's counts for the day, on its page.
 pub const TODAY: &str = "Today";
 
