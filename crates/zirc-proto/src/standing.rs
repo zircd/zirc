@@ -143,6 +143,11 @@ pub const CONNECT_CI: &str = "Connect CI to see your default branch, builds and 
 /// The quiet row in place of production, while no deploy has said anything.
 pub const CONNECT_DEPLOY: &str = "Have your deploy tell Zirc to see production";
 
+/// How many repositories an office has before anything names which one it's about (the user's
+/// rule of 20 Nov 2026: repo labels only with more than one): zirc-chat's
+/// `Chat::several_repositories` and zirc.dev's Office alike.
+pub const REPOSITORIES_NAMED_FROM: usize = 2;
+
 /// What the default branch's row says while no job of a push build of it is failing.
 pub const FINE: &str = "Fine";
 
@@ -204,6 +209,7 @@ pub fn typescript() -> Vec<String> {
     vec![
         format!("const STANDING_DOCS_PATH = {DOCS_PATH:?};"),
         format!("const STANDING_TITLE = {TITLE:?};"),
+        format!("const REPOSITORIES_NAMED_FROM = {REPOSITORIES_NAMED_FROM};"),
         format!("const STANDING_FINE = {FINE:?};"),
         format!("const STANDING_BROKEN = {BROKEN:?};"),
         format!("const STANDING_OPEN = {OPEN:?};"),

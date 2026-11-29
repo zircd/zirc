@@ -1160,7 +1160,8 @@ impl Chat {
             )
             .filter(|repository| !repository.is_empty())
             .collect();
-        desks.len() > 1 || self.presence.repositories(zirc_proto::AGENTS_CHANNEL) > 1
+        let named = zirc_proto::standing::REPOSITORIES_NAMED_FROM;
+        desks.len() >= named || self.presence.repositories(zirc_proto::AGENTS_CHANNEL) >= named
     }
 
     /// Coworker `nick`'s desk, on its page: `Claude Code on Henrik's mbp · since 08:02`, or
