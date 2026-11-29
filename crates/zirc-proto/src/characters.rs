@@ -177,7 +177,8 @@ pub fn of_coworkers<'a>(
 /// `<id>-full-<width>.png` (256 and 512), and where both web apps load them from, the web chat
 /// embedded in zirc.dev's pages and alone: names that stay from build to build, so a page from
 /// one build still finds them on a server of the next, as it didn't when the web chat bundled
-/// copies named by their build's hashes (29 Nov 2026).
+/// copies named by their build's hashes (29 Nov 2026). Copied where a file can't read it, each
+/// saying so: web/BUILD.bazel's `:characters`, web/next.config.mjs and oss/web/e2e/serve.mjs.
 pub const STILLS_PATH: &str = "/characters";
 
 /// [`STILLS_PATH`]'s still of the character `id`, its bust or its whole figure, `size` pixels
