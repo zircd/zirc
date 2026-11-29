@@ -157,6 +157,16 @@ pub const BROKEN: &str = "Broken";
 /// What the office server's row says while it's open.
 pub const OPEN: &str = "Open";
 
+/// The chip atop every page of an office on zirc.dev (board K1) while each signal it checked is
+/// fine, before what it checked: `All fine · monorepo, server`.
+pub const ALL_FINE: &str = "All fine";
+
+/// The chip while one isn't, before what isn't: `Needs a look · monorepo`.
+pub const NEEDS_A_LOOK: &str = "Needs a look";
+
+/// How the chip names the office's server among what it checked.
+pub const SERVER: &str = "server";
+
 /// What the landings' row says of today: `12 today · 1 reverted` ([`landed_today`]).
 pub const LANDED_TODAY: &str = "{landed} today · {reverted} reverted";
 
@@ -213,6 +223,9 @@ pub fn typescript() -> Vec<String> {
         format!("const STANDING_FINE = {FINE:?};"),
         format!("const STANDING_BROKEN = {BROKEN:?};"),
         format!("const STANDING_OPEN = {OPEN:?};"),
+        format!("const STANDING_ALL_FINE = {ALL_FINE:?};"),
+        format!("const STANDING_NEEDS_A_LOOK = {NEEDS_A_LOOK:?};"),
+        format!("const STANDING_SERVER = {SERVER:?};"),
         format!("const STANDING_LANDED_TODAY = {LANDED_TODAY:?};"),
         format!("const STANDING_OVERLAPS_TODAY = {OVERLAPS_TODAY:?};"),
         format!(

@@ -117,7 +117,7 @@ pub(super) fn standing() -> Standing {
 }
 
 /// What the machine `nick` says of its sessions: `live` watching, `away` not.
-fn live(nick: &str, live: &[&str], away: &[&str]) -> String {
+pub(super) fn live(nick: &str, live: &[&str], away: &[&str]) -> String {
     let away: Vec<(&str, i64)> = away.iter().map(|&s| (s, -2)).collect();
     live_away(nick, live, &away)
 }

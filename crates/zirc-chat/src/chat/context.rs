@@ -1,0 +1,258 @@
+//! What zirc.dev's Office shows beside the conversation picked in its sidebar (boards K1 and
+//! K4, the user's choice, 29 Nov 2026): the pick's context. For a room, what it's for, who's
+//! in it now, what it heard today and who posts there; for a coworker, its page
+//! ([`Chat::coworker_page`]); for a session at a hot desk, its row; for a person, how they stand
+//! and their sessions. Which of these a conversation is, and every word in them, is decided
+//! here once, for every app that draws the Office as an app.
+
+use chrono::FixedOffset;
+use serde::Serialize;
+use ts_rs::TS;
+
+use super::face::Face;
+use super::{Chat, CoworkerPage, EntryKind, HotDesk, OfficePerson, fold};
+
+/// What opens the context beside the conversation, where it's a pane of its own (a phone's).
+pub const DETAILS: &str = "Details";
+
+/// What heads who's in a room now.
+pub const HERE_NOW: &str = "Here now";
+
+/// What heads the numbers the office's room heard today, which the page brings.
+pub const HEARD_TODAY: &str = "What it heard today";
+
+/// What heads who said something in a room lately.
+pub const WHO_POSTS: &str = "Who posts here";
+
+/// What heads a person's sessions.
+pub const SESSIONS: &str = "Sessions";
+
+/// A person's line while none of their sessions is at a hot desk.
+pub const NO_SESSIONS: &str = "No sessions at a desk now";
+
+/// The most faces a room's Here now shows before the rest are counted.
+const FACES: usize = 8;
+
+/// The most posters a room's Who posts here names.
+const POSTERS: usize = 5;
+
+/// What's beside the conversation picked ([`Chat::context`]).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[ts(rename_all = "camelCase", tag = "kind")]
+pub enum Context {
+    /// A room's.
+    Room {
+        /// What it says.
+        room: Box<RoomContext>,
+    },
+    /// A coworker's page.
+    Coworker {
+        /// Its nick, which Edit opens the page's form for.
+        nick: String,
+        /// What its page says.
+        page: Box<CoworkerPage>,
+    },
+    /// A session's at a hot desk: its row on the Office.
+    Desk {
+        /// Its row.
+        desk: Box<HotDesk>,
+    },
+    /// A person's.
+    Person {
+        /// What it says.
+        person: Box<PersonContext>,
+    },
+}
+
+/// A room's context, top to bottom.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoomContext {
+    /// Its name as the sidebar writes it: `# agents`.
+    pub title: String,
+    /// What it's for: its people, threads and topic, as its header says
+    /// ([`Chat::header_line`]); `None` with nothing to say.
+    pub about: Option<String>,
+    /// [`HERE_NOW`] with how many: `Here now · 9`.
+    pub here_heading: String,
+    /// The faces of the people and coworkers here, the person's own among them.
+    pub here: Vec<HereFace>,
+    /// After them: the rest, `+4 sessions`, `+3`; `None` when every face is shown.
+    pub here_more: Option<String>,
+    /// [`HEARD_TODAY`], over the numbers the page brings, for the office's room alone
+    /// ([`zirc_proto::AGENTS_CHANNEL`]), where CI and every session say how the day went;
+    /// `None` for any other room.
+    pub heard_today: Option<String>,
+    /// [`WHO_POSTS`].
+    pub posters_heading: String,
+    /// Who said something in it lately, those who said most first: `CI · Lisa · ship`;
+    /// `None` before anyone has.
+    pub posters: Option<String>,
+}
+
+/// A face in a room's Here now, with the name a screen reader says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct HereFace {
+    /// Their nick.
+    pub nick: String,
+    /// Their name as shown.
+    pub name: String,
+    /// Their face.
+    pub face: Face,
+}
+
+/// A person's context: their row on the Office, then their sessions at hot desks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct PersonContext {
+    /// Their row on the Office: face, name and how they stand, `Here · 2 sessions`.
+    pub row: OfficePerson,
+    /// [`SESSIONS`].
+    pub sessions_heading: String,
+    /// Their sessions at hot desks, as the Office lists them.
+    pub sessions: Vec<HotDesk>,
+    /// [`NO_SESSIONS`] while they have none.
+    pub no_sessions: Option<String>,
+}
+
+impl Chat {
+    /// What's beside the conversation `name` where it's picked in the Office's sidebar, times
+    /// on a clock `offset` from UTC: a room's, a coworker's, a session's at a hot desk or a
+    /// person's. `None` for anything else: the server's own conversation, a group.
+    #[must_use]
+    pub fn context(&self, name: &str, offset: FixedOffset) -> Option<Context> {
+        if super::is_channel(name) {
+            return self.room_context(name).map(|room| Context::Room {
+                room: Box::new(room),
+            });
+        }
+        if self.is_role(name) {
+            return self
+                .coworker_page(name, offset)
+                .map(|page| Context::Coworker {
+                    nick: name.to_owned(),
+                    page: Box::new(page),
+                });
+        }
+        let office = self.office(offset);
+        let mut desks = office.hot_desks.into_iter().chain(office.hot_desks_folded);
+        if super::conversation::agent(name).is_some() {
+            return desks
+                .find(|desk| fold(&desk.conversation) == fold(name))
+                .map(|desk| Context::Desk {
+                    desk: Box::new(desk),
+                });
+        }
+        let row = office
+            .people
+            .into_iter()
+            .find(|person| fold(&person.nick) == fold(name))?;
+        let sessions: Vec<HotDesk> = desks
+            .filter(|desk| {
+                super::conversation::agent(&desk.conversation).is_some_and(|(machine, _)| {
+                    self.machine_owner(machine)
+                        .is_some_and(|owner| fold(owner) == fold(&row.nick))
+                })
+            })
+            .collect();
+        Some(Context::Person {
+            person: Box::new(PersonContext {
+                row,
+                sessions_heading: SESSIONS.to_owned(),
+                no_sessions: sessions.is_empty().then(|| NO_SESSIONS.to_owned()),
+                sessions,
+            }),
+        })
+    }
+
+    /// The room `name`'s context: see [`RoomContext`]. `None` for a room not known.
+    #[must_use]
+    pub fn room_context(&self, name: &str) -> Option<RoomContext> {
+        let conversation = self.conversation(name)?;
+        let rows = self.people_rows(name);
+        let mut here: Vec<HereFace> = rows
+            .iter()
+            .filter(|row| row.here && row.person.away.is_none())
+            .map(|row| HereFace {
+                nick: row.person.nick.clone(),
+                name: row.person.name.clone(),
+                face: self.face(&super::Avatar::Person {
+                    nick: row.person.nick.clone(),
+                }),
+            })
+            .collect();
+        here.extend(
+            self.coworker_members(name)
+                .into_iter()
+                .filter(|member| !member.vacant)
+                .map(|member| HereFace {
+                    nick: member.nick,
+                    name: member.label,
+                    face: member.face,
+                }),
+        );
+        let sessions: usize = rows
+            .iter()
+            .flat_map(|row| &row.machines)
+            .map(|machine| machine.sessions.len())
+            .sum();
+        let hidden = here.len().saturating_sub(FACES);
+        here.truncate(FACES);
+        let here_more = match (hidden, sessions) {
+            (0, 0) => None,
+            (0, sessions) => Some(format!("+{}", super::list::sessions(sessions))),
+            (hidden, _) => Some(format!("+{}", hidden + sessions)),
+        };
+        Some(RoomContext {
+            title: format!("# {}", name.trim_start_matches('#')),
+            about: self.header_line(name).map(|line| line.text),
+            here_heading: format!("{HERE_NOW} · {}", here.len() + hidden + sessions),
+            here,
+            here_more,
+            heard_today: (fold(name) == fold(zirc_proto::AGENTS_CHANNEL))
+                .then(|| HEARD_TODAY.to_owned()),
+            posters_heading: WHO_POSTS.to_owned(),
+            posters: self.posters(&conversation.entries),
+        })
+    }
+
+    /// Who said something in `entries`, those who said most first, by the names every row
+    /// gives them: an app's label, a session's name, a person's.
+    fn posters(&self, entries: &[super::Entry]) -> Option<String> {
+        let mut said: Vec<(String, usize)> = Vec::new();
+        for entry in entries {
+            let name = match &entry.kind {
+                EntryKind::Zirc(message) => super::view::app_label(&entry.from, Some(message))
+                    .or_else(|| {
+                        (message.session != zirc_proto::NO_SESSION && self.is_machine(&entry.from))
+                            .then(|| self.session_label(&message.session))
+                    }),
+                EntryKind::Message(_) | EntryKind::Action(_) | EntryKind::Notice(_) => None,
+                _ => continue,
+            };
+            if entry.from.is_empty() {
+                continue;
+            }
+            let name = name
+                .or_else(|| self.app_of(&entry.from))
+                .unwrap_or_else(|| self.shown_name(&entry.from));
+            match said.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, count)) => *count += 1,
+                None => said.push((name, 1)),
+            }
+        }
+        // Most first; among equals, who spoke first.
+        said.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        let names: Vec<String> = said
+            .into_iter()
+            .take(POSTERS)
+            .map(|(name, _)| name)
+            .collect();
+        (!names.is_empty()).then(|| names.join(" · "))
+    }
+}

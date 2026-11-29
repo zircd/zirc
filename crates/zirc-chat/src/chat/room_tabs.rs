@@ -20,6 +20,9 @@ pub const FIRST_ROOMS: [&str; 4] = ["#agents", "#ops", "#general", "#gotchas"];
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct RoomTabs {
+    /// What heads them where they're a list, as zirc.dev's Office's sidebar has them: `Rooms`,
+    /// the sidebar's word for them ([`SidebarSection::label`]).
+    pub heading: String,
     /// The tabs, [`FIRST_ROOMS`]'s order.
     pub tabs: Vec<RoomTab>,
     /// What opens the rest: [`ALL_ROOMS`].
@@ -76,6 +79,7 @@ impl Chat {
             .collect();
         tabs.sort_by_key(|(at, _)| *at);
         RoomTabs {
+            heading: SidebarSection::Channels.label().to_owned(),
             tabs: tabs.into_iter().map(|(_, tab)| tab).collect(),
             all: ALL_ROOMS.to_owned(),
             rest: rooms

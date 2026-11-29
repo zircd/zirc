@@ -6,6 +6,7 @@ mod agent_activity;
 mod agents_room;
 mod busy;
 mod cold_start;
+mod context;
 mod drafts;
 mod finder;
 mod list_order;

@@ -588,6 +588,9 @@ pub struct Words {
     pub hide_conversation: String,
     /// What shows it again: `Show conversation`.
     pub show_conversation: String,
+    /// What opens the picked conversation's context where it's a pane of its own, on zirc.dev's
+    /// Office at phone width: `Details`.
+    pub details: String,
     /// Activity's empty page in one line: `nothing_yet`, a full stop and `activity_hint`.
     pub activity_empty: String,
     /// Under `nothing_yet` on Activity's empty page: `When someone mentions you, replies to you or
@@ -907,6 +910,7 @@ pub fn words() -> Words {
         office: super::office::OFFICE.to_owned(),
         hide_conversation: super::office::HIDE_CONVERSATION.to_owned(),
         show_conversation: super::office::SHOW_CONVERSATION.to_owned(),
+        details: super::context::DETAILS.to_owned(),
         activity_empty: activity_empty(),
         activity_hint: ACTIVITY_HINT.to_owned(),
         add_organisation: settings_list::ADD_ORGANISATION_NAME.to_owned(),

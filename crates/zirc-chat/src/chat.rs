@@ -37,6 +37,11 @@ mod closing;
 mod code;
 mod code_ref;
 mod connection;
+mod context;
+pub use context::{
+    Context, DETAILS, HEARD_TODAY, HERE_NOW, HereFace, NO_SESSIONS, PersonContext, RoomContext,
+    SESSIONS, WHO_POSTS,
+};
 mod conversation;
 mod copied;
 mod correcting;
