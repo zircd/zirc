@@ -636,6 +636,14 @@ impl Chat {
         self.office.staff.as_ref()?.coworker(&fold(nick))
     }
 
+    /// What coworker `nick`'s badge, its row and every conversation's header call it: its
+    /// staff's badge name (its job's, while it has no name of its own), else
+    /// [`Chat::coworker_name`]. One name everywhere a coworker shows.
+    pub(super) fn badge_name_of(&self, nick: &str) -> String {
+        self.coworker_of(nick)
+            .map_or_else(|| self.coworker_name(nick), Coworker::badge_name)
+    }
+
     /// The name coworker `nick` is shown by: `John`, from the office's staff, else as its
     /// server names it on IRC (its badge's name, METADATA `display-name`, for an app that asks
     /// no content API, as the web chat), else its nick.
@@ -874,7 +882,7 @@ impl Chat {
         now: DateTime<Utc>,
     ) -> CoworkerCard {
         let coworker = self.coworker_of(nick);
-        let name = coworker.map_or_else(|| fold(nick), Coworker::badge_name);
+        let name = self.badge_name_of(nick);
         let job = coworker.and_then(Coworker::badge_job);
         let give_a_name = coworker
             .filter(|c| !c.named())

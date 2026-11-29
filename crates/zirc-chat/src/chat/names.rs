@@ -165,11 +165,16 @@ impl Chat {
         super::initials(&self.shown_name(nick))
     }
 
-    /// The name `nick` shows as: the one their profile gives them in the organisation; else
+    /// The name `nick` shows as: a coworker's badge name ([`Chat::badge_name_of`]); the one
+    /// their profile gives them in the organisation; else
     /// a person's real name, which their apps send from their profile, unless it's their nick
     /// or they're a machine (whose real name is its owner); else their nick.
     #[must_use]
     pub fn shown_name(&self, nick: &str) -> String {
+        // A coworker is called what its badge says, in its header and its lines as on its row.
+        if self.is_role(nick) {
+            return self.badge_name_of(nick);
+        }
         if let Some(name) = self.said_name(nick) {
             return name;
         }

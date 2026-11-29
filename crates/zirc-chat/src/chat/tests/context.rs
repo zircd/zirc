@@ -84,3 +84,17 @@ fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
     );
     assert!(scene.context("nobody", utc()).is_none());
 }
+
+#[test]
+fn a_coworker_has_one_name_on_its_row_in_its_header_and_its_lines() {
+    let mut scene = office();
+    scene.hears(&[":john!u@role/john JOIN #api"]);
+    let card = scene
+        .office(utc())
+        .coworkers
+        .into_iter()
+        .find(|card| card.nick == "john")
+        .unwrap();
+    assert_eq!(card.name, "John");
+    assert_eq!(scene.shown_name("john"), card.name);
+}
