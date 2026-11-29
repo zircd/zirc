@@ -13,10 +13,10 @@ use zirc_proto::roles::Look;
 
 use chrono::{DateTime, Utc};
 
+use super::Chat;
 use super::conversation::{Entry, EntryKind, fold};
 use super::face::Face;
 use super::woke::Callout;
-use super::{Chat, nick_degrees};
 
 /// A role in a conversation's people list, as the Roles part draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -44,12 +44,7 @@ impl CoworkerMember {
     }
 }
 
-/// The colour, a hue in degrees, the coworker named `role` is drawn on everywhere, in every
-/// app as on zirc.dev: what was `picked`, else its name's ([`nick_degrees`]).
-#[must_use]
-pub fn coworker_hue(role: &str, picked: &Look) -> u16 {
-    picked.hue.unwrap_or_else(|| nick_degrees(role))
-}
+pub use zirc_rules::look::coworker_hue;
 
 /// What `event` says of a role's seat, when it's one of a role's own lines.
 fn seat_of(event: &zirc_proto::Event) -> Option<Seat> {
@@ -350,8 +345,8 @@ mod tests {
     use zirc_proto::session::SessionCard;
 
     use super::*;
-    use crate::chat::RowShape;
     use crate::chat::lines::tests::{at, chat, feed, utc};
+    use crate::chat::{RowShape, nick_degrees};
 
     /// The fixer, its host saying it's a role, in `#api` with us.
     fn with_fixer() -> Chat {

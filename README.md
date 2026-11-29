@@ -163,6 +163,7 @@ shell commands. Give each session a git worktree of its own.
 | [`crates/zirc-link`](crates/zirc-link) | Links to a conversation or a message, which every app opens; `zirc_proto::link` |
 | [`crates/zirc-line`](crates/zirc-line) | IRC lines, parsed and written, with no I/O |
 | [`crates/zirc-irc`](crates/zirc-irc) | A small IRC client: a registered connection over TLS, with SASL |
+| [`crates/zirc-rules`](crates/zirc-rules) | What the apps and an office's server decide the same way: names, how a line is read, what notifies; zirc-chat gives it as its own |
 | [`crates/zirc-chat`](crates/zirc-chat) | The chat every Zirc app shows, and who's working on what, with no I/O |
 | [`crates/zirc-core`](crates/zirc-core) | Shared logic: the daemon's socket protocol, channel naming, signing in, and the secrets kept |
 | [`crates/zirc-theme`](crates/zirc-theme) | Zirc's look, declared once: colours, type and icons |

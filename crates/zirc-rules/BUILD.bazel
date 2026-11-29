@@ -1,0 +1,12 @@
+load("//bazel:rust.bzl", "zirc_rust_library")
+
+# Below zirc-chat, which gives all of it under the names it had, so that an office's server
+# (zirc-sidecar, and the controller that runs it) goes by the apps' rules without depending
+# on the chat they show: each change to zirc-chat rebuilt, tested and deployed the controller
+# and zirc-server, 110 landings from 24 to 29 Nov 2026.
+zirc_rust_library(
+    name = "zirc-rules",
+    surface = "app-core",
+    # The web client runs it, through zirc-chat.
+    wasm = True,
+)

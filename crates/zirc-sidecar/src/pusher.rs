@@ -6,7 +6,7 @@
 //! It hears every message the moment Ergo keeps it: it watches Ergo's history file for writes
 //! (the OS's file events, merged over [`THROTTLE`]) and reads only the rows after the last it
 //! read ([`kept`]), stopping before one Ergo is still writing. For each, and each phone
-//! registered with it ([`store`]), zirc-chat's push rule says whether and why it's pushed: a
+//! registered with it ([`store`]), the apps' push rule (zirc-rules) says whether and why it's pushed: a
 //! mention, a reply to or a reaction to what the person said, a direct message, or anything
 //! where they asked to hear everything, by how much that conversation notifies on that phone.
 //! A channel's goes only to its members (Ergo's
@@ -29,10 +29,10 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use tracing::{info, warn};
-use zirc_chat::chat::NotifySettings;
-use zirc_chat::chat::push::{Heard, why};
 use zirc_irc::Line;
 use zirc_proto::push::{PUSHER, QUOTE_TAG, SAID_AT_HEADER, Said, TAG, WHY_TAG, Why};
+use zirc_rules::notify::NotifySettings;
+use zirc_rules::push::{Heard, why};
 
 use crate::exporter::{NOTICE, PRIVMSG, TAGMSG};
 use kept::{Kept, Place};

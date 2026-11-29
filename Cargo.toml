@@ -22,6 +22,7 @@ zirc-irc = { path = "crates/zirc-irc" }
 zirc-line = { path = "crates/zirc-line" }
 zirc-link = { path = "crates/zirc-link" }
 zirc-chat = { path = "crates/zirc-chat" }
+zirc-rules = { path = "crates/zirc-rules" }
 zirc-core = { path = "crates/zirc-core" }
 zirc-sidecar = { path = "crates/zirc-sidecar" }
 zirc-server = { path = "crates/zirc-server" }

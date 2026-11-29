@@ -1012,11 +1012,7 @@ impl Conversation {
     }
 }
 
-/// `name` as IRC compares it: ASCII without case.
-#[must_use]
-pub fn fold(name: &str) -> String {
-    name.to_ascii_lowercase()
-}
+pub use zirc_rules::names::fold;
 
 pub use zirc_proto::names::is_channel;
 

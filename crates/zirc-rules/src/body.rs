@@ -93,7 +93,7 @@ const FORMATTING: &[char] = &[
     '\x02', '\x03', '\x04', '\x0f', '\x11', '\x16', '\x1d', '\x1e', '\x1f',
 ];
 
-/// `text` with IRC's formatting codes kept, for [`super::rich`] to draw, and every other
+/// `text` with IRC's formatting codes kept, for zirc-chat's `chat::rich` to draw, and every other
 /// control character dropped as [`strip_formatting`] drops them.
 #[must_use]
 pub fn keep_formatting(text: &str) -> String {
@@ -149,6 +149,45 @@ pub fn split_for_line(text: &str, max: usize) -> Vec<String> {
         pieces.push(rest.to_owned());
     }
     pieces
+}
+
+/// The longest message text sent on one line; longer goes as a multiline message or in
+/// pieces.
+pub const MAX_TEXT_BYTES: usize = 400;
+
+/// `text` as the bodies of the PRIVMSGs that say it, a line each, as the apps send it to a
+/// server without multiline messages: what the office's server sends for a page that writes
+/// as a person (zirc-sidecar's content API, [`zirc_proto::conversation`]).
+#[must_use]
+pub fn line_bodies(text: &str) -> Vec<String> {
+    pieces(text, &str::to_owned)
+}
+
+/// `text` as the bodies of PRIVMSGs of a line each, for a server without multiline
+/// messages: each line on its own, cut where it's too long for one.
+#[must_use]
+pub fn pieces(text: &str, body: &dyn Fn(&str) -> String) -> Vec<String> {
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        // Room for an action's framing.
+        .flat_map(|line| split_for_line(line, MAX_TEXT_BYTES - 10))
+        .map(|piece| body(&piece))
+        .collect()
+}
+
+/// A zirc message as a conversation keeps it, and the words it says, for mentions: a
+/// decision in the current house style ([`zirc_proto::decision::Decision::text`]), whatever
+/// version of zirc posted it, as its data has everything the text says.
+#[must_use]
+pub fn kept(mut message: Message) -> (Message, String) {
+    if let Some(decision) = zirc_proto::decision::Decision::of(&message.event) {
+        message.event = decision.event();
+    }
+    let words = match &message.event {
+        zirc_proto::Event::Text { body } => body.clone(),
+        _ => String::new(),
+    };
+    (message, words)
 }
 
 #[cfg(test)]

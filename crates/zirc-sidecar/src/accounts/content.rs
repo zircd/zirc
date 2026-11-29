@@ -422,7 +422,7 @@ async fn one_conversation(
             at: message.time.clone(),
             mine,
             who: if mine {
-                zirc_chat::chat::YOU_PAGE.to_owned()
+                zirc_rules::words::YOU_PAGE.to_owned()
             } else if theirs {
                 shown.clone()
             } else {
@@ -432,8 +432,8 @@ async fn one_conversation(
         }
     });
     Json(Conversation {
-        placeholder: zirc_chat::orgs::composer_placeholder(&shown, None),
-        send: zirc_chat::chat::SEND.to_owned(),
+        placeholder: zirc_rules::words::composer_placeholder(&shown, None),
+        send: zirc_rules::words::SEND.to_owned(),
         empty: conversation::empty(&shown),
         label: conversation::label(&shown),
         with: nick,
@@ -481,7 +481,7 @@ async fn write_to(
     config.tls = false;
     config.server_password.clone_from(&ergo.gate);
     config.bearer = Some(Arc::new(move || Some(pass.clone())));
-    match crate::say::tell(&config, &nick, &zirc_chat::chat::line_bodies(text)).await {
+    match crate::say::tell(&config, &nick, &zirc_rules::body::line_bodies(text)).await {
         Ok(()) => {
             tracing::info!(to = nick, "a page wrote to someone, as its person");
             Json(json!({ "sent": true })).into_response()

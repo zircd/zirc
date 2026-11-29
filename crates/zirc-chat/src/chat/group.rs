@@ -13,8 +13,7 @@ use zirc_line::Line;
 
 use super::conversation::{fold, is_channel};
 
-/// What every group's name starts with.
-pub const GROUP_PREFIX: &str = "#dm-";
+pub use zirc_rules::names::{GROUP_PREFIX, is_group};
 
 /// How many faces a group's avatar shows, the latest to speak first and drawn in front, over
 /// the other's corner, in every app (the user's choice, 17 Nov 2026).
@@ -75,15 +74,6 @@ impl super::Chat {
         others.truncate(GROUP_FACES);
         others
     }
-}
-
-/// Whether the channel called `name` is a group direct message.
-#[must_use]
-pub fn is_group(name: &str) -> bool {
-    is_channel(name)
-        && name
-            .get(..GROUP_PREFIX.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(GROUP_PREFIX))
 }
 
 /// A new group's name, `#dm-` and random lowercase letters and digits, from `seed` and the

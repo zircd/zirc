@@ -188,8 +188,7 @@ pub const SEARCH: &str = "Search";
 /// that says where it looks.
 pub const SEARCH_IN: &str = "Search in";
 
-/// The composer's button that sends, and a notification's that sends a reply.
-pub const SEND: &str = "Send";
+pub use zirc_rules::words::{SEND, YOU_PAGE};
 
 /// Under a card's buttons, while the integration is told of a press.
 pub const SENDING: &str = "Sending…";
@@ -219,10 +218,6 @@ pub const VERSION: &str = "Version";
 
 /// What a name's field says before one is given.
 pub const YOUR_NAME: &str = "Your name";
-
-/// The person's own page and its tab, and the row that stands for them. A preview's
-/// speaker is [`Preview`](super::Preview)'s own.
-pub const YOU_PAGE: &str = "You";
 
 /// Under [`ASKING_ZIRC_DEV`], once zirc.dev has a sign-in waiting: what to check, before
 /// the code it shows, and [`CANCEL`] under it (the user's choice, 17 Nov 2026: the Mac's).

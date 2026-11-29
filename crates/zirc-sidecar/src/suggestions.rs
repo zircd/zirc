@@ -47,7 +47,7 @@ const DAY: u64 = 24 * 3_600;
 /// Something noticed: a target that failed several sessions' first landings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Noticed {
-    /// The repository's scope, such as `#api` ([`zirc_chat::names::repo_scope`]).
+    /// The repository's scope, such as `#api` ([`zirc_rules::names::repo_scope`]).
     pub repo: String,
     /// The target.
     pub target: String,

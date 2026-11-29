@@ -21,7 +21,7 @@ pub struct Subscription {
     pub p256dh: String,
     /// Its auth secret, base64url.
     pub auth: String,
-    /// How much each conversation notifies on it: zirc-chat's `NotifySettings`, as JSON.
+    /// How much each conversation notifies on it: zirc-rules' `NotifySettings`, as JSON.
     pub settings: String,
 }
 

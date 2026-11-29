@@ -29,3 +29,4 @@ syntect.workspace = true
 ts-rs.workspace = true
 zirc-line.workspace = true
 zirc-proto.workspace = true
+zirc-rules.workspace = true

@@ -2,16 +2,7 @@
 //! colour, the same for the same nick everywhere. (The desktop app's, moved here so the
 //! apps share it.)
 
-/// A nick's hue in whole degrees, from 0 up to 359, the same every time for the same nick,
-/// so each person's colour is the same in every app. Every app's colour for a nick or an
-/// agent session is this one.
-#[must_use]
-pub fn nick_degrees(nick: &str) -> u16 {
-    let hash = nick.bytes().fold(2_166_136_261_u32, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
-    });
-    u16::try_from(hash % 360).unwrap_or_default()
-}
+pub use zirc_rules::look::nick_degrees;
 
 /// Up to two letters for an avatar, from a nick or the name someone shows as: the first of
 /// each of its first two parts, as `BL` for `bob-laptop` and `AL` for `Ada Lovelace`, or its

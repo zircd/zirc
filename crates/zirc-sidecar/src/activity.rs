@@ -347,7 +347,7 @@ pub struct Fact {
     /// A few fields of its data ([`metadata`]), never text.
     pub data: Option<Value>,
     /// The repository it's about ([`Message::repo`]): a row said in `#agents` is kept under
-    /// the repository's scope, `#<repo>` ([`zirc_chat::names::scope_of`]).
+    /// the repository's scope, `#<repo>` ([`zirc_rules::names::scope_of`]).
     pub repo: Option<String>,
 }
 
@@ -635,7 +635,7 @@ pub(crate) fn insert(
     fact: &Fact,
 ) -> rusqlite::Result<()> {
     let data = fact.data.as_ref().map(Value::to_string);
-    let channel = channel.map(|channel| zirc_chat::names::scope_of(channel, fact.repo.as_deref()));
+    let channel = channel.map(|channel| zirc_rules::names::scope_of(channel, fact.repo.as_deref()));
     let again = fact.kind == "working"
         && fact.session.is_some()
         && connection

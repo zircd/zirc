@@ -777,7 +777,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
             .said
             .get(&owner)
             .map_or(owner.as_str(), |profile| profile.name.as_str());
-        Some(zirc_chat::chat::machine_words(
+        Some(zirc_rules::words::machine_words(
             &owner,
             name,
             &holder.machine,
@@ -807,7 +807,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
                 .role(&seat.role)
                 .map(zirc_proto::roles::Definition::look)
                 .unwrap_or_default();
-            let hue = zirc_chat::chat::coworker_hue(&seat.role, &picked);
+            let hue = zirc_rules::look::coworker_hue(&seat.role, &picked);
             let picture = characters
                 .iter()
                 .find(|(name, _)| *name == seat.role)

@@ -7,8 +7,8 @@ use std::fmt::Write as _;
 use chrono::TimeDelta;
 use zirc_proto::Event;
 
-use super::body::strip_formatting;
 use super::conversation::{Entry, EntryKind};
+use super::strip_formatting;
 
 /// Messages from one sender this close together read as one run, as in Slack and Discord.
 pub const RUN_GAP: TimeDelta = TimeDelta::minutes(5);

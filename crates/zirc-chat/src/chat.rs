@@ -25,7 +25,6 @@ mod agent_card;
 pub mod attach;
 mod avatar;
 mod block;
-mod body;
 mod both;
 mod channel_rows;
 mod channels;
@@ -150,7 +149,6 @@ pub use block::{
     BLOCKING_EXPLAINED, REPORT_EXPLAINED, REPORT_GONE, REPORT_NO_REASON, REPORT_NOT_REPORTABLE,
     REPORT_SELF, Reported,
 };
-pub use body::{Body, formatted, keep_formatting, read, split_for_line, strip_formatting};
 pub use both::{
     BOTH_CHANGING_KIND, BOTH_CHANGING_SHOWN, BothChanger, BothChanging, BothChangingCard,
     BothChangingLine, both_changing_files_label, both_changing_words,
@@ -296,14 +294,15 @@ pub use zirc_proto::search::{
     Chip as SearchChip, Query as SearchQuery, Scope as SearchScope, SearchSort,
     Unreadable as UnreadableSearch,
 };
+pub use zirc_rules::body::{
+    Body, formatted, keep_formatting, line_bodies, read, split_for_line, strip_formatting,
+};
+use zirc_rules::body::{MAX_TEXT_BYTES, pieces};
 
 /// Who's in which channel, and away (`crate::presence`), apart from a person's dot,
 /// [`Presence`].
 use crate::presence::Presence as PresenceMap;
 
-/// The longest message text sent on one line; longer goes as a multiline message or in
-/// pieces.
-const MAX_TEXT_BYTES: usize = 400;
 /// The longest list of channels in one `JOIN`.
 const MAX_JOIN_BYTES: usize = 400;
 /// What our WHO queries carry, to tell their answers from others'.
@@ -311,11 +310,11 @@ const WHO_TOKEN: &str = "42";
 /// Ergo's services. What they say to us goes in the server's conversation, and what we say
 /// to them is never shown: a message to `NickServ` can carry a password.
 const SERVICES: &[&str] = &["NickServ", "ChanServ", "HostServ", "HistServ"];
-/// The `IRCv3` client tags reactions travel in: this one gives one, as what
+/// The `IRCv3` client tags reactions travel in: [`REACT`] gives one, as what
 /// [`Chat::react`] sends says when it isn't taking one back.
-pub const REACT: &str = "+draft/react";
+pub use zirc_rules::push::REACT;
+use zirc_rules::push::REPLY;
 const UNREACT: &str = "+draft/unreact";
-const REPLY: &str = "+draft/reply";
 /// The client-only tag on a message that corrects an earlier one of ours, by the server's
 /// id ([`Chat::say_edit`]): zirc's apps show the new words in its place, marked
 /// [`EDITED`]; plain IRC clients, as an ordinary line.
@@ -989,17 +988,9 @@ fn entry_of(body: &str, notice: bool) -> Option<(EntryKind, String)> {
         Body::Text(text) => (EntryKind::Message(text.clone()), text),
         Body::Action(text) => (EntryKind::Action(text.clone()), text),
         Body::Unreadable(text) => (EntryKind::Unreadable(text), String::new()),
-        Body::Zirc(mut message) => {
-            // A decision is said in the current house style (`Decision::text`), whatever
-            // version of zirc posted it: its data has everything the text says.
-            if let Some(decision) = zirc_proto::decision::Decision::of(&message.event) {
-                message.event = decision.event();
-            }
-            let words = match &message.event {
-                Event::Text { body } => body.clone(),
-                _ => String::new(),
-            };
-            (EntryKind::Zirc(*message), words)
+        Body::Zirc(message) => {
+            let (message, words) = zirc_rules::body::kept(*message);
+            (EntryKind::Zirc(message), words)
         }
     })
 }
@@ -1025,25 +1016,6 @@ enum Outgoing {
     Batch(String),
     /// On a line of its own: its PRIVMSG body.
     Line(String),
-}
-
-/// `text` as the bodies of the PRIVMSGs that say it, a line each, as the apps send it to a
-/// server without multiline messages: what the office's server sends for a page that writes
-/// as a person (zirc-sidecar's content API, [`zirc_proto::conversation`]).
-#[must_use]
-pub fn line_bodies(text: &str) -> Vec<String> {
-    pieces(text, &str::to_owned)
-}
-
-/// `text` as the bodies of PRIVMSGs of a line each, for a server without multiline
-/// messages: each line on its own, cut where it's too long for one.
-fn pieces(text: &str, body: &dyn Fn(&str) -> String) -> Vec<String> {
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        // Room for an action's framing.
-        .flat_map(|line| split_for_line(line, MAX_TEXT_BYTES - 10))
-        .map(|piece| body(&piece))
-        .collect()
 }
 
 #[cfg(test)]

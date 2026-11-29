@@ -30,6 +30,7 @@ crates/zirc-proto
 crates/zirc-link
 crates/zirc-line
 crates/zirc-irc
+crates/zirc-rules
 crates/zirc-chat
 crates/zirc-core
 crates/zirc-theme

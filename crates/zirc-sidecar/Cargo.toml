@@ -33,9 +33,11 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
-zirc-chat.workspace = true
 zirc-irc.workspace = true
 zirc-proto.workspace = true
+# The apps' rules (what's pushed, names, a few words). Not zirc-chat, which has them as its
+# own: its every change would rebuild and deploy the controller, which runs this.
+zirc-rules.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

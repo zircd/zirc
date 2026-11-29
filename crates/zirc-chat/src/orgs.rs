@@ -244,16 +244,7 @@ pub fn org_dot(state: OrgState, unread: Unread) -> bool {
     state != OrgState::AccessEnded && unread.mentions == 0 && unread.unread > 0
 }
 
-/// What the composer says while empty, in the conversation shown as `short`: `Message #api`,
-/// and with several organisations the one it goes to, `Message #api in Zirc`, so nothing is
-/// said in the wrong one.
-#[must_use]
-pub fn composer_placeholder(short: &str, org: Option<&str>) -> String {
-    match org {
-        Some(org) => format!("Message {short} in {org}"),
-        None => format!("Message {short}"),
-    }
-}
+pub use zirc_rules::words::composer_placeholder;
 
 impl Chat {
     /// The organisation's badge on a rail, a switcher or the app's icon, as every app counts

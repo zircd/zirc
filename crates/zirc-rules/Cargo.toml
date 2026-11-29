@@ -1,0 +1,17 @@
+[package]
+name = "zirc-rules"
+description = "What Zirc's apps and an office's server decide the same way: names, how a line is read, how much a conversation notifies, and what reaches a phone. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+ts-rs.workspace = true
+zirc-line.workspace = true
+zirc-proto.workspace = true

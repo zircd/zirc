@@ -90,32 +90,7 @@ pub fn agent_avatar(entry: &Entry) -> Option<Avatar> {
     })
 }
 
-/// What [`Chat::owner_name`] calls us, the person the app is for: `your agent`.
-pub const YOU: &str = "you";
-
-/// Whose something is, from its owner's name ([`Chat::owner_name`]): `your` for us, else
-/// `Ada's`. Every `… agent` and `… agents` says it this way.
-#[must_use]
-pub fn possessive(owner: &str) -> String {
-    if owner == YOU {
-        "your".to_owned()
-    } else {
-        zirc_proto::possessive(owner)
-    }
-}
-
-/// A machine as people read it after its owner, the one place it's composed: `Henrik's mbp`,
-/// `your mbp`. `owner` is the owner's nick, `name` how they show ([`Chat::owner_name`]), and
-/// `machine` the machine's nick, whose `<owner>-` the owner's name already says.
-#[must_use]
-pub fn machine_words(owner: &str, name: &str, machine: &str) -> String {
-    let short = machine
-        .strip_prefix(owner)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .filter(|rest| !rest.is_empty())
-        .unwrap_or(machine);
-    format!("{} {short}", possessive(name))
-}
+pub use zirc_rules::words::{YOU, machine_words, possessive};
 
 /// A session's name line, the one place it's composed, session first (the user's choice): a
 /// session as its name, `analytics`, with whose it is after it, muted, its tool by name

@@ -4314,6 +4314,7 @@ dependencies = [
  "ts-rs",
  "zirc-line",
  "zirc-proto",
+ "zirc-rules",
 ]
 
 [[package]]
@@ -4425,6 +4426,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zirc-rules"
+version = "0.1.74"
+dependencies = [
+ "serde",
+ "ts-rs",
+ "zirc-line",
+ "zirc-proto",
+]
+
+[[package]]
 name = "zirc-server"
 version = "0.1.74"
 dependencies = [
@@ -4482,9 +4493,9 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "zirc-chat",
  "zirc-irc",
  "zirc-proto",
+ "zirc-rules",
  "zirc-test-ergo",
  "zirc-test-irc",
 ]

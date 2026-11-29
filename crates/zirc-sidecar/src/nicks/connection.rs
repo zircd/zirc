@@ -24,7 +24,7 @@ pub enum Heard {
     /// `nick` heard `line`, live and whole.
     Live { nick: String, line: Line },
     /// The nick joined the organisation's channel and asked its machines what they hold
-    /// ([`zirc_chat::presence::ask`]), which they answer by saying their lease events again.
+    /// ([`zirc_rules::ask::ask`]), which they answer by saying their lease events again.
     /// Its joining alone may not tell them: a nick back on the server after a restart, its
     /// old connection not yet gone, joins nothing anew (25 Nov 2026).
     Asked,
@@ -82,7 +82,7 @@ pub async fn run(
                         line = incoming.recv() => {
                             let Some(line) = line else { break };
                             if joined_org(&line, &nick) {
-                                let ask = zirc_chat::presence::ask(zirc_proto::ORG_CHANNEL);
+                                let ask = zirc_rules::ask::ask(zirc_proto::ORG_CHANNEL);
                                 if client.send(ask).is_ok() {
                                     let _ = heard.send(Heard::Asked);
                                 }
@@ -184,8 +184,7 @@ mod tests {
         let running = tokio::spawn(run(config, vec![channel.to_owned()], doing, hear));
         // The machines hear the ask, as zircd takes it ("TAGMSG" with the presence ask)…
         let asked = |l: &Line| {
-            zirc_chat::presence::asks(l)
-                && l.source.as_deref().is_some_and(|s| s.starts_with("bot!"))
+            zirc_rules::ask::asks(l) && l.source.as_deref().is_some_and(|s| s.starts_with("bot!"))
         };
         zirc_test_irc::next_matching(&mut machine_hears, asked).await;
         // …and the roles hear that it asked.

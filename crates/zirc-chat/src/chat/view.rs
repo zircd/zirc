@@ -11,8 +11,8 @@ use zirc_proto::card::{Card, State};
 use zirc_proto::decision::Decision;
 use zirc_proto::{Event, File, Message};
 
-use super::body::strip_formatting;
 use super::conversation::{Conversation, Entry, EntryKind, fold};
+use super::strip_formatting;
 
 /// What marks a zirc event, in every app.
 pub const EVENT_MARK: &str = "◆";

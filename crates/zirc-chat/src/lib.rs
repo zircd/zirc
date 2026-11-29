@@ -14,7 +14,7 @@ pub mod connection;
 pub mod emoji;
 pub mod keys;
 pub mod link_ask;
-pub mod names;
+pub use zirc_rules::names;
 pub mod orgs;
 pub mod presence;
 pub mod sealed;

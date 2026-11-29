@@ -129,6 +129,24 @@ pub fn scope_of(channel: &str, repo: Option<&str>) -> String {
     }
 }
 
+/// `name` as IRC compares it: ASCII without case.
+#[must_use]
+pub fn fold(name: &str) -> String {
+    name.to_ascii_lowercase()
+}
+
+/// What every group's name starts with.
+pub const GROUP_PREFIX: &str = "#dm-";
+
+/// Whether the channel called `name` is a group direct message.
+#[must_use]
+pub fn is_group(name: &str) -> bool {
+    zirc_proto::names::is_channel(name)
+        && name
+            .get(..GROUP_PREFIX.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(GROUP_PREFIX))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
