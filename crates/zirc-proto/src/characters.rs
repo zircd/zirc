@@ -173,15 +173,35 @@ pub fn of_coworkers<'a>(
     all
 }
 
-/// The characters as TypeScript, for the web apps' generated files: `COWORKER_CHARACTERS`.
+/// Where zirc.dev serves the characters' stills, as `<id>-bust-<side>.png` (128 and 256) and
+/// `<id>-full-<width>.png` (256 and 512), and where both web apps load them from, the web chat
+/// embedded in zirc.dev's pages and alone: names that stay from build to build, so a page from
+/// one build still finds them on a server of the next, as it didn't when the web chat bundled
+/// copies named by their build's hashes (29 Nov 2026).
+pub const STILLS_PATH: &str = "/characters";
+
+/// [`STILLS_PATH`]'s still of the character `id`, its bust or its whole figure, `size` pixels
+/// across, as TypeScript for both web apps' generated files: `characterStill`.
+#[must_use]
+pub fn still_typescript() -> String {
+    format!(
+        "function characterStill(id: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/${{id}}-${{kind}}-${{size}}.png`; }}"
+    )
+}
+
+/// The characters as TypeScript, for the web apps' generated files: `COWORKER_CHARACTERS`,
+/// and [`still_typescript`].
 #[must_use]
 pub fn typescript() -> Vec<String> {
-    vec![format!(
-        "const COWORKER_CHARACTERS: readonly {{ id: string; hue: number; shows: string }}[] = [{}];",
-        CHARACTERS
-            .map(|(id, hue, shows)| format!("{{ id: {id:?}, hue: {hue}, shows: {shows:?} }}"))
-            .join(", ")
-    )]
+    vec![
+        format!(
+            "const COWORKER_CHARACTERS: readonly {{ id: string; hue: number; shows: string }}[] = [{}];",
+            CHARACTERS
+                .map(|(id, hue, shows)| format!("{{ id: {id:?}, hue: {hue}, shows: {shows:?} }}"))
+                .join(", ")
+        ),
+        still_typescript(),
+    ]
 }
 
 #[cfg(test)]
@@ -201,6 +221,11 @@ mod tests {
         hues.sort_unstable();
         hues.dedup();
         assert_eq!(hues.len(), DEALT);
+    }
+
+    #[test]
+    fn a_still_is_at_a_name_zirc_dev_serves() {
+        assert!(still_typescript().contains("`/characters/${id}-${kind}-${size}.png`"));
     }
 
     #[test]
