@@ -113,7 +113,7 @@ impl Chat {
                             match &message.event {
                                 // A status line is said for it, by `zirc intend` and its
                                 // landing: its task is its title already.
-                                Event::Text { body } if !status_line(body) => {
+                                Event::Text { body } if !zirc_proto::is_status(body) => {
                                     Some((entry.time, body))
                                 }
                                 _ => None,
@@ -136,14 +136,6 @@ impl Chat {
             .filter_map(|name| self.preview(name))
             .max_by_key(|preview| preview.at)
     }
-}
-
-/// Whether `body` is a session's status line, `taking: …`, `done: …`, `dropped: …`
-/// ([`zirc_proto::STATUS`]).
-fn status_line(body: &str) -> bool {
-    zirc_proto::STATUS
-        .iter()
-        .any(|label| zirc_proto::says(body, label))
 }
 
 /// The files `entries` end with, from the last one's sender, as a preview counts them:

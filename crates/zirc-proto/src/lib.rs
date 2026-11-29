@@ -891,6 +891,13 @@ pub const DROPPED: &str = "dropped:";
 /// The labels that start a session's status line: [`TAKING`], [`DONE`], [`DROPPED`].
 pub const STATUS: [&str; 3] = [TAKING, DONE, DROPPED];
 
+/// Whether `text` is a session's status line, which is for every session: one starting
+/// [`STATUS`], `taking: …`, `done: …`, `dropped: …`.
+#[must_use]
+pub fn is_status(text: &str) -> bool {
+    STATUS.iter().any(|label| says(text, label))
+}
+
 /// Whether `text` starts with `label`, after any space, whatever the case.
 #[must_use]
 pub fn says(text: &str, label: &str) -> bool {

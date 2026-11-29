@@ -136,14 +136,7 @@ pub fn resolve(to: &str, known: &[Known]) -> Result<Address, Error> {
     }
 }
 
-/// Whether `text` is a session's status line, which is for every session: one starting
-/// [`zirc_proto::STATUS`].
-#[must_use]
-pub fn is_status(text: &str) -> bool {
-    zirc_proto::STATUS
-        .iter()
-        .any(|label| zirc_proto::says(text, label))
-}
+pub use zirc_proto::is_status;
 
 /// Whether a post saying `text` is addressed to one agent session among `known`, as
 /// `coordinator: landed it`, and so is a note for it: where to, and what it says without
