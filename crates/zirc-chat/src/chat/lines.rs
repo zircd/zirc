@@ -1369,6 +1369,7 @@ impl<'a> Layout<'a> {
         }
         line.system = Some(system);
         line.commit = parts.commit.map(|card| *card);
+        line.question = self.question(entry);
         line
     }
 
@@ -1664,13 +1665,18 @@ impl<'a> Layout<'a> {
             card_version: landing.card.as_ref().map(|_| version),
             ..self.system(&parts, session, line.id.as_deref())
         });
-        // A request's line is its question, drawn in place of its card.
-        line.question = match &entry.kind {
-            super::EntryKind::Zirc(message) => zirc_proto::request::Request::of(&message.event)
-                .map(|request| self.chat.line_question(&request, entry.time, self.offset)),
-            _ => None,
-        };
+        line.question = self.question(entry);
         line
+    }
+
+    /// A request's line is its question, drawn in place of its card, whichever way it came:
+    /// with a card's data or with the request alone, as a hand-written sender may post it.
+    fn question(&self, entry: &Entry) -> Option<super::LineQuestion> {
+        let super::EntryKind::Zirc(message) = &entry.kind else {
+            return None;
+        };
+        zirc_proto::request::Request::of(&message.event)
+            .map(|request| self.chat.line_question(&request, entry.time, self.offset))
     }
 
     /// A card's buttons, those it shows us, when it has any.

@@ -565,3 +565,27 @@ fn a_request_to_someone_else_has_no_mark_of_ours() {
     // Not ours: either no line here at all, or one with no "Asked you".
     assert!(line.is_none_or(|line| line.asked.is_none()));
 }
+
+#[test]
+fn a_request_posted_without_its_card_is_still_its_question() {
+    // As a hand-written sender may post one: the request alone, no card's data.
+    let mut scene = in_decisions();
+    let bare = ask("me-mbp/9", "cc-9", "Merge the release branch?");
+    let message = Message::new(
+        &bare.session,
+        Event::Custom {
+            kind: zirc_proto::request::KIND.to_owned(),
+            data: serde_json::json!({ "request": bare }),
+            text: "Merge the release branch?".to_owned(),
+        },
+    );
+    scene.hears(&[&format!(
+        "@msgid=r9 :{} PRIVMSG {} :{}",
+        source("me-mbp"),
+        zirc_proto::request::CHANNEL,
+        zirc_proto::encode_up_to(&message, 4096).unwrap()
+    )]);
+    let line = question_line(&scene);
+    assert_eq!(line.question, "Merge the release branch?");
+    assert!(line.asked.is_some());
+}
