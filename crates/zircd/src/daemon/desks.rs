@@ -73,10 +73,7 @@ impl Daemon {
             .context("this machine can't ask its office's server about its coworkers")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
         // A person names a coworker as it's shown ("You're John."): its desk is its nick's.
-        let role = standing
-            .staff
-            .called(role)
-            .map_or(role, |coworker| coworker.name.as_str());
+        let role = desk_named(&standing, role);
         if let Some(held) = self.role_of(session)
             && held != role
         {
@@ -128,15 +125,7 @@ impl Daemon {
             .chain(&lease.waiting)
             .find(|holder| !(holder.mine && holder.session == session))
         {
-            bail!(
-                "{}/{} is the {role}: ask it with {} ask --to {}/{} \"…\", or wait until it \
-                 leaves the role",
-                holder.nick,
-                holder.session,
-                zirc_proto::PROGRAM,
-                holder.nick,
-                holder.session
-            );
+            bail!("{}", self.desk_taken_words(holder, role));
         }
         if let (true, Some(repo)) = (unset, repo) {
             definition = server.sit(role, repo).await.map_err(anyhow::Error::msg)?;
@@ -166,6 +155,25 @@ impl Daemon {
             seat,
             handover,
         })
+    }
+
+    /// Why coworker `role`'s desk can't be taken: `holder` sits there. A session here whose
+    /// watch has stopped may have quit without leaving, so it's said how to free it.
+    fn desk_taken_words(&self, holder: &leases::Holder, role: &str) -> String {
+        let who = format!("{}/{}", holder.nick, holder.session);
+        let or_free = if holder.mine && !self.watches(&holder.session) {
+            format!(
+                ", or if it has quit, free the desk with {}",
+                desk::free_command(role)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "{who} is the {role}: ask it with {} ask --to {who} \"…\", or wait until it leaves \
+             the role{or_free}",
+            zirc_proto::PROGRAM
+        )
     }
 
     /// Tells the recorder that `session` sat at coworker `desk`'s desk, for onboarding's seat
@@ -243,6 +251,88 @@ impl Daemon {
             self.say_lease(session, event, text);
         }
         Ok(Response::Done)
+    }
+
+    /// [`zirc_core::ipc::Request::RoleFree`]: gives back coworker `role`'s desk, held here by
+    /// a session whose watch has stopped, for `session` to take. A session that quits without
+    /// leaving its desk keeps it while zircd hasn't seen its watch go: one quit on 30 Nov
+    /// 2026 still held the fixer's desk with three hours of its lease to run. A desk whose
+    /// session still watches, or held on another machine, isn't this command's to free.
+    pub(super) async fn role_free(&mut self, role: &str, session: &str) -> Result<Response> {
+        let server = self
+            .content_server()
+            .context("this machine can't ask its office's server about its coworkers")?;
+        let standing = server.roles().await.map_err(anyhow::Error::msg)?;
+        let role = desk_named(&standing, role).to_owned();
+        let me = self.lease_nick()?;
+        let freed = self.free_desk_as(&me, &role, session)?;
+        Ok(Response::RoleFreed {
+            role,
+            session: freed,
+        })
+    }
+
+    /// [`Self::role_free`], as this machine's nick `me`, coworker `role` named by its nick:
+    /// the session it was freed from.
+    fn free_desk_as(&mut self, me: &str, role: &str, session: &str) -> Result<String> {
+        let now = now_ms();
+        let name = desk::lease(role);
+        let lease = self.leases.leases.lease(&name, now, me);
+        let Some(holder) = lease.holders.iter().chain(&lease.waiting).next().cloned() else {
+            bail!(
+                "nobody sits at {role}'s desk: take it with {}",
+                desk::take_command(role)
+            );
+        };
+        let who = format!("{}/{}", holder.nick, holder.session);
+        if !holder.mine {
+            bail!(
+                "{who} sits at {role}'s desk on another machine: only that machine frees it, \
+                 so ask it to leave with {} ask --to {who} \"…\"",
+                zirc_proto::PROGRAM
+            );
+        }
+        if holder.session == session {
+            bail!(
+                "{session} sits at {role}'s desk: leave it with {} desk leave",
+                zirc_proto::PROGRAM
+            );
+        }
+        if self.watches(&holder.session) {
+            bail!(
+                "{who} sits at {role}'s desk and its watch runs: ask it to leave with {} ask \
+                 --to {who} \"…\"",
+                zirc_proto::PROGRAM
+            );
+        }
+        let turns: Vec<leases::Turn> = self
+            .leases
+            .leases
+            .mine(me, now)
+            .into_iter()
+            .filter(|turn| turn.want.session == holder.session && turn.want.name == name)
+            .collect();
+        for turn in turns {
+            let event = LeaseEvent::Release {
+                id: turn.want.id,
+                at: now,
+            };
+            self.say_lease(
+                &holder.session,
+                event,
+                desk::left_words(&holder.session, role),
+            );
+        }
+        // Its next watch mustn't sit it down again: the desk was freed from it.
+        self.leases.left_unwatched.remove(&holder.session);
+        Ok(holder.session)
+    }
+
+    /// Whether a watch of `session`'s is open here.
+    fn watches(&self, session: &str) -> bool {
+        self.watchers.iter().any(|watcher| {
+            !watcher.heard.is_closed() && watcher.session.as_deref() == Some(session)
+        })
     }
 
     /// [`zirc_core::ipc::Request::RoleSay`].
@@ -375,6 +465,14 @@ impl Daemon {
     }
 }
 
+/// The desk a person names a coworker by, as it's shown ("You're John."): its nick's.
+fn desk_named<'a>(standing: &'a zirc_proto::roles::Standing, role: &'a str) -> &'a str {
+    standing
+        .staff
+        .called(role)
+        .map_or(role, |coworker| coworker.name.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,6 +568,62 @@ mod tests {
             told(&mut hearing),
             desk::desk_taken_meanwhile_words("cc-1", "fixer", 3, "other/cc-2")
         );
+    }
+
+    /// `daemon`, with `session` here at coworker `role`'s desk.
+    fn sitting(daemon: &mut Daemon, session: &str, role: &str) {
+        daemon.leases.leases.apply(LeaseEvent::Want(Want {
+            id: format!("me-{session}"),
+            name: desk::lease(role),
+            nick: "me".into(),
+            session: session.into(),
+            at: now_ms() - leases::SETTLE - 1,
+            seconds: leases::MAX_SECONDS,
+        }));
+    }
+
+    #[test]
+    fn a_desk_held_here_by_a_session_whose_watch_stopped_is_freed_on_demand() {
+        let home = tempfile::tempdir().unwrap();
+        let mut daemon = daemon(home.path());
+        sitting(&mut daemon, "cc-quit", "fixer");
+        daemon
+            .leases
+            .left_unwatched
+            .insert("cc-quit".into(), "fixer".into());
+
+        let freed = daemon.free_desk_as("me", "fixer", "cc-1").unwrap();
+
+        assert_eq!(freed, "cc-quit");
+        assert!(daemon.roles_held_as("me").is_empty());
+        // Its watch coming back doesn't sit it down again.
+        assert!(!daemon.leases.left_unwatched.contains_key("cc-quit"));
+    }
+
+    #[test]
+    fn a_desk_is_not_freed_from_a_session_still_watching_nor_from_another_machine() {
+        let home = tempfile::tempdir().unwrap();
+        let mut daemon = daemon(home.path());
+        sitting(&mut daemon, "cc-2", "fixer");
+        let _hearing = watching(&mut daemon, "cc-2");
+
+        let refused = daemon.free_desk_as("me", "fixer", "cc-1").unwrap_err();
+        assert!(refused.to_string().contains("its watch runs"), "{refused}");
+        assert_eq!(daemon.roles_held_as("me").len(), 1);
+
+        daemon.leases.leases.apply(LeaseEvent::Want(Want {
+            id: "other-1".into(),
+            name: desk::lease("lisa"),
+            nick: "other".into(),
+            session: "cc-3".into(),
+            at: now_ms() - leases::SETTLE - 1,
+            seconds: leases::MAX_SECONDS,
+        }));
+        let refused = daemon.free_desk_as("me", "lisa", "cc-1").unwrap_err();
+        assert!(refused.to_string().contains("another machine"), "{refused}");
+
+        let refused = daemon.free_desk_as("me", "oncall", "cc-1").unwrap_err();
+        assert!(refused.to_string().contains("nobody sits"), "{refused}");
     }
 
     fn told_nothing(hearing: &mut mpsc::Receiver<Response>) -> bool {

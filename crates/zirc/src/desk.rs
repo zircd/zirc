@@ -37,6 +37,18 @@ pub(crate) enum DeskCommand {
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
+    /// Free a coworker's desk from a session on this machine whose watch has stopped.
+    ///
+    /// For a session that quit without leaving the desk, which keeps it while zircd hasn't
+    /// seen its watch go. Refused while that session's watch runs (ask it to leave) or when
+    /// a session on another machine sits there. Then take it with `zirc desk take`.
+    Free {
+        /// The coworker, by its name (John) or its nick (john).
+        role: String,
+        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        #[arg(long, env = "ZIRC_SESSION")]
+        session: Option<String>,
+    },
     /// Say something as the coworker at whose desk you sit, to someone or in #agents.
     ///
     /// With --about, it's what you did about what woke you, in one line, which people read
@@ -133,6 +145,21 @@ pub(crate) async fn desk(
                 return Err(unexpected());
             };
             Ok(writeln!(out, "left the desk")?)
+        }
+        DeskCommand::Free { role, session } => {
+            let request = Request::RoleFree {
+                role,
+                session: session_or_user(session),
+            };
+            let Response::RoleFreed { role, session } = ask(socket, request).await? else {
+                return Err(unexpected());
+            };
+            writeln!(out, "freed {role}'s desk from {session}")?;
+            Ok(writeln!(
+                out,
+                "  ↳ take it with {}",
+                zirc_proto::desk::take_command(&role)
+            )?)
         }
         DeskCommand::Say {
             to,

@@ -402,6 +402,13 @@ pub fn seat_words(who: &str, role: &str, took: bool) -> String {
     }
 }
 
+/// The command that frees coworker `role`'s desk from a session here whose watch has
+/// stopped, as one that quit without leaving it.
+#[must_use]
+pub fn free_command(role: &str) -> String {
+    format!("{} desk free {role}", crate::PROGRAM)
+}
+
 /// The command that sits a session at coworker `role`'s desk.
 #[must_use]
 pub fn take_command(role: &str) -> String {

@@ -5159,6 +5159,30 @@
           "properties": {
             "op": {
               "type": "string",
+              "const": "role-free"
+            },
+            "role": {
+              "type": "string",
+              "description": "The role, such as `fixer`, or its coworker's shown name."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session freeing it."
+            }
+          },
+          "required": [
+            "op",
+            "role",
+            "session"
+          ],
+          "description": "Free role `role`'s seat from the session here that holds it with its watch stopped,\nfor `session` to take. Refused while that session's watch runs, or where another\nmachine's session holds it. Answered with [`Response::RoleFreed`].",
+          "title": "RoleFreeRequest"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
               "const": "role-say"
             },
             "session": {
@@ -5830,6 +5854,30 @@
           ],
           "description": "The answer to [`Request::RoleTake`]: the role, whose brief its holder is given, and\nhow it stood when taken, its last holder among it.",
           "title": "RoleTakenResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "role-freed"
+            },
+            "role": {
+              "type": "string",
+              "description": "The role."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that held it."
+            }
+          },
+          "required": [
+            "kind",
+            "role",
+            "session"
+          ],
+          "description": "The answer to [`Request::RoleFree`]: the desk freed, and the session it was freed from.",
+          "title": "RoleFreedResponse"
         },
         {
           "$ref": "#/$defs/Standing",

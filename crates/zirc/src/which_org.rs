@@ -45,6 +45,7 @@ const ACTS: &[(&str, Acts)] = &[
     ("playbook", Acts::Repo),
     ("desk take", Acts::Repo),
     ("desk leave", Acts::Repo),
+    ("desk free", Acts::Repo),
     ("desk say", Acts::Repo),
     ("desk last", Acts::Repo),
     ("note", Acts::One),

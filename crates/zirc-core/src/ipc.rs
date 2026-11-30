@@ -610,6 +610,15 @@ pub enum Request {
         /// The session.
         session: String,
     },
+    /// Free role `role`'s seat from the session here that holds it with its watch stopped,
+    /// for `session` to take. Refused while that session's watch runs, or where another
+    /// machine's session holds it. Answered with [`Response::RoleFreed`].
+    RoleFree {
+        /// The role, such as `fixer`, or its coworker's shown name.
+        role: String,
+        /// The session freeing it.
+        session: String,
+    },
     /// Say `text` as the role `session` holds: to `to` directly, answering `reply_to`, or
     /// without `to` in the agents' room. Answered with [`Response::Done`].
     RoleSay {
@@ -814,6 +823,13 @@ pub enum Response {
         /// couldn't say.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         handover: Option<zirc_proto::desk::Handover>,
+    },
+    /// The answer to [`Request::RoleFree`]: the desk freed, and the session it was freed from.
+    RoleFreed {
+        /// The role.
+        role: String,
+        /// The session that held it.
+        session: String,
     },
     /// The answer to [`Request::RoleStanding`].
     RoleStanding(zirc_proto::roles::Standing),

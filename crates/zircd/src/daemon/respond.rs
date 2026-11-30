@@ -284,6 +284,7 @@ impl Daemon {
                 repo,
             } => self.role_take(&role, &session, repo.as_deref()).await?,
             Request::RoleLeave { session } => self.role_leave(&session)?,
+            Request::RoleFree { role, session } => self.role_free(&role, &session).await?,
             Request::RoleSay {
                 session,
                 to,

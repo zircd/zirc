@@ -309,6 +309,7 @@ role's seat, the `role:<name>` lease):
 zirc desk take John --session cc-1a2b3c      # prints its job and what wakes it
 zirc coworkers                               # who sits at each desk, or that it's empty
 zirc desk leave --session cc-1a2b3c
+zirc desk free John --session cc-1a2b3c      # from a session here that quit without leaving
 ```
 
 Work reaches a coworker as a report: its kind (`warning`, `flaky` or `container`) and a key
