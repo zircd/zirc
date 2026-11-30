@@ -974,12 +974,14 @@ impl Chat {
     fn doing_words(&self, machine: &str, session: &str, now: DateTime<Utc>) -> Option<String> {
         let doing = self.doing_now(machine, session, now);
         if doing.active {
-            return Some(doing.task.unwrap_or_else(|| {
+            let said = doing.task.unwrap_or_else(|| {
                 doing
                     .lead
                     .split_once(' ')
                     .map_or(doing.lead.clone(), |(_, words)| words.to_owned())
-            }));
+            });
+            // One line, a badge's strip: zircd's own intent said short.
+            return zirc_proto::short_intent(&said).or(Some(said));
         }
         None
     }
@@ -1191,8 +1193,8 @@ impl Chat {
         };
         CoworkerCard {
             row,
-            menu: (!unheard && desk != DeskState::Empty)
-                .then(|| super::stepping_in::menu_label(&name)),
+            // Every heard coworker has its menu, an empty desk's too: Message, Edit, Remove.
+            menu: (!unheard).then(|| super::stepping_in::menu_label(&name)),
             seat: (!unheard && desk == DeskState::Empty).then(|| SEAT.to_owned()),
             nick: fold(nick),
             name,
@@ -1337,7 +1339,11 @@ impl Chat {
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
             .or_else(|| self.paused_words(nick, session))
-            .or_else(|| said.as_ref().map(|(_, words)| words.clone()));
+            .or_else(|| {
+                said.as_ref().map(|(_, words)| {
+                    zirc_proto::short_intent(words).unwrap_or_else(|| words.clone())
+                })
+            });
         let tool = self.session_tools.get(session);
         let avatar = super::Avatar::Agent {
             tool: tool.cloned(),
@@ -1603,7 +1609,8 @@ impl Chat {
     }
 
     /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
-    /// everyone joins; before the person has, those in any room they're in, once each.
+    /// everyone joins; before the person has, those in any room they're in, once each. Their
+    /// machines are theirs, not people; nor are coworkers, apps or zirc's own integrations.
     fn office_people(&self) -> Vec<OfficePerson> {
         let in_agents = self
             .conversation(zirc_proto::AGENTS_CHANNEL)
@@ -1626,7 +1633,15 @@ impl Chat {
                 let people = self
                     .people(room)
                     .into_iter()
-                    .filter(|p| p.app.is_none() && !self.is_role(&p.nick))
+                    // Never zirc's own integrations (CI, alerts): they say things, they
+                    // aren't people (the design review of 30 Nov 2026).
+                    .filter(|p| {
+                        p.app.is_none()
+                            && !self.is_role(&p.nick)
+                            && !zirc_proto::names::RESERVED_INTEGRATION_NICKS
+                                .iter()
+                                .any(|own| own.eq_ignore_ascii_case(&p.nick))
+                    })
                     .collect();
                 super::people::rows(
                     people,

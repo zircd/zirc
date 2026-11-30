@@ -23,6 +23,12 @@ pub fn menu_label(name: &str) -> String {
 /// Under Message: when the message reaches it.
 pub const MESSAGE_UNDER: &str = "It hears it on its watch, between steps";
 
+/// Under Edit, on a coworker's menu.
+pub const EDIT_UNDER: &str = "Its name, character and job, on zirc.dev";
+
+/// Under Remove…, on a coworker's menu.
+pub const REMOVE_UNDER: &str = "Takes it off the staff, on zirc.dev";
+
 /// The menu's Pause.
 pub const PAUSE: &str = "Pause";
 
@@ -38,12 +44,6 @@ pub const RESUME: &str = "Resume";
 /// Under Resume.
 pub const RESUME_UNDER: &str = "Carries on where it stopped";
 
-/// The menu's Open.
-pub const OPEN: &str = "Open the conversation";
-
-/// Under Open.
-pub const OPEN_UNDER: &str = "What it's said and done today";
-
 /// What an item of a [`DeskMenu`] does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -54,8 +54,14 @@ pub enum DeskAction {
     Pause,
     /// Resumes it.
     Resume,
-    /// Opens [`DeskMenuItem::opens`].
-    Open,
+    /// Copies [`DeskMenuItem::copies`]: a hot desk's session id.
+    Copy,
+    /// Opens the coworker [`DeskMenuItem::opens`] names where its name, character and job are
+    /// changed: zirc.dev's.
+    Edit,
+    /// Opens where the coworker [`DeskMenuItem::opens`] names is taken off the staff:
+    /// zirc.dev's.
+    Remove,
 }
 
 /// An item of a [`DeskMenu`]: its words, the line under them, and whether it can be pressed.
@@ -71,9 +77,15 @@ pub struct DeskMenuItem {
     pub under: String,
     /// Whether it can be pressed: Pause isn't while no watch is open.
     pub enabled: bool,
-    /// The conversation Message and Open open: the coworker's own for Message, the
-    /// session's for Open.
+    /// The conversation Message opens, the coworker's own; the coworker Edit and Remove are
+    /// for, by nick.
     pub opens: Option<String>,
+    /// What Copy copies: the session's id, `cc-1a2b3c`.
+    pub copies: Option<String>,
+    /// Its words' colour, by zirc-theme's name, where it isn't the ink: `warning` for Pause,
+    /// which stops work, `error` for Remove…. Every app reads it, rather than deciding by the
+    /// action (the DRY review of 30 Nov 2026).
+    pub tone: Option<String>,
 }
 
 /// The menu a working row's ⋯ opens ([`Chat::desk_menu`]), as a sheet: the row's face, name
@@ -100,11 +112,10 @@ pub struct DeskMenu {
     pub items: Vec<DeskMenuItem>,
 }
 
-/// The session a row stands for: its machine and id, and the coworker it sits as, if any.
+/// The session a row stands for: its machine and id.
 pub(super) struct Seated {
     pub(super) machine: String,
     pub(super) session: String,
-    coworker: Option<String>,
     /// Its tool, as its desk's seat says it.
     tool: Option<String>,
 }
@@ -119,14 +130,12 @@ impl Chat {
                 machine: holder.machine,
                 tool: holder.session.tool,
                 session: holder.session.session,
-                coworker: Some(fold(key)),
             });
         }
         let (machine, session) = conversation::agent(key)?;
         Some(Seated {
             machine: machine.to_owned(),
             session: session.to_owned(),
-            coworker: None,
             tool: None,
         })
     }
@@ -158,97 +167,145 @@ impl Chat {
             .is_some_and(|owner| owner.eq_ignore_ascii_case(self.me()))
     }
 
-    /// The menu the working row `key` opens with its ⋯: a coworker at its desk, by nick, or
-    /// a hot desk, by conversation. `None` for an empty desk or no such row.
+    /// The menu row `key` opens with its ⋯: a coworker's, by nick, at its desk or not, or a hot
+    /// desk's, by conversation. `None` for no such row. Each thing once (the design review of
+    /// 30 Nov 2026, and the user's choice that day: the same menus in every app): a row opens
+    /// its conversation itself, so a hot desk's menu is Pause or Resume and its id to copy, and a
+    /// coworker's Message, Pause or Resume while a session of the person's sits there, then Edit
+    /// and Remove, which zirc.dev does.
     #[must_use]
     pub fn desk_menu(&self, key: &str) -> Option<DeskMenu> {
-        let seated = self.seated(key)?;
-        let Seated {
-            machine,
-            session,
-            coworker,
-            tool,
-        } = &seated;
-        let conversation = agent_channel(machine, session);
-        let office = self.office(chrono::FixedOffset::east_opt(0)?);
-        let (face, name, under, doing, desk) = if let Some(nick) = coworker {
-            let card = office.coworkers.iter().find(|card| card.nick == *nick)?;
-            let whose = self.whose_session(machine, session, tool.as_deref());
-            let under = [card.job.clone(), Some(whose)]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" · ");
-            (
-                card.face.clone(),
-                card.name.clone(),
-                under,
-                card.state.clone(),
-                card.desk,
-            )
-        } else {
-            let desk = office
-                .hot_desks
-                .iter()
-                .chain(&office.hot_desks_folded)
-                .find(|desk| desk.conversation == conversation)?;
-            let paused = self.paused(machine, session);
-            let state = match (paused, desk.online) {
-                (true, _) => DeskState::Paused,
-                (false, true) => DeskState::Working,
-                (false, false) => DeskState::Idle,
-            };
-            (
-                desk.face.clone(),
-                desk.name.clone(),
-                desk.whose.clone(),
-                desk.doing.clone().unwrap_or_default(),
-                state,
-            )
-        };
-        let mut items = vec![DeskMenuItem {
-            action: DeskAction::Message,
-            title: format!("Message {name}"),
-            under: MESSAGE_UNDER.to_owned(),
-            enabled: true,
-            opens: Some(coworker.clone().unwrap_or_else(|| conversation.clone())),
-        }];
-        if self.ours_to_pause(machine) {
-            let watching = self.listening(machine, session) == Some(Listening::Online);
-            items.push(if self.paused(machine, session) {
-                DeskMenuItem {
-                    action: DeskAction::Resume,
-                    title: RESUME.to_owned(),
-                    under: RESUME_UNDER.to_owned(),
-                    enabled: true,
-                    opens: None,
-                }
-            } else {
-                DeskMenuItem {
-                    action: DeskAction::Pause,
-                    title: PAUSE.to_owned(),
-                    under: if watching { PAUSE_UNDER } else { NOT_WATCHING }.to_owned(),
-                    enabled: watching,
-                    opens: None,
-                }
-            });
+        if self.coworker_nicks().contains(&fold(key)) {
+            return self.coworker_menu(key);
         }
-        items.push(DeskMenuItem {
-            action: DeskAction::Open,
-            title: OPEN.to_owned(),
-            under: OPEN_UNDER.to_owned(),
-            enabled: true,
-            opens: Some(conversation),
-        });
+        let Seated {
+            machine, session, ..
+        } = self.seated(key)?;
+        let conversation = agent_channel(&machine, &session);
+        let office = self.office(chrono::FixedOffset::east_opt(0)?);
+        let desk = office
+            .hot_desks
+            .iter()
+            .chain(&office.hot_desks_folded)
+            .find(|desk| desk.conversation == conversation)?;
+        let state = match (self.paused(&machine, &session), desk.online) {
+            (true, _) => DeskState::Paused,
+            (false, true) => DeskState::Working,
+            (false, false) => DeskState::Idle,
+        };
+        let items = self
+            .pause_item(&machine, &session)
+            .into_iter()
+            .chain([DeskMenuItem {
+                action: DeskAction::Copy,
+                title: super::COPY_SESSION_ID.to_owned(),
+                under: session.clone(),
+                enabled: true,
+                opens: None,
+                copies: Some(session.clone()),
+                tone: None,
+            }])
+            .collect();
         Some(DeskMenu {
             key: key.to_owned(),
-            face,
-            name,
-            under,
-            doing,
-            tone: desk.tone().to_owned(),
-            desk,
+            face: desk.face.clone(),
+            name: desk.name.clone(),
+            under: desk.whose.clone(),
+            doing: desk.doing.clone().unwrap_or_default(),
+            tone: state.tone().to_owned(),
+            desk: state,
             items,
+        })
+    }
+
+    /// Coworker `nick`'s menu ([`Chat::desk_menu`]).
+    fn coworker_menu(&self, nick: &str) -> Option<DeskMenu> {
+        let office = self.office(chrono::FixedOffset::east_opt(0)?);
+        let card = office
+            .coworkers
+            .iter()
+            .find(|card| card.nick == fold(nick))?;
+        let seated = self.seated(nick);
+        let whose = seated
+            .as_ref()
+            .map(|s| self.whose_session(&s.machine, &s.session, s.tool.as_deref()));
+        let under = [card.job.clone(), whose]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let zirc_dev = |action, title: String, under: &str| DeskMenuItem {
+            action,
+            title,
+            under: under.to_owned(),
+            enabled: true,
+            opens: Some(card.nick.clone()),
+            copies: None,
+            tone: (action == DeskAction::Remove).then(|| "error".to_owned()),
+        };
+        let items = [DeskMenuItem {
+            action: DeskAction::Message,
+            title: format!("Message {}", card.name),
+            under: MESSAGE_UNDER.to_owned(),
+            enabled: true,
+            opens: Some(card.nick.clone()),
+            copies: None,
+            tone: None,
+        }]
+        .into_iter()
+        .chain(
+            seated
+                .as_ref()
+                .and_then(|s| self.pause_item(&s.machine, &s.session)),
+        )
+        .chain([
+            zirc_dev(DeskAction::Edit, super::office::EDIT.to_owned(), EDIT_UNDER),
+            zirc_dev(
+                DeskAction::Remove,
+                format!("{}…", super::office::REMOVE),
+                REMOVE_UNDER,
+            ),
+        ])
+        .collect();
+        Some(DeskMenu {
+            key: card.nick.clone(),
+            face: card.face.clone(),
+            name: card.name.clone(),
+            under,
+            doing: card.state.clone(),
+            tone: card.desk.tone().to_owned(),
+            desk: card.desk,
+            items,
+        })
+    }
+
+    /// Pause, or Resume while paused, for the session `session` on `machine`, where it's the
+    /// person's own to pause; greyed while no watch of its is open to hear it.
+    fn pause_item(&self, machine: &str, session: &str) -> Option<DeskMenuItem> {
+        if !self.ours_to_pause(machine) {
+            return None;
+        }
+        let watching = self.listening(machine, session) == Some(Listening::Online);
+        Some(if self.paused(machine, session) {
+            DeskMenuItem {
+                action: DeskAction::Resume,
+                title: RESUME.to_owned(),
+                under: RESUME_UNDER.to_owned(),
+                enabled: true,
+                opens: None,
+                copies: None,
+                tone: None,
+            }
+        } else {
+            DeskMenuItem {
+                action: DeskAction::Pause,
+                title: PAUSE.to_owned(),
+                under: if watching { PAUSE_UNDER } else { NOT_WATCHING }.to_owned(),
+                enabled: watching,
+                opens: None,
+                copies: None,
+                tone: Some("warning".to_owned()),
+            }
         })
     }
 

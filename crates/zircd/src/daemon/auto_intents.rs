@@ -169,20 +169,12 @@ fn auto_intent(
     now: u64,
     lasts: u64,
 ) -> Event {
-    const SHOWN: usize = 3;
     let files: Vec<&str> = files
         .iter()
         .filter(|path| !zirc_core::hunks::is_lockfile(path))
         .map(String::as_str)
         .collect();
-    let what = match files.len() {
-        0 => "files here".to_owned(),
-        _ => zirc_proto::some_of(&files, SHOWN, ", "),
-    };
-    let summary = match branch {
-        Some(branch) => format!("changing {what} on {branch} (said by zircd)"),
-        None => format!("changing {what} (said by zircd)"),
-    };
+    let summary = zirc_proto::auto_intent(&files, branch);
     Event::Intent {
         summary,
         paths: dirs,

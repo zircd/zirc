@@ -1187,7 +1187,7 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
 }
 
 #[test]
-fn an_empty_desks_row_offers_seat_where_a_working_one_has_its_menu() {
+fn an_empty_desks_row_offers_seat_and_every_coworker_has_its_menu() {
     let office = office().office(utc());
     let julien = office
         .coworkers
@@ -1195,7 +1195,8 @@ fn an_empty_desks_row_offers_seat_where_a_working_one_has_its_menu() {
         .find(|c| c.nick == "julien")
         .unwrap();
     assert_eq!(julien.seat.as_deref(), Some("Seat"));
-    assert!(julien.menu.is_none());
+    // An empty desk's menu too: Message, Edit, Remove (the user's choice, 30 Nov 2026).
+    assert!(julien.menu.is_some());
     let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
     assert!(john.seat.is_none() && john.menu.is_some());
     // Nothing's on anything yet.
@@ -1347,9 +1348,11 @@ fn the_office_lists_its_people_first_you_first_with_how_many_sessions_each_has()
         ":henrik-mbp!u@machine/henrik JOIN #agents",
         ":andre!u@h JOIN #agents",
         ":andre!u@h AWAY :lunch",
+        ":zirc-ci!u@h JOIN #agents",
     ]);
     let office = scene.office(utc());
     assert_eq!(office.people_heading, "People");
+    // CI says things in the office's room; it isn't one of its people.
     let people: Vec<(&str, Option<&str>, bool)> = office
         .people
         .iter()

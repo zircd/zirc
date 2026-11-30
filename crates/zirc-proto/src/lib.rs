@@ -469,6 +469,61 @@ pub fn push_line(branch: &str, head: &str, forced: bool, subjects: &[String]) ->
     format!("{lead}: {}", some_of(subjects, PUSH_LINE_SUBJECTS, "; "))
 }
 
+/// What ends an intent zircd says for a session from what it sees it change, where the session
+/// said none: `changing a.rs, b.rs on main (said by zircd)`.
+pub const BY_ZIRCD: &str = " (said by zircd)";
+
+/// The intent zircd says for a session changing `files` on `branch`, where the session said
+/// none ([`BY_ZIRCD`]): `changing a.rs, b.rs, c.rs and 2 more on main (said by zircd)`.
+#[must_use]
+pub fn auto_intent(files: &[&str], branch: Option<&str>) -> String {
+    let what = if files.is_empty() {
+        "files here".to_owned()
+    } else {
+        some_of(files, 3, ", ")
+    };
+    match branch {
+        Some(branch) => format!("changing {what} on {branch}{BY_ZIRCD}"),
+        None => format!("changing {what}{BY_ZIRCD}"),
+    }
+}
+
+/// An intent's `summary` in a few words, where a row has one line for it (the design review of
+/// 30 Nov 2026: a badge's strip, a sidebar row): zircd's own ([`auto_intent`]) as its first file
+/// by its name, how many more and the branch, `Changing db.ts and 1 more on oncall-steps`; any
+/// other as said. `None` for an empty one.
+#[must_use]
+pub fn short_intent(summary: &str) -> Option<String> {
+    let summary = summary.trim();
+    let Some(said) = summary
+        .strip_suffix(BY_ZIRCD.trim_start())
+        .map(str::trim_end)
+        .and_then(|said| said.strip_prefix("changing "))
+    else {
+        return (!summary.is_empty()).then(|| summary.to_owned());
+    };
+    let (what, branch) = said
+        .rsplit_once(" on ")
+        .map_or((said, None), |(what, branch)| (what, Some(branch)));
+    let (listed, more) = what
+        .rsplit_once(" and ")
+        .and_then(|(listed, more)| {
+            Some((listed, more.strip_suffix(" more")?.parse::<usize>().ok()?))
+        })
+        .unwrap_or((what, 0));
+    let files: Vec<&str> = listed.split(", ").collect();
+    let first = files[0].rsplit('/').next().unwrap_or(files[0]);
+    let others = files.len() - 1 + more;
+    let what = match others {
+        0 => first.to_owned(),
+        _ => format!("{first} and {others} more"),
+    };
+    Some(match branch {
+        Some(branch) => format!("Changing {what} on {branch}"),
+        None => format!("Changing {what}"),
+    })
+}
+
 /// The first `shown` of `items`, between them `sep`, then how many more there are: `a, b, c
 /// and 4 more`. Every list zirc cuts short says it this way.
 #[must_use]
@@ -1790,6 +1845,36 @@ pub fn from_payload(payload: &str) -> Result<Message, Error> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_intent_zircd_said_is_said_short_with_its_first_file_and_branch() {
+        let said = auto_intent(
+            &["web/src/lib/db.test.ts", "web/src/lib/db.ts"],
+            Some("oncall-steps"),
+        );
+        assert_eq!(
+            said,
+            "changing web/src/lib/db.test.ts, web/src/lib/db.ts on oncall-steps (said by zircd)"
+        );
+        assert_eq!(
+            short_intent(&said).as_deref(),
+            Some("Changing db.test.ts and 1 more on oncall-steps")
+        );
+        let many = auto_intent(&["a/1.rs", "a/2.rs", "a/3.rs", "a/4.rs", "a/5.rs"], None);
+        assert_eq!(
+            short_intent(&many).as_deref(),
+            Some("Changing 1.rs and 4 more")
+        );
+        assert_eq!(
+            short_intent(&auto_intent(&[], Some("main"))).as_deref(),
+            Some("Changing files here on main")
+        );
+        assert_eq!(
+            short_intent("Fix the login page").as_deref(),
+            Some("Fix the login page")
+        );
+        assert_eq!(short_intent("  "), None);
+    }
     #[test]
     fn a_push_is_said_from_one_lead() {
         let subjects = |n: usize| -> Vec<String> { (1..=n).map(|i| format!("S{i}")).collect() };

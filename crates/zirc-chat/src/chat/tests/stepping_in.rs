@@ -54,7 +54,7 @@ fn items(menu: &DeskMenu) -> Vec<(DeskAction, &str, &str, bool, Option<&str>)> {
 }
 
 #[test]
-fn our_own_sessions_row_offers_message_pause_and_open() {
+fn our_own_sessions_row_offers_pause_and_its_id_to_copy() {
     let mut scene = office();
     scene.hears(&[&said("me-mbp", &["cc-9"], &[], &[])]);
     let office = scene.office(utc());
@@ -63,14 +63,8 @@ fn our_own_sessions_row_offers_message_pause_and_open() {
     assert_eq!(menu.name, "cc-9");
     assert_eq!(
         items(&menu),
+        // Each thing once: the row opens the conversation, so no Message or Open here.
         [
-            (
-                DeskAction::Message,
-                "Message cc-9",
-                "It hears it on its watch, between steps",
-                true,
-                Some("me-mbp/cc-9")
-            ),
             (
                 DeskAction::Pause,
                 "Pause",
@@ -78,15 +72,10 @@ fn our_own_sessions_row_offers_message_pause_and_open() {
                 true,
                 None
             ),
-            (
-                DeskAction::Open,
-                "Open the conversation",
-                "What it's said and done today",
-                true,
-                Some("me-mbp/cc-9")
-            ),
+            (DeskAction::Copy, "Copy session id", "cc-9", true, None),
         ]
     );
+    assert_eq!(menu.items[1].copies.as_deref(), Some("cc-9"));
 
     // Pause is one line to its machine, which only its owner's zircd takes.
     let lines: Vec<String> = scene
@@ -113,7 +102,7 @@ fn pause_is_greyed_while_no_watch_is_open() {
     scene.hears(&[&said("me-mbp", &[], &["cc-9"], &[])]);
     let menu = scene.desk_menu("me-mbp/cc-9").unwrap();
     assert_eq!(
-        items(&menu)[1],
+        items(&menu)[0],
         (
             DeskAction::Pause,
             "Pause",
@@ -128,7 +117,8 @@ fn pause_is_greyed_while_no_watch_is_open() {
 fn someone_elses_session_offers_no_pause() {
     let mut scene = office();
     scene.hears(&[&said("henrik-mbp", &["cc-1", "cc-2"], &[], &[])]);
-    // John's desk, where henrik's cc-1 sits: Message reaches John, Open the session.
+    // John's desk, where henrik's cc-1 sits: Message reaches John; nothing to pause; Edit and
+    // Remove open zirc.dev's page for John.
     let john = scene.desk_menu("john").unwrap();
     assert_eq!(
         (john.name.as_str(), john.under.as_str()),
@@ -141,19 +131,34 @@ fn someone_elses_session_offers_no_pause() {
             .collect::<Vec<_>>(),
         [
             (DeskAction::Message, Some("john")),
-            (DeskAction::Open, Some("henrik-mbp/cc-1")),
+            (DeskAction::Edit, Some("john")),
+            (DeskAction::Remove, Some("john"))
         ]
+    );
+    assert_eq!(
+        items(&john)
+            .iter()
+            .map(|(_, title, _, _, _)| *title)
+            .collect::<Vec<_>>(),
+        ["Message John", "Edit", "Remove…"]
     );
     assert!(scene.pause_desk("john", true).is_empty());
     assert!(scene.pause_desk("henrik-mbp/cc-2", true).is_empty());
-    // An empty desk has no menu.
-    assert!(scene.desk_menu("julien").is_none());
+    // An empty desk's menu: Message, Edit, Remove, nothing to pause.
+    let julien = scene.desk_menu("julien").unwrap();
+    assert_eq!(
+        items(&julien)
+            .iter()
+            .map(|(action, _, _, _, _)| *action)
+            .collect::<Vec<_>>(),
+        [DeskAction::Message, DeskAction::Edit, DeskAction::Remove]
+    );
     let office = scene.office(utc());
     assert_eq!(
         office.coworkers[0].menu.as_deref(),
         Some("Step in with John")
     );
-    assert_eq!(office.coworkers[1].menu, None);
+    assert!(office.coworkers[1].menu.is_some());
 }
 
 #[test]
@@ -180,7 +185,7 @@ fn a_paused_sessions_row_says_who_paused_it_and_offers_resume() {
         ("Paused by you", DeskState::Paused)
     );
     assert_eq!(
-        items(&menu)[1],
+        items(&menu)[0],
         (
             DeskAction::Resume,
             "Resume",
