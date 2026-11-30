@@ -135,8 +135,8 @@ pub mod fonts {
     }
 }
 
-/// zirc's macOS app icons on Apple's template, a rounded square filled with the stone's
-/// facets and the braid in the middle, with its shadow, 16 to 1024 px at 1x and 2x: `art/icons/zirc-<variant>.icns`; and the iOS app
+/// zirc's macOS app icons on Apple's template, a rounded square in the tile's blue with the
+/// braid in the middle, with its shadow, 16 to 1024 px at 1x and 2x: `art/icons/zirc-<variant>.icns`; and the iOS app
 /// icon; as bytes, for an app bundle built from the crate.
 pub mod icons {
     /// On the dark ground: the default.
@@ -145,7 +145,7 @@ pub mod icons {
     pub const LIGHT_ICNS: &[u8] = include_bytes!("../art/icons/zirc-light.icns");
     /// In greys, for macOS's tinted icon style.
     pub const TINTED_ICNS: &[u8] = include_bytes!("../art/icons/zirc-tinted.icns");
-    /// The iOS app icon, 1024 px: the stone to every edge with the braid in the middle, as
+    /// The iOS app icon, 1024 px: the tile's blue to every edge with the braid in the middle, as
     /// iOS rounds it itself, and without an alpha channel, as App Store Connect asks:
     /// `art/icons/ios/zirc-1024.png`.
     pub const IOS: &[u8] = include_bytes!("../art/icons/ios/zirc-1024.png");
@@ -327,7 +327,7 @@ pub mod android {
 }
 
 /// How the logo is put together: a hash braided from four strands. Alone, with zirc's name
-/// after it, it is the wordmark; set in a cut stone, it is the mark that app icons and
+/// after it, it is the wordmark; set in a rounded tile, it is the mark that app icons and
 /// favicons show. Both are drawn on a box of [`Logo::BOX`], about its middle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -340,9 +340,9 @@ pub struct Logo {
     pub wordmark_tracking_em: f32,
     /// The braid as the wordmark has it.
     pub braid: Braid,
-    /// The stone, and the braid set in it.
-    pub stone: Stone,
-    /// How much of an app icon's side the stone takes.
+    /// The tile, and the braid set in it.
+    pub tile: Tile,
+    /// How much of an app icon's side the tile takes.
     pub icon_mark_side: f32,
     /// How much of an icon's side the braid takes where it stands alone, in one colour:
     /// Android's themed icon.
@@ -350,7 +350,7 @@ pub struct Logo {
 }
 
 impl Logo {
-    /// The side of the box the braid and the stone are drawn on.
+    /// The side of the box the braid and the tile are drawn on.
     pub const BOX: f32 = 100.0;
 
     /// zirc's logo.
@@ -497,58 +497,53 @@ impl Strands {
     }
 }
 
-/// The stone: a square with its corners cut, in four facets that meet at its middle, lit
-/// from the top left, with a braid set in it.
+/// The tile: a rounded square in one flat colour, with a braid set in it (the user's choice,
+/// 30 Nov 2026, for the eight-sided stone in four shades it replaces). Its colour is the light
+/// theme's `signal`, in dark and light alike, as an app icon on a home screen or a dock doesn't
+/// change with the app's theme: it has no colour of its own here, as the wordmark's braid
+/// hasn't.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct Stone {
+pub struct Tile {
     /// Its side.
     pub side: f32,
-    /// How much of a side each cut corner takes.
-    pub cut: f32,
-    /// Its facets' colours: the top, the left, the right and the bottom.
-    pub facets: ByMode<[Rgb; 4]>,
+    /// Its corners' radius, as a share of its side.
+    pub corner: f32,
     /// The braid set in it.
     pub strands: Strands,
     /// The colour of that braid.
     pub set: Rgb,
 }
 
-impl Stone {
-    /// Its facets as their corners: the top, the left, the right and the bottom.
+impl Tile {
+    /// Its corners' radius.
     #[must_use]
-    pub fn facets(&self) -> [[Point; 5]; 4] {
+    pub fn radius(&self) -> f32 {
+        self.corner * self.side
+    }
+
+    /// Its colour: the light theme's `signal`, whatever the mode.
+    #[must_use]
+    pub fn colour() -> Rgb {
+        Theme::light().signal
+    }
+
+    /// Whether `point`, on the logo's box, is inside it, corners and all.
+    #[must_use]
+    pub fn holds(&self, (x, y): Point) -> bool {
         let middle = Logo::BOX / 2.0;
-        let (lo, hi) = (middle - self.side / 2.0, middle + self.side / 2.0);
-        let (cut, half) = (self.cut, self.cut / 2.0);
-        let centre = (middle, middle);
-        // Where the lines from the middle to the square's corners cross the cuts.
-        let (top_left, top_right) = ((lo + half, lo + half), (hi - half, lo + half));
-        let (bottom_left, bottom_right) = ((lo + half, hi - half), (hi - half, hi - half));
-        [
-            [top_left, (lo + cut, lo), (hi - cut, lo), top_right, centre],
-            [
-                top_left,
-                centre,
-                bottom_left,
-                (lo, hi - cut),
-                (lo, lo + cut),
-            ],
-            [
-                top_right,
-                (hi, lo + cut),
-                (hi, hi - cut),
-                bottom_right,
-                centre,
-            ],
-            [
-                bottom_left,
-                centre,
-                bottom_right,
-                (hi - cut, hi),
-                (lo + cut, hi),
-            ],
-        ]
+        let (lo, hi, r) = (
+            middle - self.side / 2.0,
+            middle + self.side / 2.0,
+            self.radius(),
+        );
+        if !(lo..=hi).contains(&x) || !(lo..=hi).contains(&y) {
+            return false;
+        }
+        // Inside the square: outside a corner's quarter circle only in that corner's box.
+        let cx = x.clamp(lo + r, hi - r);
+        let cy = y.clamp(lo + r, hi - r);
+        (x - cx).powi(2) + (y - cy).powi(2) <= r * r
     }
 }
 
@@ -2117,7 +2112,8 @@ mod tests {
         let logo = Logo::get();
         assert_eq!(logo.wordmark, "zirc");
         assert!((logo.icon_mark_side - 0.7).abs() < f32::EPSILON);
-        assert_eq!(logo.stone.set.hex(), "#FFFFFF");
+        assert_eq!(logo.tile.set.hex(), "#FFFFFF");
+        assert_eq!(Tile::colour(), Theme::light().signal);
     }
 
     /// Beside the name, the wordmark's upper strand across tops out where the name's `z`
@@ -2133,11 +2129,11 @@ mod tests {
     }
 
     /// Both braids are four strands in eight pieces that leave each other room, inside the
-    /// box, and the stone's braid is inside the stone.
+    /// box, and the tile's braid is inside the tile, clear of its rounded corners.
     #[test]
     fn braids_a_hash_that_fits() {
         let logo = Logo::get();
-        for strands in [logo.braid.strands, logo.stone.strands] {
+        for strands in [logo.braid.strands, logo.tile.strands] {
             let pieces = strands.pieces();
             assert_eq!(pieces.iter().filter(|piece| piece.down).count(), 4);
             assert_eq!(pieces.iter().filter(|piece| !piece.down).count(), 4);
@@ -2148,27 +2144,22 @@ mod tests {
             let (left, top, right, bottom) = strands.bounds();
             assert!(left >= 0.0 && top >= 0.0 && right <= Logo::BOX && bottom <= Logo::BOX);
         }
-        let stone = &logo.stone;
-        let (left, top, right, bottom) = stone.strands.bounds();
-        let edge = (Logo::BOX - stone.side) / 2.0 + stone.cut / 2.0;
-        assert!(left > edge && top > edge);
-        assert!(right < Logo::BOX - edge && bottom < Logo::BOX - edge);
-        // The facets tile the stone: together, the square less its four cut corners.
-        let area: f32 = stone
-            .facets()
-            .iter()
-            .map(|facet| {
-                let turned = facet.iter().cycle().skip(1);
-                let twice: f32 = facet
-                    .iter()
-                    .zip(turned)
-                    .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
-                    .sum();
-                twice.abs() / 2.0
-            })
-            .sum();
-        let whole = stone.side * stone.side - 2.0 * stone.cut * stone.cut;
-        assert!((area - whole).abs() < 0.01, "{area} of {whole}");
+        let tile = &logo.tile;
+        // A margin of a strand's width all round, corners and all.
+        let inset = Tile {
+            side: tile.side - 2.0 * tile.strands.stroke,
+            corner: tile.radius() / (tile.side - 2.0 * tile.strands.stroke),
+            ..tile.clone()
+        };
+        for piece in tile.strands.pieces() {
+            for point in piece.points {
+                assert!(inset.holds(point), "{point:?} outside the tile's margin");
+            }
+        }
+        assert!(tile.holds((Logo::BOX / 2.0, Logo::BOX / 2.0)));
+        let middle = Logo::BOX / 2.0;
+        let corner = middle - tile.side / 2.0 + 1.0;
+        assert!(!tile.holds((corner, corner)), "a corner is rounded off");
     }
 
     #[test]
