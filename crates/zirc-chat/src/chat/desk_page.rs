@@ -11,21 +11,17 @@ use serde::Serialize;
 use ts_rs::TS;
 use zirc_proto::{Event, ci};
 
-use super::office::{AboutRow, CameRow, when};
+use super::office::{AboutRow, CameRow, RECENT, when};
 use super::{Chat, EntryKind, HotDesk, fold};
 
-/// What heads a session's branch: its name, its last push and its landing.
+/// What heads a session's branch (its name, its last push and its landing), and labels the name's row.
 pub const BRANCH: &str = "Branch";
-/// The branch's row's label.
-pub const BRANCH_LABEL: &str = "Branch";
 /// Its last push's row's label.
 pub const LAST_PUSH: &str = "Last push";
 /// Its landing's row's label.
 pub const LANDING: &str = "Landing";
 /// What heads the sessions it meets in the same files.
 pub const MEETS: &str = "Meets";
-/// What heads what it did lately.
-pub const RECENT: &str = "Recent";
 /// What copies its session's id, quiet at the actions' end.
 pub const COPY_SESSION_ID: &str = "Copy session id";
 
@@ -190,7 +186,7 @@ impl Chat {
             .as_ref()
             .and_then(|(_, tone)| tone.map(str::to_owned));
         let rows = [
-            branch.map(|branch| row(BRANCH_LABEL, branch)),
+            branch.map(|branch| row(BRANCH, branch)),
             push.map(|push| row(LAST_PUSH, push)),
             landing.map(|(words, _)| row(LANDING, words)),
         ]
