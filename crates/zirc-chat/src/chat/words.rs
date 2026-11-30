@@ -125,6 +125,24 @@ pub const JUMP_TO: &str = "Jump to";
 /// What the quick switcher's empty field says, and what opens it.
 pub const JUMP_TO_PROMPT: &str = "Jump to…";
 
+/// A new office's sidebar (the user's choices, 30 Nov 2026): every section shown from the
+/// first second, each with one line saying what goes in it and how to start. The coworkers'
+/// while there are none.
+pub const COWORKERS_EMPTY: &str = "No coworkers yet. Add one, such as a fixer for a broken build.";
+
+/// Under the person alone among the people.
+pub const PEOPLE_EMPTY: &str = "Invite someone to work here with you.";
+
+/// The rooms' while the office's server isn't up yet, before there are any to list.
+pub const ROOMS_WAITING: &str = "Your rooms open when the server is up.";
+
+/// The hot desks' before the first session sits at one.
+pub const HOT_DESKS_EMPTY: &str =
+    "None yet. A Claude Code or Codex session that runs zirc watch sits here.";
+
+/// Under the office's name while its server is being set up, gone once it's up.
+pub const SETTING_UP: &str = "Setting up your office's server · about a minute";
+
 /// The button that opens a menu of what else can be done, on a message and in a header.
 pub const MORE: &str = "More";
 
@@ -874,6 +892,16 @@ pub struct Words {
     /// What a screen reader says of the tile while another organisation mentions the
     /// person: `Mentions in another organisation`.
     pub mentions_elsewhere: String,
+    /// A new office's sidebar, each section's one line before it has anything in it: [`COWORKERS_EMPTY`].
+    pub coworkers_empty: String,
+    /// [`PEOPLE_EMPTY`].
+    pub people_empty: String,
+    /// [`ROOMS_WAITING`].
+    pub rooms_waiting: String,
+    /// [`HOT_DESKS_EMPTY`].
+    pub hot_desks_empty: String,
+    /// Under the office's name while its server is set up: [`SETTING_UP`].
+    pub setting_up: String,
 }
 
 /// The core's fixed words ([`Words`]).
@@ -1047,5 +1075,10 @@ pub fn words() -> Words {
         stop_using_server: labels::STOP_USING_SERVER.to_owned(),
         switch_organisation: labels::SWITCH_ORGANISATION.to_owned(),
         mentions_elsewhere: labels::MENTIONS_ELSEWHERE.to_owned(),
+        coworkers_empty: COWORKERS_EMPTY.to_owned(),
+        people_empty: PEOPLE_EMPTY.to_owned(),
+        rooms_waiting: ROOMS_WAITING.to_owned(),
+        hot_desks_empty: HOT_DESKS_EMPTY.to_owned(),
+        setting_up: SETTING_UP.to_owned(),
     }
 }
