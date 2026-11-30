@@ -175,6 +175,10 @@ impl Chat {
 
     /// Reactions and client tags on a TAGMSG naming the message they answer.
     pub(super) fn tagmsg(&mut self, line: &Line) -> Vec<Line> {
+        // Our Activity, as the office's server keeps it.
+        if self.activity_said(line) {
+            return Vec::new();
+        }
         // A working set, kept out of history: read as the PRIVMSG it stands for.
         if let Some(privmsg) = crate::presence::as_privmsg(line) {
             return self.message(&privmsg, false);

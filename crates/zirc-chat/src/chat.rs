@@ -149,7 +149,10 @@ use zirc_line::multiline::{self, Batches, Limits};
 use zirc_proto::{Event, Message};
 
 pub use crate::connection::CONNECTING;
-pub use activity::{ActivityKind, ActivityRow, InboxButton, MENTIONED, REACTED, REPLIED, UNREAD};
+pub use activity::{
+    ASKED, ActivityKind, ActivityRow, InboxButton, LANDED, LANDING_CANCELLED, LANDING_FAILED,
+    LANDING_UNDER_WAY, MENTIONED, REACTED, REPLIED, UNREAD, landing_words,
+};
 pub use agent_activity::{
     AGENTS_GLYPH, AGENTS_LABEL, ActivityEntry, AgentHeader, AgentIntro, REMOVE_FROM_MESSAGES,
     ReadOnlyNote, activity_conversation,
@@ -607,6 +610,9 @@ pub struct Chat {
     /// Channels asked for while not connected, to join on connecting, the latest first: a
     /// channel opened offline is joined once back, never dropped.
     offline_joins: Vec<String>,
+    /// Activity as the office's server keeps it, once it's said all of it
+    /// ([`activity::Kept`]).
+    kept_activity: activity::Kept,
     /// The one-time notes our person has seen, in any of their apps, once an app said
     /// ([`Chat::set_notes_seen`]): `None` until then, and no note shows.
     notes_seen: Option<HashSet<zirc_proto::onboarding::Note>>,
@@ -794,6 +800,7 @@ impl Chat {
             targets: HashSet::new(),
             show_on_join: None,
             offline_joins: Vec::new(),
+            kept_activity: activity::Kept::default(),
             notes_seen: None,
             first_shown: false,
             divider: None,

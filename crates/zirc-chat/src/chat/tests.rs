@@ -10,6 +10,7 @@ mod cold_start;
 mod context;
 mod drafts;
 mod finder;
+mod kept_activity;
 mod list_order;
 mod live;
 mod navigate;

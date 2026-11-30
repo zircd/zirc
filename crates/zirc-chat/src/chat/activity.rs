@@ -1,22 +1,30 @@
 //! Activity, as every app lists it: what concerns us, newest first. The phones show it in a
 //! tab of its own, the desktops and web in the header's inbox (the user's choice, 11 Nov
 //! 2026). It lists what was aimed at us and nothing else (the user's choice, 13 Nov 2026):
-//! mentions of us in channels, replies to our messages there, and reactions to what we said
-//! anywhere, each saying what happened in words every app shares. Direct messages aren't
-//! Activity, a reply in one included: the sidebar's own rows and badges say those, as they
-//! say an agent's post or a channel set to notify everything.
+//! a coworker's or session's question to us, answered or not, mentions of us in channels,
+//! CI's included, replies to our messages there, reactions to what we said anywhere, and a
+//! landing of ours failing (30 Nov 2026), each saying what happened in words every app
+//! shares. Direct messages aren't Activity, a reply in one included: the sidebar's own rows
+//! and badges say those, as they say an agent's post or a channel set to notify everything.
+//!
+//! The office's server keeps it for a week (zirc-sidecar's pusher, [`zirc_proto::push`]):
+//! asked for on each connect, it's said whole, then each item as it comes, and how far the
+//! person has seen it, which opening Activity on any app moves to its newest
+//! ([`Chat::see_activity`]). Until the server has said it whole, or from a server that
+//! doesn't keep it, it's made from what the conversations loaded, as it was before.
 
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use serde::Serialize;
 use ts_rs::TS;
+use zirc_proto::push::{self, ActivityItem, ActivityState, PUSHER, Said};
 
 use super::conversation::{Conversation, Entry, EntryKind, Kind};
 use super::describe::notice_text;
 use super::lines::Keys;
 use super::words::ACTIVITY;
-use super::{Chat, LineSpeaker};
+use super::{Chat, Line, LineSpeaker};
 
 /// What a mention's row says it is.
 pub const MENTIONED: &str = "mentioned you";
@@ -24,6 +32,16 @@ pub const MENTIONED: &str = "mentioned you";
 pub const REPLIED: &str = "replied to you";
 /// What a reaction's row says it is, before its emoji: `reacted 👍`.
 pub const REACTED: &str = "reacted";
+/// What a question's row says it is.
+pub const ASKED: &str = "asked you";
+/// What a landing's row says it is, by how it stands ([`landing_words`]).
+pub const LANDING_FAILED: &str = "landing failed";
+/// A landing that landed, CI having named us on it.
+pub const LANDED: &str = "landed";
+/// A landing stopped before it was done.
+pub const LANDING_CANCELLED: &str = "landing cancelled";
+/// A landing still to start or under way, CI having named us on it.
+pub const LANDING_UNDER_WAY: &str = "landing under way";
 /// After a count, on the inbox's button: `3 unread`.
 pub const UNREAD: &str = "unread";
 
@@ -38,6 +56,47 @@ pub enum ActivityKind {
     Reply,
     /// Someone reacted to one of our messages.
     Reaction,
+    /// A coworker or session asked us something, answered or not.
+    Question,
+    /// A landing of ours: one that failed, or one CI named us in.
+    Landing,
+}
+
+impl ActivityKind {
+    /// As the office's server says it.
+    #[must_use]
+    pub const fn of(kind: push::ActivityKind) -> Self {
+        match kind {
+            push::ActivityKind::Mention => Self::Mention,
+            push::ActivityKind::Reply => Self::Reply,
+            push::ActivityKind::Reaction => Self::Reaction,
+            push::ActivityKind::Question => Self::Question,
+            push::ActivityKind::Landing => Self::Landing,
+        }
+    }
+}
+
+/// Activity as the office's server keeps it: its items, newest first, and how far the
+/// person has seen them.
+#[derive(Debug, Default)]
+pub(super) struct Kept {
+    /// What it's said, newest first.
+    items: Vec<ActivityItem>,
+    /// Until when the person has seen it, in milliseconds since the Unix epoch.
+    seen_ms: i64,
+    /// Whether it's said all of it, since this app connected or before: until then,
+    /// Activity is made from the conversations.
+    whole: bool,
+    /// What it's said since it was asked, until it says that's all.
+    asked: Option<Vec<ActivityItem>>,
+}
+
+/// Keeps `item` in `items`, newest first, in place of one with its id.
+fn keep(items: &mut Vec<ActivityItem>, item: ActivityItem) {
+    items.retain(|kept| kept.id != item.id);
+    let at = items.partition_point(|kept| kept.at_ms > item.at_ms);
+    items.insert(at, item);
+    items.truncate(push::ACTIVITY_MOST);
 }
 
 /// One row of Activity, ready to draw and send as it is.
@@ -63,6 +122,13 @@ pub struct ActivityRow {
     pub headline: String,
     /// For a reaction, its emoji.
     pub emoji: Option<String>,
+    /// For a question, its request's id, as Waiting for you has it.
+    pub request: Option<String>,
+    /// How a question or a landing stands, as the office's server said: what the phones'
+    /// tab tells a landing by ([`super::ChangeKind`]), never words.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub state: Option<ActivityState>,
     /// The words: theirs for a mention or a reply, ours for what they reacted to.
     pub text: String,
     /// Those words as a row shows them ([`Chat::shown_text`]): plain, each mention by the
@@ -103,10 +169,79 @@ struct Hit<'a> {
 }
 
 impl Chat {
-    /// Activity, newest first: mentions of us and replies to our messages in channels, and
-    /// reactions to our messages in every conversation we have, never our own.
+    /// The line asking the office's server for all of our Activity, on connecting to a server
+    /// that may keep it: one with read markers, which zirc's are. An Ergo with read markers
+    /// but no pusher, or an older one, never says it's all ([`Said::ActivityDone`]), and
+    /// Activity stays made from the conversations. What it said before stays until it says
+    /// all of it again.
+    pub(super) fn ask_activity(&mut self) -> Option<Line> {
+        if !self.link.as_ref().is_some_and(|link| link.read_marker) {
+            return None;
+        }
+        self.kept_activity.asked = Some(Vec::new());
+        Some(to_pusher(&Said::ActivityAsk {}))
+    }
+
+    /// What the office's server said of our Activity in `line`, if it's that: `false` for
+    /// any other line.
+    pub(super) fn activity_said(&mut self, line: &Line) -> bool {
+        let from_pusher = super::nick_of(line).eq_ignore_ascii_case(PUSHER);
+        let Some(said) = line
+            .tag(push::TAG)
+            .filter(|_| from_pusher)
+            .and_then(Said::of)
+        else {
+            return false;
+        };
+        let kept = &mut self.kept_activity;
+        match said {
+            Said::ActivityItems { items } => {
+                for item in items {
+                    if let Some(asked) = kept.asked.as_mut() {
+                        keep(asked, item.clone());
+                    }
+                    keep(&mut kept.items, item);
+                }
+            }
+            Said::ActivityDone { seen_ms } => {
+                if let Some(asked) = kept.asked.take() {
+                    kept.items = asked;
+                }
+                kept.seen_ms = kept.seen_ms.max(seen_ms);
+                kept.whole = true;
+            }
+            Said::ActivitySeen { at_ms } => kept.seen_ms = kept.seen_ms.max(at_ms),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The person opened Activity, which reads all of it, on every app of theirs (the user's
+    /// choice, 30 Nov 2026): the line telling the office's server, when there's anything
+    /// unread to see. Nothing while Activity is made from the conversations.
+    pub fn see_activity(&mut self) -> Vec<Line> {
+        let kept = &mut self.kept_activity;
+        let newest = kept.items.first().map_or(0, |item| item.at_ms);
+        if !kept.whole || newest <= kept.seen_ms || self.link.is_none() {
+            return Vec::new();
+        }
+        kept.seen_ms = newest;
+        vec![to_pusher(&Said::ActivitySeen { at_ms: newest })]
+    }
+
+    /// Activity, newest first: what's aimed at us, as the office's server keeps it
+    /// ([`Kept`]); until it's said all of it, mentions of us and replies to our messages in
+    /// channels, and reactions to our messages in every conversation we have, never our own.
     #[must_use]
     pub fn activity(&self) -> Vec<ActivityRow> {
+        if self.kept_activity.whole {
+            return self
+                .kept_activity
+                .items
+                .iter()
+                .map(|item| self.kept_row(item))
+                .collect();
+        }
         let mut rows: Vec<ActivityRow> = self
             .conversations
             .iter()
@@ -139,6 +274,14 @@ impl Chat {
     /// How many of Activity's rows are unread ([`ActivityRow::unread`]): its badge.
     #[must_use]
     pub fn activity_unread(&self) -> usize {
+        let kept = &self.kept_activity;
+        if kept.whole {
+            return kept
+                .items
+                .iter()
+                .filter(|item| item.at_ms > kept.seen_ms)
+                .count();
+        }
         self.conversations
             .iter()
             .map(|conversation| {
@@ -150,6 +293,53 @@ impl Chat {
             .sum()
     }
 
+    /// Whether Activity is the office server's ([`Kept`]), not made from the conversations.
+    #[must_use]
+    pub fn activity_kept(&self) -> bool {
+        self.kept_activity.whole
+    }
+
+    /// `item`, as the office's server kept it, as Activity's row of it.
+    fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
+        let kind = ActivityKind::of(item.kind);
+        // A session's question opens its own conversation, as its hot desk does.
+        let conversation = item.session.as_deref().map_or_else(
+            || item.conversation.clone(),
+            |session| super::conversation::agent_channel(&item.from, session),
+        );
+        let place = self.title(&conversation);
+        let alone = !zirc_proto::names::is_channel(&conversation);
+        let what = match (kind, item.emoji.as_deref(), item.state) {
+            (ActivityKind::Reaction, Some(emoji), _) => format!("{REACTED} {emoji}"),
+            (ActivityKind::Reaction, None, _) => REACTED.to_owned(),
+            (ActivityKind::Reply, ..) => REPLIED.to_owned(),
+            (ActivityKind::Mention, ..) => MENTIONED.to_owned(),
+            (ActivityKind::Question, ..) => ASKED.to_owned(),
+            (ActivityKind::Landing, _, state) => landing_words(state).to_owned(),
+        };
+        let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
+        ActivityRow {
+            kind,
+            conversation,
+            key: item.msgid.clone(),
+            speaker: self.line_speaker(&said_by(&item.from, at)),
+            headline: if alone {
+                what.clone()
+            } else {
+                format!("{what} in {place}")
+            },
+            place,
+            what,
+            emoji: item.emoji.clone(),
+            request: item.request.clone(),
+            state: item.state,
+            excerpt: self.shown_text(&item.text),
+            text: item.text.clone(),
+            time_ms: item.at_ms,
+            unread: item.at_ms > self.kept_activity.seen_ms,
+        }
+    }
+
     /// `hit`, in `conversation`, called `place` in the sidebar, as Activity's row of it.
     fn activity_row(&self, conversation: &Conversation, place: &str, hit: Hit<'_>) -> ActivityRow {
         let alone = conversation.kind == Kind::Query;
@@ -158,6 +348,9 @@ impl Chat {
             (ActivityKind::Reaction, None) => REACTED.to_owned(),
             (ActivityKind::Reply, _) => REPLIED.to_owned(),
             (ActivityKind::Mention, _) => MENTIONED.to_owned(),
+            // The office's server's alone ([`Chat::kept_row`]).
+            (ActivityKind::Question, _) => ASKED.to_owned(),
+            (ActivityKind::Landing, _) => landing_words(None).to_owned(),
         };
         ActivityRow {
             kind: hit.kind,
@@ -172,6 +365,8 @@ impl Chat {
             },
             what,
             emoji: hit.emoji.map(str::to_owned),
+            request: None,
+            state: None,
             excerpt: self.shown_text(&hit.said),
             text: hit.said,
             time_ms: hit.at,
@@ -244,21 +439,7 @@ impl Chat {
                 continue;
             };
             // Who reacted, as their own line's head would show them.
-            let them = Entry {
-                from: given.nick.clone(),
-                owner: None,
-                time: given.at,
-                id: None,
-                kind: EntryKind::Message(String::new()),
-                history: false,
-                mention: false,
-                sent_from: None,
-                reply_to: None,
-                formatted: None,
-                edited: false,
-                sealed: None,
-                files: Vec::new(),
-            };
+            let them = said_by(&given.nick, given.at);
             hits.push(Hit {
                 kind: ActivityKind::Reaction,
                 // Found by its id, which is its key.
@@ -272,6 +453,51 @@ impl Chat {
         }
         hits
     }
+}
+
+/// What a landing's row says it is, by how it stands: each state worded once.
+#[must_use]
+pub const fn landing_words(state: Option<ActivityState>) -> &'static str {
+    match state {
+        Some(ActivityState::Landed) => LANDED,
+        Some(ActivityState::Cancelled) => LANDING_CANCELLED,
+        Some(ActivityState::Running) | None => LANDING_UNDER_WAY,
+        // Never a landing's; failed, as CI's "needs a look" is.
+        Some(
+            ActivityState::Failed
+            | ActivityState::Open
+            | ActivityState::Held
+            | ActivityState::Answered
+            | ActivityState::Withdrawn,
+        ) => LANDING_FAILED,
+    }
+}
+
+/// An entry said by `nick` at `at`, saying nothing: who did something, as their own line's
+/// head would show them.
+fn said_by(nick: &str, at: chrono::DateTime<chrono::Utc>) -> Entry {
+    Entry {
+        from: nick.to_owned(),
+        owner: None,
+        time: at,
+        id: None,
+        kind: EntryKind::Message(String::new()),
+        history: false,
+        mention: false,
+        sent_from: None,
+        reply_to: None,
+        formatted: None,
+        edited: false,
+        sealed: None,
+        files: Vec::new(),
+    }
+}
+
+/// `said` as a line to the office's server's pusher ([`zirc_proto::push`]).
+fn to_pusher(said: &Said) -> Line {
+    let mut line = Line::new("TAGMSG", [PUSHER]);
+    line.tags.push((push::TAG.to_owned(), Some(said.tag())));
+    line
 }
 
 /// What `entry` says, when it's a message, an action, a notice or a zirc post.

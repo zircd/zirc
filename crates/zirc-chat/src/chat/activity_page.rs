@@ -2,12 +2,16 @@
 //! review board 5 "Activity: what changed for you"): their sessions' landings, the default
 //! branch breaking with one of their sessions named, overlaps their sessions settled, their
 //! sessions sitting at or leaving a coworker's desk, and what people said to them (mentions,
-//! replies, answers and reactions, [`Chat::activity`]), newest first under each day. Nothing
-//! is kept for it: it reads what the conversations already hold.
+//! replies, answers and reactions, [`Chat::activity`]), newest first under each day, read
+//! from what the conversations hold. Once the office's server has said the person's Activity
+//! ([`Chat::activity_kept`]), it's what's aimed at them alone, as the server keeps it (the
+//! user's choice, 30 Nov 2026): questions to them, mentions, replies, reactions and their
+//! landings.
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use ts_rs::TS;
+use zirc_proto::push::ActivityState;
 use zirc_proto::{Event, ci};
 
 use super::activity::ActivityKind;
@@ -46,6 +50,12 @@ pub enum ChangeKind {
     Reply,
     /// Someone reacted to what the person said.
     Reaction,
+    /// A coworker or session asked the person something.
+    Asked,
+    /// A landing of the person's failed, or CI named them on one that didn't land.
+    LandingFailed,
+    /// CI named the person on a landing still under way.
+    LandingUnderWay,
 }
 
 impl ChangeKind {
@@ -57,10 +67,12 @@ impl ChangeKind {
             Self::MasterBroke => "!",
             Self::Overlap => "⇄",
             Self::Desk => "↪",
-            Self::Answered => "?",
+            Self::Answered | Self::Asked => "?",
             Self::Mention => "@",
             Self::Reply => "↩",
             Self::Reaction => "♥",
+            Self::LandingFailed => "✗",
+            Self::LandingUnderWay => "…",
         }
     }
 
@@ -69,10 +81,10 @@ impl ChangeKind {
     pub const fn tone(self) -> &'static str {
         match self {
             Self::Landed => "ok",
-            Self::MasterBroke => "error",
-            Self::Overlap | Self::Answered => "warning",
+            Self::MasterBroke | Self::LandingFailed => "error",
+            Self::Overlap | Self::Answered | Self::Asked => "warning",
             Self::Desk => "agent",
-            Self::Mention | Self::Reply | Self::Reaction => "signal",
+            Self::Mention | Self::Reply | Self::Reaction | Self::LandingUnderWay => "signal",
         }
     }
 }
@@ -149,13 +161,23 @@ impl Chat {
     /// [`ActivityPage`].
     #[must_use]
     pub fn activity_page(&self, offset: FixedOffset) -> ActivityPage {
-        let mut changes = self.our_changes();
+        let mut changes = if self.activity_kept() {
+            Vec::new()
+        } else {
+            self.our_changes()
+        };
         changes.extend(self.activity().into_iter().map(|row| {
             let kind = match row.kind {
                 ActivityKind::Mention => ChangeKind::Mention,
                 ActivityKind::Reply if row.text.trim_end().ends_with('?') => ChangeKind::Answered,
                 ActivityKind::Reply => ChangeKind::Reply,
                 ActivityKind::Reaction => ChangeKind::Reaction,
+                ActivityKind::Question => ChangeKind::Asked,
+                ActivityKind::Landing => match row.state {
+                    Some(ActivityState::Landed) => ChangeKind::Landed,
+                    Some(ActivityState::Running) | None => ChangeKind::LandingUnderWay,
+                    Some(_) => ChangeKind::LandingFailed,
+                },
             };
             Change {
                 kind,
