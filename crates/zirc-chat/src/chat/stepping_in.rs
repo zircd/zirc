@@ -82,9 +82,10 @@ pub struct DeskMenuItem {
     pub opens: Option<String>,
     /// What Copy copies: the session's id, `cc-1a2b3c`.
     pub copies: Option<String>,
-    /// Its words' colour, by zirc-theme's name, where it isn't the ink: `warning` for Pause,
-    /// which stops work, `error` for Remove…. Every app reads it, rather than deciding by the
-    /// action (the DRY review of 30 Nov 2026).
+    /// Its words' colour, by zirc-theme's name, where it isn't the ink: `error` for Remove…,
+    /// which can't be undone; Pause is an ordinary action, as only a question draws attention
+    /// (the user's rule, 30 Nov 2026). Every app reads it, rather than deciding by the action
+    /// (the DRY review of 30 Nov 2026).
     pub tone: Option<String>,
 }
 
@@ -304,7 +305,7 @@ impl Chat {
                 enabled: watching,
                 opens: None,
                 copies: None,
-                tone: Some("warning".to_owned()),
+                tone: None,
             }
         })
     }
