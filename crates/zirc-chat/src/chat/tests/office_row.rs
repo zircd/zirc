@@ -109,6 +109,17 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
     // No watch and nothing said: away, yellow, its face not dimmed.
     let away = desk("henrik-mbp/cc-7");
     assert_eq!((away.presence, away.dimmed), (RowPresence::Away, false));
+    // Nothing said yet: line two says whose it is, never nothing.
+    let whose = office
+        .hot_desks
+        .iter()
+        .chain(&office.hot_desks_folded)
+        .find(|desk| desk.conversation == "henrik-mbp/cc-7")
+        .unwrap()
+        .whose
+        .clone();
+    assert_eq!(away.words, whose);
+    assert!(!away.words.is_empty());
     // A coworker's row says its desk's line as line two, its dot from the session at its desk.
     for card in &office.coworkers {
         assert_eq!(card.row.words, card.state, "{}", card.nick);

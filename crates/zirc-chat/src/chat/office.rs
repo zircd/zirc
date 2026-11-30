@@ -1280,7 +1280,13 @@ impl Chat {
                     let row = super::OfficeRow::new(
                         desk.presence,
                         at,
-                        badge.doing.clone().unwrap_or_default(),
+                        // Line two is never empty (the design review of 30 Nov 2026): what it
+                        // last did, else whose it is and its tool, `Henrik's · Claude Code`.
+                        badge
+                            .doing
+                            .clone()
+                            .filter(|doing| !doing.is_empty())
+                            .unwrap_or_else(|| badge.whose.clone()),
                         now,
                     );
                     Some(HotDesk {
