@@ -262,7 +262,11 @@ pub const EXPIRY_DAYS: i64 = 14;
 
 /// What an app and the pusher say to each other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum Said {
     /// Push to this phone, by these settings.
     Register {
@@ -293,6 +297,190 @@ pub enum Said {
         /// Up to when, RFC 3339.
         at: String,
     },
+    /// An app asks for its person's Activity, on each connect: the pusher answers with the
+    /// items it keeps for them, newest first, in [`Said::ActivityItems`], then
+    /// [`Said::ActivityDone`].
+    ActivityAsk {},
+    /// Items of the person's Activity ([`ActivityItem`]): as an app asked, or as the pusher
+    /// records or updates one, to every connection of the person. One with an
+    /// [`ActivityItem::id`] an app has replaces it. As many as fit a line ([`activity_lines`]).
+    ActivityItems {
+        /// The items.
+        items: Vec<ActivityItem>,
+    },
+    /// The end of what an [`Said::ActivityAsk`] asked for, and until when the person has seen
+    /// their Activity.
+    ActivityDone {
+        /// Until when they've seen it, in milliseconds since the Unix epoch: an item after it
+        /// is unread.
+        seen_ms: i64,
+    },
+    /// The person saw their Activity up to a time: from an app as they open it, and from the
+    /// pusher to every connection of theirs, as it keeps the latest any app said. Opening
+    /// Activity reads all of it (the user's choice, 30 Nov 2026).
+    ActivitySeen {
+        /// Up to when, in milliseconds since the Unix epoch.
+        at_ms: i64,
+    },
+}
+
+/// How long the pusher keeps a person's Activity, in days (the user's choice, 30 Nov 2026),
+/// unless its message goes first.
+pub const ACTIVITY_DAYS: i64 = 7;
+
+/// The most items the pusher keeps for one person: the newest.
+pub const ACTIVITY_MOST: usize = 500;
+
+/// The most characters of an [`ActivityItem::text`].
+pub const ACTIVITY_TEXT: usize = 280;
+
+/// The most bytes of JSON one [`Said::ActivityItems`] takes, so its tag stays inside the
+/// 4094 bytes of client tags a line may carry once in base64.
+pub const ACTIVITY_LINE_BYTES: usize = 2_800;
+
+/// `items` as the fewest [`Said::ActivityItems`] that each fit a line
+/// ([`ACTIVITY_LINE_BYTES`]), in their order: the pusher sends a person's Activity in as few
+/// lines as it can, as Ergo's fakelag holds back a burst.
+///
+/// # Panics
+///
+/// Never: each item serializes to JSON.
+#[must_use]
+pub fn activity_lines(items: Vec<ActivityItem>) -> Vec<Said> {
+    let mut lines = Vec::new();
+    let mut line: Vec<ActivityItem> = Vec::new();
+    let mut bytes = 0;
+    for item in items {
+        let size = serde_json::to_vec(&item).expect("an item serializes").len() + 1;
+        if !line.is_empty() && bytes + size > ACTIVITY_LINE_BYTES {
+            lines.push(Said::ActivityItems {
+                items: std::mem::take(&mut line),
+            });
+            bytes = 0;
+        }
+        bytes += size;
+        line.push(item);
+    }
+    if !line.is_empty() {
+        lines.push(Said::ActivityItems { items: line });
+    }
+    lines
+}
+
+/// `text` cut to [`ACTIVITY_TEXT`] characters, ending in `…` where it was cut.
+#[must_use]
+pub fn activity_text(text: &str) -> String {
+    let mut chars = text.chars();
+    let cut: String = chars.by_ref().take(ACTIVITY_TEXT).collect();
+    if chars.next().is_some() {
+        let mut cut: String = cut.chars().take(ACTIVITY_TEXT - 1).collect();
+        cut.push('…');
+        return cut;
+    }
+    cut
+}
+
+/// What an Activity item is: what's aimed at the person (the user's choice, 30 Nov 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActivityKind {
+    /// An agent's question to them, answered or not ([`crate::request`], or a session's own
+    /// words to them alone ending in a question mark): as Waiting for you shows it.
+    Question,
+    /// A channel message naming them.
+    Mention,
+    /// A channel message answering one of theirs.
+    Reply,
+    /// A reaction to one of theirs, anywhere.
+    Reaction,
+    /// A landing of theirs, one item for all CI says of it ([`crate::ci::Data::landing`]): one
+    /// from a session on a machine of theirs that failed, or one CI's line named them in.
+    Landing,
+}
+
+/// One item of a person's Activity, as the pusher keeps and says it: who, what and where,
+/// with the words read from the history as it says it, never kept beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityItem {
+    /// Its id, the same as it updates: the line's message id; `q:<request id>` for a
+    /// request; `l:<landing id>` for a landing.
+    pub id: String,
+    /// What it is.
+    pub kind: ActivityKind,
+    /// The conversation: the channel, or the other's nick.
+    pub conversation: String,
+    /// Who: who named, answered, asked or reacted; CI's nick for a landing.
+    pub from: String,
+    /// The message to open it at, by the server's id: theirs, or for a reaction, the
+    /// person's they reacted to.
+    pub msgid: String,
+    /// When it happened or last changed, in milliseconds since the Unix epoch.
+    pub at_ms: i64,
+    /// The words, at most [`ACTIVITY_TEXT`] characters: theirs, the person's own for a
+    /// reaction, the question, or what CI last said of the landing.
+    pub text: String,
+    /// A reaction's emoji.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    /// How a question or a landing stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ActivityState>,
+    /// A request's id, as Waiting for you has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    /// The session that asked a question, on the machine [`ActivityItem::from`]: its
+    /// conversation is the one a question opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+}
+
+/// How an Activity item stands: a question's request, or a landing as CI last said it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActivityState {
+    /// A question waiting for an answer.
+    Open,
+    /// A question answered yes, the yes waiting out its time.
+    Held,
+    /// A question answered.
+    Answered,
+    /// A question its session took back.
+    Withdrawn,
+    /// A landing still to start, or under way.
+    Running,
+    /// A landing that landed.
+    Landed,
+    /// A landing that failed, or that CI says needs a look.
+    Failed,
+    /// A landing stopped before it was done.
+    Cancelled,
+}
+
+impl ActivityState {
+    /// How a request stands, as an item says it.
+    #[must_use]
+    pub const fn of_request(state: &crate::request::State) -> Self {
+        match state {
+            crate::request::State::Open => Self::Open,
+            crate::request::State::Held { .. } => Self::Held,
+            crate::request::State::Answered { .. } => Self::Answered,
+            crate::request::State::Withdrawn { .. } => Self::Withdrawn,
+        }
+    }
+
+    /// How a landing stands, as CI said it ([`crate::ci::state_of`]).
+    #[must_use]
+    pub const fn of_landing(state: crate::card::State) -> Self {
+        match state {
+            crate::card::State::Info
+            | crate::card::State::Pending
+            | crate::card::State::Running => Self::Running,
+            crate::card::State::Passed => Self::Landed,
+            crate::card::State::Failed | crate::card::State::Warning => Self::Failed,
+            crate::card::State::Cancelled => Self::Cancelled,
+        }
+    }
 }
 
 impl Said {
@@ -376,6 +564,64 @@ mod tests {
         assert_eq!(Said::of(&said.tag()), Some(said));
         assert_eq!(Said::of("not base64!"), None);
         assert_eq!(Why::of(Why::Reaction.as_str()), Some(Why::Reaction));
+    }
+
+    fn item(id: &str, text: &str) -> ActivityItem {
+        ActivityItem {
+            id: id.into(),
+            kind: ActivityKind::Question,
+            conversation: "mbp".into(),
+            from: "mbp".into(),
+            msgid: "abc".into(),
+            at_ms: 1_800_000_000_000,
+            text: text.into(),
+            emoji: None,
+            state: Some(ActivityState::Open),
+            request: Some("mbp/1".into()),
+            session: Some("cc-1".into()),
+        }
+    }
+
+    #[test]
+    fn activity_says_and_reads_back() {
+        let items = Said::ActivityItems {
+            items: vec![item("q:mbp/1", "Drop the table?")],
+        };
+        assert_eq!(Said::of(&items.tag()), Some(items));
+        let json = serde_json::to_value(Said::ActivitySeen { at_ms: 5 }).unwrap();
+        assert_eq!(json, serde_json::json!({"type": "activitySeen", "atMs": 5}));
+        assert_eq!(
+            Said::of(&Said::ActivityAsk {}.tag()),
+            Some(Said::ActivityAsk {})
+        );
+    }
+
+    #[test]
+    fn activity_goes_in_as_few_lines_as_fit() {
+        let long = activity_text(&"é".repeat(1_000));
+        assert_eq!(long.chars().count(), ACTIVITY_TEXT);
+        assert!(long.ends_with('…'));
+        assert_eq!(activity_text("short"), "short");
+        let items: Vec<ActivityItem> = (0..20)
+            .map(|n| item(&format!("q:mbp/{n}"), &long))
+            .collect();
+        let lines = activity_lines(items.clone());
+        assert!(lines.len() > 1 && lines.len() < 20, "{}", lines.len());
+        let mut back = Vec::new();
+        for line in lines {
+            // Inside the client tags' 4094 bytes, with the tag's name.
+            assert!(
+                line.tag().len() + TAG.len() + 1 < 4_094,
+                "{}",
+                line.tag().len()
+            );
+            let Said::ActivityItems { items } = line else {
+                panic!("items")
+            };
+            back.extend(items);
+        }
+        assert_eq!(back, items);
+        assert!(activity_lines(Vec::new()).is_empty());
     }
 
     #[test]

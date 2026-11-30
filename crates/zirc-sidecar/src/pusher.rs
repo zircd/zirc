@@ -553,7 +553,12 @@ impl Running {
                 self.read(account, &target, &at).await;
                 None
             }
-            Said::Registered { .. } => None,
+            // Activity's, which the pusher keeps from here on; what only it says.
+            Said::ActivityAsk {}
+            | Said::ActivitySeen { .. }
+            | Said::Registered { .. }
+            | Said::ActivityItems { .. }
+            | Said::ActivityDone { .. } => None,
         }
     }
 

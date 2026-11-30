@@ -4430,6 +4430,7 @@ name = "zirc-rules"
 version = "0.1.74"
 dependencies = [
  "serde",
+ "serde_json",
  "ts-rs",
  "zirc-line",
  "zirc-proto",
