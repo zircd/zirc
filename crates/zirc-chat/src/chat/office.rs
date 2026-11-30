@@ -210,13 +210,15 @@ impl Office {
 
 impl DeskState {
     /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
-    /// while it works, `warning` while it wants the person, `muted` while it waits.
+    /// while it works, `warning` while it asked the person something, `muted` while it waits
+    /// or nobody sits there, an empty desk's ring too: a question is the only mark that draws
+    /// attention (the user's revision, 30 Nov 2026).
     #[must_use]
     pub const fn tone(self) -> &'static str {
         match self {
             Self::Working => "ok",
-            Self::Asked | Self::Empty => "warning",
-            Self::Idle | Self::Paused => "muted",
+            Self::Asked => "warning",
+            Self::Idle | Self::Paused | Self::Empty => "muted",
         }
     }
 
@@ -226,11 +228,11 @@ impl DeskState {
         matches!(self, Self::Empty)
     }
 
-    /// Whether the person should look: something asks or waits for them, drawn in the
-    /// warning colour.
+    /// Whether the person should look: it asked them something, drawn in the warning colour.
+    /// An empty desk with work waiting doesn't: its line says so, muted.
     #[must_use]
     pub const fn wants_you(self) -> bool {
-        matches!(self, Self::Asked | Self::Empty)
+        matches!(self, Self::Asked)
     }
 }
 

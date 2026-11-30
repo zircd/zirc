@@ -190,7 +190,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
         panic!("a coworker is drawn as its character");
     };
     assert_eq!(character.as_deref(), Some("char-10"));
-    assert!(DeskState::Empty.wants_you() && !DeskState::Idle.wants_you());
+    assert!(DeskState::Asked.wants_you() && !DeskState::Empty.wants_you());
 
     // The session at John's desk takes something on: his card says it.
     let taking = Message::new(
@@ -569,9 +569,9 @@ fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
     let julien = julien_waits().coworker_page("julien", utc()).unwrap();
     assert_eq!(julien.pause, None);
     assert_eq!(julien.desk_line, "Desk empty · 1 waiting");
-    // Its mark is its row's and its badge's, wherever its desk is said: a ring in the
-    // warning colour while nobody sits there, a dot in its desk's colour once one does.
-    assert_eq!((julien.tone.as_str(), julien.ring), ("warning", true));
+    // Its mark is its row's and its badge's, wherever its desk is said: a muted ring while
+    // nobody sits there, a dot in its desk's colour once one does.
+    assert_eq!((julien.tone.as_str(), julien.ring), ("muted", true));
     let john = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!((john.tone.as_str(), john.ring), (john.desk.tone(), false));
 }
@@ -699,10 +699,10 @@ fn a_coworkers_card_is_its_office_badge() {
         handles,
         ["@john · joined 27 Oct", "@julien · joined 3 Dec 2025"]
     );
-    // Julien's empty desk says what waits, in the warning tone.
+    // Julien's empty desk says what waits, muted: only a question draws attention.
     let julien = &office.coworkers[1];
     assert_eq!(julien.state, "Desk empty · 1 waiting");
-    assert!(julien.desk.wants_you());
+    assert!(!julien.desk.wants_you());
 }
 
 #[test]

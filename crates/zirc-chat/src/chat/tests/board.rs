@@ -72,6 +72,7 @@ fn a_badges_strip_takes_its_desks_colour() {
         .iter()
         .map(|c| (c.nick.as_str(), c.tone.as_str()))
         .collect();
-    // John sits at his desk, idle; Julien's desk is empty, which wants the person.
-    assert_eq!(tones, [("john", "muted"), ("julien", "warning")]);
+    // John sits at his desk, idle; Julien's desk is empty: both muted, as only a question
+    // draws attention (the user's revision, 30 Nov 2026).
+    assert_eq!(tones, [("john", "muted"), ("julien", "muted")]);
 }
