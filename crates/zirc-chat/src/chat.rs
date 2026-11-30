@@ -281,8 +281,9 @@ pub use view::{
     day_label, is_system, people_only, sender_kind, trail_stubs,
 };
 pub use waiting::{
-    WAITING_FOR_YOU, WaitingAction, WaitingButton, WaitingCard, WaitingDoes, WaitingItem,
-    WaitingKind,
+    ANSWERED, ASKED_FOR_MORE, HELD, LEFT_TO_IT, LineQuestion, TAKEN_AS_RECOMMENDED,
+    WAITING_FOR_YOU, WITHDRAWN, WaitingAction, WaitingButton, WaitingCard, WaitingDoes,
+    WaitingItem, WaitingKind,
 };
 pub use woke::{Callout, EXCERPT as WOKE_EXCERPT, outcome_of, settled_of, woke_of};
 pub use words::labels;

@@ -488,3 +488,80 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
         "Asked you"
     );
 }
+
+/// The line of `#decisions` that carries a request's question.
+fn question_line(chat: &Chat) -> LineQuestion {
+    chat.lines(zirc_proto::request::CHANNEL, utc(), false)
+        .into_iter()
+        .rev()
+        .find_map(|line| line.question)
+        .expect("a request's line")
+}
+
+#[test]
+fn a_requests_line_is_its_question_asked_then_settled_never_answered_there() {
+    let mut scene = revoke_waits();
+    let line = question_line(&scene);
+    // While it waits on us: the amber mark, the question whole, what each answer does, and
+    // nothing settled. Its key opens the question as its asker's row does.
+    assert!(
+        line.asked
+            .as_deref()
+            .is_some_and(|asked| asked.starts_with("Asked you · ")),
+        "{:?}",
+        line.asked
+    );
+    assert_eq!(line.question, "Revoke last month's certificate now?");
+    assert_eq!(
+        line.does
+            .iter()
+            .map(|does| (does.label.as_str(), does.text.as_str()))
+            .collect::<Vec<_>>(),
+        [("Yes", "it's revoked"), ("No", "it stays valid")]
+    );
+    assert_eq!(line.settled, None);
+    assert_eq!(line.key, "me-mbp/1");
+    let opened = scene
+        .question(&line.key, utc())
+        .expect("it opens the question");
+    assert_eq!(opened.item.question, line.question);
+    // Answered yes: how it stood at last, no mark, and nothing to open.
+    let revoke = ask("me-mbp/1", "cc-1", "Revoke last month's certificate now?");
+    scene.hears(&[&posted("me-mbp", "r2", &answered(&revoke, Answer::Yes))]);
+    let line = question_line(&scene);
+    assert_eq!(
+        (line.asked, line.settled.as_deref()),
+        (None, Some("Answered yes"))
+    );
+    assert!(scene.question("me-mbp/1", utc()).is_none());
+    // Withdrawn, said once.
+    let withdrawn = Request {
+        state: State::Withdrawn {
+            at: "2026-10-30T12:02:00Z".into(),
+            why: Withdrawal::Asked,
+        },
+        ..revoke
+    };
+    scene.hears(&[&posted("me-mbp", "r3", &withdrawn)]);
+    assert_eq!(question_line(&scene).settled.as_deref(), Some(WITHDRAWN));
+}
+
+#[test]
+fn a_request_to_someone_else_has_no_mark_of_ours() {
+    let mut scene = in_decisions();
+    let theirs = Request::open(
+        "bob-mbp/1",
+        "cc-2",
+        "bob",
+        "Ship it?",
+        "it ships",
+        "it waits",
+    );
+    scene.hears(&[&posted("bob-mbp", "b1", &theirs)]);
+    let line = scene
+        .lines(zirc_proto::request::CHANNEL, utc(), false)
+        .into_iter()
+        .find_map(|line| line.question);
+    // Not ours: either no line here at all, or one with no "Asked you".
+    assert!(line.is_none_or(|line| line.asked.is_none()));
+}

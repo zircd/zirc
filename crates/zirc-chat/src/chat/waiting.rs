@@ -34,6 +34,44 @@ pub const WAITING_FOR_YOU: &str = "Waiting for you";
 /// What an item's ⋯ button is called, over its menu ([`WaitingItem::menu`]).
 pub const MORE_ANSWERS: &str = "More answers";
 
+/// A request's line once answered yes or no, before the answer: `Answered yes`.
+pub const ANSWERED: &str = "Answered";
+/// Once a session took its own recommendation, nobody answering: `Taken as recommended: yes`.
+pub const TAKEN_AS_RECOMMENDED: &str = "Taken as recommended";
+/// Once the person asked to know more.
+pub const ASKED_FOR_MORE: &str = "You asked for more";
+/// Once the person left it to the session.
+pub const LEFT_TO_IT: &str = "Left to the session";
+/// While a yes to what can't be undone waits, before when it counts: `Yes counts at 14:05`.
+pub const HELD: &str = "Yes counts at";
+/// Once the session took it back unanswered.
+pub const WITHDRAWN: &str = "Withdrawn";
+
+/// A request as its line in a conversation draws it, a calm card (the design review's "observe
+/// first", 30 Nov 2026): while it waits on the person, an amber `Asked you · 4m` mark; the
+/// question whole; what yes and no do; a note, muted; once settled, how, muted, no amber. Its
+/// one action opens the question ([`Chat::question`]), where Yes, No and the rest are: never
+/// answered from the stream. Apps draw it in place of the line's card ([`super::Line::system`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct LineQuestion {
+    /// The request's id: what [`Chat::question`] and [`Chat::answer_waiting`] take.
+    pub key: String,
+    /// While it waits on the person: `Asked you · 4m`, in the warning colour. `None` once it
+    /// doesn't, or for a request put to someone else.
+    pub asked: Option<String>,
+    /// The question, whole.
+    pub question: String,
+    /// What each answer does, the recommended first ([`WaitingItem::does`]).
+    pub does: Vec<WaitingDoes>,
+    /// Under them, muted, while it waits on the person: that a yes can't be undone, that an
+    /// answer was sent ([`WaitingItem::note`]).
+    pub note: Option<String>,
+    /// Once it doesn't wait: how it stood at last, muted: `Answered yes`, `Withdrawn`.
+    pub settled: Option<String>,
+}
+
 /// The card pinned at the top of Messages while something waits ([`Chat::waiting_card`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -299,6 +337,60 @@ impl Chat {
             .find_map(|reaction| request::answer_of(&reaction.emoji))
     }
 
+    /// The request `request`, asked at `at`, as its line draws it ([`LineQuestion`]): as it
+    /// stands now, its latest card heard, on a clock `offset` from UTC.
+    pub(super) fn line_question(
+        &self,
+        request: &Request,
+        at: DateTime<Utc>,
+        offset: FixedOffset,
+    ) -> LineQuestion {
+        let now = self
+            .requests_heard()
+            .into_iter()
+            .rev()
+            .find(|posted| posted.request.id == request.id)
+            .map_or_else(|| request.clone(), |posted| posted.request);
+        let waiting = self
+            .waiting(offset)
+            .into_iter()
+            .find(|item| item.key == now.id);
+        LineQuestion {
+            key: now.id.clone(),
+            asked: waiting.as_ref().map(|_| {
+                format!(
+                    "{} · {}",
+                    zirc_proto::home::ASKED_YOU,
+                    super::profile::ago_short(at, (self.clock)())
+                )
+            }),
+            question: now.question.clone(),
+            does: does_of(&now),
+            note: waiting.and_then(|item| item.note),
+            settled: settled(&now.state, offset),
+        }
+    }
+
+    /// The question waiting on the person whose key is `key`, as its asker's row opens it
+    /// ([`super::OfficeQuestion`]): what a request's line opens ([`LineQuestion`]). `None`
+    /// once it doesn't wait.
+    #[must_use]
+    pub fn question(&self, key: &str, offset: FixedOffset) -> Option<super::OfficeQuestion> {
+        let office = self.office(offset);
+        office
+            .coworkers
+            .into_iter()
+            .filter_map(|card| card.question)
+            .chain(
+                office
+                    .hot_desks
+                    .into_iter()
+                    .chain(office.hot_desks_folded)
+                    .filter_map(|desk| desk.question),
+            )
+            .find(|question| question.item.key == key)
+    }
+
     fn request_item(&self, waiting: &request::Waiting, offset: FixedOffset) -> WaitingItem {
         let asked = &waiting.request;
         let machine = self.asker(&waiting.msgid).unwrap_or_default().to_owned();
@@ -312,14 +404,6 @@ impl Chat {
                 .collect();
             agent = format!("{agent} · also asked by {}", others.join(", "));
         }
-        let yes = WaitingDoes {
-            label: WaitingAction::Yes.label().to_owned(),
-            text: asked.yes.clone(),
-        };
-        let no = WaitingDoes {
-            label: WaitingAction::No.label().to_owned(),
-            text: asked.no.clone(),
-        };
         let no_first = asked.recommend == Some(Answer::No);
         // An answer sent counts as such only while the card says it's open: a held yes and a
         // "tell me more" are taken, and say so themselves.
@@ -378,11 +462,7 @@ impl Chat {
             face: self.face(&row.avatar),
             agent,
             question: asked.question.clone(),
-            does: if no_first {
-                vec![no, yes]
-            } else {
-                vec![yes, no]
-            },
+            does: does_of(asked),
             note,
             buttons,
             menu,
@@ -490,6 +570,51 @@ pub(super) fn asks(entry: &Entry) -> Option<String> {
     }
     let last = text.rsplit("\n\n").next().unwrap_or(text);
     Some(last.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// What each answer to `asked` does, as its question says under it, the recommended first:
+/// `Yes` it's revoked, `No` it stays.
+fn does_of(asked: &Request) -> Vec<WaitingDoes> {
+    let yes = WaitingDoes {
+        label: WaitingAction::Yes.label().to_owned(),
+        text: asked.yes.clone(),
+    };
+    let no = WaitingDoes {
+        label: WaitingAction::No.label().to_owned(),
+        text: asked.no.clone(),
+    };
+    if asked.recommend == Some(Answer::No) {
+        vec![no, yes]
+    } else {
+        vec![yes, no]
+    }
+}
+
+/// How a request that no longer waits stood at last, as its line says it, muted: `Answered
+/// yes`, `Withdrawn`. `None` while it's open.
+fn settled(state: &State, offset: FixedOffset) -> Option<String> {
+    Some(match state {
+        State::Open => return None,
+        State::Held { until, .. } => format!("{HELD} {}", clock(until, offset)),
+        State::Answered {
+            answer: answer @ (Answer::Yes | Answer::No),
+            recommended: true,
+            ..
+        } => format!("{TAKEN_AS_RECOMMENDED}: {}", answer.said()),
+        State::Answered {
+            answer: answer @ (Answer::Yes | Answer::No),
+            ..
+        } => format!("{ANSWERED} {}", answer.said()),
+        State::Answered {
+            answer: Answer::More,
+            ..
+        } => ASKED_FOR_MORE.to_owned(),
+        State::Answered {
+            answer: Answer::Yours,
+            ..
+        } => LEFT_TO_IT.to_owned(),
+        State::Withdrawn { .. } => WITHDRAWN.to_owned(),
+    })
 }
 
 /// An RFC 3339 time on the app's clock, `offset` from UTC, as every app writes a time
