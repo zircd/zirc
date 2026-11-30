@@ -1912,7 +1912,7 @@ impl Chat {
             );
         let under = match self.coworker_job(nick) {
             Some(job) => format!("{job} · {last}"),
-            None => capitalised(&last),
+            None => zirc_proto::capitalised(&last),
         };
         let repository = seat
             .as_ref()
@@ -1972,14 +1972,6 @@ pub(super) fn when(at: DateTime<Utc>, now: DateTime<Utc>, offset: FixedOffset) -
         at.with_timezone(&offset).naive_local(),
         now.with_timezone(&offset).naive_local(),
     )
-}
-
-/// `words` with a capital first letter.
-fn capitalised(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }
 
 /// What of `asked` session `session` on `machine` asked, the longest waiting first.

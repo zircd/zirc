@@ -112,7 +112,10 @@ impl Chat {
                     let line = self.first_line(&message.event.human_text());
                     (!line.is_empty()).then(|| CameRow {
                         at: when(activity.entry.time, now, offset),
-                        text: capitalised(&zirc_proto::clip_line(&line, zirc_proto::desk::SHOWN)),
+                        text: zirc_proto::capitalised(&zirc_proto::clip_line(
+                            &line,
+                            zirc_proto::desk::SHOWN,
+                        )),
                     })
                 })
                 .take(RECENT_ROWS)
@@ -239,12 +242,4 @@ fn active_words(ago: &str) -> String {
     } else {
         format!("active {ago} ago")
     }
-}
-
-/// `text` with its first letter a capital: `Committed: …` from `committed: …`.
-fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }

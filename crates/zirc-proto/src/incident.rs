@@ -159,10 +159,10 @@ pub fn head(woke: &Woke) -> Option<Head> {
     Some(Head {
         source,
         tone,
-        title: crate::clip(&capitalised(&title), TITLE_MAX),
+        title: crate::clip(&crate::capitalised(&title), TITLE_MAX),
         detail: detail
             .filter(|detail| !detail.is_empty())
-            .map(|detail| crate::clip(&capitalised(&detail), DETAIL_MAX)),
+            .map(|detail| crate::clip(&crate::capitalised(&detail), DETAIL_MAX)),
         reference,
     })
 }
@@ -242,13 +242,6 @@ pub fn short_pod(name: &str) -> String {
         return format!("{base}-{}…", &hash[..4]);
     }
     name.to_owned()
-}
-
-fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }
 
 /// `n` times as a card says it: `once`, `twice`, `4 times`.

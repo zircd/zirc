@@ -108,6 +108,16 @@ pub fn times(n: u32) -> String {
     }
 }
 
+/// `text` with its first letter a capital, as a sentence or a name starts: `ada` is `Ada`,
+/// `committed: …` is `Committed: …`.
+#[must_use]
+pub fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
 /// The word after `ACTION` that marks a body as zirc's.
 pub const TAG: &str = "ZIRC";
 

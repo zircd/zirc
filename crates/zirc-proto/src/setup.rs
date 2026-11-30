@@ -277,14 +277,14 @@ pub fn setup(facts: &Facts) -> Setup {
         },
         Item {
             done: facts.seated,
-            text: format!("{} sat down", capital(coworker)),
+            text: format!("{} sat down", crate::capitalised(coworker)),
             detail: facts.repository.as_ref().map(|repo| format!("in {repo}")),
         },
     ];
     let desk = Item {
         done: facts.seated,
         text: if facts.seated {
-            format!("{} is at the desk", capital(coworker))
+            format!("{} is at the desk", crate::capitalised(coworker))
         } else {
             format!("Waiting for {coworker} to sit down")
         },
@@ -293,7 +293,7 @@ pub fn setup(facts: &Facts) -> Setup {
     let answered = Item {
         done: facts.answered,
         text: if facts.answered {
-            ANSWERED.replace(crate::onboarding::COWORKER, &capital(coworker))
+            ANSWERED.replace(crate::onboarding::COWORKER, &crate::capitalised(coworker))
         } else {
             format!("Waiting for {coworker} to answer")
         },
@@ -313,14 +313,18 @@ pub fn setup(facts: &Facts) -> Setup {
             "A test failure arrived: a build that failed on purpose".to_owned(),
             false,
         ),
-        (ci.woke, format!("{} woke on it", capital(coworker)), true),
+        (
+            ci.woke,
+            format!("{} woke on it", crate::capitalised(coworker)),
+            true,
+        ),
     ]
     .into_iter()
     .filter_map(|(at, text, woke)| at.map(|at| Event { at, text, woke }))
     .collect();
     events.sort_by_key(|event| event.at);
     let ci_ask = ci_ask(ci, coworker, named);
-    let who = capital(coworker);
+    let who = crate::capitalised(coworker);
     let installed = installed(facts);
     let summary = summary(facts, coworker);
     Setup {
@@ -358,7 +362,7 @@ fn ci_ask(ci: &CiFacts, coworker: &str, named: Option<&str>) -> Option<Ask> {
             message: CONNECT_ASK.to_owned(),
             says: format!(
                 "{} runs {CONNECT_COMMAND}: it adds a step to your CI that tells Zirc, and opens a pull request for you to merge.",
-                capital(coworker)
+                crate::capitalised(coworker)
             ),
         })
     } else if ci.woke.is_none() {
@@ -367,7 +371,7 @@ fn ci_ask(ci: &CiFacts, coworker: &str, named: Option<&str>) -> Option<Ask> {
             message: test_failure_ask(),
             says: format!(
                 "{} runs {TEST_FAILURE_COMMAND}: a real build that fails on purpose, to see {} wake.",
-                capital(coworker),
+                crate::capitalised(coworker),
                 named.unwrap_or("them")
             ),
         })
@@ -386,7 +390,7 @@ fn installed(facts: &Facts) -> Option<String> {
 
 /// Done's lines for `coworker`: at the desk, CI, the phone.
 fn summary(facts: &Facts, coworker: &str) -> Vec<Item> {
-    let who = capital(coworker);
+    let who = crate::capitalised(coworker);
     let ci = &facts.ci;
     vec![
         Item {
@@ -421,14 +425,6 @@ fn summary(facts: &Facts, coworker: &str) -> Vec<Item> {
             detail: None,
         },
     ]
-}
-
-/// `text` with its first letter a capital: "your coworker" as "Your coworker".
-fn capital(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }
 
 /// These as TypeScript, for the web app's generated file.
