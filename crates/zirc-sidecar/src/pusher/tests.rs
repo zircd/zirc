@@ -5,6 +5,13 @@ use crate::trim::testing::{
 
 const SECOND: i64 = 1_000_000_000;
 
+/// The pushes [`pushes_after`] makes, for no one's Activity.
+fn pushes_only(path: &Path, store: &Path, waiting: &mut Waiting) -> Vec<Push> {
+    pushes_after(path, store, waiting, &BTreeSet::new(), |_| None)
+        .unwrap()
+        .0
+}
+
 fn phone(account: &str, settings: &serde_json::Value) -> Phone {
     Phone::of(Subscription {
         account: account.into(),
@@ -193,7 +200,7 @@ fn starts_from_the_end_of_the_history_and_reads_on() {
     let path = history(dir.path());
     let store = store::path_for(&path);
     add(&path, "m1", "#api", SECOND, "bob", "ada: before the pusher");
-    assert!(pushes_after(&path, &store, &mut None).unwrap().is_empty());
+    assert!(pushes_only(&path, &store, &mut None).is_empty());
     store::register(
         &store::open(&store).unwrap(),
         &phone("ada", &serde_json::json!({})).subscription,
@@ -208,12 +215,12 @@ fn starts_from_the_end_of_the_history_and_reads_on() {
         "ada",
         &serde_json::json!({"Type": 1, "Nick": "bob!u@h", "AccountName": "bob", "Message": {"Message": "since"}}),
     );
-    let pushes = pushes_after(&path, &store, &mut None).unwrap();
+    let pushes = pushes_only(&path, &store, &mut None);
     assert_eq!(pushes.len(), 1);
     assert_eq!(pushes[0].conversation, "bob");
     assert_eq!(pushes[0].channel, None);
     assert!(
-        pushes_after(&path, &store, &mut None).unwrap().is_empty(),
+        pushes_only(&path, &store, &mut None).is_empty(),
         "each once"
     );
 }
@@ -224,7 +231,7 @@ fn with_a_phone(dir: &Path) -> (PathBuf, PathBuf, Waiting) {
     let path = history(dir);
     let store = store::path_for(&path);
     let mut waiting = None;
-    pushes_after(&path, &store, &mut waiting).unwrap();
+    pushes_only(&path, &store, &mut waiting);
     store::register(
         &store::open(&store).unwrap(),
         &phone("ada", &serde_json::json!({})).subscription,
@@ -242,15 +249,15 @@ fn waits_on_a_message_ergo_is_still_writing() {
     let (path, store, mut waiting) = with_a_phone(dir.path());
     let lunch = add_message(&path, "m1", "bob", "lunch?");
     add_copy(&path, lunch, "bob", "ada");
-    let none = pushes_after(&path, &store, &mut waiting).unwrap();
+    let none = pushes_only(&path, &store, &mut waiting);
     assert!(none.is_empty());
     let since = waiting.expect("waiting on it").1;
     assert_eq!(waiting.map(|(id, _)| id), Some(lunch));
-    let none = pushes_after(&path, &store, &mut waiting).unwrap();
+    let none = pushes_only(&path, &store, &mut waiting);
     assert!(none.is_empty());
     assert_eq!(waiting, Some((lunch, since)), "waited on since first seen");
     add_copy(&path, lunch, "ada", "bob");
-    let pushes = pushes_after(&path, &store, &mut waiting).unwrap();
+    let pushes = pushes_only(&path, &store, &mut waiting);
     assert_eq!(pushes.len(), 1);
     assert_eq!(pushes[0].conversation, "bob");
     assert_eq!(waiting, None);
@@ -262,10 +269,10 @@ fn reads_past_a_message_never_finished() {
     let dir = tempfile::tempdir().unwrap();
     let (path, store, mut waiting) = with_a_phone(dir.path());
     let lost = add_message(&path, "m1", "bob", "never placed");
-    pushes_after(&path, &store, &mut waiting).unwrap();
+    pushes_only(&path, &store, &mut waiting);
     assert_eq!(waiting.map(|(id, _)| id), Some(lost));
     waiting = Some((lost, Instant::now().checked_sub(UNPLACED).unwrap()));
-    let none = pushes_after(&path, &store, &mut waiting).unwrap();
+    let none = pushes_only(&path, &store, &mut waiting);
     assert!(none.is_empty());
     assert_eq!(waiting, None);
     let read_to = store::last(&store::open(&store).unwrap()).unwrap();
@@ -421,6 +428,8 @@ async fn pushes_through_a_real_ergo_unless_read_elsewhere_first() {
         // The stand-in's own address, as the relay's: the pusher posts nowhere else.
         subscriber: url.strip_suffix("api/push/ada").unwrap().into(),
         delay: Duration::from_secs(1),
+        machines: crate::machines::Machines::default(),
+        roles: crate::coworkers::Coworkers::beside(&ergo.history()).0,
     };
     tokio::spawn(pusher.run(|_| async { true }));
 
@@ -594,6 +603,8 @@ async fn pushes_to_a_phone_zirc_dev_registered_until_taken_away() {
         api: crate::ergo::Api::new("http://127.0.0.1:1", "unused"),
         subscriber: subscriber.clone(),
         delay: Duration::from_millis(200),
+        machines: crate::machines::Machines::default(),
+        roles: crate::coworkers::Coworkers::beside(&ergo.history()).0,
     };
     tokio::spawn(pusher.run(|_| async { true }));
     started_reading(ergo.history()).await;

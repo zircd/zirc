@@ -1,6 +1,7 @@
 //! What the pusher keeps, in its own SQLite file beside Ergo's history ([`path_for`]), on the
 //! tenant's disk: each phone's registration (its endpoint, keys and how much each of its
-//! conversations notifies), the pusher's VAPID key, and how far into the history it has read.
+//! conversations notifies), the pusher's VAPID key, how far into the history it has read, and
+//! each person's Activity ([`super::aimed`]).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -52,6 +53,7 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
          CREATE INDEX IF NOT EXISTS subscriptions_account ON subscriptions (account);
          CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);",
     )?;
+    connection.execute_batch(super::aimed::TABLES)?;
     Ok(connection)
 }
 
@@ -97,12 +99,13 @@ pub fn keep(
     register(connection, subscription, now)
 }
 
-/// Forgets every phone of `account`, as when it's erased.
+/// Forgets every phone of `account`, and their Activity, as when it's erased.
 ///
 /// # Errors
 ///
 /// When the store can't be written.
 pub fn forget_account(connection: &Connection, account: &str) -> rusqlite::Result<usize> {
+    super::aimed::forget_account(connection, account)?;
     connection.execute("DELETE FROM subscriptions WHERE account = ?1", [account])
 }
 

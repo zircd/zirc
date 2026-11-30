@@ -17,12 +17,17 @@
 //! Phones register with it, and every app says what its person read, over IRC: a `TAGMSG`
 //! to its nick ([`zirc_proto::push`]), on one connection to Ergo on the pod's loopback, as the
 //! recorder's ([`crate::recorder`]). Ergo vouches for who sent each.
+//!
+//! As it reads, it keeps each person's Activity, whether or not they have a phone ([`aimed`]),
+//! and says it to their apps the same way: all of it as an app asks, on connecting, and each
+//! item as it's kept.
 
+pub(crate) mod aimed;
 pub(crate) mod kept;
 pub mod store;
 pub mod webpush;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,7 +35,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use tracing::{info, warn};
 use zirc_irc::Line;
-use zirc_proto::push::{PUSHER, QUOTE_TAG, SAID_AT_HEADER, Said, TAG, WHY_TAG, Why};
+use zirc_proto::push::{ActivityItem, PUSHER, QUOTE_TAG, SAID_AT_HEADER, Said, TAG, WHY_TAG, Why};
 use zirc_rules::notify::NotifySettings;
 use zirc_rules::push::{Heard, why};
 
@@ -60,6 +65,10 @@ type Waiting = Option<(i64, Instant)>;
 
 /// How long what channels an account is in is taken as known.
 const MEMBERS_FOR: Duration = Duration::from_secs(30);
+
+/// How long who the organisation's people are is taken as known, for their Activity: someone
+/// who joined since is heard of within it.
+const PEOPLE_FOR: Duration = Duration::from_secs(30);
 
 /// How long a push service keeps a push for a phone that's off, in seconds.
 const TTL: u32 = 86_400;
@@ -97,6 +106,10 @@ pub struct Pusher {
     pub subscriber: String,
     /// How long a push waits for the person to read it elsewhere: [`DELAY`].
     pub delay: Duration,
+    /// Whose each machine is, for a landing of a person's.
+    pub machines: crate::machines::Machines,
+    /// The organisation's roles, whose nicks have no Activity.
+    pub roles: crate::coworkers::Coworkers,
 }
 
 /// Why a phone zirc.dev hands the pusher isn't kept or taken away.
@@ -376,6 +389,8 @@ struct Memory {
     pushed: HashMap<(String, String), i64>,
     /// account → when asked, and the channels it's in, folded.
     members: HashMap<String, (Instant, BTreeSet<String>)>,
+    /// When asked, and the organisation's people's accounts, folded.
+    people: Option<(Instant, BTreeSet<String>)>,
 }
 
 impl Memory {
@@ -393,6 +408,8 @@ struct Running {
     vapid: Vapid,
     http: reqwest::Client,
     memory: Mutex<Memory>,
+    /// The pusher's connection to Ergo, while it has one: what it says Activity on.
+    client: Mutex<Option<zirc_irc::Client>>,
 }
 
 fn key(account: &str, conversation: &str) -> (String, String) {
@@ -441,6 +458,7 @@ impl Pusher {
             vapid,
             http: crate::http(),
             memory: Mutex::new(Memory::default()),
+            client: Mutex::new(None),
         });
         tokio::spawn(Arc::clone(&running).follow());
         running.listen(account).await;
@@ -487,6 +505,7 @@ impl Running {
         );
         let (client, mut incoming) = zirc_irc::connect(&config).await?;
         info!("the pusher is listening");
+        *self.client.lock().unwrap_or_else(PoisonError::into_inner) = Some(client.clone());
         while let Some(line) = incoming.recv().await {
             let Some((account, nick, said)) = told(&line) else {
                 continue;
@@ -498,6 +517,64 @@ impl Running {
             }
         }
         Ok(())
+    }
+
+    /// Says `said` to every connection of `account`'s, if the pusher is connected.
+    fn say(&self, account: &str, said: &Said) {
+        let client = self
+            .client
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(client) = client {
+            let mut line = Line::new("TAGMSG", [account]);
+            line.tags.push((TAG.to_owned(), Some(said.tag())));
+            if client.send(line).is_err() {
+                info!("the pusher's connection ended before it said someone's Activity");
+            }
+        }
+    }
+
+    /// Says all of `account`'s Activity to their apps, then until when they've seen it.
+    async fn say_activity(&self, account: &str) {
+        let (store, history, who) = (
+            self.store.clone(),
+            self.pusher.history.clone(),
+            account.to_owned(),
+        );
+        let now = jiff::Timestamp::now().as_millisecond();
+        let said = tokio::task::spawn_blocking(move || {
+            aimed::said(&store::open(&store)?, &history, &who, now)
+        })
+        .await;
+        let (items, seen) = match said {
+            Ok(Ok(said)) => said,
+            Ok(Err(error)) => {
+                warn!(%error, "the pusher couldn't read someone's Activity");
+                return;
+            }
+            Err(error) => {
+                warn!(%error, "reading someone's Activity didn't finish");
+                return;
+            }
+        };
+        for line in zirc_proto::push::activity_lines(items) {
+            self.say(account, &line);
+        }
+        self.say(account, &Said::ActivityDone { seen_ms: seen });
+    }
+
+    /// `account` saw their Activity up to `at_ms`: kept, and said to all their apps.
+    async fn seen(&self, account: &str, at_ms: i64) {
+        let (store, who) = (self.store.clone(), account.to_owned());
+        let seen =
+            tokio::task::spawn_blocking(move || aimed::see(&store::open(&store)?, &who, at_ms))
+                .await;
+        if let Ok(Ok(at_ms)) = seen {
+            self.say(account, &Said::ActivitySeen { at_ms });
+        } else {
+            warn!("the pusher couldn't keep how far someone saw their Activity");
+        }
     }
 
     /// Does what `account`'s app said, and says what to answer it, if anything.
@@ -553,12 +630,18 @@ impl Running {
                 self.read(account, &target, &at).await;
                 None
             }
-            // Activity's, which the pusher keeps from here on; what only it says.
-            Said::ActivityAsk {}
-            | Said::ActivitySeen { .. }
-            | Said::Registered { .. }
-            | Said::ActivityItems { .. }
-            | Said::ActivityDone { .. } => None,
+            Said::ActivityAsk {} => {
+                self.say_activity(account).await;
+                None
+            }
+            Said::ActivitySeen { at_ms } => {
+                self.seen(account, at_ms).await;
+                None
+            }
+            // What only the pusher says.
+            Said::Registered { .. } | Said::ActivityItems { .. } | Said::ActivityDone { .. } => {
+                None
+            }
         }
     }
 
@@ -629,12 +712,16 @@ impl Running {
     /// passed; says what it's waiting on Ergo to finish writing, if anything.
     async fn read_new(self: Arc<Self>, mut waiting: Waiting) -> Result<Waiting, String> {
         let (history, store) = (self.pusher.history.clone(), self.store.clone());
-        let (pushes, waiting) = tokio::task::spawn_blocking(move || {
-            pushes_after(&history, &store, &mut waiting).map(|pushes| (pushes, waiting))
+        let people = self.people().await;
+        let owners = self.pusher.machines.owners().unwrap_or_default();
+        let ((pushes, noted), waiting) = tokio::task::spawn_blocking(move || {
+            let owner = |machine: &str| crate::machines::owner_in(Some(&owners), machine);
+            pushes_after(&history, &store, &mut waiting, &people, owner).map(|read| (read, waiting))
         })
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
+        self.keep_activity(noted).await;
         for push in pushes {
             if let Some(channel) = &push.channel
                 && !self.is_member(&push.account, channel).await
@@ -649,6 +736,91 @@ impl Running {
             });
         }
         Ok(waiting)
+    }
+
+    /// Keeps each item `noted` for a person still in its channel, and says it to their apps.
+    async fn keep_activity(&self, noted: Vec<aimed::Noted>) {
+        let mut kept = Vec::new();
+        for noted in noted {
+            if let Some(channel) = &noted.channel
+                && !self.is_member(&noted.account, channel).await
+            {
+                continue;
+            }
+            kept.push(noted);
+        }
+        if kept.is_empty() {
+            return;
+        }
+        let store = self.store.clone();
+        let now = jiff::Timestamp::now().as_millisecond();
+        let written = tokio::task::spawn_blocking(move || {
+            let connection = store::open(&store)?;
+            for noted in &kept {
+                aimed::keep(&connection, noted, now)?;
+            }
+            Ok::<_, rusqlite::Error>(kept)
+        })
+        .await;
+        let Ok(Ok(kept)) = written else {
+            warn!("the pusher couldn't keep Activity it read");
+            return;
+        };
+        let mut by_account: BTreeMap<String, Vec<ActivityItem>> = BTreeMap::new();
+        for noted in kept {
+            by_account
+                .entry(noted.account)
+                .or_default()
+                .push(noted.item);
+        }
+        for (account, mut items) in by_account {
+            items.reverse();
+            for line in zirc_proto::push::activity_lines(items) {
+                self.say(&account, &line);
+            }
+        }
+    }
+
+    /// The organisation's people's accounts, folded, as Ergo lists its accounts, asked at most
+    /// every [`PEOPLE_FOR`]: neither machines' nor zirc's own. None when Ergo can't say.
+    async fn people(&self) -> BTreeSet<String> {
+        #[derive(Deserialize)]
+        struct Listed {
+            accounts: Vec<Account>,
+        }
+        #[derive(Deserialize)]
+        struct Account {
+            #[serde(rename = "accountName")]
+            name: String,
+        }
+        if let Some((asked, people)) = &self.memory().people
+            && asked.elapsed() < PEOPLE_FOR
+        {
+            return people.clone();
+        }
+        let listed: Result<Listed, _> =
+            self.pusher.api.call("ns/list", serde_json::json!({})).await;
+        let people: BTreeSet<String> = match listed {
+            Ok(listed) => listed
+                .accounts
+                .into_iter()
+                .map(|account| account.name.to_lowercase())
+                .filter(|name| {
+                    crate::accounts::is_person(name)
+                        && self.pusher.machines.owner(name).is_none()
+                        && !crate::nicks::is_zircs_own(&self.pusher.roles, name)
+                })
+                .collect(),
+            Err(error) => {
+                warn!(%error, "the pusher couldn't ask Ergo who the people are");
+                BTreeSet::new()
+            }
+        };
+        // None yet is asked again at once: a new server's first people are moments away.
+        if !people.is_empty() {
+            self.memory().people = Some((Instant::now(), people.clone()));
+        }
+        people
     }
 
     /// Whether `account` is in `channel` now, as Ergo says, asked at most every
@@ -850,19 +1022,21 @@ fn pushes_after(
     history: &Path,
     store: &Path,
     waiting: &mut Waiting,
-) -> rusqlite::Result<Vec<Push>> {
+    people: &BTreeSet<String>,
+    owner: impl Fn(&str) -> Option<String>,
+) -> rusqlite::Result<(Vec<Push>, Vec<aimed::Noted>)> {
     let kept_store = store::open(store)?;
     if !history.exists() {
         // A new server: everything it keeps from now on is new.
         if store::last(&kept_store)?.is_none() {
             store::set_last(&kept_store, 0)?;
         }
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let connection = crate::trim::open(history)?;
     let Some(mut last) = store::last(&kept_store)? else {
         store::set_last(&kept_store, kept::newest(&connection)?)?;
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     };
     let phones: Vec<Phone> = store::all(&kept_store)?
         .into_iter()
@@ -870,12 +1044,13 @@ fn pushes_after(
         .collect();
     let now = jiff::Timestamp::now().as_second();
     let mut pushes = Vec::new();
+    let mut noted = Vec::new();
     loop {
         let pass = waiting
             .filter(|(_, since)| since.elapsed() >= UNPLACED)
             .map(|(id, _)| id);
         let read = kept::after(&connection, last, pass)?;
-        for row in read.kept.iter().filter(|_| !phones.is_empty()) {
+        for row in &read.kept {
             let answered = row
                 .said
                 .tags
@@ -884,6 +1059,7 @@ fn pushes_after(
                 .transpose()?
                 .flatten();
             pushes.extend(decide(row, &phones, answered.as_ref(), now));
+            noted.extend(aimed::note(row, answered.as_ref(), people, &owner));
         }
         // What it read and made of it, in counts: why nothing reached a phone is otherwise
         // invisible (step 0, 24 Nov 2026: no push for a day, and nothing said why).
@@ -909,11 +1085,11 @@ fn pushes_after(
             if waiting.is_none_or(|(waited, _)| waited != id) {
                 *waiting = Some((id, Instant::now()));
             }
-            return Ok(pushes);
+            return Ok((pushes, noted));
         }
         *waiting = None;
         if !moved {
-            return Ok(pushes);
+            return Ok((pushes, noted));
         }
     }
 }

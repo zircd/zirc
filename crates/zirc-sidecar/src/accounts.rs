@@ -252,6 +252,8 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
             api: ergo.api.clone(),
             subscriber,
             delay: crate::pusher::DELAY,
+            machines: ergo.machines.clone(),
+            roles: ergo.roles.clone(),
         };
         let keeper = ergo.clone();
         tokio::spawn(pusher.run(move |reset| {
@@ -2120,7 +2122,7 @@ async fn stays_on(ergo: &Ergo, name: &str) -> Result<(), Box<Response>> {
 
 /// Whether `name` is a person's account: not a machine's (`<handle>-<machine>`; handles
 /// have no `-`), nor the one team channels are registered to.
-fn is_person(name: &str) -> bool {
+pub(crate) fn is_person(name: &str) -> bool {
     !name.contains('-') && name != teams::FOUNDER
 }
 

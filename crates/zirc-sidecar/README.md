@@ -18,7 +18,10 @@ What it does:
   All, by each phone's own levels and mutes), sent encrypted for the phone to zirc.dev, which
   relays it. It hears each message as Ergo writes it to its history (file events, no polling),
   and phones register with it, and apps say what was read, over IRC as `zirc-pusher`. Ergo's
-  own web push is off.
+  own web push is off. As it reads, it keeps each person's Activity, what's aimed at them
+  (questions, mentions, replies, reactions, their failed landings), for a week, and says it to
+  their apps the same way: all of it on connecting, then each item live, with how far they've
+  seen it shared by all their apps (`pusher::aimed`).
 - **Usage and metrics** (`usage`, `exporter`): counts, never content, and Ergo's own metrics as
   OpenMetrics.
 - **Roles** (`coworkers`, `nicks`): each of the organisation's roles, as zirc.dev defines them, as a
