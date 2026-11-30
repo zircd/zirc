@@ -902,6 +902,8 @@ pub struct Words {
     pub hot_desks_empty: String,
     /// Under the office's name while its server is set up: [`SETTING_UP`].
     pub setting_up: String,
+    /// The hot desks' heading, for a sidebar drawn before the office is ([`super::office::HOT_DESKS`]).
+    pub hot_desks: String,
 }
 
 /// The core's fixed words ([`Words`]).
@@ -1080,5 +1082,6 @@ pub fn words() -> Words {
         rooms_waiting: ROOMS_WAITING.to_owned(),
         hot_desks_empty: HOT_DESKS_EMPTY.to_owned(),
         setting_up: SETTING_UP.to_owned(),
+        hot_desks: super::office::HOT_DESKS.to_owned(),
     }
 }
