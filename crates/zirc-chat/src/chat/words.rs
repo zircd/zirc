@@ -31,6 +31,11 @@ pub const EVERYWHERE: &str = "Everywhere";
 /// Where what was said to the person gathers: a tab, its page's title, the bell's name.
 pub const ACTIVITY: &str = "Activity";
 
+/// Under the newest of [`ACTIVITY`]'s rows where they're shown in a small overlay, the bell's
+/// on zirc.dev, while there are more: what opens the whole page (the user's choice, 30 Nov
+/// 2026).
+pub const SEE_ALL: &str = "See all";
+
 /// Under [`NOTHING_YET`] on [`ACTIVITY`]'s empty page: what will show there.
 pub const ACTIVITY_HINT: &str =
     "When someone mentions you, replies to you or reacts to what you said, it shows here.";
@@ -611,6 +616,9 @@ pub struct Words {
     /// Under `nothing_yet` on Activity's empty page: `When someone mentions you, replies to you or
     /// reacts to what you said, it shows here.`
     pub activity_hint: String,
+    /// Under the newest of Activity's rows in a small overlay, opening the whole page: `See
+    /// all` ([`SEE_ALL`]).
+    pub see_all: String,
     /// The button that adds an organisation where it asks nothing first: `Add
     /// organisation`.
     pub add_organisation: String,
@@ -941,6 +949,7 @@ pub fn words() -> Words {
         details: super::context::DETAILS.to_owned(),
         activity_empty: activity_empty(),
         activity_hint: ACTIVITY_HINT.to_owned(),
+        see_all: SEE_ALL.to_owned(),
         add_organisation: settings_list::ADD_ORGANISATION_NAME.to_owned(),
         advanced: ADVANCED.to_owned(),
         asking_zirc_dev: ASKING_ZIRC_DEV.to_owned(),
