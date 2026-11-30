@@ -35,6 +35,7 @@ pub use channels::{
 mod closing;
 mod code;
 mod code_ref;
+mod commit;
 mod connection;
 mod context;
 pub use context::{
@@ -169,6 +170,7 @@ pub use code_ref::{
     NO_PREVIEW, OPEN_CODE_IN, PREVIEW_AROUND, chosen_editor, code_actions, code_preview,
     editor_options, file_page, raw_file,
 };
+pub use commit::{COMMITTED_ON, CommitCard, FORCE_PUSHED_TO};
 pub use conversation::{
     Attendance, CLIENT_TAG, COMMITS_AND_PUSHES_SHOW_AT, Conversation, DEFAULT_THRESHOLD, Entry,
     EntryKind, Kind, Member, PREFIXES, QUOTE_CHARS, Quote, Reaction, SESSION_MARK, agent,

@@ -298,12 +298,15 @@ pub mod glyphs {
     pub const BELL: &str = "bell";
     /// An overlap two agents settled: two arrows passing.
     pub const SETTLED: &str = "settled";
+    /// A commit: a ring on a line, as a commit card's mark (zirc-chat's `CommitCard::glyph`).
+    pub const COMMIT: &str = "commit";
 
     /// Every glyph: its name and its SVG.
     pub const ALL: &[(&str, &[u8])] = &[
         (LOCK, include_bytes!("../glyphs/lock.svg")),
         (BELL, include_bytes!("../glyphs/bell.svg")),
         (SETTLED, include_bytes!("../glyphs/settled.svg")),
+        (COMMIT, include_bytes!("../glyphs/commit.svg")),
     ];
 
     /// The glyph called `name`, as an SVG: `None` for one there isn't.

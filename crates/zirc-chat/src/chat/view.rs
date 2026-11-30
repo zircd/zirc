@@ -438,6 +438,9 @@ pub struct Parts {
     pub time: DateTime<Utc>,
     /// When the last of a fold happened; the same as [`Parts::time`] for one row.
     pub until: DateTime<Utc>,
+    /// For a commit or a push, its card, which a push that takes in commits it didn't name
+    /// completes from them.
+    pub commit: Option<Box<super::CommitCard>>,
 }
 
 impl Parts {
@@ -657,6 +660,7 @@ pub(super) fn event_parts(
         links,
         time,
         until: time,
+        commit: super::CommitCard::of(event).map(Box::new),
     }
 }
 
@@ -950,6 +954,7 @@ impl<'a> Landing<'a> {
             links: self.links(),
             time: self.entry.time,
             until: self.entry.time,
+            commit: None,
         }
     }
 }
@@ -977,6 +982,7 @@ fn unreadable_item<'a>(
             links: Vec::new(),
             time: entry.time,
             until: entry.time,
+            commit: None,
         },
         continues: false,
     }
@@ -1227,6 +1233,7 @@ impl Pointer<'_> {
             links: Vec::new(),
             time: self.entry.time,
             until: self.entry.time,
+            commit: None,
         }
     }
 
@@ -1583,50 +1590,130 @@ fn system(entry: &Entry) -> bool {
     )
 }
 
-/// A push of a commit an agent session just said it made, folded into that commit's row:
-/// `committed and pushed`, one row rather than two. Looks back over the events just before
-/// the push, from the same machine and session.
+/// The commits a push carries, folded into the push's row, one card for the push (the user's
+/// word, 30 Nov 2026, mock `commit-1440`): each commit the same machine's same session said on
+/// that branch since its last push there, by its id when it's the push's head or else by its
+/// subject among the push's. A push of one commit it said reads `committed and pushed`, with
+/// that commit's words. A commit left out takes its header, if it had one, to what follows it.
 fn commits_pushed(items: Vec<Item<'_>>) -> Vec<Item<'_>> {
     let mut out: Vec<Item<'_>> = Vec::with_capacity(items.len());
-    for item in items {
-        if let Item::Event { entry, .. } = &item
+    for mut item in items {
+        if let Item::Event {
+            entry,
+            parts,
+            continues,
+            ..
+        } = &mut item
             && let EntryKind::Zirc(message) = &entry.kind
-            && let Event::Push { head, branch, .. } = &message.event
+            && let Event::Push {
+                head,
+                branch,
+                subjects,
+                ..
+            } = &message.event
         {
-            let same = |sha: &str| {
-                !sha.is_empty() && (head.starts_with(sha) || sha.starts_with(head.as_str()))
-            };
-            let commit = out
-                .iter_mut()
-                .rev()
-                .take_while(|item| matches!(item, Item::Event { .. }))
-                .find_map(|earlier| {
-                    let Item::Event {
-                        entry: made, parts, ..
-                    } = earlier
-                    else {
-                        return None;
-                    };
-                    let EntryKind::Zirc(said) = &made.kind else {
-                        return None;
-                    };
-                    let Event::Commit { sha, .. } = &said.event else {
-                        return None;
-                    };
-                    (made.from.eq_ignore_ascii_case(&entry.from)
-                        && said.session == message.session
-                        && same(sha))
-                    .then_some(parts)
-                });
-            if let Some(parts) = commit {
-                parts.verb = format!("committed and pushed to {branch}");
-                parts.until = entry.time;
-                continue;
+            let carried = carried(&out, entry, message, branch, head, subjects);
+            let mut first: Option<Parts> = None;
+            // The carried commits' subjects, oldest first, for a push that named none.
+            let mut said = Vec::new();
+            // Out from the latest, so each index still stands when its turn comes.
+            for &at in carried.iter().rev() {
+                let Item::Event {
+                    parts: made,
+                    continues: made_continues,
+                    ..
+                } = out.remove(at)
+                else {
+                    continue;
+                };
+                if at == out.len() {
+                    // It was just before the push: the push takes its place in the run.
+                    *continues = made_continues;
+                } else if !made_continues && let Some(next) = continues_of(&mut out[at]) {
+                    *next = false;
+                }
+                if let Some(subject) = made.commit.as_ref().and_then(|card| card.subject.clone()) {
+                    said.insert(0, subject);
+                }
+                first = Some(made);
             }
+            let mut card = parts.commit.take();
+            if let (Some(card), Event::Push { paths, .. }) = (card.as_mut(), &message.event) {
+                card.carrying(&said, paths.len());
+            }
+            if carried.len() == 1
+                && subjects.len() <= 1
+                && let Some(mut made) = first
+            {
+                made.verb = format!("committed and pushed to {branch}");
+                made.time = entry.time;
+                made.until = entry.time;
+                *parts = made;
+            }
+            parts.commit = card;
         }
         out.push(item);
     }
     out
+}
+
+/// Where in `out` the commits are that the push `message`, said as `entry`, carries to
+/// `branch`, oldest first: its own machine's and session's, back to its last push there.
+fn carried(
+    out: &[Item<'_>],
+    entry: &Entry,
+    message: &Message,
+    branch: &str,
+    head: &str,
+    subjects: &[String],
+) -> Vec<usize> {
+    let mut left: Vec<&str> = subjects.iter().map(String::as_str).collect();
+    let mut found = Vec::new();
+    for (at, earlier) in out.iter().enumerate().rev() {
+        let Item::Event { entry: made, .. } = earlier else {
+            continue;
+        };
+        let EntryKind::Zirc(said) = &made.kind else {
+            continue;
+        };
+        if !made.from.eq_ignore_ascii_case(&entry.from) || said.session != message.session {
+            continue;
+        }
+        match &said.event {
+            Event::Push { branch: pushed, .. } if pushed == branch => break,
+            Event::Commit {
+                branch: on,
+                sha,
+                subject,
+                ..
+            } if on == branch => {
+                let head_of =
+                    !sha.is_empty() && (head.starts_with(sha.as_str()) || sha.starts_with(head));
+                let named = left.iter().position(|left| left == subject);
+                if let Some(named) = named {
+                    left.remove(named);
+                }
+                if head_of || named.is_some() {
+                    found.push(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    found.reverse();
+    found
+}
+
+/// Whether `item` carries on its sender's run, to change, for what can.
+fn continues_of<'i>(item: &'i mut Item<'_>) -> Option<&'i mut bool> {
+    match item {
+        Item::Message { continues, .. }
+        | Item::Notice { continues, .. }
+        | Item::Action { continues, .. }
+        | Item::File { continues, .. }
+        | Item::Event { continues, .. } => Some(continues),
+        _ => None,
+    }
 }
 
 /// Whether `entry` is an integration's post: an event from zirc's own accounts, which are
@@ -1699,6 +1786,7 @@ impl Membership {
             links: Vec::new(),
             time: self.time,
             until: self.time,
+            commit: None,
         }
     }
 

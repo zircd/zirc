@@ -262,6 +262,10 @@ pub struct Line {
     pub callout: Option<Callout>,
     /// For an incident's card ([`RowShape::Incident`]): what it draws.
     pub incident: Option<IncidentCard>,
+    /// For a commit or a push, its card ([`super::CommitCard`]), which a
+    /// [`RowShape::System`] row draws in place of its lead and details: a push's commits
+    /// fold into it.
+    pub commit: Option<super::CommitCard>,
     /// What can be done with it, which its hover bar, menu and long-press sheet offer.
     pub actions: LineActions,
     /// The key of the line it's folded under, in the agents' room: one of a run of sessions
@@ -1125,22 +1129,9 @@ impl<'a> Layout<'a> {
             Item::Event {
                 entry,
                 text,
-                mut parts,
+                parts,
                 continues,
-            } => {
-                let text = self.seat_words(entry, text, &mut parts);
-                let mut line = self.said(entry, LineKind::Event, &text, continues);
-                let mut system = self.system(&parts, parts.session.clone(), line.id.as_deref());
-                // A post's words read as a message's: drawn, and cut when long, as one is,
-                // after whom it's to.
-                if parts.icon == Icon::Post && !parts.details.is_empty() {
-                    let place = entry.place(&self.conversation.name);
-                    self.post(&mut line, &parts.details, system.to.as_ref(), &place);
-                    system.body = SystemBody::Blocks;
-                }
-                line.system = Some(system);
-                line
-            }
+            } => self.event(entry, text, parts, continues),
             Item::Landing(landing) => self.landing(&landing),
             Item::Pointer(pointer) => {
                 let parts = pointer.parts();
@@ -1350,6 +1341,24 @@ impl<'a> Layout<'a> {
         }
     }
 
+    /// An event's line, `entry`, said as `text` in `parts`: its system parts, a post's words
+    /// as a message's, a commit's or a push's card.
+    fn event(&mut self, entry: &Entry, text: String, mut parts: Parts, continues: bool) -> Line {
+        let text = self.seat_words(entry, text, &mut parts);
+        let mut line = self.said(entry, LineKind::Event, &text, continues);
+        let mut system = self.system(&parts, parts.session.clone(), line.id.as_deref());
+        // A post's words read as a message's: drawn, and cut when long, as one is, after whom
+        // it's to.
+        if parts.icon == Icon::Post && !parts.details.is_empty() {
+            let place = entry.place(&self.conversation.name);
+            self.post(&mut line, &parts.details, system.to.as_ref(), &place);
+            system.body = SystemBody::Blocks;
+        }
+        line.system = Some(system);
+        line.commit = parts.commit.map(|card| *card);
+        line
+    }
+
     /// A line with only its key, id, room, time and kind.
     fn blank(
         &self,
@@ -1386,6 +1395,7 @@ impl<'a> Layout<'a> {
             files: Vec::new(),
             callout: None,
             incident: None,
+            commit: None,
             actions: LineActions::default(),
             folded_in: None,
             folds: false,
@@ -2421,6 +2431,107 @@ pub(in crate::chat) mod tests {
         assert_eq!(bare.words("lease taken"), "lease taken");
     }
 
+    /// `session`'s commit `sha` on `main`, saying `subject`.
+    fn commit_on_main(session: &str, sha: &str, subject: &str) -> zirc_proto::Message {
+        named(
+            session,
+            "checkout",
+            Event::Commit {
+                branch: "main".into(),
+                sha: sha.into(),
+                subject: subject.into(),
+                paths: Vec::new(),
+                repo: None,
+            },
+        )
+    }
+
+    /// `cc-1`'s push of `subjects` to `main`, at `head`, changing two files.
+    fn push_to_main(subjects: &[&str], head: &str) -> zirc_proto::Message {
+        named(
+            "cc-1",
+            "checkout",
+            Event::Push {
+                branch: "main".into(),
+                head: head.into(),
+                forced: false,
+                subjects: subjects.iter().map(|&s| s.to_owned()).collect(),
+                paths: vec!["a.ts".into(), "b.ts".into()],
+                base: None,
+                lines: std::collections::BTreeMap::new(),
+                repo: None,
+                on: None,
+            },
+        )
+    }
+
+    #[test]
+    fn a_push_that_names_no_commits_takes_its_subject_from_those_it_carries() {
+        let mut chat = chat();
+        chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
+        let commit = commit_on_main("cc-1", "aaa1111", "One");
+        let push = push_to_main(&[], "aaa1111");
+        feed(
+            &mut chat,
+            &[
+                &at("09:00:00", Some("e1"), &zirc("me-mbp", "#api", &commit)),
+                &at("09:01:00", Some("e2"), &zirc("me-mbp", "#api", &push)),
+            ],
+        );
+        let lines = api(&chat);
+        assert_eq!(lines.len(), 1, "{lines:#?}");
+        let card = lines[0].commit.as_ref().expect("a commit card");
+        assert_eq!(
+            (card.subject.as_deref(), card.more.as_deref()),
+            (Some("One"), None)
+        );
+    }
+
+    #[test]
+    fn a_push_and_the_commits_it_carries_are_one_card() {
+        let mut chat = chat();
+        chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
+        let said = [
+            ("09:00:00", commit_on_main("cc-1", "aaa1111", "One")),
+            ("09:01:00", push_to_main(&["One"], "aaa1111")),
+            ("09:02:00", commit_on_main("cc-1", "bbb2222", "Two")),
+            ("09:03:00", named("cc-1", "checkout", text("halfway there"))),
+            ("09:04:00", commit_on_main("cc-2", "ddd4444", "Elsewhere")),
+            ("09:05:00", commit_on_main("cc-1", "ccc3333", "Three")),
+            ("09:06:00", push_to_main(&["Two", "Three"], "ccc3333")),
+        ];
+        let lines: Vec<_> = said
+            .iter()
+            .enumerate()
+            .map(|(n, (time, message))| {
+                at(
+                    time,
+                    Some(&format!("e{n}")),
+                    &zirc("me-mbp", "#api", message),
+                )
+            })
+            .collect();
+        feed(
+            &mut chat,
+            &lines.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        let lines = api(&chat);
+        let cards: Vec<_> = lines
+            .iter()
+            .filter_map(|line| line.commit.clone())
+            .collect();
+        // The first push took its commit; the second took both of its own, past a post and
+        // another session's commit, which stays.
+        let subjects: Vec<_> = cards.iter().map(|card| card.subject.as_deref()).collect();
+        assert_eq!(subjects, [Some("One"), Some("Elsewhere"), Some("Three")]);
+        assert_eq!(
+            cards[2].more.as_deref(),
+            Some("and 1 more commit · 2 files")
+        );
+        assert!(line(&lines, "halfway there").commit.is_none());
+        assert_eq!(lines.len(), 4, "{lines:#?}");
+    }
+
     #[expect(clippy::too_many_lines, reason = "one story, told step by step")]
     #[test]
     fn an_event_comes_in_parts() {
@@ -2494,9 +2605,20 @@ pub(in crate::chat) mod tests {
         );
         // A commit's paths aren't said in its line.
         assert!(system.paths.is_empty());
-        assert_eq!(made.clock, "09:00");
-        assert_eq!(system.until_clock.as_deref(), Some("09:01"));
+        // The row stands where the push was, as its card is the push's.
+        assert_eq!(made.clock, "09:01");
+        assert_eq!(system.until_clock, None);
         assert!(!system.card);
+        let card = made.commit.as_ref().expect("a commit card");
+        assert_eq!(
+            (
+                card.branch.as_str(),
+                card.sha.as_str(),
+                card.subject.as_deref()
+            ),
+            ("main", "abc1234", Some("Fix login"))
+        );
+        assert_eq!(card.more, None);
         assert_eq!(
             (made.shape, system.body),
             (RowShape::Brief, SystemBody::Parts)

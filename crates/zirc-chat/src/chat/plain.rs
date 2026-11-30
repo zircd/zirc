@@ -220,6 +220,7 @@ mod tests {
             links: Vec::new(),
             time,
             until: time,
+            commit: None,
         }
     }
 

@@ -1,0 +1,219 @@
+//! Commit cards, as every app draws them (the user's word, 30 Nov 2026: "a commit should look
+//! like a commit"; mock `commit-1440`): a commit or a push in a conversation as an event card
+//! under its session's name, as CI's cards are. A commit mark and [`COMMITTED_ON`] the branch,
+//! muted, the short id at the right in monospace, a link; the subject on a line of its own;
+//! and, for a push of several commits, one card with the latest subject and
+//! `and 2 more commits · 9 files`. The commits a push carries fold into its card
+//! ([`super::view`]'s `commits_pushed`). Every word is the core's.
+
+use serde::Serialize;
+use ts_rs::TS;
+use zirc_proto::Event;
+
+/// What `1 more commit` and `2 more commits` count, after their number.
+pub const MORE_COMMITS: (&str, &str) = ("commit", "commits");
+
+/// What a card for a commit, or a push that isn't forced, says before its branch.
+pub const COMMITTED_ON: &str = "Committed on";
+
+/// What a card for a push that rewrote history says before its branch.
+pub const FORCE_PUSHED_TO: &str = "Force-pushed to";
+
+/// The card's mark: zirc-theme's glyph of this name, `glyphs/commit.svg`
+/// (`zirc_theme::glyphs::COMMIT`), which zirc-chat doesn't depend on.
+pub const GLYPH: &str = "commit";
+
+/// What a commit's or a push's line draws as its card ([`super::Line::commit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct CommitCard {
+    /// Its mark, zirc-theme's glyph by name ([`GLYPH`]), in the muted tone.
+    pub glyph: String,
+    /// What comes before the branch, muted: [`COMMITTED_ON`], or [`FORCE_PUSHED_TO`].
+    pub lead: String,
+    /// The branch, in monospace after the lead.
+    pub branch: String,
+    /// The branch's page on the forge, when the event says which repository.
+    pub branch_link: Option<String>,
+    /// The commit's short id, at the card's right in monospace: a push's head.
+    pub sha: String,
+    /// The commit's page on the forge, when the event says which repository.
+    pub sha_link: Option<String>,
+    /// The latest commit's subject, on its own line in the body's ink; `None` for a push that
+    /// didn't say its commits.
+    pub subject: Option<String>,
+    /// Under the subject, muted, for a push of several commits: `and 2 more commits · 9
+    /// files`, the files left out when the push didn't say them.
+    pub more: Option<String>,
+}
+
+impl CommitCard {
+    /// The card for `event`, when it's a commit or a push.
+    #[must_use]
+    pub fn of(event: &Event) -> Option<Self> {
+        let (branch, sha, forced, subjects, paths, repo) = match event {
+            Event::Commit {
+                branch,
+                sha,
+                subject,
+                repo,
+                ..
+            } => (
+                branch,
+                sha,
+                false,
+                std::slice::from_ref(subject),
+                &[][..],
+                repo,
+            ),
+            Event::Push {
+                branch,
+                head,
+                forced,
+                subjects,
+                paths,
+                repo,
+                ..
+            } => (
+                branch,
+                head,
+                *forced,
+                subjects.as_slice(),
+                paths.as_slice(),
+                repo,
+            ),
+            _ => return None,
+        };
+        let branch = super::strip_formatting(branch);
+        Some(Self {
+            glyph: GLYPH.to_owned(),
+            lead: if forced {
+                FORCE_PUSHED_TO
+            } else {
+                COMMITTED_ON
+            }
+            .to_owned(),
+            branch_link: repo
+                .as_deref()
+                .map(|repo| super::branch_link(repo, &branch)),
+            sha_link: repo.as_deref().map(|repo| super::commit_link(repo, sha)),
+            sha: super::describe::short(sha).to_owned(),
+            subject: subjects
+                .last()
+                .map(|subject| super::strip_formatting(subject))
+                .filter(|subject| !subject.is_empty()),
+            more: more(subjects.len().saturating_sub(1), paths.len()),
+            branch,
+        })
+    }
+
+    /// A push's card that named no commits (an older zircd's), completed from the `subjects`
+    /// of those it carries, oldest first, which it changed `files` in.
+    pub(super) fn carrying(&mut self, subjects: &[String], files: usize) {
+        if self.subject.is_some() || subjects.is_empty() {
+            return;
+        }
+        self.subject = subjects.last().cloned();
+        self.more = more(subjects.len() - 1, files);
+    }
+
+    /// The card as one sentence, for a screen reader and copying: `Committed on main
+    /// abc1234: Fix login, and 2 more commits · 9 files`.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let mut said = format!("{} {} {}", self.lead, self.branch, self.sha);
+        if let Some(subject) = &self.subject {
+            said = format!("{said}: {subject}");
+        }
+        if let Some(more) = &self.more {
+            said = format!("{said}, {more}");
+        }
+        said
+    }
+}
+
+/// What a push's card says under its subject of the `others` commits it shows no subject
+/// for, and the `files` it changed: `and 2 more commits · 9 files`; `None` with no others.
+fn more(others: usize, files: usize) -> Option<String> {
+    let commits = format!("and {}", super::more_count(others, Some(MORE_COMMITS))?);
+    Some(match files {
+        0 => commits,
+        n => format!("{commits} · {}", super::describe::files(n)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn push(subjects: &[&str], paths: usize, forced: bool) -> Event {
+        Event::Push {
+            branch: "office-reaching".into(),
+            head: "3d8c706aa1b2c3d4e5f60718293a4b5c6d7e8f90".into(),
+            forced,
+            subjects: subjects.iter().map(|&s| s.to_owned()).collect(),
+            paths: (0..paths).map(|n| format!("web/{n}.ts")).collect(),
+            base: None,
+            lines: std::collections::BTreeMap::new(),
+            repo: Some("https://github.com/zirc/api".into()),
+            on: None,
+        }
+    }
+
+    #[test]
+    fn a_commit_is_its_branch_id_and_subject() {
+        let card = CommitCard::of(&Event::Commit {
+            branch: "main".into(),
+            sha: "66252f2aa1b2c3d4e5f60718293a4b5c6d7e8f90".into(),
+            subject: "WIP: office-board test".into(),
+            paths: vec!["a.ts".into()],
+            repo: None,
+        })
+        .unwrap();
+        assert_eq!(card.glyph, GLYPH);
+        assert_eq!(card.lead, COMMITTED_ON);
+        assert_eq!(card.branch, "main");
+        assert_eq!(card.sha, "66252f2");
+        assert_eq!(card.subject.as_deref(), Some("WIP: office-board test"));
+        assert_eq!(
+            (card.more, card.sha_link, card.branch_link),
+            (None, None, None)
+        );
+    }
+
+    #[test]
+    fn a_push_of_several_is_one_card_with_the_latest_subject() {
+        let card = CommitCard::of(&push(&["First", "Second", "Latest"], 9, false)).unwrap();
+        assert_eq!(card.subject.as_deref(), Some("Latest"));
+        assert_eq!(card.more.as_deref(), Some("and 2 more commits · 9 files"));
+        assert_eq!(card.sha, "3d8c706");
+        assert_eq!(
+            card.sha_link.as_deref(),
+            Some(
+                super::super::commit_link(
+                    "https://github.com/zirc/api",
+                    "3d8c706aa1b2c3d4e5f60718293a4b5c6d7e8f90"
+                )
+                .as_str()
+            )
+        );
+        assert!(card.branch_link.is_some());
+        assert_eq!(
+            card.said(),
+            "Committed on office-reaching 3d8c706: Latest, and 2 more commits · 9 files"
+        );
+        let two = CommitCard::of(&push(&["One", "Two"], 0, false)).unwrap();
+        assert_eq!(two.more.as_deref(), Some("and 1 more commit"));
+        let one = CommitCard::of(&push(&["One"], 3, false)).unwrap();
+        assert_eq!(one.more, None);
+    }
+
+    #[test]
+    fn a_forced_push_says_so_and_one_without_subjects_has_none() {
+        let card = CommitCard::of(&push(&[], 0, true)).unwrap();
+        assert_eq!(card.lead, FORCE_PUSHED_TO);
+        assert_eq!((card.subject, card.more), (None, None));
+        assert_eq!(CommitCard::of(&Event::custom("x", "y")), None);
+    }
+}

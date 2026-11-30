@@ -299,6 +299,7 @@ impl Chat {
             links: Vec::new(),
             time: now,
             until: now,
+            commit: None,
         }
     }
 
