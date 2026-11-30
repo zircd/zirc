@@ -299,6 +299,8 @@ pub mod glyphs {
     /// An overlap two agents settled: two arrows passing.
     pub const SETTLED: &str = "settled";
     /// A commit: a ring on a line, as a commit card's mark (zirc-chat's `CommitCard::glyph`).
+    /// Android copies it by hand as `res/drawable/ic_glyph_commit.xml`, having no import of
+    /// these SVGs: change both together.
     pub const COMMIT: &str = "commit";
 
     /// Every glyph: its name and its SVG.
