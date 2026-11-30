@@ -172,3 +172,46 @@ fn a_hot_desk_says_what_its_on_now_ahead_of_what_it_last_said() {
     let when = desk.row.when.clone().unwrap();
     assert_eq!(desk.row.line, format!("{when} · Fixing build 11,482"));
 }
+
+#[test]
+fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_else() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        &said("me-mbp", &["cc-9"], &[], &[]),
+        &dm("me-mbp", "cc-9", "Rebased onto master", 1),
+        &dm("me-mbp", "cc-9", "Landing now", 2),
+        ":henrik!u@h PRIVMSG me :got a minute?",
+    ]);
+    let office = scene.office(utc());
+    let desk = office
+        .hot_desks
+        .iter()
+        .chain(&office.hot_desks_folded)
+        .find(|desk| desk.conversation == "me-mbp/cc-9")
+        .unwrap();
+    assert!(desk.row.bold);
+    let bold = |office: &Office, nick: &str| {
+        office
+            .people
+            .iter()
+            .find(|person| person.nick == nick)
+            .unwrap()
+            .bold
+    };
+    assert!(bold(&office, "henrik"));
+    // The person themself, and a coworker nobody has written to: not bold.
+    assert!(!bold(&office, "me"));
+    assert!(office.coworkers.iter().all(|card| !card.row.bold));
+    // The sidebar's rule, one rule: its row of the same conversation is bold too.
+    let sidebar = scene
+        .sidebar_list(&ListOptions::default())
+        .into_iter()
+        .find(|row| row.name == "henrik")
+        .unwrap();
+    assert!(sidebar.bold);
+    // Muted: never bold, as the sidebar has it.
+    scene.mute_for("henrik", 1);
+    assert!(!bold(&scene.office(utc()), "henrik"));
+}

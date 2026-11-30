@@ -368,6 +368,9 @@ pub struct OfficePerson {
     /// them: how many sessions they have at work, `6 sessions`, else [`AWAY_STATE`] while
     /// they aren't here. `None` for someone here with none.
     pub state: Option<String>,
+    /// Whether their name is bold: anything in your conversation with them unread
+    /// ([`super::OfficeRow::bold`]'s rule). Never for the person themself.
+    pub bold: bool,
 }
 
 /// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
@@ -1196,6 +1199,12 @@ impl Chat {
             );
             super::OfficeRow::new(presence, active, state.clone(), now)
         };
+        // Bold while its conversation, which Message opens, has anything unread: the
+        // coworker's, by its nick.
+        let row = super::OfficeRow {
+            bold: self.is_unread(nick),
+            ..row
+        };
         CoworkerCard {
             row,
             // Every heard coworker has its menu, an empty desk's too: Message, Edit, Remove.
@@ -1298,6 +1307,10 @@ impl Chat {
                             .unwrap_or_default(),
                         now,
                     );
+                    let row = super::OfficeRow {
+                        bold: self.is_unread(&badge.key),
+                        ..row
+                    };
                     Some(HotDesk {
                         row,
                         question,
@@ -1708,6 +1721,7 @@ impl Chat {
                         nick: person.nick.clone(),
                     }),
                     here,
+                    bold: !person.me && self.is_unread(&person.nick),
                     name: person.name,
                     nick: person.nick,
                 }

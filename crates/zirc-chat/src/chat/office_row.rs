@@ -78,6 +78,10 @@ impl RowPresence {
 
 /// A row for a coworker or a hot desk's session, past its face and name: how it stands and
 /// what line two says.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is a style of its own: a ring, a dimmed face, asked's amber, a bold name"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -101,6 +105,11 @@ pub struct OfficeRow {
     /// Line two whole, for a screen reader or a line with no styles: `14m · Closed the
     /// Sentry alert`.
     pub line: String,
+    /// Whether its name is bold: anything in its conversation unread, as the sidebar says it
+    /// ([`super::Chat::is_unread`], never while muted). Only its name: line two, its colour
+    /// and its time stay as they are, and no count (the user's choice, 30 Nov 2026: "bold
+    /// names only"), as every row of the office has it, a room's and a person's alike.
+    pub bold: bool,
 }
 
 impl OfficeRow {
@@ -128,6 +137,7 @@ impl OfficeRow {
             when,
             words,
             line,
+            bold: false,
         }
     }
 
@@ -145,6 +155,7 @@ impl OfficeRow {
             words: String::new(),
             asked: false,
             line: String::new(),
+            bold: false,
         }
     }
 }
