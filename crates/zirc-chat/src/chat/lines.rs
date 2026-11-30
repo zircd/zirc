@@ -139,7 +139,8 @@ pub enum WordStyle {
     Plain,
     /// In italics: what someone did, `/me waves`.
     Italic,
-    /// Muted: a notice, which a program or the server sends.
+    /// Muted, and a little smaller in a system row: a notice, which a program or the server
+    /// sends; a desk taken or left.
     Muted,
 }
 
@@ -995,7 +996,10 @@ impl<'a> Layout<'a> {
             line.day = day.take();
             line.actions = LineActions::of(line.kind, line.id.as_deref(), line.mine, editable);
             line.shape = RowShape::of(&line);
-            line.style = WordStyle::of(line.kind);
+            // A line that set its own style (a desk taken or left) keeps it.
+            if line.style == WordStyle::Plain {
+                line.style = WordStyle::of(line.kind);
+            }
             // A callout has no head for the line after it to carry on from.
             if lines.last().is_some_and(|last| last.callout.is_some()) {
                 line.continues = false;
@@ -1344,8 +1348,14 @@ impl<'a> Layout<'a> {
     /// An event's line, `entry`, said as `text` in `parts`: its system parts, a post's words
     /// as a message's, a commit's or a push's card.
     fn event(&mut self, entry: &Entry, text: String, mut parts: Parts, continues: bool) -> Line {
+        let seat = super::coworkers::seat_change_of(entry).is_some();
         let text = self.seat_words(entry, text, &mut parts);
         let mut line = self.said(entry, LineKind::Event, &text, continues);
+        // A desk taken or left reads quietly in its coworker's run (the user's word, 30 Nov
+        // 2026: "anything we can make more subtle or grey?").
+        if seat {
+            line.style = WordStyle::Muted;
+        }
         let mut system = self.system(&parts, parts.session.clone(), line.id.as_deref());
         // A post's words read as a message's: drawn, and cut when long, as one is, after whom
         // it's to.

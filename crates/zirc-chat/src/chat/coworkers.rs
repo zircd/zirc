@@ -693,6 +693,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_desk_taken_reads_quietly() {
+        let mut chat = with_fixer();
+        // A desk taken is said at info, which a room shows when asked to.
+        chat.set_threshold("#api", zirc_proto::Level::Info);
+        cc1_takes_the_fixer(&mut chat, "10:00:00");
+        let seated: Vec<_> = ["#api", "fixer"]
+            .iter()
+            .flat_map(|name| chat.lines(name, utc(), false))
+            .filter(|line| line.text.contains("sat at"))
+            .collect();
+        assert!(
+            !seated.is_empty(),
+            "{:#?}",
+            chat.lines("#api", utc(), false)
+        );
+        assert!(
+            seated
+                .iter()
+                .all(|line| line.style == super::super::WordStyle::Muted),
+            "{seated:#?}"
+        );
+    }
+
     /// The fixer's seat taken by henrik's cc-1, said in `#api` at `time`.
     fn cc1_takes_the_fixer(chat: &mut Chat, time: &str) {
         let took = SeatChange {
