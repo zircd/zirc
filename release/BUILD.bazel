@@ -61,11 +61,13 @@ sh_test(
         ":dist",
         "install.sh",
     ],
-    # Tagged e2e, as update_test: they ran in nearly every landing, for a change to anything
-    # the release is built from. A landing runs them when it changes this package's files
-    # (ops/land.sh's drop_e2e), and the end-to-end run on master six times a day.
+    # Tagged e2e and own-files, as update_test: they ran in nearly every landing, for a change
+    # to anything the release is built from. A landing runs them when it changes this
+    # package's files (ops/land.sh's drop_e2e; own-files since the user's choice of 30 Nov
+    # 2026), and the end-to-end run on master six times a day.
     tags = [
         "e2e",
+        "own-files",
         "surface:install",
         "kind:end-to-end",
     ],
@@ -88,6 +90,7 @@ sh_test(
     ],
     tags = [
         "e2e",
+        "own-files",
         "surface:install",
         "kind:end-to-end",
     ],
