@@ -1,7 +1,6 @@
 //! How an office stands: each signal the Office shows beside its rooms (the default branch,
 //! builds, landings, deploys, overlaps, what's waiting for you, the office's server), named and
-//! explained once, so zirc.dev's Office and the docs page that defines them ([`DOCS_PATH`]) say
-//! the same. A signal shows only where the office has what sets it; one it lacks is a single
+//! explained once. A signal shows only where the office has what sets it; one it lacks is a single
 //! quiet row saying what to connect ([`Signal::missing`]).
 //!
 //! None of these is zirc's own: each is set by something any office can connect, which
@@ -9,9 +8,6 @@
 //! ([`crate::ci::actions_step`]), so nothing says how many are running.
 
 use serde::Serialize;
-
-/// The docs page that defines every signal, each at its own anchor ([`Signal::id`]).
-pub const DOCS_PATH: &str = "/docs/standing";
 
 /// The docs page's title, and the Office column's heading.
 pub const TITLE: &str = "How your office stands";
@@ -61,7 +57,7 @@ impl Signal {
         Self::Server,
     ];
 
-    /// Its id, the anchor of its part of [`DOCS_PATH`].
+    /// Its id, which names it in what reads it.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
@@ -250,7 +246,6 @@ pub fn typescript() -> Vec<String> {
         })
         .collect();
     vec![
-        format!("const STANDING_DOCS_PATH = {DOCS_PATH:?};"),
         format!("const STANDING_TITLE = {TITLE:?};"),
         format!("const REPOSITORIES_NAMED_FROM = {REPOSITORIES_NAMED_FROM};"),
         format!("const STANDING_FINE = {FINE:?};"),
