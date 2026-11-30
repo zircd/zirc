@@ -356,6 +356,9 @@ pub struct OfficePerson {
     pub here: bool,
     /// Under their name: `Here · 2 sessions`, `Away: lunch · 1 session`, `Away`.
     pub line: String,
+    /// How they stand alone, without their sessions: `Here`, `Away: lunch`, `Away`; what
+    /// leads the column beside your conversation with them, after what the page says of them.
+    pub standing: String,
     /// At the end of a one-line row (the user's choice, 30 Nov 2026), the one thing to say of
     /// them: how many sessions they have at work, `6 sessions`, else [`AWAY_STATE`] while
     /// they aren't here. `None` for someone here with none.
@@ -1460,13 +1463,14 @@ impl Chat {
                     (None, false) => AWAY.to_owned(),
                 };
                 let line = if at_work == 0 {
-                    standing
+                    standing.clone()
                 } else {
                     format!("{standing} · {}", super::list::sessions(at_work))
                 };
                 let here = row.here && person.away.is_none();
                 OfficePerson {
                     line,
+                    standing,
                     state: if at_work > 0 {
                         Some(super::list::sessions(at_work))
                     } else {

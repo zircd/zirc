@@ -37,6 +37,9 @@ fn a_persons_one_line_row_ends_with_their_sessions_or_that_theyre_away() {
         ]
     );
     assert_eq!(office.people_count.as_deref(), Some("2 here"));
+    // How each stands alone, which leads the column beside a conversation with them.
+    let standing: Vec<&str> = office.people.iter().map(|p| p.standing.as_str()).collect();
+    assert_eq!(standing, ["Here", "Here", "Away: lunch"]);
 }
 
 /// The hot desks' conversations.
