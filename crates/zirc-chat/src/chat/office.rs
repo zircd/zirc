@@ -1675,10 +1675,7 @@ impl Chat {
                 .and_then(|seat| self.coworker_doing(seat, now))
                 .or_else(|| handover.and_then(|h| h.doing.clone())),
         };
-        let now_under = handover.and_then(|h| h.recent.last()).map(|came| {
-            let row = self.came_row(came, offset, now);
-            format!("Woke {} · {}", row.at, row.text)
-        });
+        let (now_under, heard) = self.live_wakes(nick, handover, offset, now);
         let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
         let about = self.coworker_about(nick, desk_line.clone());
         let recent = handover
@@ -1693,7 +1690,7 @@ impl Chat {
         let asked = u32::from(card.question.is_some());
         let today = vec![
             counted(
-                seat.as_ref().map_or(0, |seat| seat.woke_today),
+                seat.as_ref().map_or(0, |seat| seat.woke_today) + heard,
                 "wake today",
                 "wakes today",
             ),
@@ -1744,6 +1741,54 @@ impl Chat {
             recent_heading: RECENT.to_owned(),
             recent,
         })
+    }
+
+    /// Coworker `nick`'s last wake, as its page says it under Now, and how many wakes its lines
+    /// have said since its server's word of its seat: its wakes as they're heard, live. The
+    /// server's word (its count today, its handover's last wake) is as it was when the page
+    /// asked; its lines since are added to it (the user, 30 Nov 2026: "I've woken it twice, it
+    /// still says 1").
+    fn live_wakes(
+        &self,
+        nick: &str,
+        handover: Option<&Handover>,
+        offset: FixedOffset,
+        now: DateTime<Utc>,
+    ) -> (Option<String>, u32) {
+        let heard = self.wakes_heard_since(nick, now, offset);
+        let last = handover
+            .and_then(|h| h.recent.last().cloned())
+            .into_iter()
+            .chain(heard.last().cloned())
+            .max_by_key(|came| came.at);
+        let line = last.map(|came| {
+            let row = self.came_row(&came, offset, now);
+            format!("Woke {} · {}", row.at, row.text)
+        });
+        (line, u32::try_from(heard.len()).unwrap_or(u32::MAX))
+    }
+
+    /// Coworker `nick`'s wakes its lines have said today, on a clock `offset` from UTC, since
+    /// its server last said how its seat stands (whose count of today's wakes they add to), or
+    /// all of today's while it hasn't: each as what came for it, oldest first.
+    fn wakes_heard_since(&self, nick: &str, now: DateTime<Utc>, offset: FixedOffset) -> Vec<Came> {
+        let since = self.role_seats.get(&fold(nick)).map(|(at, _)| *at);
+        let today = now.with_timezone(&offset).date_naive();
+        self.role_wakes(nick)
+            .into_iter()
+            .filter(|entry| {
+                entry.time.with_timezone(&offset).date_naive() == today
+                    && since.is_none_or(|since| entry.time > since)
+            })
+            .filter_map(|entry| {
+                let woke = super::woke::woke_of(entry)?;
+                Some(Came {
+                    woke,
+                    text: String::new(),
+                    at: u64::try_from(entry.time.timestamp()).unwrap_or_default(),
+                })
+            })
+            .collect()
     }
 
     /// What coworker `nick`'s page says about it, a row each: its job, its desk as

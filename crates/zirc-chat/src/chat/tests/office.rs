@@ -1391,6 +1391,31 @@ fn a_coworkers_page_says_its_day_and_what_wakes_it() {
 }
 
 #[test]
+fn a_coworkers_wakes_today_and_its_last_wake_follow_the_wake_lines_as_they_come() {
+    let mut standing = standing();
+    standing.seats[0].woke_today = 1;
+    let mut scene = office();
+    scene.learn_standing(standing);
+    let wakes = |scene: &Scene| {
+        scene.coworker_page("john", utc()).unwrap().today[0]
+            .count
+            .clone()
+    };
+    assert_eq!(wakes(&scene), "1");
+    // A second wake, heard after the server said how its seat stood: counted, and its
+    // last wake's line is it (the user, 30 Nov 2026: "I've woken it twice, it still says 1").
+    let second = woke(serde_json::json!({"what": "message", "by": "person", "role": "john"}));
+    scene.hears(&[&said_at(
+        "12:30",
+        "henrik-mbp",
+        &Message::new("cc-1", second.event()),
+    )]);
+    assert_eq!(wakes(&scene), "2");
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert!(page.now_under.is_some_and(|line| line.contains("12:30")));
+}
+
+#[test]
 fn a_desk_names_its_repository_only_while_the_office_has_several() {
     let page = office().coworker_page("john", utc()).unwrap();
     assert_eq!(
