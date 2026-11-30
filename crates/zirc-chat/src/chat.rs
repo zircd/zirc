@@ -42,6 +42,10 @@ pub use context::{
     SESSIONS, WHO_POSTS,
 };
 mod conversation;
+mod desk_page;
+pub use desk_page::{
+    BRANCH, BRANCH_LABEL, COPY_SESSION_ID, DeskPage, LANDING, LAST_PUSH, MEETS, MeetRow, RECENT,
+};
 mod copied;
 mod correcting;
 mod coworker_row;

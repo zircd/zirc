@@ -1402,7 +1402,7 @@ fn card<'a>(
 
 /// A card's state in words, after its title, `web · deploy 42 failed`: none for
 /// [`State::Info`]. Its mark, `✗`, is the row's glyph alone, so the state shows once.
-fn state_label(state: State) -> Option<&'static str> {
+pub(super) fn state_label(state: State) -> Option<&'static str> {
     Some(match state {
         State::Info => return None,
         State::Pending => "pending",

@@ -1087,6 +1087,61 @@ fn an_overlap_among_sessions_is_a_card_atop_the_office() {
 }
 
 #[test]
+fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
+    let mut scene = overlapping();
+    let push = Event::Push {
+        branch: "payments".into(),
+        head: "66252f2a9".into(),
+        forced: false,
+        subjects: Vec::new(),
+        paths: Vec::new(),
+        base: None,
+        lines: std::collections::BTreeMap::new(),
+        repo: None,
+        on: None,
+    };
+    scene.hears(&[
+        &said_at("11:40", "me-mbp", &Message::new("cc-9", push)),
+        &landed("me-mbp", "cc-9", "11686"),
+    ]);
+    let Some(Context::Desk { page, .. }) = scene.context("me-mbp/cc-9", utc()) else {
+        panic!("our cc-9 is a hot desk");
+    };
+    // Whose it is and where, never its title, which its header has.
+    assert!(
+        page.lead.starts_with("Yours") && page.lead.contains("on "),
+        "{}",
+        page.lead
+    );
+    assert_eq!(
+        (page.session.as_str(), page.copy.as_str()),
+        ("cc-9", "Copy session id")
+    );
+    // Its last push, when and its head short, and how its landing stands, in its tone.
+    let rows: Vec<(&str, &str)> = page
+        .branch
+        .iter()
+        .map(|r| (r.label.as_str(), r.text.as_str()))
+        .collect();
+    assert!(rows.contains(&("Last push", "11:40 · 66252f2")), "{rows:?}");
+    assert!(
+        rows.contains(&("Landing", "Build 11686 passed")),
+        "{rows:?}"
+    );
+    assert_eq!(page.landing_tone.as_deref(), Some("ok"));
+    // Henrik's cc-2 in the same file, as the Office's overlap says it, and it opens.
+    let [meet] = page.meets.as_slice() else {
+        panic!("one session met: {:?}", page.meets);
+    };
+    assert_eq!(
+        (meet.opens.as_str(), meet.under.as_str()),
+        ("henrik-mbp/cc-2", "Different lines, no conflict.")
+    );
+    // What it did, newest first, one line each.
+    assert!(!page.recent.is_empty() && page.recent.len() <= 5);
+}
+
+#[test]
 fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
     let mut scene = overlapping();
     let office = scene.office(utc());

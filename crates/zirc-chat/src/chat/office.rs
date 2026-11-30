@@ -1922,7 +1922,7 @@ impl Chat {
 
 /// `at` on a clock `offset` from UTC, as a card says it beside `now`: `09:12` today, `Thu
 /// 18:30` before.
-fn when(at: DateTime<Utc>, now: DateTime<Utc>, offset: FixedOffset) -> String {
+pub(super) fn when(at: DateTime<Utc>, now: DateTime<Utc>, offset: FixedOffset) -> String {
     profile::card_time(
         at.with_timezone(&offset).naive_local(),
         now.with_timezone(&offset).naive_local(),

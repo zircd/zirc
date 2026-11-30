@@ -68,7 +68,7 @@ fn a_coworker_is_its_page_and_a_session_its_hot_desk() {
         panic!("john is a coworker");
     };
     assert_eq!((nick.as_str(), page.name.as_str()), ("john", "John"));
-    let Some(Context::Desk { desk }) = scene.context("henrik-mbp/cc-2", utc()) else {
+    let Some(Context::Desk { desk, .. }) = scene.context("henrik-mbp/cc-2", utc()) else {
         panic!("cc-2 sits at a hot desk");
     };
     assert_eq!(desk.conversation, "henrik-mbp/cc-2");

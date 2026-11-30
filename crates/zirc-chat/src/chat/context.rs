@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::face::Face;
-use super::{Chat, CoworkerPage, EntryKind, HotDesk, OfficePerson, fold};
+use super::{Chat, CoworkerPage, DeskPage, EntryKind, HotDesk, OfficePerson, fold};
 
 /// What opens the context beside the conversation, where it's a pane of its own (a phone's).
 pub const DETAILS: &str = "Details";
@@ -57,6 +57,8 @@ pub enum Context {
     Desk {
         /// Its row.
         desk: Box<HotDesk>,
+        /// What the column beside its conversation says ([`DeskPage`]).
+        page: Box<DeskPage>,
     },
     /// A person's.
     Person {
@@ -155,6 +157,7 @@ impl Chat {
             return desks
                 .find(|desk| fold(&desk.conversation) == fold(name))
                 .map(|desk| Context::Desk {
+                    page: Box::new(self.desk_page(&desk, offset)),
                     desk: Box::new(desk),
                 });
         }
