@@ -58,9 +58,9 @@ fn our_own_sessions_row_offers_pause_and_its_id_to_copy() {
     let mut scene = office();
     scene.hears(&[&said("me-mbp", &["cc-9"], &[], &[])]);
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks[0].menu, "Step in with cc-9");
+    assert_eq!(office.hot_desks[0].menu, "Step in with Your session");
     let menu = scene.desk_menu("me-mbp/cc-9").unwrap();
-    assert_eq!(menu.name, "cc-9");
+    assert_eq!(menu.name, "Your session");
     assert_eq!(
         items(&menu),
         // Each thing once: the row opens the conversation, so no Message or Open here.

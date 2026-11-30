@@ -518,16 +518,18 @@ pub struct HotDesk {
     /// Its conversation, `henrik-mbp/cc-1`, which a tap opens.
     pub conversation: String,
     /// What it's called: its session's title, `Rotate the TLS certificates`, as its tool
-    /// shows it, else the task it's on; its id, `cc-1a2b3c`, only while it has neither
-    /// ([`Chat::agent_title`]). Never the short name its watch made up (the user's choice, 29
-    /// Nov 2026: "title only").
+    /// shows it, else the task it's on ([`Chat::agent_title`]); with neither, whose it is and
+    /// its tool, `Henrik's Claude Code` (the user's choice, 30 Nov 2026); its id, `cc-1a2b3c`,
+    /// only while whose it is isn't known either. Never the short name its watch made up (the
+    /// user's choice, 29 Nov 2026: "title only").
     pub name: String,
     /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`.
     pub whose: String,
     /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
-    /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what it
-    /// last wrote ([`HotDesk::said`]) (the user's choices, 29 Nov 2026). Never its title, which
-    /// is its name. `None` while there's none of these.
+    /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what
+    /// it's on now, its intent or what it took on, `Fixing build 11,482`; what it last wrote
+    /// ([`HotDesk::said`]) (the user's choices, 29 Nov 2026, and the design review's, 30 Nov).
+    /// Never its title, which is its name. `None` while there's none of these.
     pub doing: Option<String>,
     /// What it asked the person, which a tap opens in place of its conversation, its strip
     /// drawn in the warning colour: `None` while nothing waits.
@@ -576,6 +578,9 @@ struct DeskRead<'a> {
     active: Option<u64>,
     /// How it stands, its row's dot.
     presence: super::RowPresence,
+    /// Whether it's named by whose it is and its tool, having no title or task: line two
+    /// doesn't say that again.
+    named_whose: bool,
 }
 
 /// A question an agent asked the person, opened from its asker's row on the Office, as a
@@ -1282,13 +1287,15 @@ impl Chat {
                     let row = super::OfficeRow::new(
                         desk.presence,
                         at,
-                        // Line two is never empty (the design review of 30 Nov 2026): what it
-                        // last did, else whose it is and its tool, `Henrik's · Claude Code`.
+                        // Line two (the design review of 30 Nov 2026): what it last did, else
+                        // whose it is and its tool, `Henrik's · Claude Code`, unless its name
+                        // says that already.
                         badge
                             .doing
                             .clone()
                             .filter(|doing| !doing.is_empty())
-                            .unwrap_or_else(|| badge.whose.clone()),
+                            .or_else(|| (!desk.named_whose).then(|| badge.whose.clone()))
+                            .unwrap_or_default(),
                         now,
                     );
                     Some(HotDesk {
@@ -1333,18 +1340,35 @@ impl Chat {
         };
         let owner = self.whose(nick).map(|(owner, _)| self.owner_name(&owner));
         let mine = owner.as_deref() == Some(super::speaker::YOU);
-        let name = self.agent_title(nick, session);
+        let tool = self.session_tools.get(session);
+        let titled = self.agent_title(nick, session);
+        // With no title or task, its row says whose it is and its tool, `Henrik's Claude
+        // Code` (the user's choice, 30 Nov 2026), its bare id only while whose it is isn't
+        // known either.
+        let named_whose = titled == session && owner.is_some();
+        let name = match &owner {
+            Some(owner) if named_whose => {
+                zirc_proto::capitalised(&super::whose_tool(owner, tool.map(String::as_str)))
+            }
+            _ => titled,
+        };
         let mono = name == session;
         let asking = asked_by(asked, nick, session);
+        // Line two's words, the first that holds (the design review's rules, 30 Nov 2026): what
+        // it asked, its pause, what it's on now (its intent or what it took on), what it last
+        // said. Never its name again: an untitled session is named by its task.
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
             .or_else(|| self.paused_words(nick, session))
+            .or_else(|| {
+                self.doing_words(nick, session, (self.clock)())
+                    .filter(|doing| *doing != name)
+            })
             .or_else(|| {
                 said.as_ref().map(|(_, words)| {
                     zirc_proto::short_intent(words).unwrap_or_else(|| words.clone())
                 })
             });
-        let tool = self.session_tools.get(session);
         let avatar = super::Avatar::Agent {
             tool: tool.cloned(),
             picture: self.session_pictures.get(session).cloned(),
@@ -1381,6 +1405,7 @@ impl Chat {
             mono,
             active,
             presence,
+            named_whose,
         };
         (seen, desk)
     }

@@ -113,17 +113,17 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
         (RowPresence::Away, true, false)
     );
     assert!(!desk("me-mbp/cc-9").ring);
-    // Nothing said yet: line two says whose it is, never nothing.
-    let whose = office
+    // No title and nothing said yet: its name says whose it is and its tool, so line two
+    // doesn't say it again, and with no time, has no separator either.
+    let cc7 = office
         .hot_desks
         .iter()
         .chain(&office.hot_desks_folded)
         .find(|desk| desk.conversation == "henrik-mbp/cc-7")
-        .unwrap()
-        .whose
-        .clone();
-    assert_eq!(away.words, whose);
-    assert!(!away.words.is_empty());
+        .unwrap();
+    assert_eq!(cc7.name, "Henrik's session");
+    assert_eq!(away.words, "");
+    assert!(!away.line.starts_with(" ·") && !away.line.ends_with("· "));
     // A coworker's row says its desk's line as line two, its dot from the session at its desk.
     for card in &office.coworkers {
         assert_eq!(card.row.words, card.state, "{}", card.nick);
@@ -136,4 +136,39 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
         .find(|card| card.desk == DeskState::Empty)
         .unwrap();
     assert_eq!(empty.row.presence, RowPresence::Offline);
+}
+
+#[test]
+fn a_hot_desk_says_what_its_on_now_ahead_of_what_it_last_said() {
+    use super::office::{intent, live, said_at};
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #decisions",
+        ":me-mbp!u@machine/me JOIN #decisions",
+        &live("me-mbp", &["cc-9"], &[]),
+        &said_at("11:50", "me-mbp", &intent("Fixing build 11,482")),
+        &said_at(
+            "11:55",
+            "me-mbp",
+            &Message::new(
+                "cc-9",
+                Event::Text {
+                    body: "Rebased onto master".into(),
+                },
+            ),
+        ),
+    ]);
+    let office = scene.office(utc());
+    let desk = office
+        .hot_desks
+        .iter()
+        .chain(&office.hot_desks_folded)
+        .find(|desk| desk.conversation == "me-mbp/cc-9")
+        .unwrap();
+    // On something now: that, not what it last said, which the row keeps apart.
+    assert_eq!(desk.row.words, "Fixing build 11,482");
+    assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
+    // Line two whole, the separator the core's: when, then the words.
+    let when = desk.row.when.clone().unwrap();
+    assert_eq!(desk.row.line, format!("{when} · Fixing build 11,482"));
 }

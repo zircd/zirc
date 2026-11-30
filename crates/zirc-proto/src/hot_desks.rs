@@ -15,6 +15,9 @@ pub const HEADING: &str = "Hot desks";
 /// Whose a hot desk's session is when it's the person's own.
 pub const YOURS: &str = "Yours";
 
+/// Whose a session of yours is before what it is, its tool unknown: `Your session`.
+pub const YOUR: &str = "Your";
+
 /// What a screen reader says a hot desk's badge is, after its session's name.
 pub const LABEL: &str = "a session at a hot desk";
 
@@ -135,18 +138,26 @@ pub struct HotDesks {
     pub folded: Vec<Badge>,
 }
 
-/// Whose `seen` is and its tool: `Henrik's · Claude Code`, `Yours`, or nothing known.
+/// Whose `seen` is and its tool: `Henrik's · Claude Code`, `Yours · Codex`; with its tool
+/// unknown, `Henrik's session`, `Your session`, never a possessive left hanging (the design
+/// review of 30 Nov 2026); nothing known, nothing. Capitalised, as a name is, whatever case the
+/// owner's nick is in.
 fn whose(seen: &Seen) -> String {
     let owner = if seen.mine {
         Some(YOURS.to_owned())
     } else {
         seen.owner.as_deref().map(crate::possessive)
     };
-    [owner, seen.tool.clone()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(SEPARATOR)
+    let whose = match (owner, &seen.tool) {
+        (Some(_), None) if seen.mine => format!("{YOUR} {}", crate::UNKNOWN_TOOL),
+        (Some(owner), None) => format!("{owner} {}", crate::UNKNOWN_TOOL),
+        (owner, tool) => [owner, tool.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(SEPARATOR),
+    };
+    crate::capitalised(&whose)
 }
 
 /// `seen`'s badge, its character dealt from those not `taken`.
@@ -330,7 +341,19 @@ mod tests {
             },
             &[],
         );
-        assert_eq!(mine.whose, "Yours");
-        assert_eq!(mine.label, "tls, a session at a hot desk, Yours");
+        // Its tool unknown: whose session, never a possessive left hanging.
+        assert_eq!(mine.whose, "Your session");
+        assert_eq!(mine.label, "tls, a session at a hot desk, Your session");
+        let henriks = Seen {
+            owner: Some("henrik".to_owned()),
+            ..seen("cart", false, Some(1))
+        };
+        assert_eq!(super::badge(&henriks, &[]).whose, "Henrik's session");
+        let yours = Seen {
+            mine: true,
+            tool: Some("Codex".to_owned()),
+            ..seen("tls", false, Some(1))
+        };
+        assert_eq!(super::badge(&yours, &[]).whose, "Yours · Codex");
     }
 }

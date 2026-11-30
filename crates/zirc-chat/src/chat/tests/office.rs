@@ -241,8 +241,13 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     assert_eq!(
         desks,
         [
-            ("henrik-mbp/cc-2".into(), "henrik's".into(), None, true),
-            ("me-mbp/cc-9".into(), "Yours".into(), None, false),
+            (
+                "henrik-mbp/cc-2".into(),
+                "Henrik's session".into(),
+                None,
+                true
+            ),
+            ("me-mbp/cc-9".into(), "Your session".into(), None, false),
         ]
     );
     let office = scene.office(utc());
@@ -300,15 +305,18 @@ fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_
     assert_eq!(
         desk_lines(&scene),
         [
-            "henrik-mbp/cc-2 cc-2 (henrik's · Claude Code) true",
-            "henrik-mbp/cc-3 cc-3 (henrik's) false",
+            "henrik-mbp/cc-2 Henrik's Claude Code (Henrik's · Claude Code) true",
+            "henrik-mbp/cc-3 Henrik's session (Henrik's session) false",
         ]
     );
     // The machine's own list, said live, wins, and the server's word heard after it doesn't
     // undo it.
     scene.hears(&[&live("henrik-mbp", &["cc-4"], &[])]);
     scene.learn_sessions(&said);
-    assert_eq!(desk_lines(&scene), ["henrik-mbp/cc-4 cc-4 (henrik's) true"]);
+    assert_eq!(
+        desk_lines(&scene),
+        ["henrik-mbp/cc-4 Henrik's session (Henrik's session) true"]
+    );
 }
 
 #[test]
@@ -753,7 +761,7 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     // choice, 29 Nov 2026: "title only").
     assert_eq!(
         (desk.name.as_str(), desk.mono, desk.whose.as_str()),
-        ("Changing the payment form", false, "henrik's · Claude Code")
+        ("Changing the payment form", false, "Henrik's · Claude Code")
     );
     // Its `taking:` is a status line, not what it wrote, and its second line never says its
     // title again.
@@ -761,7 +769,7 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     assert_eq!(desk.doing, None);
     assert_eq!(
         desk.label,
-        "Changing the payment form, a session at a hot desk, henrik's · Claude Code"
+        "Changing the payment form, a session at a hot desk, Henrik's · Claude Code"
     );
     // Whose it is is that line, not the owner's small face on its picture (the user, 28 Nov
     // 2026: "the owner picture in the bottom right corner doesn't look good").
@@ -793,8 +801,9 @@ fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
     let desk = &scene.office(utc()).hot_desks[0];
     assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
     assert_eq!(desk.doing, desk.said);
-    // It has no title and is on no task: its id names it, in mono, never the name its watch made up.
-    assert_eq!((desk.name.as_str(), desk.mono), ("cc-2", true));
+    // It has no title and is on no task: whose it is and its tool name it (the user's choice, 30
+    // Nov 2026), never the name its watch made up, nor its id while whose it is is known.
+    assert_eq!((desk.name.as_str(), desk.mono), ("Henrik's session", false));
     assert_eq!(desk.active.as_deref(), Some("4m"));
     // Before it has done anything, no time.
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);
@@ -849,7 +858,7 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
 
 /// `message` said by machine `nick` at `hh:mm` on the test's day, to `#api`, or to
 /// `#decisions` for a request, which is longer than a line.
-fn said_at(time: &str, nick: &str, message: &Message) -> String {
+pub(super) fn said_at(time: &str, nick: &str, message: &Message) -> String {
     let request = matches!(
         &message.event,
         Event::Custom { kind, .. } if kind == zirc_proto::request::KIND
@@ -885,7 +894,7 @@ fn pushed(head: &str) -> Message {
     )
 }
 
-fn intent(summary: &str) -> Message {
+pub(super) fn intent(summary: &str) -> Message {
     Message::new(
         "cc-9",
         Event::Intent {
@@ -937,8 +946,11 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
     );
     let question = desk.question.as_ref().unwrap();
     assert_eq!(question.asked, "Asked you 25 min ago");
-    assert_eq!((question.name.as_str(), question.mono), ("cc-9", true));
-    assert_eq!(question.under, "Yours");
+    assert_eq!(
+        (question.name.as_str(), question.mono),
+        ("Your session", false)
+    );
+    assert_eq!(question.under, "Your session");
     assert_eq!(
         (
             question.opens.as_str(),
@@ -1109,7 +1121,7 @@ fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_
     };
     // Whose it is and where, never its title, which its header has.
     assert!(
-        page.lead.starts_with("Yours") && page.lead.contains("on "),
+        page.lead.starts_with("Your session") && page.lead.contains("on "),
         "{}",
         page.lead
     );
