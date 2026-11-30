@@ -396,8 +396,19 @@ pub const REPO_ADD_COMMAND: &str = "zirc repo add";
 
 /// What runs zircd, the computer's one connection for its agents, in a terminal tab of its
 /// own, where it shows a line for each thing it does: what [`REPO_ADD_COMMAND`] waits for
-/// once it's signed the computer in. `zirc daemon install` runs it at login instead.
+/// once it's signed the computer in. [`ZIRCD_BACKGROUND_COMMAND`] runs it at login instead.
 pub const ZIRCD_COMMAND: &str = "zircd";
+
+/// What runs zircd at login instead, out of sight, and keeps it running: launchd on macOS,
+/// systemd on Linux. Offered only once a computer is known to work (the user's choice, 30 Nov
+/// 2026): `zirc login`'s own advice, and the setup page once the computer is signed in and its
+/// repository watched; agents never prompt for it. zirc's setup.rs says it in a literal, a copy
+/// web's setup-terminals.test.ts holds to what the setup page's terminals show.
+pub const ZIRCD_BACKGROUND_COMMAND: &str = "zirc daemon install";
+
+/// What the setup page says over [`ZIRCD_BACKGROUND_COMMAND`], once both its checks pass.
+pub const ZIRCD_BACKGROUND_ABOUT: &str =
+    "It works. When you'd rather zircd ran out of sight, at login, instead of in its tab:";
 
 /// What step 3 says over [`ZIRCD_COMMAND`], under its first commands.
 pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run zircd in a terminal tab of its own, and leave it open to watch what it does for your coworkers:";
@@ -999,6 +1010,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const REPO_ADD_COMMAND = {REPO_ADD_COMMAND:?};"),
         format!("const ZIRCD_COMMAND = {ZIRCD_COMMAND:?};"),
         format!("const ZIRCD_ABOUT = {ZIRCD_ABOUT:?};"),
+        format!("const ZIRCD_BACKGROUND_COMMAND = {ZIRCD_BACKGROUND_COMMAND:?};"),
+        format!("const ZIRCD_BACKGROUND_ABOUT = {ZIRCD_BACKGROUND_ABOUT:?};"),
         format!("const NEXT_PREFIX = {NEXT_PREFIX:?};"),
         format!("const DONE_LABEL = {DONE_LABEL:?};"),
         format!("const NEXT_LABEL = {NEXT_LABEL:?};"),
