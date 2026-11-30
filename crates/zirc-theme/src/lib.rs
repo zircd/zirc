@@ -507,8 +507,6 @@ impl Strands {
 pub struct Tile {
     /// Its side.
     pub side: f32,
-    /// Its corners' radius, as a share of its side.
-    pub corner: f32,
     /// The braid set in it.
     pub strands: Strands,
     /// The colour of that braid.
@@ -516,10 +514,11 @@ pub struct Tile {
 }
 
 impl Tile {
-    /// Its corners' radius.
+    /// Its corners' radius: [`Avatar::corner`] of its side, as it's the rounded square every
+    /// face that isn't a person's is drawn in.
     #[must_use]
     pub fn radius(&self) -> f32 {
-        self.corner * self.side
+        Avatar::get().corner * self.side
     }
 
     /// Its colour: the light theme's `signal`, whatever the mode.
@@ -528,15 +527,16 @@ impl Tile {
         Theme::light().signal
     }
 
-    /// Whether `point`, on the logo's box, is inside it, corners and all.
+    /// Whether `point`, on the logo's box, is at least `margin` inside it, its rounded corners
+    /// and all.
     #[must_use]
-    pub fn holds(&self, (x, y): Point) -> bool {
+    pub fn holds(&self, (x, y): Point, margin: f32) -> bool {
         let middle = Logo::BOX / 2.0;
-        let (lo, hi, r) = (
-            middle - self.side / 2.0,
-            middle + self.side / 2.0,
-            self.radius(),
+        let (lo, hi) = (
+            middle - self.side / 2.0 + margin,
+            middle + self.side / 2.0 - margin,
         );
+        let r = (self.radius() - margin).max(0.0);
         if !(lo..=hi).contains(&x) || !(lo..=hi).contains(&y) {
             return false;
         }
@@ -909,7 +909,8 @@ pub struct Avatar {
     /// From 0 to 1.
     pub lightness: f32,
     /// The corner of an avatar that isn't a person's, an agent's or an app's rounded square,
-    /// as a share of its side: only people are round (the user's choice, 26 Nov 2026).
+    /// as a share of its side: only people are round (the user's choice, 26 Nov 2026). The
+    /// logo's [`Tile`] is rounded by it too.
     pub corner: f32,
     /// How opaque a face is drawn while its owner isn't there (a person away, an empty desk,
     /// a desk left), from 0 to 1: every app dims it by this much.
@@ -2146,20 +2147,22 @@ mod tests {
         }
         let tile = &logo.tile;
         // A margin of a strand's width all round, corners and all.
-        let inset = Tile {
-            side: tile.side - 2.0 * tile.strands.stroke,
-            corner: tile.radius() / (tile.side - 2.0 * tile.strands.stroke),
-            ..tile.clone()
-        };
+        let margin = tile.strands.stroke;
         for piece in tile.strands.pieces() {
             for point in piece.points {
-                assert!(inset.holds(point), "{point:?} outside the tile's margin");
+                assert!(
+                    tile.holds(point, margin),
+                    "{point:?} outside the tile's margin"
+                );
             }
         }
-        assert!(tile.holds((Logo::BOX / 2.0, Logo::BOX / 2.0)));
         let middle = Logo::BOX / 2.0;
+        assert!(tile.holds((middle, middle), 0.0));
         let corner = middle - tile.side / 2.0 + 1.0;
-        assert!(!tile.holds((corner, corner)), "a corner is rounded off");
+        assert!(
+            !tile.holds((corner, corner), 0.0),
+            "a corner is rounded off"
+        );
     }
 
     #[test]
