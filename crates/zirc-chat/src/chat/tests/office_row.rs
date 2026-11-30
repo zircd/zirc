@@ -202,7 +202,7 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
     };
     assert!(bold(&office, "henrik"));
     // The person themself, and a coworker nobody has written to: not bold.
-    assert!(!bold(&office, "me"));
+    assert!(!office.me.as_ref().unwrap().bold);
     assert!(office.coworkers.iter().all(|card| !card.row.bold));
     // The sidebar's rule, one rule: its row of the same conversation is bold too.
     let sidebar = scene

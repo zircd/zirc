@@ -252,9 +252,13 @@ pub struct Office {
     pub overlaps: Vec<OfficeOverlap>,
     /// What heads the office's people, above its coworkers: [`PEOPLE`].
     pub people_heading: String,
-    /// A row per person in the office (in `#agents`), the person first, then those here,
-    /// then those away, by name.
+    /// A row per other person in the office (in `#agents`), those here, then those away, by
+    /// name: never the person themself, who's in the sidebar's foot already (the user's
+    /// choice, 30 Nov 2026), so a new office's People is its invite alone.
     pub people: Vec<OfficePerson>,
+    /// The person themself, as the sidebar's foot draws them: their face, name and how they
+    /// stand. `None` before the server lists them.
+    pub me: Option<OfficePerson>,
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::STAFF`].
     pub staff: String,
@@ -1500,7 +1504,12 @@ impl Chat {
                 .iter()
                 .filter(|d| d.online && d.question.is_none() && !self.hot_desk_paused(d))
                 .count();
-        let people = self.office_people();
+        let (mine, people): (Vec<OfficePerson>, Vec<OfficePerson>) = self
+            .office_people()
+            .into_iter()
+            .partition(|person| person.you.is_some());
+        let me = mine.into_iter().next();
+        // Others here, as the list is others alone.
         let here = people.iter().filter(|person| person.here).count();
         let people_count = (here > 0).then(|| format!("{here} here"));
         // Who's at a desk only once the server has said: before, its count is unknown.
@@ -1547,6 +1556,7 @@ impl Chat {
             overlaps: self.office_overlaps(),
             people_heading: PEOPLE.to_owned(),
             people,
+            me,
             people_count,
             hot_desks_more: more_count(hot_desks_hidden.len(), None),
             hot_desks_shown,

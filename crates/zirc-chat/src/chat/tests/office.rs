@@ -1353,7 +1353,7 @@ fn you_lists_our_machines_with_their_zircd_and_the_empty_desks_to_seat() {
 }
 
 #[test]
-fn the_office_lists_its_people_first_you_first_with_how_many_sessions_each_has() {
+fn the_offices_people_are_the_others_the_person_themself_in_its_foot() {
     let mut scene = office();
     scene.hears(&[
         ":me!u@h JOIN #agents",
@@ -1371,15 +1371,11 @@ fn the_office_lists_its_people_first_you_first_with_how_many_sessions_each_has()
         .iter()
         .map(|p| (p.nick.as_str(), p.you.as_deref(), p.here))
         .collect();
-    assert_eq!(
-        people,
-        [
-            ("me", Some("you"), true),
-            ("henrik", None, true),
-            ("andre", None, false)
-        ]
-    );
-    assert_eq!(office.people[2].line, "Away: lunch");
+    // Never the person themself, who's in the sidebar's foot (the user's choice, 30 Nov 2026).
+    let me = office.me.as_ref().unwrap();
+    assert_eq!((me.nick.as_str(), me.you.as_deref()), ("me", Some("you")));
+    assert_eq!(people, [("henrik", None, true), ("andre", None, false)]);
+    assert_eq!(office.people[1].line, "Away: lunch");
 }
 
 #[test]

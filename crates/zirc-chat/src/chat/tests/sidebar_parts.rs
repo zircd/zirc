@@ -30,16 +30,13 @@ fn a_persons_one_line_row_ends_with_their_sessions_or_that_theyre_away() {
         .collect();
     assert_eq!(
         states,
-        [
-            ("me", None),
-            ("henrik", Some("3 sessions")),
-            ("andre", Some("away"))
-        ]
+        [("henrik", Some("3 sessions")), ("andre", Some("away"))]
     );
-    assert_eq!(office.people_count.as_deref(), Some("2 here"));
+    // Others here: the person themself is in the foot.
+    assert_eq!(office.people_count.as_deref(), Some("1 here"));
     // How each stands alone, which leads the column beside a conversation with them.
     let standing: Vec<&str> = office.people.iter().map(|p| p.standing.as_str()).collect();
-    assert_eq!(standing, ["Here", "Here", "Away: lunch"]);
+    assert_eq!(standing, ["Here", "Away: lunch"]);
 }
 
 /// The hot desks' conversations.
@@ -95,7 +92,8 @@ fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
 fn a_folded_parts_count_is_what_its_heading_says_open() {
     let office = peopled().office(utc());
     assert_eq!(office.folds.coworkers.count, office.count);
-    assert_eq!(office.folds.people.count.as_deref(), Some("2 here"));
+    // Others here: the person themself is in the foot, not counted.
+    assert_eq!(office.folds.people.count.as_deref(), Some("1 here"));
     assert_eq!(office.folds.people.asked, None);
 }
 

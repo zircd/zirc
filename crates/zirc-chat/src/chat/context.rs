@@ -164,6 +164,7 @@ impl Chat {
         let row = office
             .people
             .into_iter()
+            .chain(office.me)
             .find(|person| fold(&person.nick) == fold(name))?;
         let sessions: Vec<HotDesk> = desks
             .filter(|desk| {
