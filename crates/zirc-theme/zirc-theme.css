@@ -232,6 +232,10 @@
   --zirc-avatar-desktop-message: 36px;
   --zirc-avatar-phone-message: 40px;
   --zirc-avatar-profile: 80px;
+  --zirc-sidebar-section: 14px;
+  --zirc-sidebar-head: 2px;
+  --zirc-sidebar-row: 2px;
+  --zirc-sidebar-pad: 6px;
   --zirc-presence-dot: 0.3;
   --zirc-presence-ring: 2px;
   --zirc-callout-tint: 0.1;

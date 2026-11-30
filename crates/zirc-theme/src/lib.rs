@@ -1056,6 +1056,8 @@ pub struct Design {
     pub radius: Radii,
     /// Avatar sizes by place, in points.
     pub avatar: AvatarSizes,
+    /// The office's sidebar's rhythm, in points ([`SidebarSpace`]).
+    pub sidebar: SidebarSpace,
     /// A presence dot's size, as a share of its avatar's.
     pub presence_dot: f32,
     /// The ring round a presence dot, in the surface's colour, in points.
@@ -1196,6 +1198,34 @@ impl Radii {
             ("sheet", self.sheet),
             ("app-avatar", self.app_avatar),
             ("full", self.full),
+        ]
+    }
+}
+
+/// The office's sidebar's rhythm, in points, one for every app's sidebar (the user's word, 30 Nov
+/// 2026: rows hugging, a section's last line against the next heading).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct SidebarSpace {
+    /// Above a section's heading: between one section and the next.
+    pub section: u16,
+    /// From a heading to its first row.
+    pub head: u16,
+    /// Between two rows.
+    pub row: u16,
+    /// Above and below a row's words, every row alike.
+    pub pad: u16,
+}
+
+impl SidebarSpace {
+    /// Every value, by its name in `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, u16); 4] {
+        [
+            ("section", self.section),
+            ("head", self.head),
+            ("row", self.row),
+            ("pad", self.pad),
         ]
     }
 }
@@ -1703,6 +1733,9 @@ fn scales(design: &Design) -> String {
     }
     for (name, size) in design.avatar.all() {
         let _ = writeln!(out, "  --zirc-avatar-{name}: {size}px;");
+    }
+    for (name, space) in design.sidebar.all() {
+        let _ = writeln!(out, "  --zirc-sidebar-{name}: {space}px;");
     }
     let _ = writeln!(out, "  --zirc-presence-dot: {};", design.presence_dot);
     let _ = writeln!(out, "  --zirc-presence-ring: {}px;", design.presence_ring);
