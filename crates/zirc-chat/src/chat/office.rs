@@ -496,12 +496,6 @@ pub struct CoworkerCard {
     /// In the ⋯'s place on an empty desk's row, the button that opens its sheet
     /// ([`Chat::empty_desk`]): [`SEAT`]. `None` while a session sits there.
     pub seat: Option<String>,
-    /// What's unread in its conversation, as its row in Messages counts it ([`Chat::badge`]);
-    /// 0 for none.
-    pub badge: u32,
-    /// That count as drawn at the row's end, `3`, `99+` ([`super::badge_label`]); `None` for
-    /// none.
-    pub badge_label: Option<String>,
     /// After its name on a phone's list (mock M2): its job and how long since its
     /// conversation last heard something, `Fixer · 2h`.
     pub byline: String,
@@ -1170,7 +1164,6 @@ impl Chat {
             &|nick, session| self.heard(nick, session),
             wakes,
         );
-        let unread = self.badge(&fold(nick));
         let byline = [job.clone(), direct.when]
             .into_iter()
             .flatten()
@@ -1225,8 +1218,6 @@ impl Chat {
             desk,
             question,
             label,
-            badge: u32::try_from(unread).unwrap_or(u32::MAX),
-            badge_label: (unread > 0).then(|| super::badge_label(unread)),
             byline,
             said: direct.preview,
         }

@@ -69,8 +69,6 @@ pub struct DirectoryRoom {
     pub line: Option<String>,
     /// Whether anything in it is unread: its name bold.
     pub unread: bool,
-    /// Its count, as the sidebar's badge says it (`3`, `99+`); `None` with nothing new.
-    pub badge: Option<String>,
     /// [`JOIN`], for a room the person isn't in.
     pub join: Option<String>,
     /// What leaves it, for a room the person's in: [`super::conversation_menu::LEAVE`], asked first in
@@ -130,7 +128,6 @@ impl Chat {
                     in_it,
                     last,
                     unread: row.unread,
-                    badge: row.badge_label,
                     join: None,
                     leave: Some(super::conversation_menu::LEAVE.to_owned()),
                     leave_prompt: Some(self.leave_prompt(&row.name)),
@@ -152,7 +149,6 @@ impl Chat {
                     in_it,
                     last,
                     unread: false,
-                    badge: None,
                     join: Some(JOIN.to_owned()),
                     leave: None,
                     leave_prompt: None,

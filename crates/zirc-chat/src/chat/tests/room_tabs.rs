@@ -49,5 +49,6 @@ fn a_room_says_what_is_new_in_it() {
         .into_iter()
         .find(|tab| tab.name == "#ops")
         .unwrap();
-    assert_eq!(ops.badge.as_deref(), Some("2"));
+    // Bold, and no count (the user's choice, 30 Nov 2026: "No counts anywhere").
+    assert!(ops.unread);
 }

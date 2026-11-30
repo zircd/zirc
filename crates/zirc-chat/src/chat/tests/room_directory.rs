@@ -45,14 +45,15 @@ fn a_room_im_in_says_what_its_for_who_is_in_it_and_when_it_last_heard_something(
 }
 
 #[test]
-fn a_room_im_in_has_the_sidebars_count_and_can_be_left_not_joined() {
+fn a_room_im_in_is_bold_as_the_sidebar_says_and_can_be_left_not_joined() {
     let scene = in_ops();
     let ops = ops(&scene);
-    // Its count and whether it's bold are the sidebar's row's own.
+    // Whether it's bold is the sidebar's row's own, and no count (the user's choice, 30 Nov
+    // 2026: "No counts anywhere").
     let tabs = scene.room_tabs().tabs;
     let tab = tabs.into_iter().find(|tab| tab.name == "#ops").unwrap();
-    assert_eq!(ops.badge.as_deref(), Some("1"));
-    assert_eq!((ops.unread, &ops.badge), (tab.unread, &tab.badge));
+    assert!(ops.unread);
+    assert_eq!(ops.unread, tab.unread);
     assert_eq!(ops.join, None);
     assert_eq!(ops.leave.as_deref(), Some("Leave"));
     assert_eq!(

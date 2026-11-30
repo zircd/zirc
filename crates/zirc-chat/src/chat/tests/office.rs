@@ -579,12 +579,13 @@ fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
 #[test]
 fn a_coworkers_row_on_a_phone_says_its_job_its_conversations_age_and_last_line() {
     let mut scene = john_handed_over();
-    // A phone's row (mock M2): its job and its conversation's age, its last line, its count.
+    // A phone's row (mock M2): its job and its conversation's age, its last line, bold while
+    // something's new, never a count (the user's choice, 30 Nov 2026: "No counts anywhere").
     scene.hears(&[":john!u@h PRIVMSG me :master is fine again"]);
     let card = scene.office(utc()).coworkers.remove(0);
     assert!(card.byline.starts_with("Fixer · "), "{}", card.byline);
     assert_eq!(card.said.as_deref(), Some("master is fine again"));
-    assert_eq!((card.badge, card.badge_label.as_deref()), (1, Some("1")));
+    assert!(card.row.bold);
 }
 
 #[test]

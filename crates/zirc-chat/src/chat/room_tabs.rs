@@ -54,8 +54,6 @@ pub struct RoomTab {
     pub name: String,
     /// What it says: `# agents`, as the mock writes a room's name on a tab.
     pub title: String,
-    /// Its count, as the sidebar's badge says it (`3`, `99+`); `None` with nothing new.
-    pub badge: Option<String>,
     /// Whether anything in it is unread: its name bold.
     pub unread: bool,
     /// Whether it's the room open.
@@ -78,7 +76,6 @@ impl Chat {
         let tab = |row: &ListRow| RoomTab {
             name: row.name.clone(),
             title: format!("# {}", row.name.trim_start_matches('#')),
-            badge: row.badge_label.clone(),
             unread: row.unread,
             shown: fold(&row.name) == shown,
         };
