@@ -5984,7 +5984,7 @@ fn tells_people_agents_and_integrations_apart() {
 }
 
 #[test]
-fn lists_the_feeds_among_the_channels_never_bold() {
+fn lists_the_feeds_among_the_channels_bold_while_unread_as_any_room() {
     let mut chat = Scene::in_api();
     feed(
         &mut chat,
@@ -6002,18 +6002,52 @@ fn lists_the_feeds_among_the_channels_never_bold() {
         .filter(|row| row.shelf == Shelf::Channels && row.kind == ListKind::Conversation)
         .map(|row| (row.name.as_str(), row.unread))
         .collect();
-    // Joined, every one is listed under Channels, nothing folded away, and what systems
-    // post there, #ops' build and #web's standing room, never shows bold.
+    // Joined, every one is listed under Channels, nothing folded away, and what's new in a
+    // feed shows bold as in any room (the user's choice, 30 Nov 2026: "Bold like any room"):
+    // #ops' build failed.
     assert_eq!(
         channels,
         [
             ("#api", false),
             ("#decisions", false),
-            ("#ops", false),
+            ("#ops", true),
             ("#web", false),
         ]
     );
     assert!(chat.collapsed().is_empty());
+    // Its half of the sidebar's switch says so too.
+    assert!(
+        chat.tabs()
+            .iter()
+            .any(|tab| tab.section == SidebarSection::Channels && tab.unread)
+    );
+}
+
+#[test]
+fn a_line_in_the_room_shown_while_nobody_looks_leaves_it_bold_until_its_read() {
+    // zirc.dev's office: #agents is the conversation selected, but the board is up, not it.
+    let mut chat = Scene::in_api();
+    feed(&mut chat, &[":me!u@h JOIN #agents"]);
+    let _ = chat.open("#agents");
+    let _ = chat.set_looking(false);
+    feed(
+        &mut chat,
+        &["@time=2026-10-30T11:00:00.000Z :bob!u@h PRIVMSG #agents :something new"],
+    );
+    let tab = |chat: &Chat| {
+        chat.room_tabs()
+            .tabs
+            .into_iter()
+            .chain(chat.room_tabs().rest)
+            .find(|tab| tab.name == "#agents")
+            .unwrap()
+    };
+    assert!(chat.is_unread("#agents"));
+    assert!(tab(&chat).unread);
+    // Looking at it again reads it.
+    let _ = chat.set_looking(true);
+    assert!(!chat.is_unread("#agents"));
+    assert!(!tab(&chat).unread);
 }
 
 #[test]

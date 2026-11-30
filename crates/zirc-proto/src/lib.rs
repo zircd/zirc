@@ -1585,8 +1585,7 @@ pub const REPOSITORY_ROOMS: &[&str] = &[
 pub const STANDING_ROOMS: &[&str] = REPOSITORY_ROOMS.split_at(3).0;
 
 /// The organisation's feeds, where systems post rather than people talk: its
-/// [`AGENTS_CHANNEL`], gotchas room, `#ops` and `#decisions`. Every app draws them as feeds
-/// (zirc-chat's `is_feed`), and the server never purges them.
+/// [`AGENTS_CHANNEL`], gotchas room, `#ops` and `#decisions`. The server never purges them.
 pub const FEEDS: &[&str] = &[
     AGENTS_CHANNEL,
     gotchas::CHANNEL,

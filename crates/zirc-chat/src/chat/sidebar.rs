@@ -293,20 +293,12 @@ impl Chat {
         list.extend(self.sidebar_part(Shelf::Starred, starred, &shown));
 
         // Every channel, the feeds systems post to among them (no part of their own, the
-        // user's choice, 19 Nov 2026): a feed's traffic never shows bold, though what
-        // mentions us still counts.
+        // user's choice, 19 Nov 2026), bold while unread as any room is (the user's choice, 30
+        // Nov 2026: "Bold like any room", as #agents never looked new).
         let channels: Vec<ListRow> = groups
             .iter()
             .filter(|group| !self.is_starred(&group.name))
-            .flat_map(|group| {
-                let quiet = self.is_feed(&group.name);
-                self.channel_list_rows(group, Shelf::Channels)
-                    .into_iter()
-                    .map(move |row| ListRow {
-                        unread: row.unread && !quiet,
-                        ..row
-                    })
-            })
+            .flat_map(|group| self.channel_list_rows(group, Shelf::Channels))
             .collect();
         list.extend(self.sidebar_part(Shelf::Channels, channels, &shown));
 

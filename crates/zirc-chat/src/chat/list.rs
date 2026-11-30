@@ -1225,7 +1225,7 @@ pub enum Shelf {
     /// What the person starred, in the order they starred it.
     Starred,
     /// Every channel, each with its threads, alphabetically: the feeds systems post to
-    /// ([`Chat::is_feed`]) among them, whose rows never show bold.
+    /// ([`zirc_proto::FEEDS`]) among them, bold while unread as any room is.
     Channels,
     /// Direct messages: people, groups, agent sessions and machines' threads, newest first.
     Direct,
@@ -1290,16 +1290,6 @@ impl Chat {
         self.collapsed = folded.iter().copied().collect();
     }
 
-    /// Whether the channel called `name` is a feed, where systems post, rather than a room
-    /// people made: the organisation's `#agents`, `#gotchas`, `#ops` or `#decisions`. Its
-    /// traffic never shows bold, in every app's sidebar.
-    #[must_use]
-    pub fn is_feed(&self, name: &str) -> bool {
-        zirc_proto::FEEDS
-            .iter()
-            .any(|channel| name.eq_ignore_ascii_case(channel))
-    }
-
     /// The parts of the sidebar folded away, sorted.
     #[must_use]
     pub fn collapsed(&self) -> Vec<Shelf> {
@@ -1332,8 +1322,9 @@ impl Chat {
                     .filter(|c| c.kind != Kind::Server && SidebarSection::of(&c.name) == section)
                     .fold((false, 0usize), |(unread, badge), c| {
                         (
-                            // A feed's traffic never makes its half bold: its mentions count.
-                            unread || (self.is_unread(&c.name) && !self.is_feed(&c.name)),
+                            // A feed's traffic too, as any room's (the user's choice, 30 Nov
+                            // 2026: "Bold like any room").
+                            unread || self.is_unread(&c.name),
                             badge + self.badge(&c.name),
                         )
                     });
