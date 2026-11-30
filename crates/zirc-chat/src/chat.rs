@@ -44,6 +44,10 @@ pub use context::{
 mod conversation;
 mod desk_page;
 pub use desk_page::{BRANCH, COPY_SESSION_ID, DeskPage, LANDING, LAST_PUSH, MEETS, MeetRow};
+mod coworker_work;
+pub use coworker_work::{
+    DONE_WORDS, DROPPED_WORDS, IN_PROGRESS, NO_WORK_EMPTY_DESK, NO_WORK_HEARD, WORK, WorkRow,
+};
 mod copied;
 mod correcting;
 mod coworker_row;

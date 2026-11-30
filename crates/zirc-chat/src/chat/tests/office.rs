@@ -1416,6 +1416,61 @@ fn a_coworkers_wakes_today_and_its_last_wake_follow_the_wake_lines_as_they_come(
 }
 
 #[test]
+fn a_coworkers_work_is_what_its_session_took_on_and_how_each_ended() {
+    let mut scene = office();
+    scene.learn_standing(standing());
+    // Before its session says anything it took on: what's missing, in words, and no rows.
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert!(page.work.is_empty() && page.work_empty.is_some());
+    // It took a task on, then CI said its landing failed, then that it landed: one row, the
+    // landing's state in its tone, its build to open.
+    let landing = |state: &str, time: &str| {
+        let event = Event::Custom {
+            kind: zirc_proto::ci::LANDING_KIND.into(),
+            data: serde_json::json!({
+                "build": "11686",
+                "session": "cc-1",
+                "machine": "henrik-mbp",
+                "state": state,
+                "url": "https://zirc.dev/builds/11686",
+            }),
+            text: format!("build 11686 {state}"),
+        };
+        said_at(time, "zirc-ci", &Message::new("ci", event))
+    };
+    scene.hears(&[
+        &said_at(
+            "12:10",
+            "henrik-mbp",
+            &Message::new(
+                "cc-1",
+                Event::Text {
+                    body: "taking: the flaky checkout wait".into(),
+                },
+            ),
+        ),
+        &landing("failed", "12:20"),
+    ]);
+    let page = scene.coworker_page("john", utc()).unwrap();
+    let [row] = page.work.as_slice() else {
+        panic!("one task: {:?}", page.work);
+    };
+    assert_eq!((row.tone.as_str(), row.link.is_some()), ("warning", true));
+    scene.hears(&[&landing("passed", "12:40")]);
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert_eq!(page.work[0].tone, "ok");
+    assert_eq!(page.work_empty, None);
+    // With nobody at its desk, it says so rather than guess.
+    assert!(
+        julien_waits()
+            .coworker_page("julien", utc())
+            .unwrap()
+            .work_empty
+            .is_some()
+    );
+}
+
+#[test]
 fn a_desk_names_its_repository_only_while_the_office_has_several() {
     let page = office().coworker_page("john", utc()).unwrap();
     assert_eq!(

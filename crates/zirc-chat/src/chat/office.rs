@@ -726,6 +726,13 @@ pub struct CoworkerPage {
     pub recent_heading: String,
     /// What woke it lately, newest first.
     pub recent: Vec<CameRow>,
+    /// What heads its work: [`super::WORK`].
+    pub work_heading: String,
+    /// What its session at the desk took on and how each ended, newest first
+    /// ([`Chat::coworker_work`]): the column says this, never its wakes again.
+    pub work: Vec<super::WorkRow>,
+    /// With no work heard, what's missing, in place of rows.
+    pub work_empty: Option<String>,
 }
 
 /// The sheet an empty desk opens ([`Chat::empty_desk`]).
@@ -1701,6 +1708,7 @@ impl Chat {
             .map(|seat| self.in_flight(seat, offset, now))
             .unwrap_or_default();
         let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
+        let (work, work_empty) = self.coworker_work(nick);
         Some(CoworkerPage {
             about_label: format!("About {}", card.name),
             title_line: card.job.as_ref().map_or_else(
@@ -1740,6 +1748,9 @@ impl Chat {
             wakes_on,
             recent_heading: RECENT.to_owned(),
             recent,
+            work_heading: super::WORK.to_owned(),
+            work,
+            work_empty,
         })
     }
 
