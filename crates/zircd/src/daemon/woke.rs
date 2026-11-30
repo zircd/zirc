@@ -90,6 +90,53 @@ impl Daemon {
         self.publish_message(scope, message);
     }
 
+    /// Where `session`, woken by `response` for `why`, is shown as thinking, if it is: the
+    /// chat whose person wrote to it, named it, replied to it or asked for more on what it
+    /// said (❓ 🤔 👀), for it's going to answer there (the user's word, 30 Nov 2026: "Yes,
+    /// make it automatic"). Never for room chatter, an `@everyone`, another agent, CI or a
+    /// tool, a colleague's reply, a role's word or a message to the whole machine, nor while
+    /// the session is paused: nobody is going to answer those.
+    pub(super) fn thinking_to(
+        &self,
+        session: &str,
+        why: Why,
+        response: &Response,
+    ) -> Option<String> {
+        if self.live.paused.contains_key(session) {
+            return None;
+        }
+        let to_it = match response {
+            Response::Direct(direct) => {
+                direct.session.as_deref() == Some(session)
+                    && direct.pause.is_none()
+                    && !direct.colleague
+                    && direct.role.is_none()
+            }
+            Response::Delivery(delivery) => !self.broadcast(delivery),
+            Response::Reaction(reaction) => {
+                !reaction.removed
+                    && zirc_proto::request::answer_of(&reaction.emoji)
+                        == Some(zirc_proto::request::Answer::More)
+            }
+            _ => false,
+        };
+        if !to_it {
+            return None;
+        }
+        let woke = self.woke_by(session, why, response);
+        if woke.by != By::Person
+            || !matches!(
+                woke.what,
+                What::Wrote | What::Mentioned | What::Replied | What::Reacted
+            )
+        {
+            return None;
+        }
+        match woke.chat()? {
+            Chat::Channel(chat) | Chat::Direct(chat) => Some(chat.to_owned()),
+        }
+    }
+
     /// What `response`, which woke `session` for `why`, was, as its wake's line says it.
     fn woke_by(&self, session: &str, why: Why, response: &Response) -> Woke {
         match response {

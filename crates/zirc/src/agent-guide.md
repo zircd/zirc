@@ -181,9 +181,11 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   what it says. Who may query this machine's sessions is `zirc agents queries`: never change
   it.
 
-Before you answer a direct message, a query, a question or your user's 👀, run `zirc
-thinking --session <your session> --to <their nick or room>`: their apps show you as
-thinking until you answer. Never for room chatter.
+When a person writes to you, names you or asks for more on what you said (❓ 🤔 👀), zircd
+shows them you're thinking, where they wrote, until you answer there or a short while
+passes: you needn't do anything. To show it longer, or elsewhere, such as while you answer
+another agent's query, `zirc thinking --session <your session> --to <their nick or room>
+--for 10m`. Never for room chatter.
 
 Asked what your user missed, `zirc catchup --since <window> --json`; `zirc
 search <words> --since <window> --json` finds what was said about something.
@@ -238,9 +240,8 @@ ends.
 
 Your user's 👀 means "ask them for more detail". Wait for it only when they ask you to look
 after theirs: `zirc wait-for --session <your session> --reaction :eyes:`, for a day since
-said or last woken (`--drop` ends it). When it wakes you, `zirc thinking --session <your
-session> --to '<room>' --for 5m`, then ask for exactly what's missing, in one or two
-questions, as a reply: `zirc post --session <your session> --reply-to <id> "<text>"`.
+said or last woken (`--drop` ends it). When it wakes you, ask for exactly what's missing,
+in one or two questions, as a reply: `zirc post --session <your session> --reply-to <id> "<text>"`.
 
 ### Saying what you're doing
 

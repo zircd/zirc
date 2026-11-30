@@ -40,6 +40,11 @@ fn same_said(kept: &Response, response: &Response) -> bool {
     }
 }
 
+/// How long zircd shows a woken session as thinking, at most: `zirc thinking`'s default.
+fn thinking_seconds() -> u64 {
+    zirc_core::time::duration(zirc_core::ipc::THINKING_FOR).expect("THINKING_FOR is a duration")
+}
+
 /// What's kept for the sessions with no watch open, as it's saved: by session, each line
 /// with when it was kept, in seconds since the Unix epoch.
 type SavedMissed = BTreeMap<String, Vec<(u64, Response)>>;
@@ -96,6 +101,7 @@ impl Daemon {
         let line = wakes::Line::of(response, self.owner.as_deref());
         // Each wake's line where people see it, said once every watcher has heard what woke it.
         let mut wakes = Vec::new();
+        let thinking = self.thinking_for(&woken, response);
         for (session, why) in woken {
             let wake = self.woke(&session, why, automatic, line.clone());
             if wake.is_some() || says_its_own_line(response) {
@@ -156,8 +162,35 @@ impl Daemon {
         self.keep_missed(response, &stale, away);
         self.broadcast_told(response);
         self.say_trips();
+        self.say_wakes(wakes, thinking, response);
+    }
+
+    /// Where each of the sessions `woken` by `response` is shown as thinking
+    /// ([`Daemon::thinking_to`]).
+    fn thinking_for(&self, woken: &[(String, Why)], response: &Response) -> Vec<(String, String)> {
+        woken
+            .iter()
+            .filter_map(|(session, why)| {
+                Some((session.clone(), self.thinking_to(session, *why, response)?))
+            })
+            .collect()
+    }
+
+    /// Says each of `wakes`' lines, then shows each of `thinking`'s sessions as thinking: a
+    /// wake's line, said as the session in that chat, would end it.
+    fn say_wakes(
+        &mut self,
+        wakes: Vec<(String, Option<String>, Why)>,
+        thinking: Vec<(String, String)>,
+        response: &Response,
+    ) {
         for (session, wake, why) in wakes {
             self.say_woke(&session, wake, why, response);
+        }
+        for (session, to) in thinking {
+            if let Err(err) = self.start_typing(session, &to, thinking_seconds()) {
+                tracing::debug!("couldn't show a session thinking: {err:#}");
+            }
         }
     }
 
@@ -996,6 +1029,11 @@ mod tests {
             text: "cc-1: landed web as abc1234".into(),
         };
         Delivery::new("#api", zirc_proto::ci::NICK, Message::new("ci", event))
+    }
+
+    #[test]
+    fn a_woken_session_thinks_for_zirc_thinkings_two_minutes() {
+        assert_eq!(thinking_seconds(), 120);
     }
 
     #[test]

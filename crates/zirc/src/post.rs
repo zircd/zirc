@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
 use zirc_core::intent_scope;
-use zirc_core::ipc::{Request, Response, Target};
+use zirc_core::ipc::{Request, Response, THINKING_FOR, Target};
 
 use crate::LONG_LINE;
 use crate::args::{Destination, OrgArg, app_named, duration_arg, session_or_user, words};
@@ -545,8 +545,8 @@ pub(crate) struct ThinkingArgs {
     /// Whom to: a person's nick, or a room.
     #[arg(long)]
     pub(crate) to: String,
-    /// How long at most, such as 90s or 5m: 2m unless said.
-    #[arg(long = "for", value_name = "TIME", default_value = "2m", value_parser = duration_arg)]
+    /// How long at most, such as 90s or 5m.
+    #[arg(long = "for", value_name = "TIME", default_value = THINKING_FOR, value_parser = duration_arg)]
     pub(crate) seconds: u64,
     /// Who's thinking, such as an agent session's id. Defaults to $ZIRC_SESSION, then
     /// $USER.

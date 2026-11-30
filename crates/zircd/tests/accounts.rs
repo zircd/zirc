@@ -226,6 +226,164 @@ async fn a_wake_for_the_owners_word_is_said_to_the_owner_alone() {
     );
 }
 
+/// A machine of mattias's with session `cc-1531f8` watching in a repository, in `#agents`,
+/// and mattias logged in there too: what a session showing as thinking is tried on.
+async fn owner_and_watching_session(
+    ergo: &Ergo,
+) -> (
+    TempDir,
+    tokio::task::JoinHandle<anyhow::Result<zircd::Ended>>,
+    TempDir,
+    ipc::Watching,
+    zirc_irc::Client,
+    zirc_irc::Incoming,
+) {
+    register(ergo, "mattias-mbp", "right-horse").await;
+    let (home, daemon) = machine(&config(ergo, "mattias-mbp", "right-horse", ""));
+    connected(home.path()).await;
+    let repo = zirc_test_ergo::git::clone("git@github.com:zirc/api.git");
+    let add = Request::RepoAdd {
+        path: repo.path().to_owned(),
+        session: Some("cc-1531f8".to_owned()),
+    };
+    ipc::request(&paths::socket(home.path()), &add)
+        .await
+        .unwrap();
+    eventually("joining #agents", || async {
+        connected(home.path())
+            .await
+            .channels
+            .iter()
+            .any(|channel| channel == "#agents")
+            .then_some(())
+    })
+    .await;
+    let session = watching(home.path(), "cc-1531f8").await;
+    let (owner, mut owner_in) = logged_in(ergo, "mattias").await;
+    zirc_test_irc::joins(&owner, &mut owner_in, "#agents").await;
+    (home, daemon, repo, session, owner, owner_in)
+}
+
+/// Whether `line` says a session is typing, or has stopped: what `zirc thinking` sends.
+fn typing(line: &Line) -> bool {
+    line.command == "TAGMSG" && line.tag(zirc_core::chat::TYPING_TAG).is_some()
+}
+
+/// Where `line`, a typing `TAGMSG`, went, for which session, and its state.
+fn thinking(line: &Line) -> (&str, Option<&str>, Option<&str>) {
+    (
+        line.params[0].as_str(),
+        line.tag(zirc_core::chat::SESSION_TAG),
+        line.tag(zirc_core::chat::TYPING_TAG),
+    )
+}
+
+#[tokio::test]
+async fn a_session_the_owner_writes_to_or_names_shows_as_thinking_until_it_answers() {
+    let ergo = require_ergo!();
+    let (home, _daemon, repo, mut session, owner, mut owner_in) =
+        owner_and_watching_session(&ergo).await;
+
+    // Written to: thinking in their conversation with the session, without the session
+    // running `zirc thinking` (the user's word, 30 Nov 2026: "Yes, make it automatic").
+    owner
+        .privmsg("mattias-mbp", "cc-1531f8: rebase on main please")
+        .unwrap();
+    next_direct(&mut session).await;
+    let line = next_matching(&mut owner_in, typing).await;
+    assert_eq!(
+        thinking(&line),
+        ("mattias", Some("cc-1531f8"), Some("active"))
+    );
+    // Until it answers there.
+    let answer = Request::Dm {
+        session: "cc-1531f8".into(),
+        text: "on it".into(),
+        to: None,
+    };
+    ipc::request(&paths::socket(home.path()), &answer)
+        .await
+        .unwrap();
+    let line = next_matching(&mut owner_in, typing).await;
+    assert_eq!(
+        thinking(&line),
+        ("mattias", Some("cc-1531f8"), Some("done"))
+    );
+
+    // Named in a room: thinking in that room, until it says something there.
+    owner
+        .privmsg("#agents", "cc-1531f8: can you look at the login page?")
+        .unwrap();
+    let line = next_matching(&mut owner_in, typing).await;
+    assert_eq!(
+        thinking(&line),
+        ("#agents", Some("cc-1531f8"), Some("active"))
+    );
+    let post = Request::Post {
+        repo: repo.path().to_owned(),
+        session: "cc-1531f8".into(),
+        text: "looking".into(),
+        to: ipc::Target::default(),
+        app: None,
+        everyone: false,
+        reply: None,
+    };
+    ipc::request(&paths::socket(home.path()), &post)
+        .await
+        .unwrap();
+    let line = next_matching(&mut owner_in, typing).await;
+    assert_eq!(
+        thinking(&line),
+        ("#agents", Some("cc-1531f8"), Some("done"))
+    );
+}
+
+#[tokio::test]
+async fn room_chatter_ci_and_a_paused_session_show_no_thinking() {
+    let ergo = require_ergo!();
+    let (_home, _daemon, _repo, mut session, owner, mut owner_in) =
+        owner_and_watching_session(&ergo).await;
+    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+
+    // Room chatter names no session; CI's line names it, and wakes it, but no person is
+    // waiting on an answer.
+    owner.privmsg("#agents", "lunch, anyone?").unwrap();
+    ci.privmsg("#agents", "cc-1531f8: build 7 failed on login")
+        .unwrap();
+    loop {
+        if let Some(Heard::Message(delivery)) = session.next().await.unwrap()
+            && delivery.why.is_some()
+        {
+            assert_eq!(delivery.from, "zirc-ci");
+            break;
+        }
+    }
+    // Paused, it's woken only by its owner's own words: their naming it in a room waits.
+    let pause = zirc_proto::pause::Pause {
+        session: "cc-1531f8".into(),
+        paused: true,
+    };
+    zirc_core::send::send_message(
+        &owner,
+        "mattias-mbp",
+        &zirc_proto::Message::new("mattias", pause.event()),
+    )
+    .unwrap();
+    assert_eq!(next_direct(&mut session).await.pause, Some(true));
+    owner
+        .privmsg("#agents", "cc-1531f8: can you look at the login page?")
+        .unwrap();
+    // Their next message ends the pause, and that one it answers: the first thinking said
+    // anywhere is for it.
+    owner.privmsg("mattias-mbp", "cc-1531f8: carry on").unwrap();
+    let line = next_matching(&mut owner_in, typing).await;
+    assert_eq!(
+        thinking(&line),
+        ("mattias", Some("cc-1531f8"), Some("active"))
+    );
+}
+
 /// The next direct message, query or answer `watching` hears that concerns its session,
 /// as `zirc watch` prints them: zircd tells every watch everything, saying why it concerns
 /// each, if it does.

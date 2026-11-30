@@ -4564,7 +4564,7 @@
             "to",
             "seconds"
           ],
-          "description": "Show `to` that the session is typing, as people's apps do, until it says something\nthere or `seconds` pass: never stored, never shown by `zirc watch`.",
+          "description": "Show `to` that the session is typing, as people's apps do, until it says something\nthere or `seconds` pass: never stored, never shown by `zirc watch`. zircd shows it by\nitself, for [`THINKING_FOR`], when a person's word to a session wakes its watch.",
           "title": "TypingRequest"
         },
         {

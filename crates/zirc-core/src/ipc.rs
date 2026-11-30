@@ -366,7 +366,8 @@ pub enum Request {
         remove: bool,
     },
     /// Show `to` that the session is typing, as people's apps do, until it says something
-    /// there or `seconds` pass: never stored, never shown by `zirc watch`.
+    /// there or `seconds` pass: never stored, never shown by `zirc watch`. zircd shows it by
+    /// itself, for [`THINKING_FOR`], when a person's word to a session wakes its watch.
     Typing {
         /// Where the command runs, which names the organisation on a machine signed in to
         /// several.
@@ -997,6 +998,11 @@ pub struct ChannelPresence {
 }
 
 pub use zirc_proto::SHORT_ID;
+
+/// How long a session shows as thinking, at most, unless it says something there first:
+/// `zirc thinking`'s default, and how long zircd shows it by itself when a person's word
+/// to a session wakes its watch (the user's word, 30 Nov 2026: "Yes, make it automatic").
+pub const THINKING_FOR: &str = "2m";
 
 /// ` [id 01jbx7ab]`, the start of a message's id, to name it by: nothing without one.
 #[must_use]
