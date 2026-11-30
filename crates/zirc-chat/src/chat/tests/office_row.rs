@@ -215,3 +215,60 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
     scene.mute_for("henrik", 1);
     assert!(!bold(&scene.office(utc()), "henrik"));
 }
+
+#[test]
+fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
+    let mut scene = office();
+    scene.hears(&["@time=2026-10-30T11:00:00.000Z :john!u@h PRIVMSG me :master is fine again"]);
+    let john = |scene: &Scene| {
+        scene
+            .office(utc())
+            .coworkers
+            .into_iter()
+            .find(|card| card.nick == "john")
+            .unwrap()
+            .row
+    };
+    // Its own line, its time an hour back: never the desk's last activity a day ago.
+    let row = john(&scene);
+    assert_eq!(
+        (row.when.as_deref(), row.words.as_str()),
+        (Some("1h"), "master is fine again")
+    );
+    // Ours, newer, moves it: both sides count.
+    scene.hears(&["@time=2026-10-30T11:50:00.000Z :me!u@h PRIVMSG john :thanks"]);
+    let row = john(&scene);
+    assert_eq!(
+        (row.when.as_deref(), row.line.as_str()),
+        (Some("10m"), "10m · You: thanks")
+    );
+    // A hot desk's too, from its own conversation, not its posts in a room.
+    scene.hears(&[
+        &said("me-mbp", &["cc-9"], &[], &[]),
+        "@time=2026-10-30T11:58:00.000Z :me-mbp!u@machine/me PRIVMSG #api :room chatter",
+        &dm("me-mbp", "cc-9", "Rebased onto master", 0),
+    ]);
+    let office = scene.office(utc());
+    let desk = office
+        .hot_desks
+        .iter()
+        .chain(&office.hot_desks_folded)
+        .find(|desk| desk.conversation == "me-mbp/cc-9")
+        .unwrap();
+    assert_eq!(desk.row.line, "now · Rebased onto master");
+}
+
+#[test]
+fn a_rooms_row_has_the_same_line_two_its_sender_named() {
+    let mut scene = office();
+    scene.hears(&["@time=2026-10-30T11:56:00.000Z :bob!u@h PRIVMSG #api :master is red"]);
+    let rooms = scene.room_tabs();
+    let api = rooms
+        .tabs
+        .iter()
+        .chain(&rooms.rest)
+        .find(|tab| tab.name == "#api")
+        .unwrap();
+    assert_eq!(api.line, "4m · bob: master is red");
+    assert_eq!(api.line, line_two(api.when.as_deref(), &api.words));
+}

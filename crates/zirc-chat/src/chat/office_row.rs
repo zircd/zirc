@@ -112,6 +112,18 @@ pub struct OfficeRow {
     pub bold: bool,
 }
 
+/// A row's line two whole, its time then its words, `14m · Closed the Sentry alert`, either
+/// alone with no separator: one shape for every row of the sidebar, a coworker's, a hot desk's
+/// and a room's alike.
+#[must_use]
+pub fn line_two(when: Option<&str>, words: &str) -> String {
+    [when, Some(words).filter(|words| !words.is_empty())]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(SEPARATOR)
+}
+
 impl OfficeRow {
     /// A row standing as `presence`, last active at `active` (`now` being now), its line two
     /// saying `words`.
@@ -123,11 +135,7 @@ impl OfficeRow {
         now: DateTime<Utc>,
     ) -> Self {
         let when = active.map(|at| super::profile::ago_short(at, now));
-        let line = [when.clone(), Some(words.clone()).filter(|w| !w.is_empty())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(SEPARATOR);
+        let line = line_two(when.as_deref(), &words);
         Self {
             tone: presence.tone().to_owned(),
             ring: presence.ring(),

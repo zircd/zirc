@@ -580,6 +580,9 @@ struct DeskRead<'a> {
     /// Whether it's named by whose it is and its tool, having no title or task: line two
     /// doesn't say that again.
     named_whose: bool,
+    /// The newest line in your conversation with it, from either side, and when
+    /// ([`Chat::preview`]): its row's line two while it hasn't asked you anything.
+    chat: Option<super::preview::Preview>,
 }
 
 /// A question an agent asked the person, opened from its asker's row on the Office, as a
@@ -1192,7 +1195,17 @@ impl Chat {
                 active,
                 now,
             );
-            super::OfficeRow::new(presence, active, state.clone(), now)
+            // Line two: the newest line in your conversation with it, from either side, a wake
+            // or a desk's line too, with its time (the user's choice, 30 Nov 2026: "Latest in
+            // its chat"); while it asked you, that, in amber; before anything's said, its desk.
+            let latest =
+                self.newest_preview(self.row_names(&fold(nick)).iter().map(String::as_str));
+            match latest {
+                Some(latest) if question.is_none() => {
+                    super::OfficeRow::new(presence, Some(latest.at), latest.text, now)
+                }
+                _ => super::OfficeRow::new(presence, active, state.clone(), now),
+            }
         };
         // Bold while its conversation, which Message opens, has anything unread: the
         // coworker's, by its nick.
@@ -1286,20 +1299,30 @@ impl Chat {
                         .active
                         .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0));
                     let active = at.map(|at| super::profile::ago_short(at, now));
-                    let row = super::OfficeRow::new(
-                        desk.presence,
-                        at,
-                        // Line two (the design review of 30 Nov 2026): what it last did, else
-                        // whose it is and its tool, `Henrik's · Claude Code`, unless its name
-                        // says that already.
-                        badge
-                            .doing
-                            .clone()
-                            .filter(|doing| !doing.is_empty())
-                            .or_else(|| (!desk.named_whose).then(|| badge.whose.clone()))
-                            .unwrap_or_default(),
-                        now,
-                    );
+                    // Line two: the newest line in your conversation with it, with its time,
+                    // as a coworker's (the user's choice, 30 Nov 2026: "Latest in its chat"),
+                    // its room posts not counted; while it asked you, that, in amber. With
+                    // nothing said there yet: what it's on, else whose it is and its tool,
+                    // `Henrik's · Claude Code`, unless its name says that already.
+                    let row = match &desk.chat {
+                        Some(chat) if desk.asking.is_none() => super::OfficeRow::new(
+                            desk.presence,
+                            Some(chat.at),
+                            chat.text.clone(),
+                            now,
+                        ),
+                        _ => super::OfficeRow::new(
+                            desk.presence,
+                            at,
+                            badge
+                                .doing
+                                .clone()
+                                .filter(|doing| !doing.is_empty())
+                                .or_else(|| (!desk.named_whose).then(|| badge.whose.clone()))
+                                .unwrap_or_default(),
+                            now,
+                        ),
+                    };
                     let row = super::OfficeRow {
                         bold: self.is_unread(&badge.key),
                         ..row
@@ -1412,6 +1435,7 @@ impl Chat {
             active,
             presence,
             named_whose,
+            chat: self.preview(&super::agent_channel(nick, session)),
         };
         (seen, desk)
     }

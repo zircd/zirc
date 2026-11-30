@@ -58,6 +58,15 @@ pub struct RoomTab {
     pub unread: bool,
     /// Whether it's the room open.
     pub shown: bool,
+    /// When its newest line was, as every list says a time: `4m`. `None` before anything's
+    /// said in it.
+    pub when: Option<String>,
+    /// Its newest line, its sender named: `Raj: master is red` ([`Chat::preview`]).
+    pub words: String,
+    /// Line two whole, muted under its name, as a coworker's and a hot desk's row has it (the
+    /// user's choice, 30 Nov 2026, one row shape for the sidebar): `4m · Raj: master is red`
+    /// ([`super::line_two`]).
+    pub line: String,
 }
 
 impl Chat {
@@ -73,11 +82,22 @@ impl Chat {
             .into_iter()
             .filter(|row| row.opens && row.joined && !row.direct && row.name.starts_with('#'))
             .collect();
-        let tab = |row: &ListRow| RoomTab {
-            name: row.name.clone(),
-            title: format!("# {}", row.name.trim_start_matches('#')),
-            unread: row.unread,
-            shown: fold(&row.name) == shown,
+        let now = (self.clock)();
+        let tab = |row: &ListRow| {
+            let latest = self.preview(&row.name);
+            let when = latest
+                .as_ref()
+                .map(|latest| super::ago_short(latest.at, now));
+            let words = latest.map(|latest| latest.text).unwrap_or_default();
+            RoomTab {
+                name: row.name.clone(),
+                title: format!("# {}", row.name.trim_start_matches('#')),
+                unread: row.unread,
+                shown: fold(&row.name) == shown,
+                line: super::line_two(when.as_deref(), &words),
+                when,
+                words,
+            }
         };
         let first = |row: &ListRow| {
             FIRST_ROOMS

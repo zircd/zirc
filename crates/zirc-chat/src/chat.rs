@@ -90,7 +90,7 @@ pub use office::{
     NoCoworkers, Office, OfficeFolds, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, REMOVE,
     Reaching, ReachingState, SectionFold, TodayCount, coworker_web_page, hire_page, more_count,
 };
-pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence};
+pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide};
 mod incident;
