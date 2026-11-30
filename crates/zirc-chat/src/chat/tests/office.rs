@@ -355,10 +355,110 @@ fn hot_desks_show_who_is_in_the_office_and_fold_the_rest_under_one_line() {
 }
 
 #[test]
+fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none() {
+    let mut scene = Scene::in_api();
+    let staff = Staff {
+        coworkers: vec![Coworker {
+            name: "john".into(),
+            shown_name: Some("John".into()),
+            jobs: vec!["fixer".into()],
+            repository: None,
+            picture: None,
+            hue: None,
+            added_by: None,
+            hired: Some(1_761_523_200),
+        }],
+        jobs: Vec::new(),
+    };
+    scene.learn_host_staff(staff);
+    // At once, from what the host knows: John, as its badge says him, with nothing of his
+    // desk, no count and no menu, and no "No coworkers yet" (the user's choice, 30 Nov 2026).
+    let office = scene.office(utc());
+    let john = &office.coworkers[0];
+    assert_eq!(
+        (john.name.as_str(), john.job.as_deref()),
+        ("John", Some("Fixer"))
+    );
+    assert!(
+        john.unheard
+            && john.state.is_empty()
+            && !john.ring
+            && john.menu.is_none()
+            && john.seat.is_none()
+    );
+    assert_eq!(
+        (
+            office.count.as_deref(),
+            office.no_coworkers.as_ref(),
+            office.reaching.as_ref()
+        ),
+        (None, None, None)
+    );
+    // Its server can't be reached: the cards stay, greyed, with one quiet line under them.
+    scene.disconnected("timed out");
+    scene.connecting();
+    let down = scene.office(utc());
+    assert!(down.coworkers[0].unheard);
+    assert_eq!(
+        down.reaching.map(|r| r.state),
+        Some(ReachingState::Unreachable)
+    );
+    // Reached, and who's in its room said: John as his server says him, not greyed.
+    connected(&mut scene);
+    scene.hears(&[":s 315 me #api :End of WHO list"]);
+    let heard = scene.office(utc());
+    assert!(!heard.coworkers[0].unheard && !heard.coworkers[0].state.is_empty());
+    assert!(heard.count.is_some() && heard.reaching.is_none());
+}
+
+#[test]
+fn a_host_that_knows_no_coworkers_says_so_before_the_server_does() {
+    let mut scene = Scene::in_api();
+    scene.learn_host_staff(Staff::default());
+    let office = scene.office(utc());
+    assert!(office.coworkers.is_empty() && office.reaching.is_none());
+    assert!(office.no_coworkers.is_some());
+}
+
+#[test]
 fn an_office_with_no_coworkers_offers_to_hire_one() {
-    let scene = Scene::in_api();
+    let mut scene = Scene::in_api();
+    // Before its server has said who's there, it's connecting: never an office with none,
+    // and no way to add one (the user's office of four read "No coworkers yet", 30 Nov 2026).
+    let office = scene.office(utc());
+    assert!(office.coworkers.is_empty() && office.no_coworkers.is_none());
+    let reaching = office.reaching.unwrap();
+    assert_eq!(
+        (reaching.state, reaching.line.as_str(), reaching.under),
+        (
+            ReachingState::Connecting,
+            "Connecting to your office…",
+            None
+        )
+    );
+    // A connection lost before it was ever heard: its server can't be reached, with what to
+    // do, however often the app tries again.
+    scene.disconnected("timed out");
+    scene.connecting();
+    let down = scene.office(utc()).reaching.unwrap();
+    assert_eq!(
+        (down.state, down.line.as_str(), down.under.is_some()),
+        (
+            ReachingState::Unreachable,
+            "Can't reach the office's server.",
+            true
+        )
+    );
+    assert!(scene.office(utc()).no_coworkers.is_none());
+    // Reached, and who's in its room said, with no coworker among them: it has none.
+    connected(&mut scene);
+    scene.hears(&[":s 315 me #api :End of WHO list"]);
     let office = scene.office(utc());
     assert!(office.coworkers.is_empty() && office.count.is_none());
+    assert_eq!(office.reaching, None);
+    // And stays one with none while the connection is lost again: as last known.
+    scene.disconnected("timed out");
+    assert!(scene.office(utc()).reaching.is_none());
     let none = office.no_coworkers.unwrap();
     assert_eq!(
         (none.line.as_str(), none.hire.as_str()),

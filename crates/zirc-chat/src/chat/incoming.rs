@@ -102,6 +102,8 @@ impl Chat {
             }
             // RPL_ENDOFNAMES
             "366" => return self.names_done(param(1)),
+            // RPL_ENDOFWHO: who's in a room is said, its coworkers among them.
+            "315" => self.office_heard = true,
             // WHOX's answer to our WHO: me, token, host, nick, flags (`H` here or `G` gone,
             // then more), account (`0` for none), real name.
             "354" if param(1) == WHO_TOKEN => {

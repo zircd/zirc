@@ -264,8 +264,13 @@ pub struct Office {
     pub count: Option<String>,
     /// A card each, in the order they were hired.
     pub coworkers: Vec<CoworkerCard>,
-    /// In place of the cards while there are none.
+    /// In place of the cards once the office's server has answered with none: `None` before
+    /// it has, when [`Office::reaching`] says how that stands.
     pub no_coworkers: Option<NoCoworkers>,
+    /// While the office's server hasn't been heard yet, in place of its coworkers' cards and
+    /// of [`Office::no_coworkers`]: that the app is connecting, or that the server can't be
+    /// reached. `None` once it has answered, and whenever coworkers are known.
+    pub reaching: Option<Reaching>,
     /// What heads the hot desks: [`HOT_DESKS`].
     pub hot_desks_heading: String,
     /// Beside it: how many of those shown are online, `3 working`. `None` while none are.
@@ -393,6 +398,39 @@ pub struct TodayCount {
     pub label: String,
 }
 
+/// Where an office not heard yet stands ([`Office::reaching`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub enum ReachingState {
+    /// Connecting, or connected and waiting for the server to say who's there.
+    Connecting,
+    /// A connection was lost or refused before the office was heard.
+    Unreachable,
+}
+
+/// What an office shows before its server has been heard, in place of its coworkers: quiet
+/// while connecting, plain when the server can't be reached. Never that it has no coworkers,
+/// which only the server's answer says, and no way to add one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct Reaching {
+    /// Which of the two.
+    pub state: ReachingState,
+    /// Its line: [`CONNECTING_OFFICE`], [`OFFICE_UNREACHABLE`].
+    pub line: String,
+    /// Under it, what to do, when it can't be reached: [`OFFICE_UNREACHABLE_UNDER`].
+    pub under: Option<String>,
+}
+
+/// What an office says in place of its coworkers while the app is connecting to its server.
+pub const CONNECTING_OFFICE: &str = "Connecting to your office…";
+/// What it says when its server can't be reached.
+pub const OFFICE_UNREACHABLE: &str = "Can't reach the office's server.";
+/// Under [`OFFICE_UNREACHABLE`]: what to do.
+pub const OFFICE_UNREACHABLE_UNDER: &str = "Zirc keeps trying. Check your connection; if it stays down, its admin can see how the server stands in Settings.";
+
 /// What an office with no coworkers shows in place of their cards.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -429,7 +467,7 @@ pub struct CoworkerCard {
     /// empty.
     pub face: Face,
     /// Its one state line: `Fixing build 431`, `Asked you · Land John's checkout fix?`,
-    /// `At desk, idle`, `Desk empty · 1 waiting`.
+    /// `At desk, idle`, `Desk empty · 1 waiting`. Empty while [`CoworkerCard::unheard`].
     pub state: String,
     /// How its desk stands.
     pub desk: DeskState,
@@ -437,6 +475,11 @@ pub struct CoworkerCard {
     pub tone: String,
     /// Whether its mark is a ring, not a dot ([`DeskState::ring`]).
     pub ring: bool,
+    /// Whether it's drawn from what the app's host knows of the office's staff, before the
+    /// office's server has said who's there (the user's choice, 30 Nov 2026: "Badges from
+    /// zirc.dev, greyed"): its name, job and picture, greyed, with no state, no desk's mark and
+    /// no menu until the server answers. Nothing is said of its desk meanwhile.
+    pub unheard: bool,
     /// What its session asked the person, which a tap on the card opens in place of its
     /// page: `None` while nothing waits ([`DeskState::Asked`] while something does).
     pub question: Option<OfficeQuestion>,
@@ -723,8 +766,14 @@ pub struct EmptyDesk {
 /// and what each desk hands over.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Known {
-    /// The staff, as the server last said it.
+    /// The staff, as the server last said it, or as the app's host knows it until then
+    /// ([`Chat::learn_host_staff`]).
     staff: Option<Staff>,
+    /// Whether the app's host said what it knows of the staff: with no coworkers, the office
+    /// has none, before its server says.
+    host_said: bool,
+    /// Whether [`Known::staff`] is the host's, not yet the server's.
+    from_host: bool,
     /// Each coworker's handover, by nick.
     handovers: HashMap<String, Handover>,
 }
@@ -754,7 +803,48 @@ impl Chat {
         }
         if !standing.staff.coworkers.is_empty() {
             self.office.staff = Some(standing.staff);
+            self.office.from_host = false;
         }
+    }
+
+    /// Takes in the office's staff as the app's host knows it, zirc.dev's own record of
+    /// whom it hired, before the office's server has said: its coworkers are drawn at once,
+    /// [`CoworkerCard::unheard`], so an office of four never reads as one of none while the
+    /// app connects (the user's choice, 30 Nov 2026: "Badges from zirc.dev, greyed"). What
+    /// the server says, once it does, wins.
+    pub fn learn_host_staff(&mut self, staff: Staff) {
+        self.office.host_said = true;
+        if self.office.staff.is_some() || staff.coworkers.is_empty() {
+            return;
+        }
+        for coworker in &staff.coworkers {
+            let nick = fold(&coworker.name);
+            self.roles.insert(nick.clone());
+            self.role_looks.entry(nick).or_insert_with(|| Look {
+                picture: coworker.picture.clone(),
+                hue: coworker.hue,
+            });
+        }
+        self.office.staff = Some(staff);
+        self.office.from_host = true;
+    }
+
+    /// Whether the coworkers drawn are the host's, before the office's server has said who's
+    /// there ([`CoworkerCard::unheard`]).
+    fn staff_unheard(&self) -> bool {
+        self.office.from_host && !self.office_answered()
+    }
+
+    /// Whether the office's server has said who's there: the end of a `WHO`, or, for an
+    /// office that joins no room, its rooms listed, as nobody will be said to be anywhere.
+    /// What was heard then holds while a connection is lost.
+    fn office_answered(&self) -> bool {
+        self.office_heard
+            || (self.listed_once
+                && !self
+                    .conversations
+                    .iter()
+                    .any(|conversation| conversation.kind == super::Kind::Channel))
     }
 
     /// Takes in what coworker `handover.coworker`'s desk hands over, as its server's content
@@ -1031,7 +1121,14 @@ impl Chat {
         let give_a_name = coworker
             .filter(|c| !c.named())
             .map(|_| zirc_proto::coworkers::GIVE_A_NAME.to_owned());
+        let unheard = self.staff_unheard();
         let (desk, state, asked) = self.desk_state(nick, asked, now);
+        // Before the server has said who's there, nothing is said of its desk.
+        let (state, asked) = if unheard {
+            (String::new(), None)
+        } else {
+            (state, asked)
+        };
         let question = asked.map(|asked| {
             self.office_question(
                 asked,
@@ -1055,11 +1152,13 @@ impl Chat {
         let label = [Some(name.clone()), job.clone(), Some(state.clone())]
             .into_iter()
             .flatten()
+            .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
         CoworkerCard {
-            menu: (desk != DeskState::Empty).then(|| super::stepping_in::menu_label(&name)),
-            seat: (desk == DeskState::Empty).then(|| SEAT.to_owned()),
+            menu: (!unheard && desk != DeskState::Empty)
+                .then(|| super::stepping_in::menu_label(&name)),
+            seat: (!unheard && desk == DeskState::Empty).then(|| SEAT.to_owned()),
             nick: fold(nick),
             name,
             job,
@@ -1067,8 +1166,9 @@ impl Chat {
             give_a_name,
             face: self.role_face(nick),
             state,
-            tone: desk.tone().to_owned(),
-            ring: desk.ring(),
+            tone: if unheard { "muted" } else { desk.tone() }.to_owned(),
+            ring: desk.ring() && !unheard,
+            unheard,
             desk,
             question,
             label,
@@ -1287,8 +1387,9 @@ impl Chat {
         let people = self.office_people();
         let here = people.iter().filter(|person| person.here).count();
         let people_count = (here > 0).then(|| format!("{here} here"));
-        let count =
-            (!coworkers.is_empty()).then(|| format!("{seated} of {} at a desk", coworkers.len()));
+        // Who's at a desk only once the server has said: before, its count is unknown.
+        let count = (!coworkers.is_empty() && !self.staff_unheard())
+            .then(|| format!("{seated} of {} at a desk", coworkers.len()));
         let hot_desks_count = working(online_desks);
         // A sidebar's few: the first of them, and whoever asked, wherever it stands.
         let (mut hot_desks_shown, mut held) = (Vec::new(), Vec::new());
@@ -1323,6 +1424,7 @@ impl Chat {
                 ),
             },
         };
+        let reaching = self.office_reaching(!coworkers.is_empty());
         Office {
             name: self.office_name(),
             working: working(busy),
@@ -1339,16 +1441,46 @@ impl Chat {
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),
             count,
-            no_coworkers: coworkers.is_empty().then(|| NoCoworkers {
-                line: NO_COWORKERS.to_owned(),
-                hire: HIRE.to_owned(),
-            }),
+            no_coworkers: (coworkers.is_empty()
+                && (self.office_answered() || self.office.host_said))
+                .then(|| NoCoworkers {
+                    line: NO_COWORKERS.to_owned(),
+                    hire: HIRE.to_owned(),
+                }),
+            reaching,
             coworkers,
             hot_desks_heading: HOT_DESKS.to_owned(),
             hot_desks,
             hot_desks_away,
             hot_desks_folded,
         }
+    }
+
+    /// How reaching the office stands until its server has answered who's there: that its
+    /// server can't be reached, once a connection was lost or refused; while connecting, that
+    /// it's connecting, only where nothing else stands in for its coworkers (`shown`: the
+    /// host's staff, greyed) and the host didn't say it has none. `None` once the server has
+    /// answered ([`Chat::office_answered`]).
+    fn office_reaching(&self, shown: bool) -> Option<Reaching> {
+        if self.office_answered() {
+            return None;
+        }
+        if !self.office_unreached && (shown || self.office.host_said) {
+            return None;
+        }
+        Some(if self.office_unreached {
+            Reaching {
+                state: ReachingState::Unreachable,
+                line: OFFICE_UNREACHABLE.to_owned(),
+                under: Some(OFFICE_UNREACHABLE_UNDER.to_owned()),
+            }
+        } else {
+            Reaching {
+                state: ReachingState::Connecting,
+                line: CONNECTING_OFFICE.to_owned(),
+                under: None,
+            }
+        })
     }
 
     /// What the session at the desk `seat` has under way, as [`CoworkerPage::in_flight`]

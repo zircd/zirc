@@ -79,8 +79,8 @@ mod notify;
 mod office;
 pub use office::{
     AboutRow, CameRow, CoworkerCard, CoworkerPage, DeskState, EmptyDesk, FlightRow, HotDesk,
-    NoCoworkers, Office, OfficeFolds, OfficePerson, OfficeQuestion, OfficeSpan, REMOVE,
-    SectionFold, TodayCount, coworker_web_page, hire_page, more_count,
+    NoCoworkers, Office, OfficeFolds, OfficePerson, OfficeQuestion, OfficeSpan, REMOVE, Reaching,
+    ReachingState, SectionFold, TodayCount, coworker_web_page, hire_page, more_count,
 };
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide};
@@ -554,6 +554,14 @@ pub struct Chat {
     /// Whether this connection's first `LIST` has been answered, which is when a person in
     /// no channel is put in the [`DEFAULT_CHANNELS`], never later.
     listed_once: bool,
+    /// Whether the office's server has ever answered who's in a room (the end of a `WHO`):
+    /// from then its coworkers are known, those there are, and an office with none is one
+    /// with none ([`Chat::office_reaching`]). It stays so across a lost connection, as who
+    /// was where stays as last known.
+    office_heard: bool,
+    /// Whether a connection was lost or refused since the last one was made, before the
+    /// office was ever heard: its server can't be reached, however often the app tries again.
+    office_unreached: bool,
     /// How many times the office's server said, live, that it kept new firsts
     /// ([`zirc_proto::onboarding::FIRST_KIND`]): only ever more, for an app to look again at
     /// what's been reached, as zirc.dev's Get started does ([`Chat::firsts_heard`]).
@@ -760,6 +768,8 @@ impl Chat {
             listed: Vec::new(),
             listing: Vec::new(),
             listed_once: false,
+            office_heard: false,
+            office_unreached: false,
             firsts_heard: 0,
             keeps_channels: false,
             asked: HashSet::new(),

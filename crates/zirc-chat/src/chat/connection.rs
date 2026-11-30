@@ -56,6 +56,7 @@ impl Chat {
             conversation.members.clear();
         }
         self.status.connection = Connection::Connected;
+        self.office_unreached = false;
 
         let mut lines = if self.options.list_channels {
             vec![Line::new("LIST", [""; 0])]
@@ -139,6 +140,7 @@ impl Chat {
         // The MOTD says it again on connecting, while it's still so.
         self.status.logged = None;
         self.status.connection = Connection::Disconnected(why.to_owned());
+        self.office_unreached = true;
         self.history.clear();
         self.gaps.clear();
         self.filling.clear();
