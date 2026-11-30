@@ -101,9 +101,9 @@ pub struct DeskMenu {
 }
 
 /// The session a row stands for: its machine and id, and the coworker it sits as, if any.
-struct Seated {
-    machine: String,
-    session: String,
+pub(super) struct Seated {
+    pub(super) machine: String,
+    pub(super) session: String,
     coworker: Option<String>,
     /// Its tool, as its desk's seat says it.
     tool: Option<String>,
@@ -112,7 +112,7 @@ struct Seated {
 impl Chat {
     /// The session the row `key` stands for: the one at coworker `key`'s desk, or the hot
     /// desk whose conversation is `key`. `None` for an empty desk or no such row.
-    fn seated(&self, key: &str) -> Option<Seated> {
+    pub(super) fn seated(&self, key: &str) -> Option<Seated> {
         if self.coworker_nicks().contains(&fold(key)) {
             let holder = self.role_seat(key)?.holder?;
             return Some(Seated {

@@ -503,6 +503,9 @@ pub struct CoworkerCard {
     /// Under it there: what its conversation last said, as Messages previews it; `None`
     /// before anything has.
     pub said: Option<String>,
+    /// Its row wherever the office lists it, a coworker and a hot desk alike: how it stands and
+    /// line two ([`super::OfficeRow`]).
+    pub row: super::OfficeRow,
 }
 
 /// A session at a hot desk, in the office, drawn as a temporary badge: as a coworker's, but
@@ -547,6 +550,9 @@ pub struct HotDesk {
     /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`HotDesk::doing`] says it
     /// unless a question or a pause comes first; a view that wants it alone reads it here.
     pub said: Option<String>,
+    /// Its row wherever the office lists it, a coworker and a hot desk alike: how it stands and
+    /// line two ([`super::OfficeRow`]).
+    pub row: super::OfficeRow,
     /// Whether [`HotDesk::name`] is its bare id, which is drawn in mono; a title is prose.
     pub mono: bool,
     /// How long since it last wrote or took something on, short, as a Messages row's time:
@@ -568,6 +574,8 @@ struct DeskRead<'a> {
     mono: bool,
     /// When it was last active, in seconds since the epoch.
     active: Option<u64>,
+    /// How it stands, its row's dot.
+    presence: super::RowPresence,
 }
 
 /// A question an agent asked the person, opened from its asker's row on the Office, as a
@@ -1162,7 +1170,27 @@ impl Chat {
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
+        let row = if unheard {
+            super::OfficeRow::unheard()
+        } else {
+            let holder = self.seated(nick);
+            let active = holder.as_ref().and_then(|seated| {
+                let at = self.last_active(&seated.machine, &seated.session, None)?;
+                DateTime::from_timestamp(i64::try_from(at).ok()?, 0)
+            });
+            let presence = super::RowPresence::of(
+                question.is_some(),
+                holder
+                    .as_ref()
+                    .and_then(|seated| self.listening(&seated.machine, &seated.session))
+                    .as_ref(),
+                active,
+                now,
+            );
+            super::OfficeRow::new(presence, active, state.clone(), now)
+        };
         CoworkerCard {
+            row,
             menu: (!unheard && desk != DeskState::Empty)
                 .then(|| super::stepping_in::menu_label(&name)),
             seat: (!unheard && desk == DeskState::Empty).then(|| SEAT.to_owned()),
@@ -1245,11 +1273,18 @@ impl Chat {
                     } else {
                         "muted"
                     };
-                    let active = desk
+                    let at = desk
                         .active
-                        .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0))
-                        .map(|at| super::profile::ago_short(at, now));
+                        .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0));
+                    let active = at.map(|at| super::profile::ago_short(at, now));
+                    let row = super::OfficeRow::new(
+                        desk.presence,
+                        at,
+                        badge.doing.clone().unwrap_or_default(),
+                        now,
+                    );
                     Some(HotDesk {
+                        row,
                         question,
                         said: desk.said.clone(),
                         mono: desk.mono,
@@ -1321,12 +1356,19 @@ impl Chat {
             asking: asking.is_some(),
             active,
         };
+        let presence = super::RowPresence::of(
+            asking.is_some(),
+            self.listening(nick, session).as_ref(),
+            active.and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0)),
+            (self.clock)(),
+        );
         let desk = DeskRead {
             face: self.face(&avatar),
             asking,
             said: said.map(|(_, words)| words),
             mono,
             active,
+            presence,
         };
         (seen, desk)
     }

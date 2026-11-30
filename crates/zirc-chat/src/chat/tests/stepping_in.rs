@@ -10,7 +10,7 @@ use super::*;
 
 /// What machine `nick` says of its sessions: `live` online, `away` away since 11:58, and
 /// `paused` paused.
-fn said(nick: &str, live: &[&str], away: &[&str], paused: &[&str]) -> String {
+pub(super) fn said(nick: &str, live: &[&str], away: &[&str], paused: &[&str]) -> String {
     let message = Message {
         level: Some(zirc_proto::Level::Debug),
         ..Message::new(

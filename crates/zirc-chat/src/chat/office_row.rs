@@ -1,0 +1,139 @@
+//! One row for a coworker and a session at a hot desk alike, wherever the office lists them (the
+//! user's choice, 30 Nov 2026, layout C, "I'd prefer if they were drawn using the same
+//! component"): line one the name, a coworker's job muted beside it; line two the time of the
+//! last message or activity, then what it was, `14m · Closed the Sentry alert`, muted, or the
+//! darker amber `Asked you · …` while it waits on the person; no column at the right, the ⋯
+//! floating over the row's end. The face carries one dot for how it stands ([`RowPresence`]).
+//! What a row says and how it stands is decided here once ([`OfficeRow`]), on
+//! [`super::CoworkerCard::row`] and [`super::HotDesk::row`], for every app to draw alike.
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use ts_rs::TS;
+
+use super::Listening;
+
+/// How long a session still counts as here after its last activity, its watch closed: 10
+/// minutes (the user's word, 30 Nov 2026: "away if no watch or activity for 10 minutes").
+pub const ACTIVE_SECS: i64 = 10 * 60;
+
+/// Between line two's time and its words: `14m · Closed the Sentry alert`.
+pub const SEPARATOR: &str = " · ";
+
+/// How a row's session stands, as its dot says it (the user's choice, 30 Nov 2026: "Green /
+/// yellow / grey").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub enum RowPresence {
+    /// A watch of its is open, or it was active in the last [`ACTIVE_SECS`]: green.
+    Here,
+    /// No watch and no activity for [`ACTIVE_SECS`], its session still about: yellow.
+    Away,
+    /// Its session gone, or nobody at the desk: grey, the face dimmed.
+    Offline,
+    /// It asked the person something that waits: the darker amber.
+    Asked,
+}
+
+impl RowPresence {
+    /// How a session stands: `asked`, while one of its questions waits on the person; else by
+    /// whether a watch of its is open (`listening`) and when it was last active, at `now`.
+    /// None `listening` is no session at all.
+    #[must_use]
+    pub fn of(
+        asked: bool,
+        listening: Option<&Listening>,
+        active: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let recent = active.is_some_and(|at| (now - at).num_seconds() < ACTIVE_SECS);
+        match listening {
+            _ if asked => Self::Asked,
+            Some(Listening::Online) => Self::Here,
+            Some(Listening::Away { .. }) if recent => Self::Here,
+            Some(Listening::Away { .. }) => Self::Away,
+            Some(Listening::Ended { .. }) | None => Self::Offline,
+        }
+    }
+
+    /// Its dot's colour, by zirc-theme's name for it.
+    #[must_use]
+    pub fn tone(self) -> &'static str {
+        match self {
+            Self::Here => "presence-here",
+            Self::Away => "presence-idle",
+            Self::Offline => "presence-gone",
+            Self::Asked => "warning",
+        }
+    }
+}
+
+/// A row for a coworker or a hot desk's session, past its face and name: how it stands and
+/// what line two says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct OfficeRow {
+    /// How it stands: its dot.
+    pub presence: RowPresence,
+    /// Its dot's colour, by zirc-theme's name: [`RowPresence::tone`].
+    pub tone: String,
+    /// Whether its face is dimmed: offline.
+    pub dimmed: bool,
+    /// When its last message or activity was, as every list says a time: `14m`, `now`.
+    /// `None` before anything's heard of it.
+    pub when: Option<String>,
+    /// What it was, or what it asked: `Closed the Sentry alert`, `Asked you · Close 3
+    /// stale reports?`. Empty with nothing to say.
+    pub words: String,
+    /// Whether [`OfficeRow::words`] are a question waiting on the person: the darker amber.
+    pub asked: bool,
+    /// Line two whole, for a screen reader or a line with no styles: `14m · Closed the
+    /// Sentry alert`.
+    pub line: String,
+}
+
+impl OfficeRow {
+    /// A row standing as `presence`, last active at `active` (`now` being now), its line two
+    /// saying `words`.
+    #[must_use]
+    pub fn new(
+        presence: RowPresence,
+        active: Option<DateTime<Utc>>,
+        words: String,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let when = active.map(|at| super::profile::ago_short(at, now));
+        let line = [when.clone(), Some(words.clone()).filter(|w| !w.is_empty())]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(SEPARATOR);
+        Self {
+            tone: presence.tone().to_owned(),
+            dimmed: presence == RowPresence::Offline,
+            asked: presence == RowPresence::Asked,
+            presence,
+            when,
+            words,
+            line,
+        }
+    }
+
+    /// A row for a coworker nothing's heard of yet (the office's server not reached): offline,
+    /// with nothing on line two.
+    #[must_use]
+    pub fn unheard() -> Self {
+        let presence = RowPresence::Offline;
+        Self {
+            presence,
+            tone: presence.tone().to_owned(),
+            dimmed: true,
+            when: None,
+            words: String::new(),
+            asked: false,
+            line: String::new(),
+        }
+    }
+}

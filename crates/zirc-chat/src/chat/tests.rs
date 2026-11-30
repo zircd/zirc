@@ -14,6 +14,7 @@ mod list_order;
 mod live;
 mod navigate;
 mod office;
+mod office_row;
 mod perf;
 mod plain_words;
 mod room_directory;
