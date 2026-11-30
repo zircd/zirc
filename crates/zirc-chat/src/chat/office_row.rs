@@ -20,15 +20,16 @@ pub const ACTIVE_SECS: i64 = 10 * 60;
 /// Between line two's time and its words: `14m · Closed the Sentry alert`.
 pub const SEPARATOR: &str = " · ";
 
-/// How a row's session stands, as its dot says it (the user's choice, 30 Nov 2026: "Green /
-/// yellow / grey").
+/// How a row's session stands, as its mark says it (the user's choice, 30 Nov 2026, as they
+/// changed it that day: asked the one mark that draws attention): here a solid green dot, away
+/// a grey ring, offline a solid grey dot with the face dimmed, asked the amber.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub enum RowPresence {
     /// A watch of its is open, or it was active in the last [`ACTIVE_SECS`]: green.
     Here,
-    /// No watch and no activity for [`ACTIVE_SECS`], its session still about: yellow.
+    /// No watch and no activity for [`ACTIVE_SECS`], its session still about: a grey ring.
     Away,
     /// Its session gone, or nobody at the desk: grey, the face dimmed.
     Offline,
@@ -57,15 +58,21 @@ impl RowPresence {
         }
     }
 
-    /// Its dot's colour, by zirc-theme's name for it.
+    /// Its mark's colour, by zirc-theme's name for it.
     #[must_use]
     pub fn tone(self) -> &'static str {
         match self {
             Self::Here => "presence-here",
-            Self::Away => "presence-idle",
+            Self::Away => "presence-away",
             Self::Offline => "presence-gone",
             Self::Asked => "warning",
         }
+    }
+
+    /// Whether its mark is a ring, not a filled dot: away.
+    #[must_use]
+    pub fn ring(self) -> bool {
+        self == Self::Away
     }
 }
 
@@ -77,8 +84,10 @@ impl RowPresence {
 pub struct OfficeRow {
     /// How it stands: its dot.
     pub presence: RowPresence,
-    /// Its dot's colour, by zirc-theme's name: [`RowPresence::tone`].
+    /// Its mark's colour, by zirc-theme's name: [`RowPresence::tone`].
     pub tone: String,
+    /// Whether its mark is a ring, not a filled dot: [`RowPresence::ring`].
+    pub ring: bool,
     /// Whether its face is dimmed: offline.
     pub dimmed: bool,
     /// When its last message or activity was, as every list says a time: `14m`, `now`.
@@ -112,6 +121,7 @@ impl OfficeRow {
             .join(SEPARATOR);
         Self {
             tone: presence.tone().to_owned(),
+            ring: presence.ring(),
             dimmed: presence == RowPresence::Offline,
             asked: presence == RowPresence::Asked,
             presence,
@@ -129,6 +139,7 @@ impl OfficeRow {
         Self {
             presence,
             tone: presence.tone().to_owned(),
+            ring: false,
             dimmed: true,
             when: None,
             words: String::new(),

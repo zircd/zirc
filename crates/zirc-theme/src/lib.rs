@@ -755,10 +755,6 @@ pub struct Theme {
     pub presence_busy: Rgb,
     /// Someone's ring when they're gone: fainter than [`Theme::presence_away`]'s.
     pub presence_gone: Rgb,
-    /// A session's dot, a coworker's or a hot desk's, while it's away: no watch or activity
-    /// for a while (the user's choice, 30 Nov 2026: "Green / yellow / grey"). Yellow, apart
-    /// from [`Theme::warning`]'s darker amber, which says it asked.
-    pub presence_idle: Rgb,
     /// A reaction you made: its ground.
     pub reaction_mine_ground: Rgb,
     /// A reaction you made: its border.
@@ -811,7 +807,7 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 51] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 50] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
@@ -855,7 +851,6 @@ impl Theme {
             ("presence-away", self.presence_away),
             ("presence-busy", self.presence_busy),
             ("presence-gone", self.presence_gone),
-            ("presence-idle", self.presence_idle),
             ("reaction-mine-ground", self.reaction_mine_ground),
             ("reaction-mine-border", self.reaction_mine_border),
             ("reaction-mine-text", self.reaction_mine_text),
@@ -1469,7 +1464,6 @@ struct Colors {
     presence_away: Pair,
     presence_busy: Pair,
     presence_gone: Pair,
-    presence_idle: Pair,
     reaction_mine_ground: Pair,
     reaction_mine_border: Pair,
     reaction_mine_text: Pair,
@@ -1542,7 +1536,6 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
             presence_away: pick(c.presence_away),
             presence_busy: pick(c.presence_busy),
             presence_gone: pick(c.presence_gone),
-            presence_idle: pick(c.presence_idle),
             reaction_mine_ground: pick(c.reaction_mine_ground),
             reaction_mine_border: pick(c.reaction_mine_border),
             reaction_mine_text: pick(c.reaction_mine_text),
@@ -1962,12 +1955,7 @@ mod tests {
         // A dot is a graphic, so 3:1 against what it sits on, as WCAG asks of one.
         let mut failures = Vec::new();
         for theme in [Theme::dark(), Theme::light()] {
-            for dot in [
-                "presence-here",
-                "presence-away",
-                "presence-busy",
-                "presence-idle",
-            ] {
+            for dot in ["presence-here", "presence-away", "presence-busy"] {
                 for bg in ["surface-sidebar", "surface-chat"] {
                     let ratio = role(theme, dot).contrast(role(theme, bg));
                     if ratio < 3.0 {
@@ -2112,12 +2100,7 @@ mod tests {
             // Presence's dots, on a selected row too, where a conversation's face is: here
             // was 2.75:1 there in light. Not gone's hollow ring, which is drawn to recede.
             for bg in GROUNDS.into_iter().chain(["selected"]) {
-                for mark in [
-                    "presence-here",
-                    "presence-away",
-                    "presence-busy",
-                    "presence-idle",
-                ] {
+                for mark in ["presence-here", "presence-away", "presence-busy"] {
                     let ratio = role(theme, mark).contrast(role(theme, bg));
                     if ratio < 3.0 {
                         failures.push(format!("{:?} {mark} on {bg}: {ratio:.2}", theme.mode));

@@ -28,7 +28,7 @@ fn a_session_is_here_while_watching_or_lately_active_then_away_then_offline() {
         RowPresence::of(false, Some(&away), ago(9), now),
         RowPresence::Here
     );
-    // No watch and nothing for 10 minutes: away, yellow.
+    // No watch and nothing for 10 minutes: away, a grey ring.
     assert_eq!(
         RowPresence::of(false, Some(&away), ago(10), now),
         RowPresence::Away
@@ -58,7 +58,7 @@ fn a_session_is_here_while_watching_or_lately_active_then_away_then_offline() {
     .to_vec();
     assert_eq!(
         tones,
-        ["presence-here", "presence-idle", "presence-gone", "warning"]
+        ["presence-here", "presence-away", "presence-gone", "warning"]
     );
 }
 
@@ -106,9 +106,13 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
     // Watching: here, green.
     assert_eq!(desk("me-mbp/cc-9").presence, RowPresence::Here);
     assert_eq!(desk("me-mbp/cc-9").tone, "presence-here");
-    // No watch and nothing said: away, yellow, its face not dimmed.
+    // No watch and nothing said: away, a ring, its face not dimmed.
     let away = desk("henrik-mbp/cc-7");
-    assert_eq!((away.presence, away.dimmed), (RowPresence::Away, false));
+    assert_eq!(
+        (away.presence, away.ring, away.dimmed),
+        (RowPresence::Away, true, false)
+    );
+    assert!(!desk("me-mbp/cc-9").ring);
     // Nothing said yet: line two says whose it is, never nothing.
     let whose = office
         .hot_desks
