@@ -220,6 +220,12 @@ impl DeskState {
         }
     }
 
+    /// Whether its mark is a ring, not a dot: while nobody sits at the desk.
+    #[must_use]
+    pub const fn ring(self) -> bool {
+        matches!(self, Self::Empty)
+    }
+
     /// Whether the person should look: something asks or waits for them, drawn in the
     /// warning colour.
     #[must_use]
@@ -426,6 +432,8 @@ pub struct CoworkerCard {
     pub desk: DeskState,
     /// Its strip's and dot's colour, by zirc-theme's name ([`DeskState::tone`]).
     pub tone: String,
+    /// Whether its mark is a ring, not a dot ([`DeskState::ring`]).
+    pub ring: bool,
     /// What its session asked the person, which a tap on the card opens in place of its
     /// page: `None` while nothing waits ([`DeskState::Asked`] while something does).
     pub question: Option<OfficeQuestion>,
@@ -609,6 +617,11 @@ pub struct CoworkerPage {
     pub face: Face,
     /// How its desk stands.
     pub desk: DeskState,
+    /// Its mark's colour wherever the page says how its desk stands, its line's and the face's
+    /// in its conversation's header, as its row's and its badge's ([`CoworkerCard::tone`]).
+    pub tone: String,
+    /// Whether that mark is a ring, not a dot ([`CoworkerCard::ring`]).
+    pub ring: bool,
     /// Its state, in a pill with a dot: `Working`, `Asked you`, `At desk, idle`, `Desk
     /// empty · 1 waiting`.
     pub pill: String,
@@ -1052,6 +1065,7 @@ impl Chat {
             face: self.role_face(nick),
             state,
             tone: desk.tone().to_owned(),
+            ring: desk.ring(),
             desk,
             question,
             label,
@@ -1578,6 +1592,8 @@ impl Chat {
             give_a_name: card.give_a_name,
             face: card.face,
             desk: card.desk,
+            tone: card.tone,
+            ring: card.ring,
             pill,
             now_heading: NOW.to_owned(),
             now: now_words,

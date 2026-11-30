@@ -461,6 +461,11 @@ fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
     let julien = julien_waits().coworker_page("julien", utc()).unwrap();
     assert_eq!(julien.pause, None);
     assert_eq!(julien.desk_line, "Desk empty · 1 waiting");
+    // Its mark is its row's and its badge's, wherever its desk is said: a ring in the
+    // warning colour while nobody sits there, a dot in its desk's colour once one does.
+    assert_eq!((julien.tone.as_str(), julien.ring), ("warning", true));
+    let john = john_handed_over().coworker_page("john", utc()).unwrap();
+    assert_eq!((john.tone.as_str(), john.ring), (john.desk.tone(), false));
 }
 
 #[test]

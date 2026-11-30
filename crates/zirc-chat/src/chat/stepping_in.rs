@@ -92,8 +92,10 @@ pub struct DeskMenu {
     pub under: String,
     /// What it's doing, or `Paused by you`, in its desk's colour.
     pub doing: String,
-    /// How its desk stands, which colours [`DeskMenu::doing`].
+    /// How its desk stands.
     pub desk: DeskState,
+    /// [`DeskMenu::doing`]'s colour, by zirc-theme's name ([`DeskState::tone`]).
+    pub tone: String,
     /// Message, Pause or Resume (for its own person only), and Open, in that order.
     pub items: Vec<DeskMenuItem>,
 }
@@ -244,6 +246,7 @@ impl Chat {
             name,
             under,
             doing,
+            tone: desk.tone().to_owned(),
             desk,
             items,
         })
