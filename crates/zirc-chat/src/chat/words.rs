@@ -130,23 +130,23 @@ pub const JUMP_TO: &str = "Jump to";
 /// What the quick switcher's empty field says, and what opens it.
 pub const JUMP_TO_PROMPT: &str = "Jump to…";
 
-/// A new office's sidebar (the user's choices, 30 Nov 2026): every section shown from the
-/// first second, each with one line saying what goes in it and how to start. The coworkers'
-/// while there are none.
-pub const COWORKERS_EMPTY: &str = "No coworkers yet. Add one, such as a fixer for a broken build.";
+/// A new office's sidebar (the user's choice, 30 Nov 2026: "next step leads"): every section
+/// shown from the first second, an empty one its heading with a few muted words after it, no
+/// paragraph and no link, as the next step's card ([`zirc_proto::onboarding::NextStep`]) is
+/// the call to action. Coworkers' and hot desks' while there are none.
+pub const NONE_YET: &str = "none yet";
 
-/// Under the person alone among the people.
-pub const PEOPLE_EMPTY: &str = "Invite someone to work here with you.";
+/// After the rooms' heading while the office's server isn't up yet, with a small spinner:
+/// there's no room before it is.
+pub const AFTER_SETUP: &str = "after setup";
 
-/// The rooms' while the office's server isn't up yet, before there are any to list.
-pub const ROOMS_WAITING: &str = "Your rooms open when the server is up.";
+/// Under the person alone among the people, a ghost row: a dashed slot the size of a face,
+/// with a plus, and these words in the body's ink, doing what the people's plus does.
+pub const INVITE_SOMEONE: &str = "Invite someone";
 
-/// The hot desks' before the first session sits at one.
-pub const HOT_DESKS_EMPTY: &str =
-    "None yet. A Claude Code or Codex session that runs zirc watch sits here.";
-
-/// Under the office's name while its server is being set up, gone once it's up.
-pub const SETTING_UP: &str = "Setting up your office's server · about a minute";
+/// At the foot of the next step's card while the office's server is being set up, with a
+/// small spinner, gone once it's up.
+pub const SETTING_UP: &str = "Setting up your server · about a minute";
 
 /// The button that opens a menu of what else can be done, on a message and in a header.
 pub const MORE: &str = "More";
@@ -900,15 +900,14 @@ pub struct Words {
     /// What a screen reader says of the tile while another organisation mentions the
     /// person: `Mentions in another organisation`.
     pub mentions_elsewhere: String,
-    /// A new office's sidebar, each section's one line before it has anything in it: [`COWORKERS_EMPTY`].
-    pub coworkers_empty: String,
-    /// [`PEOPLE_EMPTY`].
-    pub people_empty: String,
-    /// [`ROOMS_WAITING`].
-    pub rooms_waiting: String,
-    /// [`HOT_DESKS_EMPTY`].
-    pub hot_desks_empty: String,
-    /// Under the office's name while its server is set up: [`SETTING_UP`].
+    /// After an empty section's heading, muted, the coworkers' and the hot desks': [`NONE_YET`].
+    pub none_yet: String,
+    /// After the rooms' heading while the server isn't up, with a spinner: [`AFTER_SETUP`].
+    pub after_setup: String,
+    /// The people's ghost row under the person alone: [`INVITE_SOMEONE`].
+    pub invite_someone: String,
+    /// At the foot of the next step's card while the server is set up, with a spinner:
+    /// [`SETTING_UP`].
     pub setting_up: String,
     /// The hot desks' heading, for a sidebar drawn before the office is ([`super::office::HOT_DESKS`]).
     pub hot_desks: String,
@@ -1086,10 +1085,9 @@ pub fn words() -> Words {
         stop_using_server: labels::STOP_USING_SERVER.to_owned(),
         switch_organisation: labels::SWITCH_ORGANISATION.to_owned(),
         mentions_elsewhere: labels::MENTIONS_ELSEWHERE.to_owned(),
-        coworkers_empty: COWORKERS_EMPTY.to_owned(),
-        people_empty: PEOPLE_EMPTY.to_owned(),
-        rooms_waiting: ROOMS_WAITING.to_owned(),
-        hot_desks_empty: HOT_DESKS_EMPTY.to_owned(),
+        none_yet: NONE_YET.to_owned(),
+        after_setup: AFTER_SETUP.to_owned(),
+        invite_someone: INVITE_SOMEONE.to_owned(),
         setting_up: SETTING_UP.to_owned(),
         hot_desks: super::office::HOT_DESKS.to_owned(),
     }

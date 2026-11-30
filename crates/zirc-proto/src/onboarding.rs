@@ -506,6 +506,12 @@ impl Progress {
     /// (`startCount`, `startLeft`): keep the two alike.
     #[must_use]
     pub fn start_count(&self) -> Option<String> {
+        let (done, listed) = self.listed();
+        (done < listed).then(|| format!("{done} of {listed}"))
+    }
+
+    /// How many of the steps Get started lists are done, and how many it lists.
+    fn listed(&self) -> (usize, usize) {
         let listed: Vec<&StepProgress> = self
             .steps
             .iter()
@@ -519,8 +525,84 @@ impl Progress {
             .iter()
             .filter(|stands| stands.state == State::Done)
             .count();
-        (done < listed.len()).then(|| format!("{done} of {}", listed.len()))
+        (done, listed.len())
     }
+
+    /// The card atop a new office's sidebar while a step is left (the user's choice, 30 Nov
+    /// 2026: "next step leads"), from the same steps as the Get started page: its count, the
+    /// next step's title and line, about `coworker` where it names one, and its one button.
+    /// `None` once every step it lists is done, and the card goes.
+    #[must_use]
+    pub fn next_step(&self, coworker: Option<&str>) -> Option<NextStep> {
+        let (done, listed) = self.listed();
+        let count = self.start_count()?;
+        // The next step, else the first listed step not done (one waiting on another).
+        let number = self.next.or_else(|| {
+            self.steps
+                .iter()
+                .find(|stands| stands.state != State::Done)
+                .map(|stands| stands.number)
+        })?;
+        let step = step(number)?;
+        let (button, opens) = if step.id == id::HIRE {
+            (crate::home::ADD_FIRST, StepOpens::Add)
+        } else {
+            (SHOW_ME, StepOpens::GetStarted)
+        };
+        Some(NextStep {
+            label: GET_STARTED.to_owned(),
+            count,
+            done: u8::try_from(done).unwrap_or(u8::MAX),
+            listed: u8::try_from(listed).unwrap_or(u8::MAX),
+            id: step.id.to_owned(),
+            title: words(step.title, coworker),
+            line: words(step.about, coworker),
+            button: button.to_owned(),
+            opens,
+        })
+    }
+}
+
+/// The button of [`NextStep`] for a step done somewhere else than the card: it opens the Get
+/// started page, where the step says how.
+pub const SHOW_ME: &str = "Show me how";
+
+/// What [`NextStep`]'s button opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename = "StepOpens")]
+pub enum StepOpens {
+    /// The page that adds a coworker.
+    Add,
+    /// The Get started page.
+    GetStarted,
+}
+
+/// The next step's card atop a new office's sidebar ([`Progress::next_step`]): `Get started`
+/// and `1 of 7` over a thin bar `done` of `listed` long, the step's title, its line, muted, and
+/// one primary button. While the office's server is set up, the app adds the setting-up line
+/// at its foot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "NextStep")]
+pub struct NextStep {
+    /// Its label: [`GET_STARTED`].
+    pub label: String,
+    /// Beside it, muted: `1 of 7` ([`Progress::start_count`]).
+    pub count: String,
+    /// The steps done, for the bar.
+    pub done: u8,
+    /// The steps Get started lists, the bar's length.
+    pub listed: u8,
+    /// The step's id ([`Step::id`]).
+    pub id: String,
+    /// Its title, in bold: `Add your first coworker`.
+    pub title: String,
+    /// Its line, muted ([`Step::about`]).
+    pub line: String,
+    /// Its button: `Add a coworker`, else [`SHOW_ME`].
+    pub button: String,
+    /// What the button opens.
+    pub opens: StepOpens,
 }
 
 /// Every step as it stands for someone, and which is next: what [`STEPS_PATH`] answers.
@@ -957,6 +1039,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Stall::decl(config),
         StepProgress::decl(config),
         Progress::decl(config),
+        StepOpens::decl(config),
+        NextStep::decl(config),
         format!("const STEPS_PATH = {STEPS_PATH:?};"),
         format!("const GET_STARTED = {GET_STARTED:?};"),
         format!(
@@ -998,6 +1082,39 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_offices_card_leads_with_the_next_step_from_get_starteds_own_steps() {
+        // Nothing done: adding a coworker, its button the one that adds.
+        let card = progress(&[]).next_step(None).unwrap();
+        assert_eq!(
+            (
+                card.label.as_str(),
+                card.count.as_str(),
+                card.done,
+                card.listed
+            ),
+            ("Get started", "0 of 7", 0, 7)
+        );
+        assert_eq!(card.title, STEPS[0].title);
+        assert_eq!(card.line, STEPS[0].about);
+        assert_eq!(
+            (card.button.as_str(), card.opens),
+            (crate::home::ADD_FIRST, StepOpens::Add)
+        );
+        // Added and signed up: seating it, named, and a button that shows how.
+        let card = progress(&[1, 2]).next_step(Some("John")).unwrap();
+        assert_eq!(card.id, id::SEAT);
+        assert_eq!(card.title, "Install Zirc and seat John");
+        assert!(card.line.contains("John"), "{}", card.line);
+        assert_eq!(
+            (card.button.as_str(), card.opens),
+            (SHOW_ME, StepOpens::GetStarted)
+        );
+        assert_eq!((card.count.as_str(), card.done), ("2 of 7", 2));
+        // Every step done: no card.
+        assert_eq!(progress(&[1, 2, 3, 4, 5, 6]).next_step(None), None);
+    }
 
     #[test]
     fn a_first_heard_is_said_live_out_of_history() {
