@@ -5845,6 +5845,13 @@
                 }
               ],
               "description": "What its desk hands the session ([`zirc_proto::desk`]): none where the server\ncouldn't say."
+            },
+            "added_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who added the coworker, by nick ([`zirc_proto::coworkers::Coworker::added_by`]),\nwhom its brief may say to keep up to date: none where the server doesn't know."
             }
           },
           "required": [

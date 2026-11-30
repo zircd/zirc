@@ -108,6 +108,7 @@ pub(crate) async fn desk(
                 role,
                 seat,
                 handover,
+                added_by,
             } = ask(socket, request).await?
             else {
                 return Err(unexpected());
@@ -118,19 +119,7 @@ pub(crate) async fn desk(
                 zirc_proto::leases::SETTLE + SETTLE_MARGIN_MS,
             ))
             .await;
-            writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
-            writeln!(out, "  ↳ brief: {}", role.brief.trim())?;
-            writeln!(out, "  ↳ wakes on: {}", role.wakes_on().join("; "))?;
-            if let Some(last) = &seat.last {
-                writeln!(out, "  ↳ {}", last_words(&role.name, last))?;
-            }
-            // What the last session at the desk left, so this one carries on as the coworker.
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs());
-            for line in handover.map(|h| h.lines(now)).unwrap_or_default() {
-                writeln!(out, "  ↳ {line}")?;
-            }
+            taken(out, &role, &seat, handover, added_by.as_deref())?;
             // Such as renaming the session after the coworker, so its user sees whose desk it is.
             let who = role.shown().to_owned();
             let hint =
@@ -286,6 +275,42 @@ fn sat_words(name: &str, repository: &str) -> String {
     format!("you're {name}, at your desk in {repository}")
 }
 
+/// What `zirc desk take` says once the desk is the session's: whose it is, its brief, who added
+/// it, what wakes it, who sat there last and what they left.
+fn taken(
+    out: &mut impl Write,
+    role: &zirc_proto::roles::Definition,
+    seat: &zirc_proto::desk::Seat,
+    handover: Option<zirc_proto::desk::Handover>,
+    added_by: Option<&str>,
+) -> Result<()> {
+    writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
+    writeln!(out, "  ↳ brief: {}", role.brief.trim())?;
+    if let Some(owner) = added_by {
+        writeln!(out, "  ↳ {}", added_by_words(owner))?;
+    }
+    writeln!(out, "  ↳ wakes on: {}", role.wakes_on().join("; "))?;
+    if let Some(last) = &seat.last {
+        writeln!(out, "  ↳ {}", last_words(&role.name, last))?;
+    }
+    // What the last session at the desk left, so this one carries on as the coworker.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    for line in handover.map(|h| h.lines(now)).unwrap_or_default() {
+        writeln!(out, "  ↳ {line}")?;
+    }
+    Ok(())
+}
+
+/// Who added the coworker, `owner` by nick, and how to tell them something as it: whom a
+/// brief that says to keep its owner up to date means.
+fn added_by_words(owner: &str) -> String {
+    format!(
+        "added by {owner}, whom you tell as the coworker with {PROGRAM} desk say --to {owner} \"…\""
+    )
+}
+
 /// Which session sat at `role`'s desk last, and how to ask it.
 fn last_words(role: &str, last: &Holder) -> String {
     format!(
@@ -300,6 +325,16 @@ fn last_words(role: &str, last: &Holder) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_desk_taken_says_who_added_the_coworker_and_how_to_tell_them() {
+        assert_eq!(
+            added_by_words("mattias"),
+            format!(
+                "added by mattias, whom you tell as the coworker with {PROGRAM} desk say --to mattias \"…\""
+            )
+        );
+    }
 
     #[test]
     fn coworkers_are_listed_by_name_and_job_then_nick() {

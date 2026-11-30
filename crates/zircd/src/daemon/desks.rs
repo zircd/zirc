@@ -151,10 +151,15 @@ impl Daemon {
             .await
             .inspect_err(|why| tracing::info!("no handover for a desk: {why}"))
             .ok();
+        let added_by = standing
+            .staff
+            .coworker(role)
+            .and_then(|c| c.added_by.clone());
         Ok(Response::RoleTaken {
             role: definition,
             seat,
             handover,
+            added_by,
         })
     }
 

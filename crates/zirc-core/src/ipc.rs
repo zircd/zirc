@@ -823,6 +823,10 @@ pub enum Response {
         /// couldn't say.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         handover: Option<zirc_proto::desk::Handover>,
+        /// Who added the coworker, by nick ([`zirc_proto::coworkers::Coworker::added_by`]),
+        /// whom its brief may say to keep up to date: none where the server doesn't know.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added_by: Option<String>,
     },
     /// The answer to [`Request::RoleFree`]: the desk freed, and the session it was freed from.
     RoleFreed {
