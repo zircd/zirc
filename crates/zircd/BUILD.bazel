@@ -9,4 +9,7 @@ zirc_rust_binary(
     test_size = "small",
     # Restarting Ergo, in 6 s on the Mac: a hang fails in a minute (build 1807).
     short_tests = ["restarts"],
+    # Timed against budgets, alone: beside a landing's other tests a wake's tail missed its
+    # 250 ms (build 11916).
+    alone_tests = ["perf"],
 )

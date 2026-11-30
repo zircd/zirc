@@ -21,7 +21,8 @@ const WAKES: usize = 20;
 /// zircd added to the machine's own work ([`Near`], measured just before it): counted
 /// whole, a CI agent compiling beside it made the p95 293 ms (build 11126). `zirc watch
 /// --once` adds its own 200 ms wait for the rest of a burst on top (`ONCE_BURST` in the
-/// zirc crate's `watch.rs`).
+/// zirc crate's `watch.rs`). Beside a landing's other tests it was still 357 ms (build
+/// 11916), where a Mac's was 29, so this file runs alone (`alone_tests` in zircd's BUILD).
 const WAKE_P95: Duration = Duration::from_millis(250);
 
 #[tokio::test]

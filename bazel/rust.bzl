@@ -27,7 +27,7 @@ ERGO_ENV = {
 # And what says where a Bus error in one of them struck (bus_error.c).
 ERGO_DEPS = ["//bazel:bus_error"]
 
-def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, test_size, test_tags = [], lean_tests = [], short_tests = [], timed_tests = []):
+def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, test_size, test_tags = [], lean_tests = [], short_tests = [], timed_tests = [], alone_tests = []):
     """The crate's unit tests, and each file in tests/ as an integration test of its own,
     as Cargo builds them. Those that start Ergo are medium-sized: a server and the daemons
     talking to it, besides the test. A crate whose tests start Ergo may start it in a unit
@@ -51,7 +51,11 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
     `chat::tests::perf::`) run apart, as `<name>_timed_test`: the same binary, exclusive, so
     nothing runs beside them, where the rest of the unit tests skip them. Beside the crate's
     other tests on a busy CI agent, zirc-chat's Office took 93 ms against its 75 ms budget,
-    where a Mac took 10.6 (build 11870); the user chose to time it alone (30 Nov 2026)."""
+    where a Mac took 10.6 (build 11870); the user chose to time it alone (30 Nov 2026).
+
+    A file named in alone_tests runs alone (exclusive), as one timed against a budget: beside
+    a landing's other tests, zircd's wakes took 357 ms at the 95th percentile against 250,
+    where a Mac's took 29 (zircd's perf, build 11916)."""
     whole = "kind:end-to-end" if ergo or "e2e" in test_tags else "kind:integration"
     rust_test(
         name = name + "_test",
@@ -92,7 +96,7 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
             env = (ERGO_ENV if ergo else {}) | test_env,
             size = "medium" if ergo else test_size,
             timeout = "short" if test in short_tests else None,
-            tags = test_tags + ["surface:" + surface, whole],
+            tags = test_tags + ["surface:" + surface, whole] + (["exclusive"] if test in alone_tests else []),
         )
 
 def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], timed_tests = [], **kwargs):
@@ -163,7 +167,7 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
             visibility = ["//visibility:public"],
         )
 
-def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {}, test_size = None, compile_data = [], lean_tests = [], short_tests = [], **kwargs):
+def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {}, test_size = None, compile_data = [], lean_tests = [], short_tests = [], alone_tests = [], **kwargs):
     """A binary crate and its tests. When it has a src/lib.rs, as Cargo allows, the library
     is `<name>_lib` and the binary is built from src/main.rs on top of it.
 
@@ -183,6 +187,7 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
         lean_tests: files in tests/, by name without .rs, built without its dev-dependencies,
             so a change to one of those doesn't rerun them (_tests).
         short_tests: files in tests/, by name without .rs, that fail at a minute (_tests).
+        alone_tests: files in tests/, by name without .rs, that run alone (_tests).
         **kwargs: passed to rust_binary.
     """
     deps, test_deps = ZIRC_DEPS[name]["deps"], ZIRC_DEPS[name]["test_deps"]
@@ -210,7 +215,7 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
             visibility = ["//visibility:public"],
             **(common | kwargs)
         )
-        _tests(name, surface, ":" + name + "_lib", deps, test_deps, ergo, test_data, test_env, test_size, lean_tests = lean_tests, short_tests = short_tests)
+        _tests(name, surface, ":" + name + "_lib", deps, test_deps, ergo, test_data, test_env, test_size, lean_tests = lean_tests, short_tests = short_tests, alone_tests = alone_tests)
     else:
         rust_binary(
             name = name,
@@ -220,4 +225,4 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
             visibility = ["//visibility:public"],
             **(common | kwargs)
         )
-        _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, lean_tests = lean_tests, short_tests = short_tests)
+        _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, lean_tests = lean_tests, short_tests = short_tests, alone_tests = alone_tests)
