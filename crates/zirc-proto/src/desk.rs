@@ -409,10 +409,15 @@ pub fn free_command(role: &str) -> String {
     format!("{} desk free {role}", crate::PROGRAM)
 }
 
-/// The command that sits a session at coworker `role`'s desk.
+/// The command that sits a session at coworker `role`'s desk, by its nick or the name it's
+/// shown by, quoted where that has a space (`'Mary Jane'`).
 #[must_use]
 pub fn take_command(role: &str) -> String {
-    format!("{TAKE_COMMAND} {role}")
+    if role.contains(char::is_whitespace) {
+        format!("{TAKE_COMMAND} '{role}'")
+    } else {
+        format!("{TAKE_COMMAND} {role}")
+    }
 }
 
 /// What `session`'s watch is told when it opens again after zircd gave coworker `role`'s

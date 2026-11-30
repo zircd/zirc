@@ -18,7 +18,8 @@ use crate::client::{ask_in, here, org_here};
 // The doc comments on the arguments are --help text, where backticks would show.
 #[derive(Debug, Args)]
 pub(super) struct ReportArgs {
-    /// The coworker it's for, by its nick, such as john.
+    /// Whom it's for: a job (fixer), or a coworker by its name (John) or nick, for the job
+    /// it holds.
     #[arg(value_name = "COWORKER")]
     role: String,
     /// What it's about.
@@ -59,12 +60,13 @@ fn subjects() -> impl clap::builder::TypedValueParser<Value = Subject> {
 pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write) -> Result<()> {
     let org = org_here(socket, args.org).await?;
     let session = session_or_user(args.session);
+    let role = job_meant(socket, org.as_deref(), &args.role).await?;
     let report = JobReport {
         summary: args.summary.unwrap_or_default(),
         link: args.link,
         details: args.details,
         build: args.build,
-        ..JobReport::new(&args.role, args.kind, &args.key)
+        ..JobReport::new(&role, args.kind, &args.key)
     }
     .checked()?;
     let id = report.id();
@@ -83,4 +85,21 @@ pub(super) async fn report(socket: &Path, args: ReportArgs, out: &mut impl Write
         report.words()
     )?;
     Ok(())
+}
+
+/// The job a report for `said` goes to ([`zirc_proto::coworkers::Staff::job_meant`]). A
+/// ready-made job's name, as CI reports to, needs no asking; where the office's server can't
+/// be asked, `said` goes as it is, for the server to say whether it's a job.
+async fn job_meant(socket: &Path, org: Option<&str>, said: &str) -> Result<String> {
+    if zirc_proto::coworkers::JobKind::of_name(said).is_some() {
+        return Ok(said.to_owned());
+    }
+    let Ok(Response::RoleStanding(standing)) = ask_in(socket, org, Request::RoleStanding).await
+    else {
+        return Ok(said.to_owned());
+    };
+    if standing.staff.coworkers.is_empty() && standing.staff.jobs.is_empty() {
+        return Ok(said.to_owned());
+    }
+    standing.staff.job_meant(said).map_err(anyhow::Error::msg)
 }

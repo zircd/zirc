@@ -9,6 +9,7 @@ use anyhow::Result;
 use clap::Subcommand;
 use zirc_core::ipc::{Request, Response};
 use zirc_proto::PROGRAM;
+use zirc_proto::coworkers::Coworker;
 use zirc_proto::desk::{Holder, Seat};
 use zirc_proto::roles::Standing;
 
@@ -25,7 +26,7 @@ pub(crate) enum DeskCommand {
     /// session sits there. The first session to sit at a new coworker's desk sets the
     /// repository it works in, from the checkout this runs in.
     Take {
-        /// The coworker, by its name (John) or its nick (john).
+        /// The coworker, by its name (John), its nick or its job (fixer).
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -43,7 +44,7 @@ pub(crate) enum DeskCommand {
     /// seen its watch go. Refused while that session's watch runs (ask it to leave) or when
     /// a session on another machine sits there. Then take it with `zirc desk take`.
     Free {
-        /// The coworker, by its name (John) or its nick (john).
+        /// The coworker, by its name (John), its nick or its job (fixer).
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -78,7 +79,7 @@ pub(crate) enum DeskCommand {
     ///
     /// Ask it with `zirc ask --to`.
     Last {
-        /// The coworker, by its nick, such as john.
+        /// The coworker, by its name (John), its nick or its job (fixer).
         role: String,
     },
 }
@@ -186,9 +187,10 @@ pub(crate) async fn desk(
         DeskCommand::Last { role } => {
             let standing = standing(socket).await?;
             let seat = seat_of(&standing, &role)?;
+            let shown = shown_of(&standing, &seat.role);
             match &seat.last {
-                Some(last) => writeln!(out, "{}", last_words(&role, last))?,
-                None => writeln!(out, "nobody has sat at {role}'s desk before")?,
+                Some(last) => writeln!(out, "{}", last_words(shown, last))?,
+                None => writeln!(out, "nobody has sat at {shown}'s desk before")?,
             }
             Ok(())
         }
@@ -203,10 +205,14 @@ pub(crate) async fn list(socket: &Path, avatars: bool, out: &mut impl Write) -> 
     roles(socket, out).await
 }
 
-/// `zirc coworkers`: each coworker (a role, inside zirc), who sits at its desk, and what wakes
-/// it.
+/// `zirc coworkers`: each coworker (a role, inside zirc) by its name and job, then its nick,
+/// who sits at its desk, and what wakes it.
 async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
-    let standing = standing(socket).await?;
+    listed(&standing(socket).await?, out)
+}
+
+/// [`roles`], from how the coworkers stand.
+fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
     if standing.listing.roles.is_empty() {
         writeln!(out, "no coworkers: add one on zirc.dev")?;
         return Ok(());
@@ -217,22 +223,32 @@ async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
                 .as_ref()
                 .map_or("", |holder| holder.machine.as_str()),
         );
+        // By the name people call it, then the nick IRC knows it by: an agent told to take
+        // John's desk, or the fixer's, finds it here (30 Nov 2026).
+        let coworker = standing.staff.coworker(&seat.role);
+        let title = coworker.map_or_else(|| seat.role.clone(), Coworker::title);
+        writeln!(out, "{title}")?;
         // A desk no session has sat at yet has no repository: the first to sit claims it.
         if seat.repository.is_empty() {
-            writeln!(out, "{}: {held}", seat.role)?;
+            writeln!(out, "  nick {}: {held}", seat.role)?;
         } else {
-            writeln!(out, "{} ({}): {held}", seat.role, seat.repository)?;
+            writeln!(out, "  nick {} ({}): {held}", seat.role, seat.repository)?;
         }
         writeln!(out, "  wakes on: {}", seat.wakes_on.join("; "))?;
         if seat.holder.is_none() {
             writeln!(
                 out,
                 "  sit there: {}",
-                zirc_proto::desk::take_command(&seat.role)
+                zirc_proto::desk::take_command(coworker.map_or(&seat.role, Coworker::shown))
             )?;
         }
     }
     Ok(())
+}
+
+/// The name coworker `nick` is shown by, else its nick.
+fn shown_of<'a>(standing: &'a Standing, nick: &'a str) -> &'a str {
+    standing.staff.coworker(nick).map_or(nick, Coworker::shown)
 }
 
 /// How the roles stand, from the organisation's server.
@@ -243,11 +259,22 @@ async fn standing(socket: &Path) -> Result<Standing> {
     Ok(standing)
 }
 
+/// The seat of the coworker meant by `role` ([`zirc_proto::coworkers::Staff::meant`]).
 fn seat_of<'a>(standing: &'a Standing, role: &str) -> Result<&'a Seat> {
+    let nick = if standing.staff.coworkers.is_empty() {
+        role
+    } else {
+        standing
+            .staff
+            .meant(role)
+            .map_err(anyhow::Error::msg)?
+            .name
+            .as_str()
+    };
     standing
         .seats
         .iter()
-        .find(|seat| seat.role == role)
+        .find(|seat| seat.role == nick)
         .ok_or_else(|| {
             anyhow::anyhow!("there's no coworker {role}: `{PROGRAM} coworkers` lists them")
         })
@@ -273,6 +300,67 @@ fn last_words(role: &str, last: &Holder) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coworkers_are_listed_by_name_and_job_then_nick() {
+        use zirc_proto::coworkers::Staff;
+        let coworker = |nick: &str, shown: &str, job: &str| Coworker {
+            name: nick.into(),
+            shown_name: Some(shown.into()),
+            jobs: vec![job.into()],
+            repository: Some("monorepo".into()),
+            picture: None,
+            hue: None,
+            added_by: None,
+            hired: None,
+        };
+        let staff = Staff {
+            coworkers: vec![
+                coworker("fixer", "John", "fixer"),
+                coworker("mary_jane", "Mary Jane", "oncall"),
+            ],
+            jobs: Vec::new(),
+        };
+        let seat = |role: &str, holder: Option<Holder>| Seat {
+            role: role.into(),
+            repository: "monorepo".into(),
+            holder,
+            last: None,
+            waiting: 0,
+            wakes_on: vec!["a direct message".into()],
+            woke_today: 0,
+        };
+        let holder = Holder {
+            machine: "m3-mac".into(),
+            since: 1,
+            session: zirc_proto::session::SessionCard {
+                session: "cc-1".into(),
+                name: None,
+                title: None,
+                tool: None,
+            },
+        };
+        let standing = Standing {
+            listing: zirc_proto::roles::Listing {
+                roles: staff.desks(),
+                ..Default::default()
+            },
+            seats: vec![seat("fixer", Some(holder)), seat("mary_jane", None)],
+            staff,
+        };
+        let mut out = Vec::new();
+        listed(&standing, &mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "John · Fixer\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  wakes on: a \
+             direct message\nMary Jane · On-call\n  nick mary_jane (monorepo): Desk empty, in \
+             monorepo\n  wakes on: a direct message\n  sit there: zirc desk take 'Mary Jane'\n"
+        );
+        // `zirc desk last` finds the desk by name or job too.
+        assert_eq!(seat_of(&standing, "john").unwrap().role, "fixer");
+        assert_eq!(seat_of(&standing, "On-call").unwrap().role, "mary_jane");
+        assert!(seat_of(&standing, "noor").is_err());
+    }
 
     #[test]
     fn says_how_to_ask_the_last_holder() {

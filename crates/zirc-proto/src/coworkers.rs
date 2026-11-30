@@ -544,6 +544,16 @@ impl Coworker {
         self.job_title().filter(|_| self.named())
     }
 
+    /// What a line of text calls it, its badge's name and job: `John · Fixer`, `Fixer` while
+    /// it has no name of its own, `John` with no job. What `zirc coworkers` lists it by.
+    #[must_use]
+    pub fn title(&self) -> String {
+        match self.badge_job() {
+            Some(job) => format!("{} · {job}", self.badge_name()),
+            None => self.badge_name(),
+        }
+    }
+
     /// The rules a coworker keeps that need nothing but itself.
     ///
     /// # Errors
@@ -635,17 +645,69 @@ impl Staff {
         self.coworkers.iter().find(|coworker| coworker.name == name)
     }
 
-    /// The coworker a person means by `said`: the one whose nick it is, else the one shown by
-    /// it, whatever its case (`John` and `john`, as a person says the sentence
-    /// [`TELL_A_SESSION`] and a session runs [`DESK_COMMAND`] with it).
+    /// The coworker a person means by `said` ([`Staff::meant`]), if it's one alone.
     #[must_use]
     pub fn called(&self, said: &str) -> Option<&Coworker> {
+        self.meant(said).ok()
+    }
+
+    /// The coworker a person or a session means by `said`, whatever its case: the one whose
+    /// nick it is, else the one shown by it (`John`, as a person says the sentence
+    /// [`TELL_A_SESSION`] and a session runs [`DESK_COMMAND`] with it), else the one holding
+    /// the job it names, by the job's name or as people call it (`fixer`, `On-call`). An
+    /// agent told "take the fixer's desk" finds John so (the user's ask, 30 Nov 2026).
+    ///
+    /// # Errors
+    ///
+    /// In words for whoever said it: no coworker is meant so, naming each as
+    /// [`Coworker::title`] says it, or several hold the job it names, naming them.
+    pub fn meant(&self, said: &str) -> Result<&Coworker, String> {
         let said = said.trim();
-        self.coworker(said).or_else(|| {
-            self.coworkers
-                .iter()
-                .find(|coworker| same_name(coworker.shown(), said))
-        })
+        if let Some(coworker) = self.coworker(said).or_else(|| {
+            self.coworkers.iter().find(|coworker| {
+                same_name(coworker.shown(), said) || same_name(&coworker.name, said)
+            })
+        }) {
+            return Ok(coworker);
+        }
+        let holding: Vec<&Coworker> = self
+            .coworkers
+            .iter()
+            .filter(|coworker| coworker.jobs.iter().any(|job| names_job(job, said)))
+            .collect();
+        match holding.as_slice() {
+            [coworker] => Ok(coworker),
+            [] => Err(no_coworker(said, &self.coworkers)),
+            several => Err(format!(
+                "{} coworkers are {said}: say which by name, {}",
+                several.len(),
+                several
+                    .iter()
+                    .map(|coworker| coworker.shown())
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            )),
+        }
+    }
+
+    /// The job what's reported for `said` goes to ([`crate::job_report::JobReport::role`]):
+    /// the job named so, by its name or as people call it, else the first job of the coworker meant by it ([`Staff::meant`]),
+    /// so `zirc report John` reaches whoever holds John's job.
+    ///
+    /// # Errors
+    ///
+    /// Why it reaches no job: no coworker is meant so, or the one meant holds none.
+    pub fn job_meant(&self, said: &str) -> Result<String, String> {
+        let said = said.trim();
+        if let Some(job) = self.jobs.iter().find(|job| names_job(&job.name, said)) {
+            return Ok(job.name.clone());
+        }
+        let coworker = self.meant(said)?;
+        coworker
+            .jobs
+            .first()
+            .cloned()
+            .ok_or_else(|| format!("{} holds no job, which a report goes to", coworker.shown()))
     }
 
     /// The nick a coworker shown as `shown` is hired with ([`crate::names::nick_for`]): free
@@ -772,6 +834,26 @@ impl Staff {
             .map(|coworker| self.role_of(coworker))
             .collect()
     }
+}
+
+/// Why there's no coworker `said`: what [`Staff::meant`] refuses, naming who there is.
+fn no_coworker(said: &str, coworkers: &[Coworker]) -> String {
+    if coworkers.is_empty() {
+        return format!("there's no coworker {said}: your office adds coworkers on zirc.dev");
+    }
+    format!(
+        "there's no coworker {said}: they're {}",
+        coworkers
+            .iter()
+            .map(Coworker::title)
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// Whether `said` names job `job`, by its name or as people call a ready-made one (`On-call`).
+fn names_job(job: &str, said: &str) -> bool {
+    same_name(job, said) || JobKind::of_name(job).is_some_and(|kind| same_name(kind.label(), said))
 }
 
 /// Whether `a` and `b` are one name to a person: alike but for case and the spaces around.
@@ -1033,6 +1115,80 @@ mod tests {
         assert_eq!(
             staff.role_of(&staff.coworkers[0]).shown_name.as_deref(),
             Some("John")
+        );
+    }
+
+    /// The office as it stood on 30 Nov 2026: three early coworkers whose nicks are their jobs.
+    fn early_office() -> Staff {
+        let named = |nick: &str, shown: &str, job: &str| Coworker {
+            shown_name: Some(shown.to_owned()),
+            ..coworker(nick, Some(job), Some("monorepo"))
+        };
+        Staff {
+            coworkers: vec![
+                named("fixer", "John", "fixer"),
+                named("oncall", "Grace", "oncall"),
+                named("lisa", "Lisa", "manager"),
+            ],
+            jobs: vec![job("fixer", &[]), job("oncall", &[]), job("manager", &[])],
+        }
+    }
+
+    #[test]
+    fn a_coworker_is_meant_by_its_name_its_nick_or_its_job() {
+        let staff = early_office();
+        for (said, nick) in [
+            ("John", "fixer"),
+            ("john", "fixer"),
+            ("fixer", "fixer"),
+            ("Fixer", "fixer"),
+            ("GRACE", "oncall"),
+            ("oncall", "oncall"),
+            ("On-call", "oncall"),
+            ("manager", "lisa"),
+            ("Lisa", "lisa"),
+        ] {
+            assert_eq!(
+                staff.meant(said).map(|c| c.name.as_str()),
+                Ok(nick),
+                "{said}"
+            );
+        }
+        assert_eq!(
+            staff.meant("triage").unwrap_err(),
+            "there's no coworker triage: they're John · Fixer, Grace · On-call, Lisa · Manager"
+        );
+        assert_eq!(
+            Staff::default().meant("john").unwrap_err(),
+            "there's no coworker john: your office adds coworkers on zirc.dev"
+        );
+        // Its title says what there is: name and job, the job alone unnamed, the nick alone.
+        assert_eq!(staff.coworkers[0].title(), "John · Fixer");
+        assert_eq!(coworker("fixer", Some("fixer"), None).title(), "Fixer");
+        assert_eq!(coworker("ada", None, None).title(), "ada");
+    }
+
+    #[test]
+    fn a_job_two_hold_means_neither_and_a_report_goes_to_a_job() {
+        let mut staff = early_office();
+        staff.coworkers.push(Coworker {
+            shown_name: Some("Ada".to_owned()),
+            ..coworker("ada", Some("oncall"), None)
+        });
+        assert_eq!(
+            staff.meant("On-call").unwrap_err(),
+            "2 coworkers are On-call: say which by name, Grace or Ada"
+        );
+        // A nick comes before a job of the same name.
+        assert_eq!(staff.meant("oncall").unwrap().name, "oncall");
+        // A report goes to a job, said as such or by who holds it.
+        assert_eq!(staff.job_meant("John"), Ok("fixer".to_owned()));
+        assert_eq!(staff.job_meant("On-call"), Ok("oncall".to_owned()));
+        assert_eq!(staff.job_meant("Lisa"), Ok("manager".to_owned()));
+        staff.coworkers.push(coworker("idle", None, None));
+        assert_eq!(
+            staff.job_meant("idle").unwrap_err(),
+            "idle holds no job, which a report goes to"
         );
     }
 

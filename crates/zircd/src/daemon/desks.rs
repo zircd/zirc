@@ -72,8 +72,9 @@ impl Daemon {
             .content_server()
             .context("this machine can't ask its office's server about its coworkers")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
-        // A person names a coworker as it's shown ("You're John."): its desk is its nick's.
-        let role = desk_named(&standing, role);
+        // A person names a coworker as it's shown ("You're John.") or by its job: its desk is
+        // its nick's.
+        let role = desk_named(&standing, role)?;
         if let Some(held) = self.role_of(session)
             && held != role
         {
@@ -263,7 +264,7 @@ impl Daemon {
             .content_server()
             .context("this machine can't ask its office's server about its coworkers")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
-        let role = desk_named(&standing, role).to_owned();
+        let role = desk_named(&standing, role)?.to_owned();
         let me = self.lease_nick()?;
         let freed = self.free_desk_as(&me, &role, session)?;
         Ok(Response::RoleFreed {
@@ -465,12 +466,18 @@ impl Daemon {
     }
 }
 
-/// The desk a person names a coworker by, as it's shown ("You're John."): its nick's.
-fn desk_named<'a>(standing: &'a zirc_proto::roles::Standing, role: &'a str) -> &'a str {
+/// The desk of the coworker meant by `role` ([`zirc_proto::coworkers::Staff::meant`]): by its
+/// name as it's shown ("You're John."), its nick or its job. A server older than staff says
+/// roles alone, by nick.
+fn desk_named<'a>(standing: &'a zirc_proto::roles::Standing, role: &'a str) -> Result<&'a str> {
+    if standing.staff.coworkers.is_empty() {
+        return Ok(role);
+    }
     standing
         .staff
-        .called(role)
-        .map_or(role, |coworker| coworker.name.as_str())
+        .meant(role)
+        .map(|coworker| coworker.name.as_str())
+        .map_err(anyhow::Error::msg)
 }
 
 #[cfg(test)]
@@ -510,6 +517,47 @@ mod tests {
             session: Some(session.into()),
         });
         hearing
+    }
+
+    #[test]
+    fn a_desk_is_taken_by_its_coworkers_name_nick_or_job() {
+        use zirc_proto::coworkers::{Coworker, Staff};
+        let coworker = |nick: &str, shown: &str, job: &str| Coworker {
+            name: nick.into(),
+            shown_name: Some(shown.into()),
+            jobs: vec![job.into()],
+            repository: Some("monorepo".into()),
+            picture: None,
+            hue: None,
+            added_by: None,
+            hired: None,
+        };
+        let standing = zirc_proto::roles::Standing {
+            staff: Staff {
+                coworkers: vec![
+                    coworker("fixer", "John", "fixer"),
+                    coworker("grace", "Grace", "oncall"),
+                ],
+                jobs: Vec::new(),
+            },
+            ..zirc_proto::roles::Standing::default()
+        };
+        for (said, desk) in [
+            ("John", "fixer"),
+            ("fixer", "fixer"),
+            ("grace", "grace"),
+            ("oncall", "grace"),
+            ("On-call", "grace"),
+        ] {
+            assert_eq!(desk_named(&standing, said).unwrap(), desk, "{said}");
+        }
+        assert_eq!(
+            desk_named(&standing, "noor").unwrap_err().to_string(),
+            "there's no coworker noor: they're John · Fixer, Grace · On-call"
+        );
+        // A server older than staff names roles by nick alone.
+        let old = zirc_proto::roles::Standing::default();
+        assert_eq!(desk_named(&old, "fixer").unwrap(), "fixer");
     }
 
     #[test]

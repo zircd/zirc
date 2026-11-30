@@ -84,7 +84,8 @@ A coworker is one your office hired, such as John, with a job and a desk one ses
 Every other session, as you are now, sits at a hot desk and needs no command. When your user
 names a coworker ("You're John. Take your desk.", or any coworker by its name), run `zirc desk
 take <coworker> --session <your session>`, with its name as they said it, in a checkout of
-the coworker's repository. It prints the coworker's job, which is now yours alongside any
+the coworker's repository. Its job finds it too ("take the fixer's desk": `zirc desk take
+fixer`), unless two hold it; `zirc coworkers` lists each by name and job (`John · Fixer`). It prints the coworker's job, which is now yours alongside any
 task, what wakes you for it, and what the last session at the desk left. The first session to
 sit at a new coworker's desk sets the repository the coworker works in, from the checkout you
 run it in, so run it in the checkout your user means. Keep your watch running: the
