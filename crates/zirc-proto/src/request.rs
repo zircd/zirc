@@ -564,10 +564,12 @@ pub fn asked_you(question: &str) -> String {
     format!("{} · {question}", crate::home::ASKED_YOU)
 }
 
-/// When a question was asked, `seconds` ago, atop the opened question: `Asked you 25 min ago`.
+/// When a question was asked, `when` as every list says a time (`now`, `25m`, `3h`), atop the
+/// opened question and on its line in a conversation alike (the design review, 30 Nov 2026:
+/// one fact, one phrasing): `Asked you · 25m`.
 #[must_use]
-pub fn asked_you_ago(seconds: u64) -> String {
-    format!("{} {}", crate::home::ASKED_YOU, crate::desk::ago(seconds))
+pub fn asked_you_when(when: &str) -> String {
+    format!("{} · {when}", crate::home::ASKED_YOU)
 }
 
 /// What the opened question says when its session has kept working since asking: pushed
@@ -604,7 +606,7 @@ mod tests {
             super::asked_you("Land John's checkout fix?"),
             "Asked you · Land John's checkout fix?"
         );
-        assert_eq!(super::asked_you_ago(25 * 60), "Asked you 25 min ago");
+        assert_eq!(super::asked_you_when("25m"), "Asked you · 25m");
         assert_eq!(
             super::kept_working(2, Some("Rotate the staging certificates")),
             "It has kept working since asking: 2 pushes, now on Rotate the staging \

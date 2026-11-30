@@ -602,7 +602,8 @@ pub struct OfficeQuestion {
     /// Beside the name, muted: the coworker's job, `Reviewer`, or whose the session is and
     /// its tool, `Yours · Claude Code`.
     pub under: String,
-    /// Under the name, in the warning colour: `Asked you 25 min ago`.
+    /// Under the name, in the warning colour: `Asked you · 25m`, as its line in a conversation
+    /// says it ([`zirc_proto::request::asked_you_when`]).
     pub asked: String,
     /// Over the answers, while the session has kept working since it asked (pushed, said a
     /// new task): `It has kept working since asking: 2 pushes, now on Rotate the staging
@@ -1009,13 +1010,12 @@ impl Chat {
         let mut item = asked.item.clone();
         // Open does what Reply did: there's one way to the conversation.
         item.buttons.retain(|b| b.action != WaitingAction::Reply);
-        let ago = u64::try_from((now - asked.at).num_seconds()).unwrap_or_default();
         OfficeQuestion {
             item,
             name,
             mono,
             under,
-            asked: zirc_proto::request::asked_you_ago(ago),
+            asked: zirc_proto::request::asked_you_when(&super::profile::ago_short(asked.at, now)),
             kept_working: self.kept_working(&asked.machine, &asked.session, asked.at, now),
             more: MORE_ANSWERS.to_owned(),
             open: OPEN.to_owned(),

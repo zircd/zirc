@@ -357,13 +357,9 @@ impl Chat {
             .find(|item| item.key == now.id);
         LineQuestion {
             key: now.id.clone(),
-            asked: waiting.as_ref().map(|_| {
-                format!(
-                    "{} · {}",
-                    zirc_proto::home::ASKED_YOU,
-                    super::profile::ago_short(at, (self.clock)())
-                )
-            }),
+            asked: waiting
+                .as_ref()
+                .map(|_| request::asked_you_when(&super::profile::ago_short(at, (self.clock)()))),
             question: now.question.clone(),
             does: does_of(&now),
             note: waiting.and_then(|item| item.note),
@@ -415,7 +411,7 @@ impl Chat {
         let (note, buttons) = match &asked.state {
             State::Held { until, .. } => (
                 Some(format!(
-                    "Your yes counts at {} unless you stop it",
+                    "Your yes counts at {} unless you stop it.",
                     clock(until, offset)
                 )),
                 vec![WaitingButton::of(WaitingAction::Stop, false, None)],
@@ -423,16 +419,16 @@ impl Chat {
             state => {
                 let note = match (state, sent) {
                     (State::Answered { .. }, _) => Some(format!(
-                        "You asked for more: {} answers in {}",
+                        "You asked for more: {} answers in {}.",
                         self.session_label(&asked.session),
                         request::CHANNEL
                     )),
                     (_, Some(answer)) => Some(format!(
-                        "Your {} is sent: waiting for {machine} to take it",
+                        "Your {} is sent: waiting for {machine} to take it.",
                         answer.said()
                     )),
                     (_, None) if irreversible => Some(format!(
-                        "A yes can't be undone: it waits {}, which Stop ends",
+                        "A yes can't be undone: it waits {}, which Stop ends.",
                         request::held_for()
                     )),
                     _ => None,

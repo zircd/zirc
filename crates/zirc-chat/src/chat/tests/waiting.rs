@@ -166,7 +166,7 @@ fn an_answer_goes_as_a_reaction_and_the_item_leaves_only_once_its_machine_took_i
     let item = scene.waiting(utc()).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("Your yes is sent: waiting for me-mbp to take it")
+        Some("Your yes is sent: waiting for me-mbp to take it.")
     );
     let yes = item.buttons.iter().find(|b| b.label == "Yes").unwrap();
     assert!(yes.sent);
@@ -219,7 +219,7 @@ fn a_yes_that_cant_be_undone_says_so_and_can_be_stopped_while_held() {
     let item = scene.waiting(utc()).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("A yes can't be undone: it waits 10 minutes, which Stop ends")
+        Some("A yes can't be undone: it waits 10 minutes, which Stop ends.")
     );
     assert_eq!(labels(&item.menu), ["Tell me more"], "never the agent's");
     let yours = scene.answer_waiting("me-mbp/1", WaitingAction::Yours);
@@ -238,7 +238,7 @@ fn a_yes_that_cant_be_undone_says_so_and_can_be_stopped_while_held() {
     let item = scene.waiting(east(2)).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("Your yes counts at 14:02 unless you stop it")
+        Some("Your yes counts at 14:02 unless you stop it.")
     );
     assert_eq!(labels(&item.buttons), ["Stop"]);
     assert_eq!(
@@ -254,7 +254,7 @@ fn one_asked_about_still_waits_and_one_withdrawn_is_gone() {
     let item = scene.waiting(utc()).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("You asked for more: cc-1 answers in #decisions")
+        Some("You asked for more: cc-1 answers in #decisions.")
     );
     assert_eq!(item.at.as_deref(), Some("r1"));
 

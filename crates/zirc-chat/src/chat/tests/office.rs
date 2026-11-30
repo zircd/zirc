@@ -946,7 +946,7 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
         Some("Asked you · Revoke last month's TLS certificate now?")
     );
     let question = desk.question.as_ref().unwrap();
-    assert_eq!(question.asked, "Asked you 25 min ago");
+    assert_eq!(question.asked, "Asked you · 25m");
     assert_eq!(
         (question.name.as_str(), question.mono),
         ("Your session", false)
