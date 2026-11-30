@@ -404,7 +404,9 @@ const COWORKERS: usize = 20;
 /// coworkers seated and a hot desk for each of its agents, the quickest of 7 runs: every app
 /// makes it on each refresh of its Office tab. Twice what CI's Linux agents took in the build
 /// tests run, with the crate's other tests beside it (the user's choice, 28 Nov 2026): 37 ms
-/// there, 7.8 ms on a Mac, 1.6 ms optimised. 25 ms, set from the Mac's, failed on CI.
+/// there, 7.8 ms on a Mac, 1.6 ms optimised. 25 ms, set from the Mac's, failed on CI. Beside
+/// them it still took 93 ms once (build 11870), so these tests run alone
+/// (`//crates/zirc-chat:zirc-chat_timed_test`, the user's choice, 30 Nov 2026).
 const OFFICE: f64 = 75.0;
 
 #[test]

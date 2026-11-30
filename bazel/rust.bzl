@@ -11,6 +11,7 @@ and libraries read it there (`zirc_proto::version`); ops/check.sh fails a librar
 load("@crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@zirc_version//:deps.bzl", "ZIRC_DEPS")
 load("@zirc_version//:version.bzl", "VERSION")
 load(":wasm.bzl", "for_wasm")
@@ -26,7 +27,7 @@ ERGO_ENV = {
 # And what says where a Bus error in one of them struck (bus_error.c).
 ERGO_DEPS = ["//bazel:bus_error"]
 
-def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, test_size, test_tags = [], lean_tests = [], short_tests = []):
+def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, test_size, test_tags = [], lean_tests = [], short_tests = [], timed_tests = []):
     """The crate's unit tests, and each file in tests/ as an integration test of its own,
     as Cargo builds them. Those that start Ergo are medium-sized: a server and the daemons
     talking to it, besides the test. A crate whose tests start Ergo may start it in a unit
@@ -44,7 +45,13 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
     A file named in short_tests fails at Bazel's short timeout, a minute, rather than a
     medium test's five: for one starting Ergo that takes seconds, so a hang costs a minute
     of each attempt, not five. On 15 Nov 2026 six reconnect tests, each restarting Ergo,
-    hung to 300 s twice over in one landing (build 1807)."""
+    hung to 300 s twice over in one landing (build 1807).
+
+    The unit tests timed_tests names (by the start of their path, such as
+    `chat::tests::perf::`) run apart, as `<name>_timed_test`: the same binary, exclusive, so
+    nothing runs beside them, where the rest of the unit tests skip them. Beside the crate's
+    other tests on a busy CI agent, zirc-chat's Office took 93 ms against its 75 ms budget,
+    where a Mac took 10.6 (build 11870); the user chose to time it alone (30 Nov 2026)."""
     whole = "kind:end-to-end" if ergo or "e2e" in test_tags else "kind:integration"
     rust_test(
         name = name + "_test",
@@ -57,8 +64,18 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
         data = ERGO_DATA if ergo else [],
         env = ERGO_ENV if ergo else {},
         size = "medium" if ergo else test_size,
+        args = [arg for test in timed_tests for arg in ["--skip", test]],
         tags = ["surface:" + surface, "kind:unit"],
     )
+    if timed_tests:
+        sh_test(
+            name = name + "_timed_test",
+            srcs = ["//bazel:timed_tests.sh"],
+            data = [":" + name + "_test"],
+            args = ["$(rootpath :%s_test)" % name] + timed_tests,
+            size = test_size,
+            tags = ["surface:" + surface, "kind:unit", "exclusive"],
+        )
     for src in native.glob(["tests/*.rs"], allow_empty = True):
         test = src[len("tests/"):-len(".rs")]
         lean = test in lean_tests
@@ -78,7 +95,7 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
             tags = test_tags + ["surface:" + surface, whole],
         )
 
-def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], **kwargs):
+def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], timed_tests = [], **kwargs):
     """A library crate, its unit tests and its integration tests.
 
     Args:
@@ -102,6 +119,8 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
         compile_data: more files it includes with include_str! or include_bytes!, besides
             the Markdown in src.
         short_tests: files in tests/, by name without .rs, that fail at a minute (_tests).
+        timed_tests: unit tests, by the start of their path, timed against a budget, which
+            run alone (_tests).
         **kwargs: passed to rust_library.
     """
     deps, test_deps = ZIRC_DEPS[name]["deps"], ZIRC_DEPS[name]["test_deps"]
@@ -116,7 +135,7 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
         visibility = ["//visibility:public"],
         **kwargs
     )
-    _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, test_tags, short_tests = short_tests)
+    _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, test_tags, short_tests = short_tests, timed_tests = timed_tests)
     if wasm:
         for_wasm(name = name + "_wasm", crate = ":" + name)
     if wasm_bindgen:

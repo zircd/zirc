@@ -3,6 +3,9 @@ load("//bazel:rust.bzl", "zirc_rust_library")
 zirc_rust_library(
     name = "zirc-chat",
     surface = "app-core",
+    # Each timed against a budget, alone: beside the crate's other tests a busy CI agent
+    # missed the Office's (build 11870).
+    timed_tests = ["chat::tests::perf::"],
     # The web client runs it.
     wasm = True,
 )

@@ -66,6 +66,7 @@ sh_test(
 exports_files([
     "brand.bzl",
     "sandbox_test.sh",
+    "timed_tests.sh",
 ])
 
 # Patches to modules published.MODULE.bazel overrides.
