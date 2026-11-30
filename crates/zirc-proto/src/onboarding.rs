@@ -496,6 +496,33 @@ pub struct Stall {
     pub meanwhile: Option<u8>,
 }
 
+/// What Get started is called: its page's title and its row atop an office's sidebar.
+pub const GET_STARTED: &str = "Get started";
+
+impl Progress {
+    /// How far along Get started is, beside its row: `4 of 7`, counting the steps it lists
+    /// ([`Step::get_started`]); `None` once every one of them is done, and its row goes.
+    /// zirc.dev, which runs no Rust, says it again in `web/src/lib/get-started.ts`
+    /// (`startCount`, `startLeft`): keep the two alike.
+    #[must_use]
+    pub fn start_count(&self) -> Option<String> {
+        let listed: Vec<&StepProgress> = self
+            .steps
+            .iter()
+            .filter(|stands| {
+                STEPS
+                    .iter()
+                    .any(|step| step.number == stands.number && step.get_started)
+            })
+            .collect();
+        let done = listed
+            .iter()
+            .filter(|stands| stands.state == State::Done)
+            .count();
+        (done < listed.len()).then(|| format!("{done} of {}", listed.len()))
+    }
+}
+
 /// Every step as it stands for someone, and which is next: what [`STEPS_PATH`] answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 pub struct Progress {
@@ -931,6 +958,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         StepProgress::decl(config),
         Progress::decl(config),
         format!("const STEPS_PATH = {STEPS_PATH:?};"),
+        format!("const GET_STARTED = {GET_STARTED:?};"),
         format!(
             "const STEP_PROGRESS_ROWS: readonly StepProgress[] = {};",
             serde_json::to_string(&rows).expect("progress serializes")
@@ -994,6 +1022,19 @@ mod tests {
     use crate::coworkers::{Coworker, Job};
     use crate::job_report::Subject;
     use serde_json::json;
+
+    #[test]
+    fn get_started_counts_the_steps_it_lists_and_goes_once_they_are_done() {
+        let listed = STEPS.iter().filter(|step| step.get_started).count();
+        assert_eq!(progress(&[]).start_count(), Some(format!("0 of {listed}")));
+        let first = STEPS.iter().find(|step| step.get_started).unwrap();
+        assert_eq!(
+            progress(&[first.number]).start_count(),
+            Some(format!("1 of {listed}"))
+        );
+        let every: Vec<u8> = STEPS.iter().map(|step| step.number).collect();
+        assert_eq!(progress(&every).start_count(), None);
+    }
 
     #[test]
     fn steps_are_numbered_in_order_and_need_only_earlier_ones() {

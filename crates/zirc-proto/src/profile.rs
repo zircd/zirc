@@ -53,6 +53,75 @@ pub fn office_settings_path(org: &str) -> String {
     format!("{}/server", office_page_path(org))
 }
 
+/// One of the pages zirc.dev alone has for an office, a flat list at its sidebar's foot (the
+/// user's choice, 29 Nov 2026), which the apps open in the browser: its name, the mark drawn
+/// before it and its address under the office's ([`office_page_path`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct OfficePage {
+    /// What tells it from the others: `insights`.
+    pub id: &'static str,
+    /// What it's called: `Insights`.
+    pub title: &'static str,
+    /// Its mark, by name, a line drawing each app draws: `chart`, `book`, `case`.
+    pub icon: &'static str,
+    /// Its address under the office's: `/insights`.
+    pub path: &'static str,
+}
+
+/// The office's pages at its sidebar's foot, in order: Insights, Playbook and Jobs. zirc.dev's
+/// sidebar and every app's list these.
+pub const OFFICE_PAGES: [OfficePage; 3] = [
+    OfficePage {
+        id: "insights",
+        title: "Insights",
+        icon: "chart",
+        path: "/insights",
+    },
+    OfficePage {
+        id: "playbook",
+        title: "Playbook",
+        icon: "book",
+        path: "/playbook",
+    },
+    // What coworkers do and what wakes them; owners and admins define them.
+    OfficePage {
+        id: "jobs",
+        title: "Jobs",
+        icon: "case",
+        path: "/jobs",
+    },
+];
+
+/// The address of `page` of the office `org`, under the web app's.
+#[must_use]
+pub fn office_page_of(org: &str, page: &OfficePage) -> String {
+    format!("{}{}", office_page_path(org), page.path)
+}
+
+/// Get started's own page under an office's ([`office_page_path`]), which its row atop the
+/// sidebar opens: `/office/<slug>/start`.
+#[must_use]
+pub fn office_start_path(org: &str) -> String {
+    format!("{}/start", office_page_path(org))
+}
+
+/// The office's People page, under an office's ([`office_page_path`]), which the People
+/// heading opens: `/office/<slug>/people`.
+#[must_use]
+pub fn office_people_path(org: &str) -> String {
+    format!("{}/people", office_page_path(org))
+}
+
+/// The People page's field that invites someone, under an office's ([`office_page_path`]),
+/// which the People heading's plus opens: `/office/<slug>/people#invite`.
+#[must_use]
+pub fn office_invite_path(org: &str) -> String {
+    format!("{}#{INVITE_ANCHOR}", office_people_path(org))
+}
+
+/// Where on the People page its field to invite is.
+pub const INVITE_ANCHOR: &str = "invite";
+
 /// Where the signed-in person's account picture is, under the web app's address.
 pub const ME_AVATAR_PATH: &str = "/api/me/avatar";
 
@@ -148,6 +217,11 @@ pub(crate) fn typescript(config: &ts_rs::Config) -> Vec<String> {
         HandleChange::decl(config),
         Profile::decl(config),
         "type Profiles = { [nick in string]?: Profile };".to_owned(),
+        format!("const INVITE_ANCHOR = {INVITE_ANCHOR:?};"),
+        format!(
+            "const OFFICE_PAGES: readonly {{ id: string; title: string; icon: \"chart\" | \"book\" | \"case\"; path: string }}[] = {};",
+            serde_json::to_string(&OFFICE_PAGES).expect("pages serialize")
+        ),
     ]
 }
 
@@ -159,6 +233,11 @@ mod tests {
     fn every_office_page_is_under_the_office_page_path() {
         assert_eq!(office_page_path("acme"), "/office/acme");
         assert_eq!(office_settings_path("acme"), "/office/acme/server");
+        assert_eq!(office_start_path("acme"), "/office/acme/start");
+        assert_eq!(office_invite_path("acme"), "/office/acme/people#invite");
+        for page in &OFFICE_PAGES {
+            assert!(office_page_of("acme", page).starts_with(&office_page_path("acme")));
+        }
         // The paths kept as constants elsewhere, as a const can't be built from another.
         let coworker = crate::coworkers::COWORKER_NAME_PATH.replace("{org}", "acme");
         assert!(
