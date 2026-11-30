@@ -225,13 +225,21 @@ impl Entry {
     }
 
     /// Whether it counts towards what's unread when `me` hasn't read it: someone else
-    /// saying something, but never a wake's line, wherever it's shown.
+    /// saying something, but never a wake's line nor a settled overlap's, wherever it's shown
+    /// (the user's choices, 23 and 24 Nov 2026): a room they're said in isn't bold for them.
     #[must_use]
     pub fn counts(&self, me: &str) -> bool {
         self.is_said()
             && !self.is_woke()
+            && !self.is_settled()
             && !self.from.is_empty()
             && !self.from.eq_ignore_ascii_case(me)
+    }
+
+    /// Whether it's a settled overlap's line ([`zirc_proto::woke::Settled`]).
+    fn is_settled(&self) -> bool {
+        matches!(&self.kind, EntryKind::Zirc(message)
+            if zirc_proto::woke::Settled::of(&message.event).is_some())
     }
 
     /// What it asks of whoever reads it: a zirc message's level ([`zirc_proto::Message::level`]),

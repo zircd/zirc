@@ -1535,3 +1535,44 @@ fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
         .collect();
     assert_eq!(rows, [("fix-checkout", true, "2 files changing", "signal")]);
 }
+
+#[test]
+fn a_wake_or_a_settled_overlap_in_a_room_leaves_it_read() {
+    let mut scene = office();
+    // Nobody's looking, so what comes in the room shown counts too.
+    let _ = scene.set_looking(false);
+    let wake = woke(
+        serde_json::json!({"what": "build", "by": "ci", "build": "612", "state": "failed", "branch": "main"}),
+    );
+    let settled = zirc_proto::woke::Settled {
+        first: zirc_proto::woke::Side {
+            machine: "henrik-mbp".into(),
+            session: "cc-2".into(),
+            name: None,
+        },
+        second: zirc_proto::woke::Side {
+            machine: "me-mbp".into(),
+            session: "cc-9".into(),
+            name: None,
+        },
+        paths: vec!["api/payments.rs".into()],
+        same_lines: false,
+        agreed: zirc_proto::woke::Agreed::Order,
+    };
+    let long = |message: &Message| {
+        format!(
+            ":{} PRIVMSG #api :{}",
+            source("henrik-mbp"),
+            zirc_proto::encode_up_to(message, 4096).unwrap()
+        )
+    };
+    scene.hears(&[
+        &long(&Message::new("cc-2", wake.event())),
+        &long(&Message::new("cc-2", settled.event())),
+    ]);
+    // Neither is anything to read: the room isn't bold, nor counted.
+    assert!(!scene.is_unread("#api"));
+    // Someone saying something is.
+    scene.hears(&[":bob!u@h PRIVMSG #api :hello"]);
+    assert!(scene.is_unread("#api"));
+}
