@@ -38,6 +38,29 @@ fn a_room_says_who_is_here_now_and_who_posts_and_only_agents_hears_today() {
 }
 
 #[test]
+fn a_rooms_topic_leads_its_column_and_its_header_says_only_who_is_in_it() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":s 332 me #agents :Agents' work in every repository",
+    ]);
+    let Some(Context::Room { room }) = scene.context("#agents", utc()) else {
+        panic!("#agents is a room");
+    };
+    // What it's for leads the column; the header beside it says who and what's in it, once.
+    assert_eq!(
+        room.about.as_deref(),
+        Some("Agents' work in every repository")
+    );
+    let header = room.header.as_deref().unwrap();
+    assert!(
+        header.contains("members") && !header.contains("Agents' work"),
+        "{header}"
+    );
+}
+
+#[test]
 fn a_coworker_is_its_page_and_a_session_its_hot_desk() {
     let mut scene = office();
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2"], &[])]);

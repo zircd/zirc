@@ -74,9 +74,14 @@ pub struct RoomContext {
     pub name: String,
     /// Its name as the sidebar writes it: `# agents`.
     pub title: String,
-    /// What it's for: its people, threads and topic, as its header says
-    /// ([`Chat::header_line`]); `None` with nothing to say.
+    /// What it's for, which leads the column: its topic ([`Chat::channel_topic`]); `None`
+    /// with none.
     pub about: Option<String>,
+    /// What the conversation's header says under its name while this column is beside it:
+    /// who and what's in it, `5 members · 4 coworkers` ([`Chat::channel_counts`]), its topic
+    /// being the column's to say (the design review of 30 Nov 2026: the header says who and
+    /// what, the column what it's for). `None` with none.
+    pub header: Option<String>,
     /// [`HERE_NOW`] with how many: `Here now · 9`.
     pub here_heading: String,
     /// The faces of the people and coworkers here, the person's own among them.
@@ -213,7 +218,8 @@ impl Chat {
         Some(RoomContext {
             name: conversation.name.clone(),
             title: format!("# {}", name.trim_start_matches('#')),
-            about: self.header_line(name).map(|line| line.text),
+            about: self.channel_topic(name),
+            header: self.channel_counts(name),
             here_heading: format!("{HERE_NOW} · {}", here.len() + hidden + sessions),
             here,
             here_more,

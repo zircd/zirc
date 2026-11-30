@@ -60,27 +60,45 @@ impl Chat {
     /// only when there's any. `None` for anything but a channel, and for one with none.
     #[must_use]
     pub fn channel_about(&self, name: &str) -> Option<String> {
+        let parts: Vec<String> = [self.channel_counts(name), self.channel_topic(name)]
+            .into_iter()
+            .flatten()
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
+    /// Who and what's in the channel called `name`, as [`Chat::channel_about`] starts:
+    /// `5 members · 4 coworkers · 2 threads`. `None` with none of them, or for no channel.
+    #[must_use]
+    pub fn channel_counts(&self, name: &str) -> Option<String> {
         if !super::is_channel(name) || super::is_group(name) {
             return None;
         }
         let members = self.member_count(name);
         let roles = self.coworker_members(name).len();
         let threads = self.threads(name).len();
-        let topic = self
-            .conversation(name)
-            .and_then(|channel| channel.topic.as_deref())
-            .map(str::trim)
-            .filter(|topic| !topic.is_empty());
         let parts: Vec<String> = [
             (members > 0).then(|| members_label(members)),
             (roles > 0).then(|| roles_label(roles)),
             (threads > 0).then(|| threads_label(threads)),
-            topic.map(str::to_owned),
         ]
         .into_iter()
         .flatten()
         .collect();
         (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
+    /// What the channel called `name` is for: its topic, trimmed. `None` with none.
+    #[must_use]
+    pub fn channel_topic(&self, name: &str) -> Option<String> {
+        if !super::is_channel(name) || super::is_group(name) {
+            return None;
+        }
+        self.conversation(name)
+            .and_then(|channel| channel.topic.as_deref())
+            .map(str::trim)
+            .filter(|topic| !topic.is_empty())
+            .map(str::to_owned)
     }
 
     /// How many people are in the conversation called `name`, as its header counts them:
