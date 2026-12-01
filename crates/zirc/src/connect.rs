@@ -1,5 +1,5 @@
 //! `zirc ci connect` and `zirc ci test-failure`: a repository's GitHub Actions told to say
-//! how its builds went, in one command, and a test failure to see an agent wake.
+//! how its builds went, in one command, and a test failure to see a session wake.
 //!
 //! `connect` finds the workflows on the default branch, makes the organisation a CI token and
 //! keeps it as the repository's secret ([`SECRET_NAME`]) with `gh`, adds the step that tells
@@ -639,7 +639,7 @@ fn push(tools: &mut dyn Tools, root: &Path, remote: &Remote, changes: &[Change])
             None,
         )?;
         let body = format!(
-            "Each job ends with a step that tells Zirc how it went, so agents wake when a build \
+            "Each job ends with a step that tells Zirc how it went, so sessions wake when a build \
              of their branch fails. Made by `{CONNECT_COMMAND}`; the token is the repository's \
              secret {SECRET_NAME}."
         );
@@ -800,7 +800,7 @@ pub async fn test_failure(
         Some(session) => writeln!(out, "{session}'s watch woke on it.")?,
         None => writeln!(
             out,
-            "To wake an agent with it, name its session: {TEST_FAILURE_COMMAND} --session <session>"
+            "To wake a session with it, name its session: {TEST_FAILURE_COMMAND} --session <session>"
         )?,
     }
     Ok(())

@@ -451,7 +451,7 @@ pub(crate) struct NameArgs {
     /// Where its owner opens the session; never sent to the chat server.
     #[arg(long)]
     pub(crate) link: Option<String>,
-    /// The session: an agent session's id. Defaults to $ZIRC_SESSION.
+    /// The session: a session's id. Defaults to $ZIRC_SESSION.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: String,
 }
@@ -459,7 +459,7 @@ pub(crate) struct NameArgs {
 // `zirc task`'s arguments: their doc comments are its --help.
 #[derive(Debug, Args)]
 pub(crate) struct TaskArgs {
-    /// The session: an agent session's id. Defaults to $ZIRC_SESSION.
+    /// The session: a session's id. Defaults to $ZIRC_SESSION.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: String,
     /// For a landing, which claims the task (`//ops:land` asks it): the one you're on, else

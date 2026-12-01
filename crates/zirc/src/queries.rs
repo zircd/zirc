@@ -61,7 +61,7 @@ pub(crate) struct NoteArgs {
     /// What to say, or - to read it from stdin.
     #[arg(required = true, num_args = 1..)]
     pub(crate) text: Vec<String>,
-    /// Who's writing: an agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's writing: a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -92,7 +92,7 @@ pub(crate) struct SettleArgs {
     /// it, different parts of the files, which merge by themselves.
     #[arg(long)]
     pub(crate) same_lines: bool,
-    /// Who's saying it: your agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's saying it: your session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
 }
@@ -107,7 +107,7 @@ pub(crate) struct AskArgs {
     /// for their machines'.
     #[arg(long)]
     pub(crate) to: String,
-    /// Who's asking: an agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's asking: a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -122,7 +122,7 @@ pub(crate) struct ReplyArgs {
     /// The answer.
     #[arg(required = true, num_args = 1..)]
     pub(crate) text: Vec<String>,
-    /// Who's answering: an agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's answering: a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     /// The organisation the query came from, on a machine signed in to several.

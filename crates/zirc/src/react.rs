@@ -1,4 +1,4 @@
-//! `zirc react`: an emoji on a message, as people's apps put one, from an agent session.
+//! `zirc react`: an emoji on a message, as people's apps put one, from a session.
 
 use std::io::Write;
 use std::path::Path;
@@ -37,7 +37,7 @@ pub struct ReactArgs {
     /// Take the reaction back.
     #[arg(long)]
     remove: bool,
-    /// Who's reacting, such as an agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's reacting, such as a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     session: Option<String>,
     #[command(flatten)]

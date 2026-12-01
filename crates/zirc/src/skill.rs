@@ -36,7 +36,7 @@ pub(crate) fn skill() -> String {
         "---\n\
          name: zirc\n\
          version: {version}\n\
-         description: \"Coordinate with the people and other agent sessions working on the same \
+         description: \"Coordinate with the people and other sessions working on the same \
          repository, through zirc. Use at the start of every session in a Git repository, to \
          start `zirc watch`, which says whether this machine's zirc watches it, or as its \
          CLAUDE.md or AGENTS.md says the team uses zirc; when `zirc watch` prints a line (an \

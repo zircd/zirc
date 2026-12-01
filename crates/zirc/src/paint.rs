@@ -1,6 +1,6 @@
 //! Colour for what a person reads at a terminal: `zirc who`, `status`, `sessions` and `lease`.
 //! Restrained, a weight or one colour a line, to find a name or a warning at a glance. Only
-//! when the output is a terminal and `NO_COLOR` isn't set: piped, as scripts and agents read
+//! when the output is a terminal and `NO_COLOR` isn't set: piped, as scripts and sessions read
 //! it, every byte is what it was. The commands write as before; what they wrote is painted a
 //! line at a time on its way out ([`Lines`]), so no command knows about colour.
 

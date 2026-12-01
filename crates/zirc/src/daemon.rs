@@ -273,7 +273,7 @@ pub(crate) fn watch_not_running_said(home: &Path) -> String {
         )
     };
     format!(
-        "zircd isn't running on this machine. An agent never starts it: tell your user once \
+        "zircd isn't running on this machine. A session never starts it: tell your user once \
          that {how}, and carry on without zirc until they say it's up; then start your watch \
          again."
     )

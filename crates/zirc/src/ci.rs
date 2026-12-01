@@ -36,7 +36,7 @@ pub enum CiCommand {
     /// it will do and asks first. For an organisation's owners and admins, with admin
     /// access to the repository on GitHub.
     Connect(crate::connect::ConnectArgs),
-    /// Make a build fail on purpose, as a test, to see an agent wake.
+    /// Make a build fail on purpose, as a test, to see a session wake.
     ///
     /// Re-runs the last run of a branch, which fails and says it's a test: the session
     /// named wakes, with nothing to fix. Needs the step zirc ci connect adds on that branch.

@@ -17,7 +17,7 @@ pub(crate) enum RepoCommand {
     Add {
         /// Anywhere in the repository.
         path: Option<PathBuf>,
-        /// Who works here, such as an agent session's id: its commits and pushes are
+        /// Who works here, such as a session's id: its commits and pushes are
         /// announced as theirs. Defaults to `$ZIRC_SESSION`.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
@@ -41,13 +41,13 @@ pub(crate) enum RepoCommand {
     },
     /// Say whether this machine watches the repository here, or at PATH.
     ///
-    /// And in which room: an agent's first check, which fails when it isn't. With
+    /// And in which room: a session's first check, which fails when it isn't. With
     /// `--session`, a watched one is also added for that session, as `zirc repo add
     /// --session` does: one command to start a session with.
     Here {
         /// Anywhere in the repository, or in a worktree of it.
         path: Option<PathBuf>,
-        /// Who works here, such as an agent session's id: when it's watched, its commits
+        /// Who works here, such as a session's id: when it's watched, its commits
         /// and pushes here are announced as theirs from now on.
         #[arg(long)]
         session: Option<String>,

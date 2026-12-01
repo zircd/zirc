@@ -97,7 +97,7 @@ pub(crate) struct Init {
     /// The nick to use. <user>-<host> unless set.
     #[arg(long)]
     nick: Option<String>,
-    /// Whose machine this is: their nick, so their apps can message its agents.
+    /// Whose machine this is: their nick, so their apps can message its sessions.
     #[arg(long, value_name = "NICK")]
     owner: Option<String>,
     /// Replace an existing config.toml.
@@ -286,7 +286,7 @@ fn run_it(command: &str, next: bool, out: &mut impl Write) -> Result<()> {
     writeln!(out)?;
     writeln!(
         out,
-        "It holds this machine's connection to your team for your agents, and prints a line \
+        "It holds this machine's connection to your team for your sessions, and prints a line \
          for each thing it does. Ctrl-C stops it. Once you'd rather it ran out of sight, \
          `zirc daemon install` runs it at login instead."
     )?;
@@ -559,7 +559,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            err.contains("An agent never starts it: tell your user once"),
+            err.contains("A session never starts it: tell your user once"),
             "{err}"
         );
         assert!(err.contains("`zirc daemon install`"), "{err}");

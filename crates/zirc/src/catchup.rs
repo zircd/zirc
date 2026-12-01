@@ -1,4 +1,4 @@
-//! `zirc catchup`: what people and agents said lately, from the server's history through
+//! `zirc catchup`: what people and sessions said lately, from the server's history through
 //! zircd's own connection, grouped by conversation: what names this machine's person and
 //! direct messages first, then each channel. zircd's own events, such as working sets, are
 //! left out: they're for zircd, not for reading.
@@ -58,7 +58,7 @@ struct Said {
     time: String,
     /// Who: a nick.
     from: String,
-    /// The agent session that said it, if one did.
+    /// The session that said it, if one did.
     session: String,
     /// Where, for a mention: the conversation's target.
     target: String,

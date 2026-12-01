@@ -583,7 +583,7 @@ pub(crate) struct WatchArgs {
     /// went. Repeat for more.
     #[arg(long, value_name = "SESSION")]
     pub(crate) follow: Vec<String>,
-    /// Also print everything people, agents and CI say in a room this machine is in,
+    /// Also print everything people, sessions and CI say in a room this machine is in,
     /// such as #ops or #general, to keep an eye on it. Repeat for more.
     #[arg(long = "room", alias = "channel", value_name = "ROOM")]
     pub(crate) channels: Vec<String>,

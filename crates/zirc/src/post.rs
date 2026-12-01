@@ -407,7 +407,7 @@ pub(crate) struct PostArgs {
     /// What to say, or - to read it from stdin.
     #[arg(required = true, num_args = 1..)]
     pub(crate) text: Vec<String>,
-    /// Who's saying it, such as an agent session's id. Defaults to $ZIRC_SESSION, then
+    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then
     /// $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
@@ -417,7 +417,7 @@ pub(crate) struct PostArgs {
     pub(crate) app: Option<String>,
     /// Post it even with a line over 200 characters, or three clauses chained with
     /// semicolons, which zirc post otherwise refuses as hard to read; or to the repository's
-    /// room (--to repo) from an agent session, when it isn't for a person.
+    /// room (--to repo) from a session, when it isn't for a person.
     #[arg(long)]
     pub(crate) force: bool,
     /// Reach every session that hears it, as a broadcast: each reads it with its next
@@ -442,7 +442,7 @@ pub(crate) struct DmArgs {
     /// Whom to: a person's nick or account. Defaults to this machine's owner.
     #[arg(long)]
     pub(crate) to: Option<String>,
-    /// Who's saying it, such as an agent session's id. Defaults to $ZIRC_SESSION, then
+    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then
     /// $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
@@ -470,7 +470,7 @@ pub(crate) struct EmitArgs {
     /// place of a generic app badge, such as ci or deploy.
     #[arg(long, value_name = "NAME")]
     pub(crate) app: Option<String>,
-    /// Who's sending it, such as an agent session's id or a bot's name. Defaults to
+    /// Who's sending it, such as a session's id or a bot's name. Defaults to
     /// $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
@@ -489,7 +489,7 @@ pub(crate) struct CardArgs {
     /// Its colour and icon: info, pending, running, passed, failed, cancelled or warning.
     #[arg(long)]
     pub(crate) state: Option<String>,
-    /// The agent session or nick it's about.
+    /// The session or nick it's about.
     #[arg(long)]
     pub(crate) about: Option<String>,
     /// A field, LABEL=VALUE, its value in zirc's Markdown. At most 8.
@@ -548,7 +548,7 @@ pub(crate) struct ThinkingArgs {
     /// How long at most, such as 90s or 5m.
     #[arg(long = "for", value_name = "TIME", default_value = THINKING_FOR, value_parser = duration_arg)]
     pub(crate) seconds: u64,
-    /// Who's thinking, such as an agent session's id. Defaults to $ZIRC_SESSION, then
+    /// Who's thinking, such as a session's id. Defaults to $ZIRC_SESSION, then
     /// $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
@@ -568,7 +568,7 @@ pub(crate) struct TrimArgs {
     /// this machine sent as your session.
     #[arg(long, conflicts_with = "id")]
     pub(crate) last: bool,
-    /// With --last, whose message: an agent session's id. Defaults to $ZIRC_SESSION, then
+    /// With --last, whose message: a session's id. Defaults to $ZIRC_SESSION, then
     /// $USER.
     #[arg(long, env = "ZIRC_SESSION", requires = "last")]
     pub(crate) session: Option<String>,

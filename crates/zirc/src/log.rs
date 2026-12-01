@@ -26,7 +26,7 @@ pub struct LogArgs {
     /// messages people send.
     #[arg(long)]
     all: bool,
-    /// One JSON object a line, oldest first, for scripts and agents: its time, its text and,
+    /// One JSON object a line, oldest first, for scripts and sessions: its time, its text and,
     /// for a message, who sent it where.
     #[arg(long)]
     json: bool,

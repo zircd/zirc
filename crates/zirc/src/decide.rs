@@ -357,7 +357,7 @@ pub(crate) struct RequestArgs {
     /// Print JSON: the request, then with --wait the answer.
     #[arg(long)]
     pub(crate) json: bool,
-    /// Who's asking: an agent session's id. Defaults to $ZIRC_SESSION.
+    /// Who's asking: a session's id. Defaults to $ZIRC_SESSION.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: String,
     #[command(flatten)]

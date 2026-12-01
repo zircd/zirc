@@ -48,7 +48,7 @@ pub struct SearchArgs {
     /// text: a search for text finds them anyway, by their data as well as their words.
     #[arg(long)]
     events: bool,
-    /// One JSON object a line, oldest first, for scripts and agents.
+    /// One JSON object a line, oldest first, for scripts and sessions.
     #[arg(long)]
     json: bool,
     /// Only this organisation, on a machine signed in to several.

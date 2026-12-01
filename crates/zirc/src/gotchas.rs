@@ -33,7 +33,7 @@ pub(crate) struct GotchaArgs {
     /// longer holds: nobody is told it again. Keeping it again later brings it back.
     #[arg(long, value_name = "ID", conflicts_with_all = ["message", "json", "paths"])]
     pub(crate) retire: Option<String>,
-    /// Who learnt it: an agent session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who learnt it: a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
 }

@@ -170,7 +170,7 @@ async fn sign_out(
     if !agents.is_empty() {
         writeln!(
             out,
-            "Agent sessions here lose their connection: {}.",
+            "Sessions here lose their connection: {}.",
             agents.join(", ")
         )?;
     }

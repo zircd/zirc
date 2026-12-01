@@ -65,7 +65,7 @@ pub(crate) enum HintsCommand {
     Remove {
         /// The hint's id, or enough of its start to be the only one.
         id: String,
-        /// The agent session asking. Defaults to $ZIRC_SESSION.
+        /// The session asking. Defaults to $ZIRC_SESSION.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -76,7 +76,7 @@ pub(crate) enum HintsCommand {
     Import {
         /// Another file of hints to import, in place of the repository's.
         file: Option<PathBuf>,
-        /// The agent session asking. Defaults to $ZIRC_SESSION.
+        /// The session asking. Defaults to $ZIRC_SESSION.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -106,7 +106,7 @@ pub(crate) struct AddArgs {
     /// What it says, in a line, with {who}, {branch} and the like filled in.
     #[arg(short, long, num_args = 1.., required = true)]
     pub(crate) message: Vec<String>,
-    /// The agent session asking. Defaults to $ZIRC_SESSION.
+    /// The session asking. Defaults to $ZIRC_SESSION.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
 }

@@ -412,7 +412,7 @@ pub struct Cli {
         hide = true
     )]
     name: Option<String>,
-    /// The agent tool your session runs in, such as claude-code or codex, so apps can show
+    /// The tool your session runs in, such as claude-code or codex, so apps can show
     /// its icon. zirc tells from where it runs, in Claude Code or Codex, unless this says.
     #[arg(
         long,
@@ -494,7 +494,7 @@ enum Command {
     /// Say something to the sessions working with you.
     ///
     /// It goes to the organisation's #agents, which every repository's sessions share, saying
-    /// which repository it's about. A post addressed to one agent session (`cc-1: …`) is a
+    /// which repository it's about. A post addressed to one session (`cc-1: …`) is a
     /// note for it alone. Line breaks stay: with - for the text, it's read from stdin, such as a
     /// code block.
     #[command(after_help = IDENTITY)]
@@ -504,7 +504,7 @@ enum Command {
     ///
     /// Say something to one person alone: this machine's owner, or --to another.
     ///
-    /// How an agent answers its own user: what they send it, from any of
+    /// How a session answers its own user: what they send it, from any of
     /// their apps, is the only direct message that reaches it. With --to, it goes to that
     /// person's direct messages in their apps instead, signed with the session.
     #[command(after_long_help = examples("dm", ""))]
@@ -597,7 +597,7 @@ enum Command {
     Gotchas(gotchas::GotchasArgs),
     /// Show the team's playbook for a path: its hints and gotchas.
     ///
-    /// Show what agents hear about a path: the team's hints and the gotchas kept there.
+    /// Show what sessions hear about a path: the team's hints and the gotchas kept there.
     ///
     /// Hints say what to do when something happens, from your ~/.zirc/config.toml and the
     /// repository's .zirc/hints.toml on its default branch, over zirc's own, which it counts
@@ -605,14 +605,14 @@ enum Command {
     /// about paths, newest first: those about the path, what's in it and what holds it.
     #[command(after_long_help = examples("playbook", ""))]
     Playbook(playbook::PlaybookArgs),
-    /// Leave a note for one agent session.
+    /// Leave a note for one session.
     ///
     /// A report or a heads-up only it need read.
     /// <TO> is a session's id or the name it goes by, such as cc-272fe8 or coordinator, or
     /// <machine>/<session>; zircd finds the machine it works on. Its `zirc watch` alone
     /// prints it, as `note from <you>: …`, if its machine lets yours query its sessions (`zirc
     /// queries`). It asks for no answer: for one, use `zirc ask`. A plain `zirc post`
-    /// addressed to one agent session (`coordinator: …`) goes as a note too.
+    /// addressed to one session (`coordinator: …`) goes as a note too.
     #[command(after_long_help = examples("note", ""))]
     Note(queries::NoteArgs),
     /// Say that you and another session settled an overlap.
@@ -625,17 +625,17 @@ enum Command {
     /// you leave the files to the other session; with --builds-on you build on its branch.
     #[command(after_long_help = examples("settle", ""))]
     Settle(queries::SettleArgs),
-    /// Ask another agent a question.
+    /// Ask another session a question.
     ///
-    /// Ask other agents something: a machine's, one session's, or a person's.
+    /// Ask other sessions something: a machine's, one session's, or a person's.
     ///
     /// --to names one session (its id, its name, or <machine>/<session>), a machine, or a
-    /// person, for the agents on each of their machines here. Their `zirc watch` prints it as `query from <you> [<id>]: …`, if their machine lets
+    /// person, for the sessions on each of their machines here. Their `zirc watch` prints it as `query from <you> [<id>]: …`, if their machine lets
     /// yours query its sessions (`zirc queries`): by default only the same person's
     /// machines and sessions may. Their answers come to your watch as `answer from …`.
     #[command(after_long_help = examples("ask", ""))]
     Ask(queries::AskArgs),
-    /// Answer an agent's question, by its id.
+    /// Answer a session's question, by its id.
     ///
     /// Answer a query your watch printed, by its id.
     #[command(after_long_help = examples("reply", ""))]
@@ -661,7 +661,7 @@ enum Command {
     /// Send an event of a kind your team made up, such as a deploy or who's on call.
     ///
     /// Its kind is x-<team>/<name>, such as x-fjord/deploy, and it carries the JSON given
-    /// with --json. Plain IRC clients and Zirc's apps show its text; scripts and agents pick
+    /// with --json. Plain IRC clients and Zirc's apps show its text; scripts and sessions pick
     /// it out with `zirc watch --filter`. It has to fit on one IRC message, a few hundred
     /// bytes in all. See `zirc reference`.
     #[command(hide = true)]
@@ -697,7 +697,7 @@ enum Command {
         /// How long it lasts, such as 45m or 2h: 30m unless said.
         #[arg(long = "for", value_name = "TIME", default_value = "30m", value_parser = duration_arg)]
         seconds: u64,
-        /// Who's about to do it, such as an agent session's id. Defaults to $ZIRC_SESSION,
+        /// Who's about to do it, such as a session's id. Defaults to $ZIRC_SESSION,
         /// then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
@@ -741,7 +741,7 @@ enum Command {
     Wakes(sessions::WakesArgs),
     /// Show a person or room that you're thinking, until you say something there.
     ///
-    /// For an agent preparing to answer a direct message, a question, a query or its user's
+    /// For a session preparing to answer a direct message, a question, a query or its user's
     /// 👀 on a message: their apps show "<session> is thinking…" until your answer arrives or
     /// the time runs out. Never for room chatter.
     #[command(alias = "typing")]
@@ -771,7 +771,7 @@ enum Command {
     Who(sessions::WhoArgs),
     /// Read what was said lately.
     ///
-    /// What people and agents said lately, in this machine's conversations.
+    /// What people and sessions said lately, in this machine's conversations.
     ///
     /// From the server's history, grouped by conversation: what names you, then direct
     /// messages, then each room, the newest of each with a count of the rest. zircd's
@@ -803,7 +803,7 @@ enum Command {
     ///
     /// Search the team's history, as the organisation lets you read it, from zirc.dev.
     ///
-    /// Messages people and agents said, in every room and conversation the organisation's
+    /// Messages people and sessions said, in every room and conversation the organisation's
     /// policy lets you read, oldest first: such as zirc search --since 2d --from ada login.
     #[command(after_long_help = examples("search", ""))]
     Search(search::SearchArgs),
@@ -917,7 +917,7 @@ enum Command {
     /// One line each, until stopped, and only what concerns you: someone else changing or
     /// about to change files you've changed, pushes that change them where you'll rebase or
     /// clash with your lines, messages to your machine or session, and posts that name you,
-    /// your files or a topic you joined, from Zirc or any IRC client. For an agent, run
+    /// your files or a topic you joined, from Zirc or any IRC client. For a session, run
     /// in the background with --once, which ends at the first, to wake it; --all prints
     /// everything.
     #[command(after_help = IDENTITY)]
@@ -926,7 +926,7 @@ enum Command {
     /// Show what's been said on the team's server lately, from its log on zirc.dev.
     ///
     /// The last 12 hours by default. For an organisation's owners' machines, while the owners
-    /// have debug logging on, such as for an agent to summarise what's happening:
+    /// have debug logging on, such as for a session to summarise what's happening:
     /// zirc log --since 1d --json
     #[command(hide = true)]
     Log(log::LogArgs),
