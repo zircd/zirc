@@ -181,7 +181,7 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     (
         "report",
         &[
-            "zirc report John --kind flaky --key //web:e2e --build 612 --link https://ci.example/612",
+            "zirc report Fixer --kind flaky --key //web:e2e --build 612 --link https://ci.example/612",
         ],
     ),
     (
@@ -211,11 +211,11 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     (
         "desk",
         &[
-            "zirc desk take John --session cc-1",
+            "zirc desk take Fixer --session cc-1",
             "zirc desk say --session cc-1 --to ada \"on it: the flake is the port rebind\"",
-            "zirc desk last John",
+            "zirc desk last Fixer",
             "zirc desk leave --session cc-1",
-            "zirc desk free John --session cc-1",
+            "zirc desk free Fixer --session cc-1",
         ],
     ),
     ("catchup", &["zirc catchup --since 3h"]),
@@ -642,8 +642,8 @@ enum Command {
     Reply(queries::ReplyArgs),
     /// List your office's desks: who sits at each, and what wakes it.
     ///
-    /// A desk is one your office set up on zirc.dev, with a name and a role, such as John
-    /// the fixer; the session that sits at it is its agent. Other sessions sit at hot
+    /// A desk is one your office set up on zirc.dev, with a name, such as Fixer, and what
+    /// it's for; the session that sits at it is its agent. Other sessions sit at hot
     /// desks.
     #[command(after_long_help = examples("desks", ""))]
     Desks,
@@ -851,9 +851,9 @@ enum Command {
     /// zircd agrees leases with every machine in the organisation, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
-    /// Sit at a desk, leave it, or speak as its agent, such as John.
+    /// Take a desk, leave it, or speak as its agent, such as Fixer's.
     ///
-    /// A desk is one your office set up on zirc.dev, with a name, a role and room for one
+    /// A desk is one your office set up on zirc.dev, with a name, what it's for and room for one
     /// session at a time, which sits there only by this command, in a checkout of the
     /// desk's repository: you're then its agent, and its nick is yours to answer for. What
     /// wakes the desk, a direct message to it among them, wakes your watch; you stay while
@@ -875,7 +875,7 @@ enum Command {
     /// --check fails when one shown is broken, for a one-off check in a CI script.
     #[command(after_long_help = examples("state", ""))]
     State(state::StateArgs),
-    /// Report something to a desk, such as a flaky test to John.
+    /// Report something to a desk, such as a flaky test to Fixer.
     ///
     /// Report something for the agent at a desk to do, such as a flaky test or
     /// a new warning in CI's logs. It goes to #ops, where the server wakes the session at the

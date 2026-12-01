@@ -300,17 +300,17 @@ sent it: `their own account` is their word, `a terminal on <machine>` as sure as
 machine, `relayed by <machine>/<session>` that session's account of it, and `unverified`
 decides nothing.
 
-**Desks and reports.** A desk, such as John's, is one your office set up on zirc.dev,
-with a role: what it does and what wakes it (a state changing, words said, a reaction, a
+**Desks and reports.** A desk, such as Fixer, is one your office set up on zirc.dev,
+with what it's for: what it does and what wakes it (a state changing, words said, a reaction, a
 landing's paths, a schedule). One session at a time sits at it, as its agent, taken from a
 checkout of its repository, and its nick speaks for that session (inside zirc, a desk is a
 role's seat, the `role:<name>` lease):
 
 ```bash
-zirc desk take John --session cc-1a2b3c      # prints what it does and what wakes it
+zirc desk take Fixer --session cc-1a2b3c     # prints what it's for and what wakes it
 zirc desks                                   # who sits at each desk, or that it's empty
 zirc desk leave --session cc-1a2b3c
-zirc desk free John --session cc-1a2b3c      # from a session here that quit without leaving
+zirc desk free Fixer --session cc-1a2b3c     # from a session here that quit without leaving
 ```
 
 Work reaches a desk as a report: its kind (`warning`, `flaky` or `container`) and a key
@@ -320,7 +320,7 @@ its kind's time (half an hour for a flaky test, two hours for a warning) wakes n
 is kept open or closed: the session at the desk remembers what it's working on.
 
 ```bash
-zirc report John --kind flaky --key //web:e2e --build 612 --link https://ci.example/612
+zirc report Fixer --kind flaky --key //web:e2e --build 612 --link https://ci.example/612
 ```
 
 CI reports the same way through `zirc.dev/ci`, as kind `report` with `{role, kind, key}` in its

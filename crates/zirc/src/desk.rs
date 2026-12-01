@@ -19,14 +19,14 @@ use crate::client::{ask, unexpected};
 // `zirc desk`'s commands: their doc comments are their --help.
 #[derive(Debug, Subcommand)]
 pub(crate) enum DeskCommand {
-    /// Sit at a desk, by its name, in a checkout of its repository.
+    /// Take a desk, by its name, in a checkout of its repository.
     ///
-    /// You're then the desk's agent. Prints what the desk does: that's yours to do from now on. You stay while your
+    /// You're then the desk's agent. Prints what the desk is for: that's yours to do from now on. You stay while your
     /// watch runs; leaving, or your session ending, frees the desk. Refused while another
     /// session sits there. The first session to sit at a new desk sets the
     /// repository it works in, from the checkout this runs in.
     Take {
-        /// The desk, by its name, such as John.
+        /// The desk, by its name, such as Fixer.
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -44,7 +44,7 @@ pub(crate) enum DeskCommand {
     /// seen its watch go. Refused while that session's watch runs (ask it to leave) or when
     /// a session on another machine sits there. Then take it with `zirc desk take`.
     Free {
-        /// The desk, by its name, such as John.
+        /// The desk, by its name, such as Fixer.
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -79,7 +79,7 @@ pub(crate) enum DeskCommand {
     ///
     /// Ask it with `zirc ask --to`.
     Last {
-        /// The desk, by its name, such as John.
+        /// The desk, by its name, such as Fixer.
         role: String,
     },
 }

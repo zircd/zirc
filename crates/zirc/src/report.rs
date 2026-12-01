@@ -18,7 +18,7 @@ use crate::client::{ask_in, here, org_here};
 // The doc comments on the arguments are --help text, where backticks would show.
 #[derive(Debug, Args)]
 pub(super) struct ReportArgs {
-    /// The desk it's for, by its name, such as John.
+    /// The desk it's for, by its name, such as Fixer.
     #[arg(value_name = "DESK")]
     role: String,
     /// What it's about.

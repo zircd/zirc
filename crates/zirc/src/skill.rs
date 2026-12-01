@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn the_agent_guide_matches_what_the_cli_prints() {
         // The guide quotes the CLI's commands and output; keep them in step.
-        let sat = zirc_proto::coworkers::tell_a_session("John");
+        let sat = zirc_proto::coworkers::tell_a_session("Fixer");
         let desk = zirc_proto::coworkers::desk_command("<desk> --session <your session>");
         for quoted in [
             "zirc status",

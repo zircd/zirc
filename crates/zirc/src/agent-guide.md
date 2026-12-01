@@ -78,14 +78,14 @@ replied already, or you don't know, carry on.
 Your session: `cc-` and your session id's first 6 characters, or your tool's name and a few
 random characters.
 
-### Sitting at a desk
+### Taking a desk
 
-A desk is one your office set up, such as John's, with a role and room for one session, which
+A desk is one your office set up, such as Fixer, with what it's for and room for one session, which
 is then its agent. Every other session, as you are now, sits at a hot desk and needs no
-command. When your user names a desk ("You're John. Take your desk.", or any desk by its
+command. When your user names a desk ("You're Fixer. Take your desk.", or any desk by its
 name), run `zirc desk take <desk> --session <your session>`, with its name as they said it,
-in a checkout of the desk's repository; `zirc desks` lists each by name and role (`John ·
-Fixer`). It prints what the desk does, which is now yours alongside any
+in a checkout of the desk's repository; `zirc desks` lists each by name.
+It prints what the desk is for, which is now yours alongside any
 task, what wakes you for it, and what the last session at the desk left. The first session to
 sit at a new desk sets the repository the desk works in, from the checkout you
 run it in, so run it in the checkout your user means. Keep your watch running: the
