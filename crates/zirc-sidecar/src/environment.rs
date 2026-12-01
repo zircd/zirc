@@ -190,7 +190,15 @@ pub fn ergo(server: &Server) -> Vec<(&'static str, Value)> {
         // nameClash), and apps show them as the person's own, so a client mustn't set its own
         // to a teammate's name, or Zirc's.
         ("ERGO__METADATA__OPERATOR_ONLY_MODIFICATION", "true".into()),
+        // English alone: the sidecar reads Ergo's own words for a person whose last app
+        // closed (`crate::presence::AUTO_AWAY`).
         ("ERGO__LANGUAGES__ENABLED", "false".into()),
+        // The sidecar's one connection watches every account for who's connected
+        // (`crate::presence`), where Ergo lets a connection watch a hundred.
+        (
+            "ERGO__LIMITS__MONITOR_ENTRIES",
+            crate::presence::WATCHED_MOST.to_string().into(),
+        ),
         // A line on joining, rather than Ergo's "MOTD File is missing": Ergo reads the file
         // its runner writes beside its config.
         ("ERGO__SERVER__MOTD", crate::config::MOTD.into()),

@@ -88,6 +88,9 @@ pub struct Recorder {
     pub token: String,
     /// Ergo's history, beside which the activity store is kept.
     pub history: PathBuf,
+    /// Who's connected, which its connection watches (`crate::presence`), and Ergo's API to
+    /// start from; none where nobody reads it.
+    pub presence: Option<(std::sync::Arc<crate::presence::Presence>, crate::ergo::Api)>,
 }
 
 /// The activity record `line` carries for the recorder, with its sender's account and the
@@ -143,17 +146,24 @@ impl Recorder {
     }
 
     async fn once(&self) -> Result<(), zirc_irc::Error> {
-        let config = crate::say::config(
+        let mut config = crate::say::config(
             &self.host,
             self.port,
             self.gate.as_deref(),
             &self.token,
             RECORDER,
         );
-        let (_client, mut incoming) = zirc_irc::connect(&config).await?;
+        config.caps.extend(crate::presence::CAPS.map(str::to_owned));
+        let (client, mut incoming) = zirc_irc::connect(&config).await?;
         info!("the recorder is listening");
+        if let Some((presence, api)) = &self.presence {
+            presence.listen(&client, api).await;
+        }
         let store = crate::activity::path_for(&self.history);
         while let Some(line) = incoming.recv().await {
+            if let Some((presence, _)) = &self.presence {
+                presence.heard(&line);
+            }
             let Some((account, nanotime, message)) = record_in(&line) else {
                 continue;
             };
@@ -183,6 +193,9 @@ impl Recorder {
                 Ok(Err(error)) => warn!(%error, "the recorder couldn't keep a record"),
                 Err(error) => warn!(%error, "keeping a record didn't finish"),
             }
+        }
+        if let Some((presence, _)) = &self.presence {
+            presence.ended();
         }
         Ok(())
     }

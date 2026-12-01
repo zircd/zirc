@@ -18,7 +18,8 @@
 //!   `signin::MAX_KEYS`. `DELETE` takes it away: `{"removed"}` (200); connections it made
 //!   stay until they end. `GET /v1/accounts/<name>/keys`: `{"keys": [{"key", "label",
 //!   "addedAt", "lastUsed"}]}`. Erasing the account takes its keys too.
-//! - `GET /v1/accounts`: `{"accounts": [{"name", "connected", "sessions", "lastSeen"}]}`,
+//! - `GET /v1/accounts`: `{"accounts": [{"name", "connected", "sessions", "lastSeen"}]}`
+//!   (`sessions` is 1 for an account that's connected, however many clients it has: [`sessions`]),
 //!   `lastSeen` when it was last seen connected, sampled every few minutes over 90 days, or
 //!   `null` for never.
 //! - `PUT /v1/accounts/<name>/profile` `{"name", "avatar"}`: the account's name and picture
@@ -169,7 +170,9 @@ struct Ergo {
     history: PathBuf,
     /// When each account last had a client connected (`usage`).
     seen: tokio::sync::Mutex<usage::Seen>,
-    /// Who's connected, as Ergo last said ([`sessions`]).
+    /// Who's connected, as Ergo says it when it changes (`crate::presence`).
+    presence: Arc<crate::presence::Presence>,
+    /// Who's connected, as Ergo last said when asked, where that isn't known ([`sessions`]).
     connected: connected::Connected,
     /// Who may read what, as the controller last said (`history`); until it says, each
     /// person only their own.
@@ -234,6 +237,7 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
         gate: ergo.gate.clone(),
         token: ergo.token.clone(),
         history: ergo.history.clone(),
+        presence: Some((ergo.presence.clone(), ergo.api.clone())),
     };
     let keeper = ergo.clone();
     tokio::spawn(recorder.run(move |reset| {
@@ -410,6 +414,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
         machines: crate::machines::Machines::beside(&history),
         invite_only: tokio::sync::Mutex::default(),
         seen: tokio::sync::Mutex::new(usage::Seen::beside(&history)),
+        presence: Arc::default(),
         connected: connected::Connected::default(),
         profiles: tokio::sync::Mutex::new(profiles::Profiles::beside(&history)),
         signin: Arc::new(signin::Signin::beside(
@@ -2273,6 +2278,7 @@ async fn erase(State(ergo): State<Arc<Ergo>>, Path(name): Path<String>) -> Respo
 async fn erase_account(ergo: &Ergo, name: &str) -> Result<(), OperatorError> {
     ergo.operator.erase(name).await?;
     ergo.connected.forget();
+    ergo.presence.remove(name);
     ergo.signin.keys.lock().await.forget(name);
     if ergo.push_subscriber.is_some() {
         crate::pusher::forget_phones(&ergo.history, name).await;
@@ -2707,7 +2713,7 @@ async fn set_profiles(ergo: &Ergo, due: &[(String, profiles::Profile)]) {
 
 /// How many clients `account` has on, if it's on: none for an always-on account that's
 /// away. `None` when it isn't on, or Ergo doesn't answer.
-async fn whois(api: &Api, account: &str) -> Option<i64> {
+pub(crate) async fn whois(api: &Api, account: &str) -> Option<i64> {
     #[derive(Deserialize)]
     struct Whois {
         #[serde(default)]
@@ -2794,6 +2800,9 @@ async fn describe(State(ergo): State<Arc<Ergo>>) -> Response {
         "version": status.version,
         "startedAt": status.start_time,
         "connections": {"people": people, "agents": agents, "other": other},
+        // Whether who's connected is heard from Ergo as it changes (`crate::presence`), or
+        // asked of it at each read: for whoever looks into the server's own calls.
+        "watching": ergo.presence.known().is_some(),
         "storage": {
             "usedBytes": used(dir),
             "sizeBytes": u64::from(crate::limits::DISK_GIB) << 30,
@@ -2836,13 +2845,23 @@ async fn count_usage(State(ergo): State<Arc<Ergo>>) -> Response {
 
 /// Every account on the server but zirc's own (the recorder's and the roles', no one's
 /// member), by its lower-case name, with how many clients it has connected (none if it's
-/// away, or only kept on by always-on): as Ergo says now, or said in the last few seconds
-/// ([`connected`]).
+/// away, or only kept on by always-on). Read from what Ergo has said as it changed
+/// (`crate::presence`), which knows on and off and so says one client for an account that's
+/// on, however many it has; nothing here or on zirc.dev reads more than whether it's none.
+/// Where that isn't known, as before the recorder has connected, it's as Ergo says now, or
+/// said in the last few seconds ([`connected`]).
 ///
 /// # Errors
 ///
 /// When Ergo's API doesn't answer.
 async fn sessions(ergo: &Ergo) -> Result<connected::Sessions, reqwest::Error> {
+    if let Some(known) = ergo.presence.known() {
+        return Ok(known
+            .into_iter()
+            .filter(|(name, _)| !crate::nicks::is_zircs_own(&ergo.roles, name))
+            .map(|(name, on)| (name, i64::from(on)))
+            .collect());
+    }
     ergo.connected
         .sessions(&ergo.api, &ergo.roles, std::time::Instant::now)
         .await
@@ -2853,9 +2872,13 @@ async fn sessions(ergo: &Ergo) -> Result<connected::Sessions, reqwest::Error> {
 /// nothing, as when a tool's nick posts or zirc.dev sets a passphrase again: 85 in ten
 /// minutes on zirc's own server (1 Dec 2026), each of which would drop the answer.
 async fn register(ergo: &Ergo, request: Value) -> reqwest::Result<Outcome> {
+    let name = request["accountName"].as_str().map(str::to_owned);
     let outcome: Outcome = ergo.api.call("ns/saregister", request).await?;
     if outcome.success {
         ergo.connected.forget();
+        if let Some(name) = name {
+            ergo.presence.add(&name);
+        }
     }
     Ok(outcome)
 }
@@ -2866,7 +2889,7 @@ async fn register(ergo: &Ergo, request: Value) -> reqwest::Result<Outcome> {
 /// # Errors
 ///
 /// When Ergo's API doesn't answer.
-async fn registered(api: &Api) -> Result<Vec<String>, reqwest::Error> {
+pub(crate) async fn registered(api: &Api) -> Result<Vec<String>, reqwest::Error> {
     #[derive(Deserialize)]
     struct Listed {
         accounts: Vec<Account>,

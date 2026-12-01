@@ -16,6 +16,7 @@ pub mod janitor;
 pub mod limits;
 pub mod machines;
 mod nicks;
+pub mod presence;
 pub mod profiles;
 pub mod purge;
 pub mod pusher;
