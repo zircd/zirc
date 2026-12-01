@@ -1031,6 +1031,34 @@ mod tests {
         );
     }
 
+    /// An overlap's card names the files both change, two then how many more (the user's
+    /// choice, 1 Dec 2026).
+    #[test]
+    fn an_overlaps_card_names_its_files() {
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        cc1_takes_the_fixer(&mut chat, "08:00:00");
+        let paths: Vec<String> = ["chat/lines.rs", "chat/preview.rs", "a.rs", "b.rs"]
+            .map(str::to_owned)
+            .to_vec();
+        let overlap = Woke {
+            from: Some("raj-mbp".into()),
+            session: Some("cc-9".into()),
+            ..Woke::new(What::Overlap, By::Agent)
+        }
+        .with_paths(&paths);
+        from_cc1(&mut chat, "#api", "16:14:00", overlap.event());
+        let lines = chat.lines("fixer", utc(), false);
+        let card = lines.iter().find_map(|line| line.incident.clone()).unwrap();
+        assert_eq!(card.source, "OVERLAP");
+        assert_eq!(
+            card.detail.as_deref(),
+            Some("chat/lines.rs, chat/preview.rs and 2 more")
+        );
+    }
+
     #[test]
     fn a_coworkers_header_says_it_is_at_work_while_its_session_is() {
         use crate::chat::HeaderLineKind;

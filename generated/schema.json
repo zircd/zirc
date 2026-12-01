@@ -2262,6 +2262,22 @@
             "null"
           ],
           "description": "For a post from a tool zirc doesn't know, how what it sent begins\n([`EXCERPT_MAX`] characters), which its line says."
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For an overlap, the files both change; for a landing or a commit, the files it\nchanged: the first [`PATHS_MAX`], which a card names (the user's choice, 1 Dec 2026:\n\"the overlapping files\", \"which files a landing changed, and N more\")."
+        },
+        "paths_total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "How many files in all, when there are more than [`Woke::paths`] holds."
         }
       },
       "required": [

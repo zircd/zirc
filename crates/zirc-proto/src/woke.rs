@@ -235,7 +235,21 @@ pub struct Woke {
     /// ([`EXCERPT_MAX`] characters), which its line says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    /// For an overlap, the files both change; for a landing or a commit, the files it
+    /// changed: the first [`PATHS_MAX`], which a card names (the user's choice, 1 Dec 2026:
+    /// "the overlapping files", "which files a landing changed, and N more").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// How many files in all, when there are more than [`Woke::paths`] holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paths_total: Option<usize>,
 }
+
+/// The most files a wake carries ([`Woke::paths`]).
+pub const PATHS_MAX: usize = 10;
+
+/// How many of a wake's files its card names before `and N more`.
+pub const PATHS_SHOWN: usize = 2;
 
 /// The most characters of an unknown tool's post a wake's line says.
 pub const EXCERPT_MAX: usize = 120;
@@ -269,7 +283,42 @@ impl Woke {
             role: None,
             report: None,
             excerpt: None,
+            paths: Vec::new(),
+            paths_total: None,
         }
+    }
+
+    /// It about `paths`: the first [`PATHS_MAX`], and how many in all when there are more.
+    #[must_use]
+    pub fn with_paths(self, paths: &[String]) -> Self {
+        Self {
+            paths: paths.iter().take(PATHS_MAX).cloned().collect(),
+            paths_total: (paths.len() > PATHS_MAX).then_some(paths.len()),
+            ..self
+        }
+    }
+
+    /// Its files as a card names them: the first [`PATHS_SHOWN`], then `and 3 more`;
+    /// `None` for a wake about no files.
+    #[must_use]
+    pub fn files_said(&self) -> Option<String> {
+        let total = self.paths_total.unwrap_or(self.paths.len());
+        let shown: Vec<&str> = self
+            .paths
+            .iter()
+            .take(PATHS_SHOWN)
+            .map(String::as_str)
+            .collect();
+        if shown.is_empty() {
+            return None;
+        }
+        Some(match total.saturating_sub(shown.len()) {
+            0 => match shown[..] {
+                [one, two] => format!("{one} and {two}"),
+                _ => shown.join(", "),
+            },
+            more => format!("{} and {more} more", shown.join(", ")),
+        })
     }
 
     /// A wake for what a tool zirc doesn't know posted to a role's address, `text` as it
@@ -805,6 +854,25 @@ pub fn note_words(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wakes_files_are_named_two_then_how_many_more() {
+        let paths = |n: usize| (0..n).map(|at| format!("f{at}.rs")).collect::<Vec<_>>();
+        let woke = |n| Woke::new(What::Overlap, By::Agent).with_paths(&paths(n));
+        assert_eq!(woke(0).files_said(), None);
+        assert_eq!(woke(2).files_said().as_deref(), Some("f0.rs and f1.rs"));
+        assert_eq!(
+            woke(5).files_said().as_deref(),
+            Some("f0.rs, f1.rs and 3 more")
+        );
+        // Past the most it carries, it still counts them all.
+        let many = woke(PATHS_MAX + 4);
+        assert_eq!(many.paths.len(), PATHS_MAX);
+        assert_eq!(
+            many.files_said(),
+            Some(format!("f0.rs, f1.rs and {} more", PATHS_MAX + 2))
+        );
+    }
 
     fn build(state: State, landing: bool) -> Woke {
         Woke {

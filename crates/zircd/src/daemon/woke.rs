@@ -164,6 +164,7 @@ impl Daemon {
                         .map_or(What::Overlap, |_| What::Conflict),
                     By::Agent,
                 )
+                .with_paths(&overlap.paths)
             },
             // The other worktree's session, on this machine.
             Response::LocalOverlap(overlap) => Woke {
@@ -174,7 +175,7 @@ impl Daemon {
                     .filter_map(|worktree| self.session_of(worktree))
                     .find(|other| *other != session)
                     .map(str::to_owned),
-                ..Woke::new(What::Overlap, By::Agent)
+                ..Woke::new(What::Overlap, By::Agent).with_paths(&overlap.paths)
             },
             _ => Woke::new(What::Other, By::Zirc),
         }
@@ -259,11 +260,17 @@ impl Daemon {
             Event::Push { branch, .. } if what == What::Landed => Some(branch.clone()),
             _ => None,
         };
+        // What a push or a commit changed, which its card names.
+        let paths = match &message.event {
+            Event::Push { paths, .. } | Event::Commit { paths, .. } => paths.as_slice(),
+            _ => &[],
+        };
         Woke {
             what,
             branch,
             ..said
         }
+        .with_paths(paths)
     }
 }
 

@@ -285,7 +285,7 @@ impl Chat {
     /// What heads a wake's card in a coworker's own conversation, read in the conversation
     /// called `here`: its kind in its chip ([`Woke::kind_label`]), the thing itself as its
     /// title (the question's words, quoted, where the line that woke it is here to read; else
-    /// what happened), who and where under it, and what it opens.
+    /// what happened), under it who and where, or the files it's about, and what it opens.
     pub(super) fn wake_head(
         &self,
         woke: &Woke,
@@ -311,6 +311,8 @@ impl Chat {
             ),
             (detail, _) => (words, detail),
         };
+        // An overlap's or a landing's files under it: `lines.rs, preview.rs and 2 more`.
+        let detail = woke.files_said().or(detail);
         let opens = match (&woke.build, &woke.channel, &woke.line) {
             (Some(build), ..) => Some(WakeOpens {
                 label: format!("Build {build}"),
