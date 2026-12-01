@@ -3,7 +3,7 @@
 // zirc's analytics events: send one with posthog.capture(event.event, event.properties),
 // adding a TelemetryContext's fields to the properties of an app's events.
 
-export type TelemetryEvent = { "event": "app_opened", "properties": AppOpened } | { "event": "command_run", "properties": CommandRun } | { "event": "feature_used", "properties": FeatureUsed } | { "event": "connection_failed", "properties": ConnectionFailed } | { "event": "update_offered", "properties": UpdateOffered } | { "event": "update_installed", "properties": UpdateInstalled } | { "event": "org_daily", "properties": OrgDaily } | { "event": "signed_up", "properties": SignedUp } | { "event": "organisation_created", "properties": OrganisationCreated } | { "event": "trial_started", "properties": TrialStarted } | { "event": "first_message", "properties": FirstMessage } | { "event": "invite_sent", "properties": InviteSent } | { "event": "member_joined", "properties": MemberJoined } | { "event": "intent_posted", "properties": IntentPosted } | { "event": "overlap_notified", "properties": OverlapNotified } | { "event": "conflict_ahead_notified", "properties": ConflictAheadNotified } | { "event": "checkout_opened", "properties": Billing } | { "event": "subscription_started", "properties": Billing } | { "event": "subscription_cancelled", "properties": Billing };
+export type TelemetryEvent = { "event": "app_opened", "properties": AppOpened } | { "event": "command_run", "properties": CommandRun } | { "event": "commands_daily", "properties": CommandsDaily } | { "event": "feature_used", "properties": FeatureUsed } | { "event": "connection_failed", "properties": ConnectionFailed } | { "event": "update_offered", "properties": UpdateOffered } | { "event": "update_installed", "properties": UpdateInstalled } | { "event": "org_daily", "properties": OrgDaily } | { "event": "signed_up", "properties": SignedUp } | { "event": "organisation_created", "properties": OrganisationCreated } | { "event": "trial_started", "properties": TrialStarted } | { "event": "first_message", "properties": FirstMessage } | { "event": "invite_sent", "properties": InviteSent } | { "event": "member_joined", "properties": MemberJoined } | { "event": "intent_posted", "properties": IntentPosted } | { "event": "overlap_notified", "properties": OverlapNotified } | { "event": "conflict_ahead_notified", "properties": ConflictAheadNotified } | { "event": "checkout_opened", "properties": Billing } | { "event": "subscription_started", "properties": Billing } | { "event": "subscription_cancelled", "properties": Billing };
 
 export type TelemetryContext = { 
 /**
@@ -44,6 +44,30 @@ command: string,
  * Whether it ran with `--session`, as an agent's commands do.
  */
 agent: boolean, };
+
+export type CommandsDaily = { 
+/**
+ * The day counted, `YYYY-MM-DD` in UTC, which is also the day of the event's time.
+ */
+day: string, 
+/**
+ * Each command that ran that day, by its name only, such as `watch` or `repo add`.
+ */
+commands: { [key in string]: TelemetryCommandCounts }, };
+
+export type TelemetryCommandCounts = { 
+/**
+ * Times a person ran it ([`Caller::Person`]).
+ */
+person: number, 
+/**
+ * Times an agent's session ran it ([`Caller::Agent`]).
+ */
+agent: number, 
+/**
+ * Times a script ran it ([`Caller::Script`]).
+ */
+script: number, };
 
 export type FeatureUsed = { 
 /**

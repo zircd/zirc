@@ -4,7 +4,8 @@
 //! Recording an event only appends a line to a queue in zirc's directory, so it never
 //! blocks or slows a command. A long-running program, zircd, sends what's queued
 //! in the background with [`send_every`], as one `/batch` request, and drops it if that
-//! fails.
+//! fails. `zirc` commands aren't events at all: each is counted in the day's tally, which
+//! becomes one event once the day is over ([`tally`]).
 //!
 //! It's on by default, sending to zirc's project ([`DEFAULT_KEY`]) unless `config.toml` names
 //! another with `posthog_key`, or none with `posthog_key = ""`. `telemetry = false` in
@@ -34,6 +35,7 @@ use zirc_proto::telemetry::{
 use crate::settings::Settings;
 
 pub mod dashboards;
+mod tally;
 
 /// zirc's `PostHog` project's key, which events are sent with when `posthog_key` isn't
 /// set. It's public by design, as in every web page that sends to `PostHog`; zirc.dev's
@@ -260,8 +262,24 @@ impl Telemetry {
     /// `PostHog`, as zirc.dev's and the controller's events about it are.
     pub fn record_in(&self, event: &Event, org: Option<&str>) {
         let Some(on) = &self.0 else { return };
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        self.queue(event, on.context.client, org, &now);
+    }
+
+    /// Queues `event` as `client`'s, at the time `timestamp` says rather than now: for what
+    /// is counted first and said later, by whichever program gets to it.
+    fn record_as(&self, event: &Event, client: Client, timestamp: &str) {
+        self.queue(event, client, None, timestamp);
+    }
+
+    fn queue(&self, event: &Event, client: Client, org: Option<&str>, timestamp: &str) {
+        let Some(on) = &self.0 else { return };
         let mut properties = event.properties();
-        if let Value::Object(context) = serde_json::to_value(&on.context).unwrap_or_default() {
+        let context = Context {
+            client,
+            ..on.context.clone()
+        };
+        if let Value::Object(context) = serde_json::to_value(&context).unwrap_or_default() {
             properties.extend(context);
         }
         properties.insert("$lib".into(), "zirc".into());
@@ -271,9 +289,13 @@ impl Telemetry {
         let line = json!({
             "event": event.name(),
             "properties": properties,
-            "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "timestamp": timestamp,
         });
-        let _ = append(&on.dir.join("queue.jsonl"), &format!("{line}\n"));
+        let _ = append(
+            &on.dir.join("queue.jsonl"),
+            &format!("{line}\n"),
+            QUEUE_MAX_BYTES,
+        );
     }
 
     /// Says [`NOTICE`] to `out` the first time it's asked to while on, when `interactive`
@@ -289,20 +311,24 @@ impl Telemetry {
         }
     }
 
-    /// Sends what's queued as one batch, with the install linked to the account first if
-    /// it's been signed in to since. What can't be sent is dropped.
+    /// Sends what's queued as one batch, a day's commands that's over among it, with the
+    /// install linked to the account first if it's been signed in to since. What can't be
+    /// sent is dropped.
     pub async fn send(&self, http: &reqwest::Client) {
         let Some(on) = &self.0 else { return };
         let queue = on.dir.join("queue.jsonl");
-        // Turned off in config.toml since it started: what was queued is dropped, unsent.
+        // Turned off in config.toml since it started: what was queued and counted is
+        // dropped, unsent.
         if let Some(home) = &on.follows
             && read_settings(home).map_or(true, |settings| {
                 settings.is_some_and(|settings| settings.telemetry == Some(false))
             })
         {
             let _ = std::fs::remove_file(&queue);
+            self.drop_tallies();
             return;
         }
+        self.roll_up();
         // Taken from the queue first, so what's recorded meanwhile, or by another program
         // sending at the same time, isn't sent twice.
         let sending = on.dir.join(format!("sending-{}.jsonl", std::process::id()));
@@ -450,9 +476,9 @@ fn read(path: &Path) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// Appends `line` to the queue at `path`, unless it's full.
-fn append(path: &Path, line: &str) -> std::io::Result<()> {
-    if std::fs::metadata(path).is_ok_and(|queue| queue.len() >= QUEUE_MAX_BYTES) {
+/// Appends `line` to the file at `path`, unless it's full, at `max` bytes.
+fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
+    if std::fs::metadata(path).is_ok_and(|file| file.len() >= max) {
         return Ok(());
     }
     if let Some(dir) = path.parent() {

@@ -1,6 +1,6 @@
 //! zirc's `PostHog` dashboard, "zirc usage", declared next to the events it charts: active
 //! organisations, people and agents; the sign-up funnel, organisations' activation and
-//! subscriptions; clients and versions; features; commands by people and agents; countries. `bazel run //crates/zirc-core:posthog_dashboards` makes them in the project,
+//! subscriptions; clients and versions; features; commands by people, agents and scripts; countries. `bazel run //crates/zirc-core:posthog_dashboards` makes them in the project,
 //! replacing the ones it made before, so they change only here. A test checks that every
 //! insight charts declared events and properties only.
 
@@ -163,6 +163,20 @@ fn activation() -> String {
              'intent_posted', 'overlap_notified', 'subscription_started') AND {{filters}} \
            GROUP BY organisation \
            HAVING organisation IS NOT NULL AND made_at > toDateTime(0))"
+    )
+}
+
+/// One row a command, most run first: how often `who` (`person`, `agent` or `script`, a
+/// [`zirc_proto::telemetry::CommandCounts`] field) ran it in the last 90 days, summed over
+/// installs' days (`commands_daily`, whose `commands` is an object by the command's name).
+fn commands_by(who: &str) -> String {
+    format!(
+        "SELECT command, sum(runs) AS runs, uniq(install) AS installs \
+         FROM (SELECT distinct_id AS install, \
+             arrayJoin(JSONExtractKeysAndValuesRaw(toString(properties.commands))) AS counted, \
+             counted.1 AS command, JSONExtractInt(counted.2, '{who}') AS runs \
+           FROM events WHERE event = 'commands_daily' AND {{filters}}) \
+         WHERE runs > 0 GROUP BY command ORDER BY runs DESC"
     )
 }
 
@@ -418,20 +432,47 @@ pub fn dashboards() -> Vec<Dashboard> {
                     Some("feature"),
                 ),
             ),
-            // CLI commands, people against agents.
+            // CLI commands, counted a day an install (commands_daily, since zirc 0.1.76).
             insight(
-                "Commands by people and agents",
-                "zirc commands run without --session (people) and with it (agents).",
+                "Installs running commands",
+                "Installs that ran any zirc command that day (commands_daily).",
+                line(vec![series("commands_daily", "dau", None, &[])], None),
+            ),
+            table(
+                "Commands people run",
+                "zirc commands by name, run at a terminal without --session.",
+                &["commands_daily"],
+                &commands_by("person"),
+            ),
+            table(
+                "Commands agents run",
+                "zirc commands by name, run with --session.",
+                &["commands_daily"],
+                &commands_by("agent"),
+            ),
+            table(
+                "Commands scripts run",
+                "zirc commands by name, run by a script (ZIRC_CALLER=script), or with neither \
+                 --session nor a terminal.",
+                &["commands_daily"],
+                &commands_by("script"),
+            ),
+            // Before 0.1.76 every command was an event (command_run), and one without
+            // --session counted as a person's, scripts' included: kept for the history.
+            insight(
+                "Commands before 0.1.76, with and without --session",
+                "zirc commands as events, one a command (command_run): without --session \
+                 (people and scripts) and with it (agents).",
                 line(vec![by(false), by(true)], None),
             ),
             insight(
-                "Commands people run",
-                "zirc commands by name, run without --session.",
+                "Commands before 0.1.76, without --session",
+                "zirc commands by name, run without --session (command_run).",
                 bars(vec![by(false)], "command"),
             ),
             insight(
-                "Commands agents run",
-                "zirc commands by name, run with --session.",
+                "Commands before 0.1.76, with --session",
+                "zirc commands by name, run with --session (command_run).",
                 bars(vec![by(true)], "command"),
             ),
             // Countries, from PostHog's GeoIP of where events came from.
@@ -672,6 +713,26 @@ mod tests {
             Value::Array(values) => values.iter().for_each(|value| named(value, out)),
             _ => {}
         }
+    }
+
+    #[test]
+    fn commands_are_charted_by_each_declared_caller() {
+        let schema: Value = serde_json::from_str(&crate::generated::telemetry::schema()).unwrap();
+        let counts = &schema["$defs"]["CommandCounts"]["properties"];
+        for who in ["person", "agent", "script"] {
+            assert!(counts[who].is_object(), "CommandCounts has no {who}");
+            assert!(
+                dashboards()
+                    .iter()
+                    .flat_map(|d| &d.insights)
+                    .any(|insight| {
+                        insight.query["source"]["query"]
+                            .as_str()
+                            .is_some_and(|sql| sql.contains(&format!("'{who}'")))
+                    })
+            );
+        }
+        assert_eq!(counts.as_object().unwrap().len(), 3);
     }
 
     #[test]

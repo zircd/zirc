@@ -12,6 +12,8 @@
 //! An event serializes as `PostHog` takes it, `{"event": "command_run", "properties": {…}}`.
 //! The apps add their [`Context`] to every event's properties.
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -97,8 +99,13 @@ pub struct Context {
 pub enum Event {
     /// An app started: the TUI, the desktop or a phone app opened, or zircd started.
     AppOpened(AppOpened),
-    /// A `zirc` command ran.
+    /// A `zirc` command ran. Sent by zirc before 0.1.76, one for every command; since then
+    /// commands are counted where they run and sent as [`Event::CommandsDaily`]. Declared
+    /// still, so the dashboards can chart the ones sent then.
     CommandRun(CommandRun),
+    /// The `zirc` commands an install ran in a day, counted where they ran and sent once
+    /// the day is over. No day without a command has one.
+    CommandsDaily(CommandsDaily),
     /// Someone used one of the apps' features.
     FeatureUsed(FeatureUsed),
     /// Connecting to the server failed, the first time since it last worked.
@@ -157,6 +164,78 @@ pub struct CommandRun {
     pub command: String,
     /// Whether it ran with `--session`, as an agent's commands do.
     pub agent: bool,
+}
+
+/// The environment variable a script that runs `zirc` sets to `script`, [`Caller::Script`]'s
+/// name, so its commands are counted as a script's and never as a person's or an agent's.
+/// Shell can't read it from here, so `tools/bazel` and `ops/lib.sh` keep a copy each, which
+/// `//ops:zirc_caller_test` compares with this.
+pub const CALLER_ENV: &str = "ZIRC_CALLER";
+
+/// Who ran a `zirc` command, as far as the command can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "TelemetryCaller")]
+#[serde(rename_all = "snake_case")]
+pub enum Caller {
+    /// Someone at a terminal.
+    Person,
+    /// An agent's session: the command had `--session`.
+    Agent,
+    /// A script or another program: it said so ([`CALLER_ENV`]), or the command had neither
+    /// `--session` nor a terminal.
+    Script,
+}
+
+impl Caller {
+    /// Who ran a command: `said` is [`CALLER_ENV`]'s value, if it's set, `session` whether
+    /// the command had `--session`, and `terminal` whether someone is at its terminal. A
+    /// script that says it's one is one, whatever it passes: `tools/bazel` leases for a
+    /// session, at a person's terminal.
+    #[must_use]
+    pub fn of(said: Option<&str>, session: bool, terminal: bool) -> Self {
+        if said.is_some_and(|said| said.trim().eq_ignore_ascii_case("script")) {
+            Self::Script
+        } else if session {
+            Self::Agent
+        } else if terminal {
+            Self::Person
+        } else {
+            Self::Script
+        }
+    }
+}
+
+/// How often one command ran in a day, by who ran it, for [`CommandsDaily`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "TelemetryCommandCounts")]
+pub struct CommandCounts {
+    /// Times a person ran it ([`Caller::Person`]).
+    pub person: u32,
+    /// Times an agent's session ran it ([`Caller::Agent`]).
+    pub agent: u32,
+    /// Times a script ran it ([`Caller::Script`]).
+    pub script: u32,
+}
+
+impl CommandCounts {
+    /// Counts one more run by `caller`.
+    pub fn add(&mut self, caller: Caller) {
+        let count = match caller {
+            Caller::Person => &mut self.person,
+            Caller::Agent => &mut self.agent,
+            Caller::Script => &mut self.script,
+        };
+        *count = count.saturating_add(1);
+    }
+}
+
+/// [`Event::CommandsDaily`]: counts only, never a command's arguments, paths or session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+pub struct CommandsDaily {
+    /// The day counted, `YYYY-MM-DD` in UTC, which is also the day of the event's time.
+    pub day: String,
+    /// Each command that ran that day, by its name only, such as `watch` or `repo add`.
+    pub commands: BTreeMap<String, CommandCounts>,
 }
 
 /// A feature of the apps, for [`Event::FeatureUsed`].
@@ -427,5 +506,43 @@ mod tests {
         });
         assert_eq!(feature.properties()["feature"], "agent_dm");
         assert!(Event::AppOpened(AppOpened {}).properties().is_empty());
+    }
+
+    #[test]
+    fn a_days_commands_are_counts_by_who_ran_them() {
+        let mut status = CommandCounts::default();
+        status.add(Caller::Script);
+        status.add(Caller::Script);
+        status.add(Caller::Person);
+        let event = Event::CommandsDaily(CommandsDaily {
+            day: "2026-12-01".into(),
+            commands: BTreeMap::from([("status".to_owned(), status)]),
+        });
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            serde_json::json!({
+                "event": "commands_daily",
+                "properties": {
+                    "day": "2026-12-01",
+                    "commands": {"status": {"person": 1, "agent": 0, "script": 2}},
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn a_script_that_says_so_is_one_and_nobody_at_a_terminal_isnt_a_person() {
+        assert_eq!(Caller::of(Some("script"), true, true), Caller::Script);
+        assert_eq!(Caller::of(Some(" Script "), false, true), Caller::Script);
+        assert_eq!(Caller::of(None, true, true), Caller::Agent);
+        assert_eq!(Caller::of(None, true, false), Caller::Agent);
+        assert_eq!(Caller::of(None, false, true), Caller::Person);
+        assert_eq!(Caller::of(None, false, false), Caller::Script);
+        // Anything else it's set to says nothing.
+        assert_eq!(Caller::of(Some("person"), true, false), Caller::Agent);
+        assert_eq!(
+            serde_json::to_value(Caller::Script).unwrap(),
+            serde_json::json!("script")
+        );
     }
 }

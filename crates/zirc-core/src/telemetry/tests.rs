@@ -1,6 +1,6 @@
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
-use zirc_proto::telemetry::{AppOpened, CommandRun, Feature, FeatureUsed};
+use zirc_proto::telemetry::{AppOpened, Caller, CommandRun, Feature, FeatureUsed};
 
 use super::*;
 
@@ -440,4 +440,160 @@ fn a_sign_in_links_the_account_and_each_organisation() {
         None,
         "no id, nothing to group by"
     );
+}
+
+fn day(day: u32) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(2026, 12, day).unwrap()
+}
+
+/// The days' tallies still kept in `home`, by file name.
+fn tallies(home: &Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(dir(home))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with("commands-"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// A first of December's commands, counted by `telemetry`: none of them ends the day.
+fn a_days_commands(telemetry: &Telemetry) {
+    for (command, caller) in [
+        ("status", Caller::Script),
+        ("status", Caller::Script),
+        ("status", Caller::Person),
+        ("watch", Caller::Agent),
+        ("repo add", Caller::Person),
+    ] {
+        assert!(
+            !telemetry.count_on(day(1), command, caller),
+            "the day isn't over"
+        );
+    }
+}
+
+#[test]
+fn commands_are_counted_and_no_events_until_their_day_is_over() {
+    let home = tempfile::tempdir().unwrap();
+    let cli = Telemetry::with(
+        home.path(),
+        Client::Cli,
+        Some(&settings("", DEFAULT_HOST)),
+        none,
+    );
+    a_days_commands(&cli);
+    assert!(queued(home.path()).is_empty(), "a command is no event");
+    assert_eq!(tallies(home.path()), ["commands-2026-12-01.tally"]);
+    // The day itself rolls nothing up, whoever looks.
+    assert!(!cli.roll_up_before(day(1)));
+
+    // The next day's first command queues the day before's count, and is itself counted.
+    assert!(cli.count_on(day(2), "who", Caller::Person));
+    assert!(!cli.count_on(day(2), "who", Caller::Person), "once");
+    assert_eq!(tallies(home.path()), ["commands-2026-12-02.tally"]);
+    assert_eq!(queued(home.path()).len(), 1);
+}
+
+#[tokio::test]
+async fn a_days_commands_are_sent_as_one_event_of_counts() {
+    let home = tempfile::tempdir().unwrap();
+    let (host, mut requests) = posthog(200).await;
+    let cli = Telemetry::with(home.path(), Client::Cli, Some(&settings("", &host)), none);
+    a_days_commands(&cli);
+    assert!(cli.roll_up_before(day(2)));
+    cli.send(&http().unwrap()).await;
+    let (_, body) = requests.recv().await.unwrap();
+    let batch = body["batch"].as_array().unwrap();
+    assert_eq!(batch.len(), 1, "one event for the day: {batch:?}");
+    assert_eq!(batch[0]["event"], "commands_daily");
+    assert_eq!(batch[0]["timestamp"], "2026-12-01T23:59:59.000Z");
+    assert_eq!(batch[0]["properties"]["day"], "2026-12-01");
+    assert_eq!(
+        batch[0]["properties"]["commands"],
+        json!({
+            "repo add": {"person": 1, "agent": 0, "script": 0},
+            "status": {"person": 1, "agent": 0, "script": 2},
+            "watch": {"person": 0, "agent": 1, "script": 0},
+        })
+    );
+}
+
+#[test]
+fn zircd_rolls_a_day_up_as_the_clis_and_a_day_without_commands_says_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let with =
+        |client| Telemetry::with(home.path(), client, Some(&settings("", DEFAULT_HOST)), none);
+    let zircd = with(Client::Zircd);
+    assert!(!zircd.roll_up_before(day(3)), "nothing was counted");
+    assert!(queued(home.path()).is_empty());
+
+    with(Client::Cli).count_on(day(3), "lease", Caller::Script);
+    assert!(zircd.roll_up_before(day(5)));
+    let recorded = queued(home.path());
+    assert_eq!(recorded.len(), 1, "none for the 4th, without a command");
+    assert_eq!(recorded[0]["properties"]["day"], "2026-12-03");
+    assert_eq!(recorded[0]["properties"]["client"], "cli");
+    assert!(tallies(home.path()).is_empty());
+}
+
+#[test]
+fn commands_at_once_are_each_counted() {
+    let home = tempfile::tempdir().unwrap();
+    let telemetry = Telemetry::with(
+        home.path(),
+        Client::Cli,
+        Some(&settings("", DEFAULT_HOST)),
+        none,
+    );
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..250 {
+                    telemetry.count_on(day(1), "lease release", Caller::Script);
+                }
+            });
+        }
+    });
+    assert!(telemetry.roll_up_before(day(2)));
+    assert_eq!(
+        queued(home.path())[0]["properties"]["commands"]["lease release"]["script"],
+        2000
+    );
+}
+
+#[tokio::test]
+async fn counts_nothing_when_off_and_drops_the_count_once_turned_off() {
+    let home = tempfile::tempdir().unwrap();
+    let off = |name: &str| (name == "ZIRC_TELEMETRY").then(|| "0".to_owned());
+    let telemetry = Telemetry::with(home.path(), Client::Cli, None, off);
+    assert!(!telemetry.count_on(day(1), "who", Caller::Person));
+    assert!(tallies(home.path()).is_empty());
+
+    let (host, mut requests) = posthog(200).await;
+    let telemetry = Telemetry::with(home.path(), Client::Zircd, Some(&settings("", &host)), none);
+    telemetry.count_on(day(1), "who", Caller::Person);
+    std::fs::write(crate::paths::config(home.path()), "telemetry = false\n").unwrap();
+    telemetry.send(&http().unwrap()).await;
+    assert!(tallies(home.path()).is_empty(), "dropped, uncounted");
+    assert!(requests.try_recv().is_err(), "nothing sent");
+}
+
+#[test]
+fn a_tally_holds_names_only() {
+    let home = tempfile::tempdir().unwrap();
+    let telemetry = Telemetry::with(
+        home.path(),
+        Client::Cli,
+        Some(&settings("", DEFAULT_HOST)),
+        none,
+    );
+    telemetry.count_on(day(1), "post", Caller::Agent);
+    // Not a command's name: clap's names have neither.
+    telemetry.count_on(day(1), "post\ttaking: the secret plan", Caller::Agent);
+    telemetry.count_on(day(1), "", Caller::Agent);
+    let tally = dir(home.path()).join("commands-2026-12-01.tally");
+    assert_eq!(std::fs::read_to_string(tally).unwrap(), "post\tagent\n");
 }

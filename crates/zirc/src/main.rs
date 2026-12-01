@@ -10,7 +10,7 @@ async fn main() -> std::process::ExitCode {
     zirc_proto::version::set(version);
     let matches = zirc::Cli::command().version(version).get_matches();
     let cli = zirc::Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
-    zirc::telemetry::command_started(&matches);
+    zirc::telemetry::command_started(&matches).await;
     match zirc::run(cli, &mut std::io::stdout()).await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         // Whatever read what it printed stopped reading, as `zirc status | head` does:

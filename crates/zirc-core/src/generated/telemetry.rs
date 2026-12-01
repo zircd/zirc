@@ -6,10 +6,10 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value};
 use ts_rs::{Config, TS};
 use zirc_proto::telemetry::{
-    AppOpened, Billing, Client, CommandRun, ConflictAheadNotified, ConnectionFailed, Context,
-    Environment, Event, Failure, Feature, FeatureUsed, FirstMessage, IntentPosted, InviteSent,
-    MemberJoined, OrgDaily, OrganisationCreated, Os, OverlapKind, OverlapNotified, SignedUp,
-    TrialStarted, UpdateInstalled, UpdateOffered,
+    AppOpened, Billing, Client, CommandCounts, CommandRun, CommandsDaily, ConflictAheadNotified,
+    ConnectionFailed, Context, Environment, Event, Failure, Feature, FeatureUsed, FirstMessage,
+    IntentPosted, InviteSent, MemberJoined, OrgDaily, OrganisationCreated, Os, OverlapKind,
+    OverlapNotified, SignedUp, TrialStarted, UpdateInstalled, UpdateOffered,
 };
 
 use super::GENERATED;
@@ -39,6 +39,8 @@ pub fn typescript() -> String {
         Os::decl(&config),
         AppOpened::decl(&config),
         CommandRun::decl(&config),
+        CommandsDaily::decl(&config),
+        CommandCounts::decl(&config),
         FeatureUsed::decl(&config),
         Feature::decl(&config),
         ConnectionFailed::decl(&config),
