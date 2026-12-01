@@ -65,7 +65,7 @@ fn a_coworker_is_its_page_and_a_session_its_hot_desk() {
     let mut scene = office();
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2"], &[])]);
     let Some(Context::Coworker { nick, page }) = scene.context("john", utc()) else {
-        panic!("john is a coworker");
+        panic!("john is an agent");
     };
     assert_eq!((nick.as_str(), page.name.as_str()), ("john", "John"));
     let Some(Context::Desk { desk, .. }) = scene.context("henrik-mbp/cc-2", utc()) else {

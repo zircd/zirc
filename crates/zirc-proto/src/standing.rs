@@ -91,7 +91,7 @@ impl Signal {
     pub fn line(self) -> &'static str {
         match self {
             Self::Waiting => {
-                "Questions your sessions and coworkers asked you that nobody has answered yet."
+                "Questions your sessions and agents asked you that nobody has answered yet."
             }
             Self::DefaultBranch => {
                 "Broken when a push build of the default branch fails; fine again when the job that failed passes."

@@ -15,7 +15,7 @@ use super::{Chat, fold};
 pub const YOUR_MACHINES: &str = "Your machines";
 
 /// What heads the empty desks.
-pub const SEAT_A_COWORKER: &str = "Seat a coworker";
+pub const SEAT_A_COWORKER: &str = "Seat an agent";
 
 /// Before the sentence that seats a session.
 pub const SAY_TO_A_SESSION: &str = "Say to a session:";

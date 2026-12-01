@@ -436,7 +436,7 @@ impl OfficeFolds {
 
 /// What heads the named agents atop the sidebar (the user's choice, 1 Dec 2026: one AGENTS
 /// section, above People and Rooms).
-pub const AGENTS: &str = "Agents";
+pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 
 /// What the row for the sessions with no name of their own says, under the named agents.
 pub const UNNAMED: &str = "Unnamed";

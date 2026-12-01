@@ -98,7 +98,7 @@ pub const SHOWN_NAME_NONE: &str = "Name a coworker.";
 /// hiring form says it too.
 #[must_use]
 pub fn shown_name_too_long() -> String {
-    format!("A coworker's name is {SHOWN_NAME_MAX} characters at most.")
+    format!("An agent's name is {SHOWN_NAME_MAX} characters at most.")
 }
 
 /// What's wrong with `shown` as the name a coworker is shown by, `John`, if anything: one
@@ -116,7 +116,7 @@ pub fn shown_name_problem(shown: &str) -> Option<String> {
         return Some(shown_name_too_long());
     }
     if shown.chars().any(char::is_control) {
-        return Some("A coworker's name is one line.".to_owned());
+        return Some("An agent's name is one line.".to_owned());
     }
     nick_base(shown).is_none().then(|| {
         format!(

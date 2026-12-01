@@ -182,13 +182,13 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
             ),
         ]
     );
-    assert_eq!(office.coworkers_heading, "Coworkers");
+    assert_eq!(office.coworkers_heading, "Agents");
     assert_eq!(office.count.as_deref(), Some("1 of 2 at a desk"));
     assert_eq!(office.coworkers[0].label, "John, Fixer, At desk, idle");
     assert!(office.no_coworkers.is_none());
     // Drawn as the character each was given.
     let Face::Agent { character, .. } = &office.coworkers[1].face else {
-        panic!("a coworker is drawn as its character");
+        panic!("an agent is drawn as its character");
     };
     assert_eq!(character.as_deref(), Some("char-10"));
     assert!(DeskState::Asked.wants_you() && !DeskState::Empty.wants_you());
@@ -535,8 +535,8 @@ fn an_office_with_no_coworkers_offers_to_hire_one() {
     assert_eq!(
         (none.line.as_str(), none.hire.as_str(), said),
         (
-            "No coworkers yet.",
-            "Add a coworker",
+            "No agents yet.",
+            "Add an agent",
             Some(super::super::words::NONE_YET)
         )
     );
@@ -1351,7 +1351,7 @@ fn messages_lists_people_then_coworkers_and_says_where_sessions_went() {
     };
     assert_eq!(page.people_heading, "People");
     assert_eq!(names(&page.people), ["bob"]);
-    assert_eq!(page.coworkers_heading, "Coworkers");
+    assert_eq!(page.coworkers_heading, "Agents");
     assert_eq!(names(&page.coworkers), ["john"]);
     let desks = page
         .desks

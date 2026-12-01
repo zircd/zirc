@@ -424,7 +424,7 @@ fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
         quickest = quickest.min(took(&mut |chat: &mut Chat| chat.office(zone), &mut chat));
     }
     println!(
-        "PERF office, {COWORKERS} coworkers and {} hot desks: {quickest:.3} ms",
+        "PERF office, {COWORKERS} agents and {} hot desks: {quickest:.3} ms",
         office.hot_desks.len()
     );
     assert!(
@@ -492,7 +492,7 @@ fn seated(count: usize) -> zirc_proto::roles::Standing {
             coworkers: (0..count)
                 .map(|n| Coworker {
                     name: name(n),
-                    shown_name: Some(format!("Coworker {n}")),
+                    shown_name: Some(format!("Agent {n}")),
                     jobs: vec!["fixer".into()],
                     repository: Some("web".into()),
                     picture: Some("char-03".into()),

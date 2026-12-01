@@ -42,8 +42,8 @@ pub fn members_label(count: usize) -> String {
 #[must_use]
 pub fn roles_label(count: usize) -> String {
     match count {
-        1 => "1 coworker".to_owned(),
-        n => format!("{n} coworkers"),
+        1 => "1 agent".to_owned(),
+        n => format!("{n} agents"),
     }
 }
 

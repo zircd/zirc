@@ -5,10 +5,10 @@
 //! they left off setting it up, instead of its hero.
 
 /// The way to add one with no coworkers yet, as the apps' Office says it under [`NO_COWORKERS`].
-pub const ADD_FIRST: &str = "Add a coworker";
+pub const ADD_FIRST: &str = "Add an agent";
 
 /// In place of the badges with no coworkers yet, as the apps' Office says it.
-pub const NO_COWORKERS: &str = "No coworkers yet.";
+pub const NO_COWORKERS: &str = "No agents yet.";
 
 /// A coworker's badge strip while one of its questions waits for the person, as the apps'
 /// Office says it.
@@ -22,7 +22,7 @@ pub const KEPT_STRIP: &str = "Added, no office yet";
 
 /// The add step's heading (the user's word, 28 Nov 2026: "hire" suggested Zirc provides the
 /// models).
-pub const ADD_YOUR_FIRST: &str = "Add your first coworker";
+pub const ADD_YOUR_FIRST: &str = "Add your first agent";
 
 /// The TypeScript of what zirc.dev reads.
 #[must_use]

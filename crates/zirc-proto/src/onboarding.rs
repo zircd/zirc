@@ -239,7 +239,7 @@ pub const COWORKER: &str = "{coworker}";
 pub const SENTENCE: &str = "{sentence}";
 
 /// What a step's words say of a coworker when nobody knows which: setup hires one.
-pub const SOME_COWORKER: &str = "your coworker";
+pub const SOME_COWORKER: &str = "your agent";
 
 /// What the sentence that seats a coworker says for its name when nobody knows it.
 pub const NO_NAME: &str = "<name>";
@@ -283,10 +283,10 @@ pub const STEPS: [Step; 7] = [
         signals: &[Signal::Hired],
         get_started: true,
         early: false,
-        title: "Add your first coworker",
+        title: "Add your first agent",
         short: "Add",
         about: "One is enough to start; add more once they're at work.",
-        next_line: "add your first coworker at zirc.dev.",
+        next_line: "add your first agent at zirc.dev.",
         agent_hint: None,
     },
     Step {
@@ -299,7 +299,7 @@ pub const STEPS: [Step; 7] = [
         early: false,
         title: "Sign up your office",
         short: "Sign up",
-        about: "Keeps your coworker and starts your office's server.",
+        about: "Keeps your agent and starts your office's server.",
         next_line: "your office's server is starting: zirc.dev says when it's ready.",
         agent_hint: None,
     },
@@ -342,7 +342,7 @@ pub const STEPS: [Step; 7] = [
         title: "Connect their tools",
         short: "Tools",
         about: "So {coworker} wakes by itself when something needs them, not only when you write: CI first, for the whole office.",
-        next_line: "connect CI, so your coworkers wake when a build fails: `zirc ci connect`",
+        next_line: "connect CI, so your agents wake when a build fails: `zirc ci connect`",
         agent_hint: Some(crate::hints::kind::NEXT_CI),
     },
     Step {
@@ -1217,10 +1217,7 @@ mod tests {
             "start a new Claude Code or Codex session here for John, and tell it: You're John. \
              Take your desk."
         );
-        assert_eq!(
-            words(step(4).unwrap().title, None),
-            "Say hi to your coworker"
-        );
+        assert_eq!(words(step(4).unwrap().title, None), "Say hi to your agent");
         for step in &STEPS {
             for text in [step.title, step.about, step.next_line] {
                 let said = words(text, Some("John"));

@@ -170,10 +170,10 @@ pub struct Setup {
 pub const ANSWERED: &str = "{coworker} woke and answered you";
 
 /// Why CI comes first, under its name on the tools step.
-pub const CI_ABOUT: &str = "So any coworker can wait for a build to land and wake when one fails, and a failed build of your default branch wakes your Fixer. Connected once, for the whole office.";
+pub const CI_ABOUT: &str = "So any agent can wait for a build to land and wake when one fails, and a failed build of your default branch wakes your Fixer. Connected once, for the whole office.";
 
 /// The tools step's part for the jobs' own tools when none is missing.
-pub const JOBS_NEED_NOTHING: &str = "Nothing more: your coworkers' jobs need only CI.";
+pub const JOBS_NEED_NOTHING: &str = "Nothing more: your agents' jobs need only CI.";
 
 /// Below it: what happens when a later job needs a tool.
 pub const JOBS_LATER: &str = "When a later job needs Sentry, PagerDuty or GitHub issues, Zirc walks you through connecting it then, and checks it works.";
@@ -182,7 +182,7 @@ pub const JOBS_LATER: &str = "When a later job needs Sentry, PagerDuty or GitHub
 #[must_use]
 pub fn optional_about(tool: Tool) -> String {
     format!(
-        "Your coworkers wake on {}, with or without a job. Optional: skip it if you don't use it.",
+        "Your agents wake on {}, with or without a job. Optional: skip it if you don't use it.",
         tool.wakes_on()
     )
 }
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn without_a_coworker_it_says_your_coworker() {
         let page = setup(&Facts::default());
-        assert_eq!(page.seat[3].text, "Your coworker sat down");
+        assert_eq!(page.seat[3].text, "Your agent sat down");
         assert_eq!(page.sentence, "You're <name>. Take your desk.");
     }
 }
