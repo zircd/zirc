@@ -237,6 +237,14 @@ pub fn of_coworkers<'a>(
 /// saying so: web/BUILD.bazel's `:characters`, web/next.config.mjs and oss/web/e2e/serve.mjs.
 pub const STILLS_PATH: &str = "/characters";
 
+/// The cast's version: the first ten hex digits of the SHA-256 of the characters' engine and
+/// then their records (zirc-theme-art's `characters/render/engine.js` and `cast.js`), which
+/// zirc-characters serves its pictures under, `/characters/v<version>/<name>`, so a picture's
+/// address changes whenever how it's drawn does and every one may be kept for ever (the
+/// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
+/// tests/version.rs fails, saying the value, until it's the files'.
+pub const CAST_VERSION: &str = "5ded20638f";
+
 /// [`STILLS_PATH`]'s picture of `still` (a character in a pose, [`still`]; a character's id is
 /// its still at rest), its bust or its whole figure, `size` pixels across, as TypeScript for
 /// both web apps' generated files: `characterStill`.
@@ -265,6 +273,16 @@ pub fn typescript() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_casts_version_is_ten_hex_digits() {
+        assert_eq!(CAST_VERSION.len(), 10);
+        assert!(
+            CAST_VERSION
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+    }
 
     #[test]
     fn a_still_is_named_by_its_character_and_its_pose_and_plainly_at_rest() {
