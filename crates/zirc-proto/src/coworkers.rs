@@ -660,6 +660,24 @@ impl Staff {
             .map_or_else(|| job_title_of(name), Job::title)
     }
 
+    /// The rules a change to the staff keeps that `self` alone can't show, `before` being
+    /// the staff it replaces: each job's triggers against what it had ([`Trigger::check_change`]).
+    ///
+    /// # Errors
+    ///
+    /// What's wrong, in words for whoever changed it.
+    pub fn check_change(&self, before: Option<&Staff>) -> Result<(), String> {
+        for job in &self.jobs {
+            let had = before
+                .and_then(|staff| staff.job(&job.name))
+                .map_or(&[][..], |job| job.triggers.as_slice());
+            for trigger in &job.triggers {
+                trigger.check_change(had)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The job named `name`.
     #[must_use]
     pub fn job(&self, name: &str) -> Option<&Job> {

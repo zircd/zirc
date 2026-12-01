@@ -66,6 +66,12 @@ pub struct Trigger {
     /// The day of the week it wakes on, `mon` to `sun`, when `every` is `7d`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<String>,
+    /// What to do when it wakes, in the words of whoever set it: what the holder is told
+    /// after what woke it ([`Trigger::told`]). A schedule says it, as nothing else does
+    /// (the user's choice for the job editor, 1 Dec 2026), any other may: required of one
+    /// added or changed ([`Trigger::check_change`]), not of one set before it was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
 }
 
 /// What a trigger is, by which of its fields it has.
@@ -85,6 +91,12 @@ pub enum TriggerKind {
 
 /// The longest `said` is, in characters.
 pub const MAX_SAID: usize = 80;
+
+/// The longest an `instruction` is, in characters.
+pub const MAX_INSTRUCTION: usize = 400;
+
+/// Why a schedule added or changed without words is refused: what zirc.dev's editor says.
+pub const SAY_WHAT_TO_DO: &str = "A schedule says what to do when it comes round: give it words.";
 
 /// The most paths `landed` names.
 pub const MAX_LANDED: usize = 16;
@@ -319,6 +331,13 @@ impl Trigger {
     pub fn check(&self) -> Result<TriggerKind, String> {
         let kind = self.kind()?;
         let word = kind.word();
+        if let Some(instruction) = &self.instruction
+            && (instruction.trim().is_empty() || instruction.chars().count() > MAX_INSTRUCTION)
+        {
+            return Err(format!(
+                "what to do is some words, {MAX_INSTRUCTION} characters at most"
+            ));
+        }
         self.schedule().map_err(|e| format!("a trigger: {e}"))?;
         if kind != TriggerKind::Every && (self.at.is_some() || self.day.is_some()) {
             return Err(format!(
@@ -395,6 +414,33 @@ impl Trigger {
                 !self.landed.is_empty() && landed_under(&self.landed, changed)
             }
         }
+    }
+
+    /// What its holder is told when it wakes: what woke it, then what to do where it says,
+    /// `every day at 09:00 UTC: post the day's notes in #agents`. The wake's record and
+    /// line say this.
+    #[must_use]
+    pub fn told(&self) -> String {
+        match self.instruction.as_deref().map(str::trim) {
+            Some(instruction) if !instruction.is_empty() => {
+                format!("{}: {instruction}", self.words())
+            }
+            _ => self.words(),
+        }
+    }
+
+    /// The rule [`Trigger::check`] can't keep alone: a schedule added or changed says what
+    /// to do, where `before` are the triggers its job had. One set before it was asked, kept
+    /// as it was, keeps waking with what the job does.
+    ///
+    /// # Errors
+    ///
+    /// [`SAY_WHAT_TO_DO`], for a schedule new or changed without words.
+    pub fn check_change(&self, before: &[Trigger]) -> Result<(), String> {
+        if self.every.is_some() && self.instruction.is_none() && !before.contains(self) {
+            return Err(SAY_WHAT_TO_DO.to_owned());
+        }
+        Ok(())
     }
 
     /// What it wakes on, as people read it after "Wakes on" or "Starts when": `master is
@@ -562,6 +608,61 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_schedule_added_or_changed_says_what_to_do_and_one_set_before_keeps_on() {
+        use super::{SAY_WHAT_TO_DO, Trigger};
+        let daily = Trigger {
+            state: None,
+            level: None,
+            said: None,
+            reaction: None,
+            landed: Vec::new(),
+            every: Some("1d".into()),
+            at: Some("09:00".into()),
+            day: None,
+            instruction: None,
+        };
+        // Added without words: refused; with them, told after what woke it.
+        assert_eq!(daily.check_change(&[]), Err(SAY_WHAT_TO_DO.to_owned()));
+        let told = Trigger {
+            instruction: Some("Post the day's notes in #agents.".into()),
+            ..daily.clone()
+        };
+        assert_eq!(told.check_change(&[]), Ok(()));
+        assert_eq!(told.check(), Ok(super::TriggerKind::Every));
+        assert_eq!(
+            told.told(),
+            format!("{}: Post the day's notes in #agents.", daily.words())
+        );
+        // Set before it was asked and kept as it was: it keeps waking, told what woke it.
+        assert_eq!(daily.check_change(std::slice::from_ref(&daily)), Ok(()));
+        assert_eq!(daily.told(), daily.words());
+        // Changed, its time moved: it says what to do now.
+        let moved = Trigger {
+            at: Some("10:00".into()),
+            ..daily.clone()
+        };
+        assert_eq!(
+            moved.check_change(std::slice::from_ref(&daily)),
+            Err(SAY_WHAT_TO_DO.to_owned())
+        );
+        // Any other trigger may say it, and needn't.
+        let broken = Trigger {
+            state: Some(crate::ci::DEFAULT_BRANCH_STATE.into()),
+            level: Some(crate::state::Level::Broken),
+            every: None,
+            at: None,
+            ..daily.clone()
+        };
+        assert_eq!(broken.check_change(&[]), Ok(()));
+        // Blank words are none.
+        let blank = Trigger {
+            instruction: Some("  ".into()),
+            ..daily
+        };
+        assert!(blank.check().is_err());
+    }
 
     #[test]
     fn the_default_branch_reads_as_one_phrase_wherever_it_wakes_a_role() {

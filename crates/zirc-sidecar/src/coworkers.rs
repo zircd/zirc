@@ -343,6 +343,8 @@ impl Brain {
     /// Why it doesn't.
     pub fn set_staff(&mut self, given: Given, now: u64) -> Result<Vec<Out>, String> {
         given.check()?;
+        // A schedule added or changed says what to do; one set before it was asked keeps on.
+        given.staff.check_change(Some(&self.kept.staff))?;
         let Given {
             mut staff,
             addresses,
@@ -596,7 +598,7 @@ impl Brain {
                 if act {
                     let woke = Woke::new(What::Other, By::Zirc);
                     // A time is about no repository: any holder takes it.
-                    outs.extend(self.wake_job(&job.name, None, woke, &trigger.words(), now));
+                    outs.extend(self.wake_job(&job.name, None, woke, &trigger.told(), now));
                 }
             }
         }
