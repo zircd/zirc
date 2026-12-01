@@ -1219,12 +1219,14 @@ pub struct SidebarSpace {
     pub width: u16,
     /// How far the pane beside it sits in from the window's edges, on the sidebar's ground.
     pub inset: u16,
+    /// How wide what's beside a conversation is (its details, or search) until the person drags it.
+    pub beside: u16,
 }
 
 impl SidebarSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 6] {
+    pub fn all(&self) -> [(&'static str, u16); 7] {
         [
             ("section", self.section),
             ("head", self.head),
@@ -1232,6 +1234,7 @@ impl SidebarSpace {
             ("pad", self.pad),
             ("width", self.width),
             ("inset", self.inset),
+            ("beside", self.beside),
         ]
     }
 }
