@@ -8,7 +8,6 @@ const SECOND: i64 = 1_000_000_000;
 fn noted(path: &Path, people: &[&str]) -> Vec<Noted> {
     let connection = crate::trim::open(path).unwrap();
     let people: BTreeSet<String> = people.iter().map(|p| (*p).to_owned()).collect();
-    let owner = |machine: &str| (machine == "ada-mbp").then(|| "ada".to_owned());
     kept::after(&connection, 0, None)
         .unwrap()
         .kept
@@ -19,7 +18,7 @@ fn noted(path: &Path, people: &[&str]) -> Vec<Noted> {
                 .tags
                 .get("+draft/reply")
                 .and_then(|msgid| kept::by_msgid(&connection, msgid).unwrap());
-            note(row, answered.as_ref(), &people, owner)
+            note(row, answered.as_ref(), &people)
         })
         .collect()
 }
@@ -28,11 +27,13 @@ fn zirc(event: zirc_proto::Event) -> String {
     zirc_proto::encode_up_to(&zirc_proto::Message::new("cc-1", event), 16_384).unwrap()
 }
 
+/// CI's line on landing monorepo/12, from Ada's machine, naming her: what puts a landing in
+/// her Activity, never its failing alone (the user's choice, 1 Dec 2026).
 fn landing(state: &str) -> String {
     zirc(zirc_proto::Event::Custom {
         kind: zirc_proto::ci::LANDING_KIND.into(),
         data: serde_json::json!({"landing": "monorepo/12", "state": state, "machine": "ada-mbp"}),
-        text: format!("cc-1: monorepo/12 {state}"),
+        text: format!("cc-1: monorepo/12 {state}, for ada"),
     })
 }
 
@@ -114,11 +115,18 @@ fn notes_what_is_aimed_at_each_person() {
                 "deploying the login fix"
             ),
             ("ada", ActivityKind::Question, "m5", "Shall I land it?"),
+            // Each of CI's lines naming her is the landing's one item, said again.
             (
                 "ada",
                 ActivityKind::Landing,
                 "l:monorepo/12",
-                "cc-1: monorepo/12 failed"
+                "cc-1: monorepo/12 running, for ada"
+            ),
+            (
+                "ada",
+                ActivityKind::Landing,
+                "l:monorepo/12",
+                "cc-1: monorepo/12 failed, for ada"
             ),
         ]
     );

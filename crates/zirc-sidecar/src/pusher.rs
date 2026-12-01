@@ -713,10 +713,8 @@ impl Running {
     async fn read_new(self: Arc<Self>, mut waiting: Waiting) -> Result<Waiting, String> {
         let (history, store) = (self.pusher.history.clone(), self.store.clone());
         let people = self.people().await;
-        let owners = self.pusher.machines.owners().unwrap_or_default();
         let ((pushes, noted), waiting) = tokio::task::spawn_blocking(move || {
-            let owner = |machine: &str| crate::machines::owner_in(Some(&owners), machine);
-            pushes_after(&history, &store, &mut waiting, &people, owner).map(|read| (read, waiting))
+            pushes_after(&history, &store, &mut waiting, &people).map(|read| (read, waiting))
         })
         .await
         .map_err(|error| error.to_string())?
@@ -1023,7 +1021,6 @@ fn pushes_after(
     store: &Path,
     waiting: &mut Waiting,
     people: &BTreeSet<String>,
-    owner: impl Fn(&str) -> Option<String>,
 ) -> rusqlite::Result<(Vec<Push>, Vec<aimed::Noted>)> {
     let kept_store = store::open(store)?;
     if !history.exists() {
@@ -1059,7 +1056,7 @@ fn pushes_after(
                 .transpose()?
                 .flatten();
             pushes.extend(decide(row, &phones, answered.as_ref(), now));
-            noted.extend(aimed::note(row, answered.as_ref(), people, &owner));
+            noted.extend(aimed::note(row, answered.as_ref(), people));
         }
         // What it read and made of it, in counts: why nothing reached a phone is otherwise
         // invisible (step 0, 24 Nov 2026: no push for a day, and nothing said why).

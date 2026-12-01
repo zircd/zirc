@@ -2,9 +2,9 @@
 //! tab of its own, the desktops and web in the header's inbox (the user's choice, 11 Nov
 //! 2026). It lists what was aimed at us and nothing else (the user's choice, 13 Nov 2026):
 //! a coworker's or session's question to us, answered or not, mentions of us in channels,
-//! CI's included, replies to our messages there, reactions to what we said anywhere, and a
-//! landing of ours failing (30 Nov 2026), each saying what happened in words every app
-//! shares. Direct messages aren't Activity, a reply in one included: the sidebar's own rows
+//! CI's included, replies to our messages there, and reactions to what we said anywhere,
+//! each saying what happened in words every app shares; never a landing of ours failing (the
+//! user's choice, 1 Dec 2026: "Drop them"), which its session, #agents and its row say. Direct messages aren't Activity, a reply in one included: the sidebar's own rows
 //! and badges say those, as they say an agent's post or a channel set to notify everything.
 //!
 //! The office's server keeps it for a week (zirc-sidecar's pusher, [`zirc_proto::push`]):
@@ -94,9 +94,15 @@ pub(super) struct Kept {
     asked: Option<Vec<ActivityItem>>,
 }
 
-/// Keeps `item` in `items`, newest first, in place of one with its id.
+/// Keeps `item` in `items`, newest first, in place of one with its id: but for a landing that
+/// failed, which an office's server kept for the week before the user dropped them from
+/// Activity (1 Dec 2026: "Drop them"; zirc-rules' aimed). Its session wakes for it, and
+/// #agents and that session's row say it.
 fn keep(items: &mut Vec<ActivityItem>, item: ActivityItem) {
     items.retain(|kept| kept.id != item.id);
+    if item.kind == push::ActivityKind::Landing && item.state == Some(ActivityState::Failed) {
+        return;
+    }
     let at = items.partition_point(|kept| kept.at_ms > item.at_ms);
     items.insert(at, item);
     items.truncate(push::ACTIVITY_MOST);

@@ -68,14 +68,9 @@ pub struct Noted {
 
 /// What `kept` is in the Activity of whomever it's aimed at, among `people` (accounts,
 /// folded), the person whose message it answers or reacts to (`answered`), and the one it was
-/// said to directly; `owner` says whose a machine is, by its nick.
+/// said to directly.
 #[must_use]
-pub fn note(
-    kept: &Kept,
-    answered: Option<&Said>,
-    people: &BTreeSet<String>,
-    owner: impl Fn(&str) -> Option<String>,
-) -> Vec<Noted> {
+pub fn note(kept: &Kept, answered: Option<&Said>, people: &BTreeSet<String>) -> Vec<Noted> {
     let sender = kept.said.account.to_lowercase();
     let mut candidates = people.clone();
     candidates.extend(answered.map(|said| said.account.to_lowercase()));
@@ -94,8 +89,7 @@ pub fn note(
         };
         let theirs = answered.is_some_and(|said| said.account.eq_ignore_ascii_case(account));
         let heard = Heard::of(&line, conversation, theirs);
-        let mine = |machine: &str| owner(machine).is_some_and(|owner| owner == *account);
-        let Some(aimed) = aimed(account, mine, &heard) else {
+        let Some(aimed) = aimed(account, &heard) else {
             continue;
         };
         // A reaction opens at, and shows, the message it's to.

@@ -14,10 +14,6 @@ fn zirc(event: zirc_proto::Event) -> String {
     zirc_proto::encode_up_to(&Message::new("cc-1", event), 16_384).unwrap()
 }
 
-fn nobodys(_: &str) -> bool {
-    false
-}
-
 fn kind(aimed: Option<Aimed>) -> Option<ActivityKind> {
     aimed.map(|aimed| aimed.kind)
 }
@@ -25,31 +21,22 @@ fn kind(aimed: Option<Aimed>) -> Option<ActivityKind> {
 #[test]
 fn mentions_and_replies_in_channels_only() {
     assert_eq!(
-        kind(aimed("ada", nobodys, &said("#api", "ada: look?"))),
+        kind(aimed("ada", &said("#api", "ada: look?"))),
         Some(ActivityKind::Mention)
     );
-    assert_eq!(
-        kind(aimed("ada", nobodys, &said("#api", "adam: look?"))),
-        None
-    );
+    assert_eq!(kind(aimed("ada", &said("#api", "adam: look?"))), None);
     let reply = Heard {
         to_theirs: true,
         ..said("#api", "agreed")
     };
-    assert_eq!(
-        kind(aimed("ada", nobodys, &reply)),
-        Some(ActivityKind::Reply)
-    );
+    assert_eq!(kind(aimed("ada", &reply)), Some(ActivityKind::Reply));
     // A person's direct message, a reply in one included, is the sidebar's.
-    assert_eq!(
-        kind(aimed("ada", nobodys, &said("bob", "ada, lunch?"))),
-        None
-    );
+    assert_eq!(kind(aimed("ada", &said("bob", "ada, lunch?"))), None);
     let direct_reply = Heard {
         to_theirs: true,
         ..said("bob", "agreed")
     };
-    assert_eq!(kind(aimed("ada", nobodys, &direct_reply)), None);
+    assert_eq!(kind(aimed("ada", &direct_reply)), None);
 }
 
 #[test]
@@ -61,34 +48,34 @@ fn reactions_to_theirs_anywhere() {
         to_theirs: true,
         conversation: "bob",
     };
-    let got = aimed("ada", nobodys, &reaction).unwrap();
+    let got = aimed("ada", &reaction).unwrap();
     assert_eq!(got.kind, ActivityKind::Reaction);
     assert_eq!(got.emoji.as_deref(), Some("👍"));
     let elsewhere = Heard {
         to_theirs: false,
         ..reaction
     };
-    assert_eq!(aimed("ada", nobodys, &elsewhere), None);
+    assert_eq!(aimed("ada", &elsewhere), None);
 }
 
 #[test]
 fn an_agents_question_answered_or_not() {
     let mut asked = Request::open("mbp/1", "cc-1", "ada", "Drop it?", "drops it", "keeps it");
     let body = zirc(asked.event());
-    let got = aimed("ada", nobodys, &said("#decisions", &body)).unwrap();
+    let got = aimed("ada", &said("#decisions", &body)).unwrap();
     assert_eq!(got.kind, ActivityKind::Question);
     assert_eq!(got.id.as_deref(), Some("q:mbp/1"));
     assert_eq!(got.state, Some(ActivityState::Open));
     assert_eq!(got.session.as_deref(), Some("cc-1"));
     assert_eq!(words(&body), "Drop it?");
-    assert_eq!(aimed("bob", nobodys, &said("#decisions", &body)), None);
+    assert_eq!(aimed("bob", &said("#decisions", &body)), None);
 
     asked.state = zirc_proto::request::State::Withdrawn {
         at: "2026-11-30T10:00:00Z".into(),
         why: zirc_proto::request::Withdrawal::Asked,
     };
     let body = zirc(asked.event());
-    let got = aimed("ada", nobodys, &said("#decisions", &body)).unwrap();
+    let got = aimed("ada", &said("#decisions", &body)).unwrap();
     assert_eq!(got.state, Some(ActivityState::Withdrawn));
 }
 
@@ -97,7 +84,7 @@ fn a_sessions_own_question_to_them_alone() {
     let body = zirc(zirc_proto::Event::Text {
         body: "Shall I land it?".into(),
     });
-    let got = aimed("ada", nobodys, &said("mbp", &body)).unwrap();
+    let got = aimed("ada", &said("mbp", &body)).unwrap();
     assert_eq!(got.kind, ActivityKind::Question);
     assert_eq!(
         got.session.as_deref(),
@@ -107,12 +94,9 @@ fn a_sessions_own_question_to_them_alone() {
     let told = zirc(zirc_proto::Event::Text {
         body: "Landed it.".into(),
     });
-    assert_eq!(aimed("ada", nobodys, &said("mbp", &told)), None);
+    assert_eq!(aimed("ada", &said("mbp", &told)), None);
     // A person asking is a direct message.
-    assert_eq!(
-        aimed("ada", nobodys, &said("bob", "Shall I land it?")),
-        None
-    );
+    assert_eq!(aimed("ada", &said("bob", "Shall I land it?")), None);
 }
 
 fn landing(state: &str, machine: &str, text: &str) -> String {
@@ -131,26 +115,17 @@ fn landing(state: &str, machine: &str, text: &str) -> String {
 }
 
 #[test]
-fn a_landing_from_their_machine_failing_is_one_item() {
-    let mine = |machine: &str| machine == "ada-mbp";
+fn a_landing_failing_is_no_item_but_one_naming_them_is() {
+    // Theirs failing is no item (the user's choice, 1 Dec 2026: "Drop them"): its session
+    // wakes for it, and #agents and its row say it.
     let failed = landing("failed", "ada-mbp", "cc-1: monorepo/12 failed");
-    let got = aimed("ada", mine, &said("#agents", &failed)).unwrap();
-    assert_eq!(got.kind, ActivityKind::Landing);
-    assert_eq!(got.id.as_deref(), Some("l:monorepo/12"));
-    assert_eq!(got.state, Some(ActivityState::Failed));
+    assert_eq!(aimed("ada", &said("#agents", &failed)), None);
     assert_eq!(words(&failed), "cc-1: monorepo/12 failed");
-
-    // Someone else's machine, or one of theirs that didn't fail, isn't theirs to hear.
-    assert_eq!(aimed("bob", nobodys, &said("#agents", &failed)), None);
     let passed = landing("passed", "ada-mbp", "cc-1: monorepo/12 landed");
-    assert_eq!(aimed("ada", mine, &said("#agents", &passed)), None);
-    let named = landing("passed", "bob-mbp", "cc-1: monorepo/12 landed, thanks ada");
-    let got = aimed("ada", mine, &said("#agents", &named)).unwrap();
-    assert_eq!(got.state, Some(ActivityState::Landed));
-
-    // CI naming them is the landing's item too, not a mention of its own.
+    assert_eq!(aimed("ada", &said("#agents", &passed)), None);
+    // CI naming them is the landing's item, not a mention of its own.
     let named = landing("running", "bob-mbp", "cc-1: monorepo/12 needs ada's review");
-    let got = aimed("ada", mine, &said("#agents", &named)).unwrap();
+    let got = aimed("ada", &said("#agents", &named)).unwrap();
     assert_eq!(got.kind, ActivityKind::Landing);
     assert_eq!(got.id.as_deref(), Some("l:monorepo/12"));
 }

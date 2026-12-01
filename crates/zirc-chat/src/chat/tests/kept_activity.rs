@@ -63,8 +63,8 @@ fn asks_the_office_on_connecting_to_zircs_server_alone() {
     assert!(lines.iter().all(|line| to_pusher(line).is_none()));
 }
 
-/// A chat the office's server said a question, a failed landing and a mention to, the first
-/// two unseen.
+/// A chat the office's server said a question, a landing naming the person and a mention to,
+/// the first two unseen.
 fn kept_three() -> Chat {
     let (mut chat, _) = marking_chat();
     let mut question = item("q:mbp/1", push::ActivityKind::Question, 3_000);
@@ -75,7 +75,7 @@ fn kept_three() -> Chat {
     let mut landing = item("l:monorepo/12", push::ActivityKind::Landing, 2_000);
     landing.conversation = "#agents".into();
     landing.from = "zirc-ci".into();
-    landing.state = Some(ActivityState::Failed);
+    landing.state = Some(ActivityState::Landed);
     let mention = item("m1", push::ActivityKind::Mention, 1_000);
     feed(
         &mut chat,
@@ -124,7 +124,7 @@ fn shows_what_the_office_keeps_unread_after_what_was_seen() {
             ),
             (
                 ActivityKind::Landing,
-                format!("{LANDING_FAILED} in #agents"),
+                format!("{LANDED} in #agents"),
                 "l:monorepo/12".into(),
                 true,
                 None
@@ -152,11 +152,7 @@ fn the_phones_tab_lists_what_the_office_keeps_alone() {
         .collect();
     assert_eq!(
         kinds,
-        [
-            ChangeKind::Asked,
-            ChangeKind::LandingFailed,
-            ChangeKind::Mention
-        ]
+        [ChangeKind::Asked, ChangeKind::Landed, ChangeKind::Mention]
     );
 }
 
@@ -174,17 +170,17 @@ fn an_item_said_again_replaces_it_and_opening_activity_sees_all_of_it() {
     );
     let mut landing = item("l:monorepo/12", push::ActivityKind::Landing, 2_000);
     landing.state = Some(ActivityState::Running);
-    let mut failed = landing.clone();
-    failed.state = Some(ActivityState::Failed);
-    failed.at_ms = 3_000;
-    for said in [landing, failed] {
+    let mut landed = landing.clone();
+    landed.state = Some(ActivityState::Landed);
+    landed.at_ms = 3_000;
+    for said in [landing, landed] {
         feed(
             &mut chat,
             &[&from_pusher(&Said::ActivityItems { items: vec![said] })],
         );
     }
     let whats: Vec<String> = chat.activity().into_iter().map(|row| row.what).collect();
-    assert_eq!(whats, [LANDING_FAILED.to_owned(), MENTIONED.to_owned()]);
+    assert_eq!(whats, [LANDED.to_owned(), MENTIONED.to_owned()]);
     assert_eq!(chat.activity_unread(), 2);
 
     // Opening Activity reads all of it, and tells the office, for every app of ours.
@@ -256,11 +252,6 @@ fn each_landing_state_is_worded_once_and_told_apart_on_the_phones_tab() {
     let states = [
         (Some(ActivityState::Landed), LANDED, ChangeKind::Landed),
         (
-            Some(ActivityState::Failed),
-            LANDING_FAILED,
-            ChangeKind::LandingFailed,
-        ),
-        (
             Some(ActivityState::Cancelled),
             LANDING_CANCELLED,
             ChangeKind::LandingFailed,
@@ -325,4 +316,27 @@ fn a_sessions_question_opens_its_desks_conversation() {
     assert_eq!(row.conversation, desk);
     assert_eq!(row.place, chat.title(&desk));
     assert_eq!(row.headline, asked(), "said to us alone");
+}
+
+/// A landing that failed is no row of Activity, though the office's server kept it for the
+/// week before the user dropped them (1 Dec 2026: "Drop them"): its session wakes for it.
+#[test]
+fn a_failed_landing_the_office_kept_is_no_row() {
+    let (mut chat, _) = marking_chat();
+    let mut landing = item("l:monorepo/12", push::ActivityKind::Landing, 2_000);
+    landing.conversation = "#agents".into();
+    landing.from = "zirc-ci".into();
+    landing.state = Some(ActivityState::Failed);
+    let mention = item("m1", push::ActivityKind::Mention, 1_000);
+    feed(
+        &mut chat,
+        &[
+            &from_pusher(&Said::ActivityItems {
+                items: vec![landing, mention],
+            }),
+            &from_pusher(&Said::ActivityDone { seen_ms: 0 }),
+        ],
+    );
+    let kinds: Vec<ActivityKind> = chat.activity().iter().map(|row| row.kind).collect();
+    assert_eq!(kinds, [ActivityKind::Mention]);
 }

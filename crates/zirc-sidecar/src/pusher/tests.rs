@@ -7,7 +7,7 @@ const SECOND: i64 = 1_000_000_000;
 
 /// The pushes [`pushes_after`] makes, for no one's Activity.
 fn pushes_only(path: &Path, store: &Path, waiting: &mut Waiting) -> Vec<Push> {
-    pushes_after(path, store, waiting, &BTreeSet::new(), |_| None)
+    pushes_after(path, store, waiting, &BTreeSet::new())
         .unwrap()
         .0
 }

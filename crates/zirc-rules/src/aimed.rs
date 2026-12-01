@@ -46,10 +46,9 @@ impl Aimed {
 }
 
 /// What `heard`, said by someone else, is in the Activity of `me` (their nick); `None` when
-/// it isn't aimed at them. `mine` says whether a machine (by its nick) is theirs, for a
-/// landing from it.
+/// it isn't aimed at them.
 #[must_use]
-pub fn aimed(me: &str, mine: impl Fn(&str) -> bool, heard: &Heard<'_>) -> Option<Aimed> {
+pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
     let name = heard.conversation;
     let direct = !zirc_proto::names::is_channel(name) || is_group(name);
     if heard.command == "TAGMSG" {
@@ -66,7 +65,7 @@ pub fn aimed(me: &str, mine: impl Fn(&str) -> bool, heard: &Heard<'_>) -> Option
         Body::Ctcp => return None,
         Body::Text(text) | Body::Action(text) | Body::Unreadable(text) => (None, text),
         Body::Zirc(message) => {
-            if let Some(aimed) = zirc_own(me, &mine, &message) {
+            if let Some(aimed) = zirc_own(me, &message) {
                 return aimed;
             }
             let (message, words) = kept(*message);
@@ -126,12 +125,12 @@ pub fn asks_in_words(words: &str) -> bool {
 
 /// What a zirc message of zirc's own kinds is in `me`'s Activity: `Some(None)` for one that's
 /// never in it (a wake's line, an outcome), `Some(Some(..))` for a question to them or a
-/// landing of theirs; `None` for a message read as words.
+/// landing whose line names them; `None` for a message read as words.
 #[expect(
     clippy::option_option,
     reason = "never in Activity, in it as this, or not of zirc's own kinds: three answers"
 )]
-fn zirc_own(me: &str, mine: impl Fn(&str) -> bool, message: &Message) -> Option<Option<Aimed>> {
+fn zirc_own(me: &str, message: &Message) -> Option<Option<Aimed>> {
     let event = &message.event;
     if zirc_proto::woke::is_woke(event) || zirc_proto::incident::Outcome::of(event).is_some() {
         return Some(None);
@@ -142,16 +141,12 @@ fn zirc_own(me: &str, mine: impl Fn(&str) -> bool, message: &Message) -> Option<
     let landing = landing(message)?;
     let words = event.human_text();
     let state = landing.state().map(ActivityState::of_landing);
-    let failed_here =
-        state == Some(ActivityState::Failed) && landing.machine.as_deref().is_some_and(&mine);
     let id = landing.landing?;
-    Some(
-        (failed_here || names_me(Some(message), &words, me)).then(|| Aimed {
-            id: Some(format!("l:{id}")),
-            state,
-            ..Aimed::of(ActivityKind::Landing)
-        }),
-    )
+    Some(names_me(Some(message), &words, me).then(|| Aimed {
+        id: Some(format!("l:{id}")),
+        state,
+        ..Aimed::of(ActivityKind::Landing)
+    }))
 }
 
 fn question(asked: Request) -> Aimed {
