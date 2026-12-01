@@ -1418,6 +1418,17 @@ fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
 }
 
 #[test]
+fn a_coworkers_wake_is_headed_by_its_name_never_its_nick() {
+    let scene = office();
+    // John's desk is held by henrik-mbp's cc-1 (standing()).
+    let ci = woke(serde_json::json!({"what": "build", "by": "ci", "build": "431"}));
+    let callout = scene.woke_callout(&ci, "henrik-mbp", "cc-1", "#api");
+    // Its name as the office shows it (the journeys, 1 Dec 2026: "woke john").
+    assert!(callout.label.contains("John"), "{}", callout.label);
+    assert!(!callout.label.contains("john"), "{}", callout.label);
+}
+
+#[test]
 fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     let mut scene = office();
     scene.hears(&[

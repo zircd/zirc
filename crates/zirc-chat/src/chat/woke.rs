@@ -240,10 +240,13 @@ impl Chat {
 
     /// The agent `session` on the machine `nick` as its wakes name it: a session that holds
     /// a role is called by it, as its row and header say, so a heading doesn't say it twice:
-    /// `oncall woke:` (the user's choice, 26 Nov 2026).
+    /// `John woke:` (the user's choice, 26 Nov 2026), the coworker by the name it's shown by,
+    /// never its nick (the journeys, 1 Dec 2026: "woke john").
     pub(super) fn woke_agent(&self, nick: &str, session: &str) -> String {
-        self.role_held(nick, session)
-            .unwrap_or_else(|| self.side_name(nick, Some(session)))
+        self.role_held(nick, session).map_or_else(
+            || self.side_name(nick, Some(session)),
+            |role| self.coworker_name(&role),
+        )
     }
 
     /// What a wake's line draws, said by the agent `session` on the machine `nick`, in the
