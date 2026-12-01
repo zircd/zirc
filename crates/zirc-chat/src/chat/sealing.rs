@@ -43,7 +43,8 @@ pub const SEALED_MESSAGES: &str = "Sealed messages";
 /// What the page says sealed parts are.
 pub const SEALED_EXPLAINED: &str = "A part of a message between || markers goes sealed with \
      your office's key: only devices holding it can read it, never the server. Get the \
-     key from a teammate in person or on a call, never in a message, and paste it here.";
+     key from someone in your office in person or on a call, never in a message, and paste \
+     it here.";
 
 /// The page's field for a key.
 pub const PASTE_KEY: &str = "Paste a key";
@@ -61,9 +62,9 @@ pub const NO_KEYS_HERE: &str =
 /// What marks the key that seals: the newest.
 pub const SEALS_WITH: &str = "seals";
 
-/// What a device says once it's handed the organisation's key, by a teammate's.
-pub const KEY_RECEIVED: &str = "Sealed parts open here now: a teammate's device handed this one \
-     the office's key";
+/// What a device says once it's handed the organisation's key, by another in the office.
+pub const KEY_RECEIVED: &str = "Sealed parts open here now: a device of someone in your \
+     office handed this one the office's key";
 
 /// How long a device waits before answering the same device's ask again.
 const ANSWER_AGAIN_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(1);
@@ -99,7 +100,7 @@ pub const SEALED_FAILED: &str = "couldn't be opened";
 
 /// Why a message with sealed parts isn't sent from a device without a key: never as text.
 pub const NO_KEY_TO_SEAL: &str = "not sent: this device has no key to seal || parts with. Add \
-     your office's key from a teammate, or run zirc team-key add";
+     your office's key from someone in your office, or run zirc team-key add";
 
 /// Why sealed parts aren't sent but in a new message or a reply.
 pub const SEALS_ONLY_SAYING: &str =

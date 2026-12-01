@@ -165,7 +165,7 @@ pub const NEW_TAG: &str = "NEW";
 /// What puts a question off, such as the offer to turn notifications on.
 pub const NOT_NOW: &str = "Not now";
 
-/// What asks a teammate in: getting started's invite card's button.
+/// What asks someone into the office: getting started's invite card's button.
 pub const INVITE: &str = "Invite";
 
 /// [`ACTIVITY`]'s empty line.
@@ -257,7 +257,7 @@ pub const EARLIER_REPLY: &str = "a reply to an earlier message";
 pub const EARLIER_MESSAGE: &str = "an earlier message";
 
 /// Under [`NO_DIRECTS`]: who else comes to be there.
-pub const NO_DIRECTS_HINT: &str = "Teammates and their sessions appear once you invite them.";
+pub const NO_DIRECTS_HINT: &str = "People and their sessions appear once you invite them.";
 
 /// Where a conversation shows while none is open (the user's choice, 17 Nov 2026). With
 /// nothing joined, [`super::NOTHING_JOINED`] instead.
@@ -689,7 +689,7 @@ pub struct Words {
     /// What the composer's reply line names for a message no longer kept: `an earlier
     /// message`.
     pub earlier_message: String,
-    /// Under `no_directs`: `Teammates and their agents appear once you invite them.`
+    /// Under `no_directs`: `People and their sessions appear once you invite them.`
     pub no_directs_hint: String,
     /// Where a conversation shows while none is open: `Pick a conversation`.
     pub pick_a_conversation: String,
