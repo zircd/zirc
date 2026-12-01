@@ -94,6 +94,7 @@ use crate::{profiles, say, signin, teams, trim, usage};
 use zirc_proto::colleagues::Colleagues;
 use zirc_proto::desired::Visibility;
 
+mod connected;
 pub mod content;
 
 // The sidecar flattens this beside the exporter's `Options`: each needs a group of its own.
@@ -168,6 +169,8 @@ struct Ergo {
     history: PathBuf,
     /// When each account last had a client connected (`usage`).
     seen: tokio::sync::Mutex<usage::Seen>,
+    /// Who's connected, as Ergo last said ([`sessions`]).
+    connected: connected::Connected,
     /// Who may read what, as the controller last said (`history`); until it says, each
     /// person only their own.
     visibility: tokio::sync::Mutex<Option<Visibility>>,
@@ -407,6 +410,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
         machines: crate::machines::Machines::beside(&history),
         invite_only: tokio::sync::Mutex::default(),
         seen: tokio::sync::Mutex::new(usage::Seen::beside(&history)),
+        connected: connected::Connected::default(),
         profiles: tokio::sync::Mutex::new(profiles::Profiles::beside(&history)),
         signin: Arc::new(signin::Signin::beside(
             &history,
@@ -1837,9 +1841,7 @@ async fn someones(ergo: &Ergo, name: &str) -> bool {
 /// then it's set again.
 async fn integration_account(ergo: &Ergo, nick: &str, reset: bool) -> Result<(), Box<Response>> {
     let request = json!({"accountName": nick, "passphrase": say::passphrase(&ergo.token, nick)});
-    let registered: Outcome = ergo
-        .api
-        .call("ns/saregister", request.clone())
+    let registered: Outcome = register(ergo, request.clone())
         .await
         .map_err(|e| Box::new(api_failed(e)))?;
     if registered.success {
@@ -1882,9 +1884,7 @@ async fn person_account(ergo: &Ergo, name: &str) -> Result<(), Box<Response>> {
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
         .map_err(|_| Box::new(ergo_failed("no random numbers")))?;
     let request = json!({"accountName": name, "passphrase": zirc_proto::hex(&bytes)});
-    let registered: Outcome = ergo
-        .api
-        .call("ns/saregister", request)
+    let registered: Outcome = register(ergo, request)
         .await
         .map_err(|e| Box::new(api_failed(e)))?;
     if !registered.success && registered.error_code.as_deref() != Some("ACCOUNT_EXISTS") {
@@ -1989,7 +1989,7 @@ async fn upsert(
         }
     }
     let request = json!({"accountName": name, "passphrase": body.passphrase});
-    let mut registered: Outcome = match ergo.api.call("ns/saregister", request.clone()).await {
+    let mut registered: Outcome = match register(&ergo, request.clone()).await {
         Ok(outcome) => outcome,
         Err(failure) => return api_failed(failure),
     };
@@ -2005,7 +2005,7 @@ async fn upsert(
                     return ergo_failed(failure);
                 }
                 info!(account = name, "erased what was left of it");
-                registered = match ergo.api.call("ns/saregister", request.clone()).await {
+                registered = match register(&ergo, request.clone()).await {
                     Ok(outcome) => outcome,
                     Err(failure) => return api_failed(failure),
                 };
@@ -2272,6 +2272,7 @@ async fn erase(State(ergo): State<Arc<Ergo>>, Path(name): Path<String>) -> Respo
 /// keys, its phones and the host it gave it.
 async fn erase_account(ergo: &Ergo, name: &str) -> Result<(), OperatorError> {
     ergo.operator.erase(name).await?;
+    ergo.connected.forget();
     ergo.signin.keys.lock().await.forget(name);
     if ergo.push_subscriber.is_some() {
         crate::pusher::forget_phones(&ergo.history, name).await;
@@ -2600,10 +2601,13 @@ async fn keep_profiles(ergo: Arc<Ergo>) {
             _ = every.tick() => look_for_profiles(&ergo).await,
             login = logins.recv() => match login {
                 Ok(account) => {
+                    ergo.connected.logged_in(std::time::Instant::now());
                     tokio::spawn(profile_on_login(ergo.clone(), account));
                 }
                 // Logins missed: the next look catches them.
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    ergo.connected.logged_in(std::time::Instant::now());
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             },
         }
@@ -2830,44 +2834,26 @@ async fn count_usage(State(ergo): State<Arc<Ergo>>) -> Response {
     }
 }
 
-/// Every account on the server but the recorder's ([`crate::recorder`], no one's member), by
-/// its lower-case name, with how many clients it has connected now (none if it's away, or only
-/// kept on by always-on).
+/// Every account on the server but zirc's own (the recorder's and the roles', no one's
+/// member), by its lower-case name, with how many clients it has connected (none if it's
+/// away, or only kept on by always-on): as Ergo says now, or said in the last few seconds
+/// ([`connected`]).
 ///
 /// # Errors
 ///
 /// When Ergo's API doesn't answer.
-async fn sessions(ergo: &Ergo) -> Result<Vec<(String, i64)>, reqwest::Error> {
-    #[derive(Deserialize)]
-    struct Whois {
-        #[serde(default)]
-        present: bool,
-        #[serde(default)]
-        account: Option<String>,
-        #[serde(default)]
-        session_count: Option<i64>,
-    }
-    let api = &ergo.api;
-    // A nick is its account's (force-nick-equals-account), so whois by name says who's on.
-    let lookups = registered(api)
-        .await?
-        .into_iter()
-        // zirc's own, always connected, are nobody: the recorder, and the roles'.
-        .filter(|name| !crate::nicks::is_zircs_own(&ergo.roles, name))
-        .map(|name| async move {
-            let whois: Option<Whois> = api.call("whois", json!({"nickname": name})).await.ok();
-            let sessions = whois
-                .filter(|w| {
-                    w.present
-                        && w.account
-                            .as_deref()
-                            .is_some_and(|a| a.eq_ignore_ascii_case(&name))
-                })
-                .and_then(|w| w.session_count)
-                .unwrap_or(0);
-            (name.to_lowercase(), sessions)
-        });
-    Ok(futures::future::join_all(lookups).await)
+async fn sessions(ergo: &Ergo) -> Result<connected::Sessions, reqwest::Error> {
+    ergo.connected
+        .sessions(&ergo.api, &ergo.roles, std::time::Instant::now)
+        .await
+}
+
+/// Registers the account `request` names (`ns/saregister`), which who's connected is then
+/// asked about anew ([`connected`]).
+async fn register(ergo: &Ergo, request: Value) -> reqwest::Result<Outcome> {
+    let outcome = ergo.api.call("ns/saregister", request).await;
+    ergo.connected.forget();
+    outcome
 }
 
 /// Every account Ergo has, by its name as registered: one call, where a whois is one an
