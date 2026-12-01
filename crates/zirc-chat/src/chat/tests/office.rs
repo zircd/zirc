@@ -1461,6 +1461,32 @@ fn offline_the_office_keeps_its_coworkers_as_last_seen() {
 }
 
 #[test]
+fn a_coworker_the_host_just_added_shows_though_the_server_has_answered() {
+    // The server has said who's there: John and Julien (standing()).
+    let mut scene = office();
+    let before: Vec<String> = scene
+        .office(utc())
+        .coworkers
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    // zirc.dev adds Ada; the server hasn't said her yet.
+    let mut host = standing().staff;
+    host.coworkers
+        .push(coworker("ada", "Ada", Some("fixer"), "char-03"));
+    scene.learn_host_staff(host);
+    let names: Vec<String> = scene
+        .office(utc())
+        .coworkers
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    // At once, by her name, never her nick (the states' pictures, 1 Dec 2026).
+    assert_eq!(names.len(), before.len() + 1);
+    assert!(names.contains(&"Ada".to_owned()), "{names:?}");
+}
+
+#[test]
 fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     let mut scene = office();
     scene.hears(&[

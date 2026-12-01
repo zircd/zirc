@@ -898,7 +898,25 @@ impl Chat {
     /// the server says, once it does, wins.
     pub fn learn_host_staff(&mut self, staff: Staff) {
         self.office.host_said = true;
-        if self.office.staff.is_some() || staff.coworkers.is_empty() {
+        if staff.coworkers.is_empty() {
+            return;
+        }
+        // The server has said already: a coworker the host has added since, which the server
+        // hasn't yet, joins its staff, so one just added shows at once by its name and face
+        // (the states' pictures, 1 Dec 2026: a bare nick until a reload).
+        if let Some(known) = self.office.staff.as_mut() {
+            for coworker in staff.coworkers {
+                let nick = fold(&coworker.name);
+                if known.coworker(&nick).is_some() {
+                    continue;
+                }
+                self.roles.insert(nick.clone());
+                self.role_looks.entry(nick).or_insert_with(|| Look {
+                    picture: coworker.picture.clone(),
+                    hue: coworker.hue,
+                });
+                known.coworkers.push(coworker);
+            }
             return;
         }
         for coworker in &staff.coworkers {
