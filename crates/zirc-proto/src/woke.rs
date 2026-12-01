@@ -403,6 +403,57 @@ impl Woke {
         }
     }
 
+    /// What kind of thing woke it, as its card's chip says in a coworker's own conversation
+    /// (the user's choice, 1 Dec 2026: the kind labelled, not only a coloured bar):
+    /// `QUESTION`, `NEWS`, `OVERLAP`, `LANDING`, `BUILD`.
+    #[must_use]
+    pub fn kind_label(&self) -> &'static str {
+        if matches!(self.by, By::Ci | By::Zirc)
+            && !matches!(self.what, What::Build | What::State | What::Landed)
+        {
+            return "NEWS";
+        }
+        match self.what {
+            What::Build | What::State => "BUILD",
+            What::Landed => "LANDING",
+            What::Overlap | What::Conflict | What::Intends | What::Committed | What::StackedOn => {
+                "OVERLAP"
+            }
+            What::Wrote | What::Mentioned | What::Replied | What::Asked => "QUESTION",
+            What::Answered
+            | What::Noted
+            | What::Reacted
+            | What::Decided
+            | What::Posted
+            | What::Reported
+            | What::Webhook
+            | What::Other => "NEWS",
+        }
+    }
+
+    /// What its card is about, by which its wakes about one thing fold into one card: a
+    /// build or a state by its branch, a landing by its branch, an overlap by the other
+    /// session, anything else by its own line or wake; `None` for one with neither, which is
+    /// a card of its own.
+    #[must_use]
+    pub fn thing(&self) -> Option<String> {
+        let branch = self.branch.as_deref().unwrap_or("");
+        match self.kind_label() {
+            "BUILD" => Some(format!("build:{branch}")),
+            "LANDING" => Some(format!("landed:{branch}")),
+            "OVERLAP" => Some(format!(
+                "overlap:{}/{}",
+                self.from.as_deref().unwrap_or(""),
+                self.session.as_deref().unwrap_or("")
+            )),
+            kind => self
+                .line
+                .as_deref()
+                .or(self.wake.as_deref())
+                .map(|own| format!("{kind}:{own}")),
+        }
+    }
+
     /// What its line starts with, set in bold: the agent that woke, `agent` as the reader
     /// knows it, and why when a role was why: `main-fix woke:`, `ops-watch woke as oncall:`
     /// (the user's choices, 25 Nov 2026: who, why, then what; 26 Nov 2026: a role without

@@ -10,6 +10,9 @@ use zirc_proto::incident::{self, Incident};
 
 use super::face::LineSpeaker;
 
+/// What a wake's card ends in once its coworker next spoke: `→ answered 15:40`.
+pub const ANSWERED: &str = "\u{2192} answered";
+
 /// What a [`super::RowShape::Incident`] row draws.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +41,9 @@ pub struct IncidentCard {
     pub hide: String,
     /// Whether its coworker hasn't said it's done, for a screen reader's label.
     pub open: bool,
+    /// What its link at the end opens, in a coworker's own conversation: the line that woke
+    /// it, or the build ([`super::WakeOpens`]). `None` for a report's, whose tool has it.
+    pub opens: Option<super::WakeOpens>,
 }
 
 /// The coworker's line on an incident.
@@ -72,7 +78,15 @@ impl IncidentCard {
         who: &str,
         clock: impl Fn(i64) -> String,
         speaker: Option<LineSpeaker>,
+        opens: Option<super::WakeOpens>,
     ) -> Self {
+        // A wake that's no report ends in when its coworker next spoke (the user's choice, 1
+        // Dec 2026: "→ answered 15:40"), until it says more about it.
+        let answered = incident.answered.map(|at| IncidentOutcome {
+            speaker: None,
+            text: format!("{ANSWERED} {}", clock(at)),
+            pill: None,
+        });
         Self {
             source: incident.head.source.clone(),
             tone: incident.head.tone.role().to_owned(),
@@ -80,11 +94,15 @@ impl IncidentCard {
             status: incident.status(who, &clock),
             detail: incident.head.detail.clone(),
             reference: incident.head.reference.clone(),
-            outcome: incident.outcome.as_ref().map(|(_, text)| IncidentOutcome {
-                speaker,
-                text: text.clone(),
-                pill: incident.pill(),
-            }),
+            outcome: incident
+                .outcome
+                .as_ref()
+                .map(|(_, text)| IncidentOutcome {
+                    speaker,
+                    text: text.clone(),
+                    pill: incident.pill(),
+                })
+                .or(answered),
             wakes: incident
                 .seen
                 .iter()
@@ -95,7 +113,8 @@ impl IncidentCard {
                 .collect(),
             show: incident.show(),
             hide: incident::HIDE.to_owned(),
-            open: !incident.done,
+            open: !incident.done && incident.answered.is_none(),
+            opens,
         }
     }
 

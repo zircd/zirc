@@ -81,6 +81,22 @@ impl Callout {
     }
 }
 
+/// What a wake's card opens, its source (the user's choice, 1 Dec 2026): the line that
+/// woke its coworker where it was said, or the build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct WakeOpens {
+    /// What its link says, at the card's end: `Open in #agents`, `Build 12,506`.
+    pub label: String,
+    /// The conversation it opens, `#agents`; `None` for a build.
+    pub conversation: Option<String>,
+    /// The line there to show, by its id on the server.
+    pub line: Option<String>,
+    /// The build it opens, by number: `12506`.
+    pub build: Option<String>,
+}
+
 pub(super) fn text(words: impl Into<String>) -> RichSpan {
     Span {
         text: words.into(),
@@ -264,6 +280,61 @@ impl Chat {
             footer: None,
             heads: false,
         }
+    }
+
+    /// What heads a wake's card in a coworker's own conversation, read in the conversation
+    /// called `here`: its kind in its chip ([`Woke::kind_label`]), the thing itself as its
+    /// title (the question's words, quoted, where the line that woke it is here to read; else
+    /// what happened), who and where under it, and what it opens.
+    pub(super) fn wake_head(
+        &self,
+        woke: &Woke,
+        here: &str,
+    ) -> (zirc_proto::incident::Head, Option<WakeOpens>) {
+        let named = if woke.in_its_chat(here) {
+            &Woke {
+                channel: None,
+                ..woke.clone()
+            }
+        } else {
+            woke
+        };
+        let words = zirc_proto::capitalised(&named.words(self.woke_who(woke).as_deref()));
+        let detail = self.woke_detail(woke);
+        let quoted = matches!(woke.kind_label(), "QUESTION") && detail.is_some();
+        let (title, detail) = match (detail, woke.excerpt.as_deref()) {
+            (Some(said), _) if quoted => (format!("\u{201c}{said}\u{201d}"), Some(words)),
+            // A webhook from a tool zirc doesn't know, by what it sent.
+            (_, Some(excerpt)) if woke.what == What::Webhook => (
+                format!("\u{201c}{excerpt}\u{201d}"),
+                Some(zirc_proto::inbound::WEBHOOK_FROM.to_owned()),
+            ),
+            (detail, _) => (words, detail),
+        };
+        let opens = match (&woke.build, &woke.channel, &woke.line) {
+            (Some(build), ..) => Some(WakeOpens {
+                label: format!("Build {build}"),
+                conversation: None,
+                line: None,
+                build: Some(build.clone()),
+            }),
+            (None, Some(channel), line) if !woke.in_its_chat(here) => Some(WakeOpens {
+                label: format!("Open in {channel}"),
+                conversation: Some(channel.clone()),
+                line: line.clone(),
+                build: None,
+            }),
+            _ => None,
+        };
+        let head = zirc_proto::incident::Head {
+            source: woke.kind_label().to_owned(),
+            tone: woke.tone(),
+            title: zirc_proto::clip(&title, zirc_proto::incident::TITLE_MAX),
+            detail: detail
+                .map(|detail| zirc_proto::clip(&detail, zirc_proto::incident::DETAIL_MAX)),
+            reference: None,
+        };
+        (head, opens)
     }
 
     /// A settled overlap's side as its line names it ([`Chat::side_name`]).

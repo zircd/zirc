@@ -976,6 +976,61 @@ mod tests {
         assert_eq!(said.pill, None);
     }
 
+    /// In a coworker's own conversation every wake is a card about its thing, its kind in its
+    /// chip and no `<Name> woke:`; a build's wakes fold into one until the coworker next
+    /// speaks, which its card ends in, and what it opens is the build (the user's choice, 1
+    /// Dec 2026).
+    #[test]
+    fn a_coworkers_wakes_are_cards_that_end_in_what_it_did() {
+        use zirc_proto::card::State;
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        cc1_takes_the_fixer(&mut chat, "08:00:00");
+        let failed = |build: &str| Woke {
+            build: Some(build.into()),
+            branch: Some("master".into()),
+            state: Some(State::Failed),
+            ..Woke::new(What::Build, By::Ci)
+        };
+        from_cc1(&mut chat, "#api", "15:52:00", failed("12498").event());
+        from_cc1(&mut chat, "#api", "16:05:00", failed("12503").event());
+        let said = zirc_proto::Event::Text {
+            body: "Same flake as this morning.".into(),
+        };
+        from_fixer(&mut chat, "me", "16:12:00", &said);
+        from_cc1(&mut chat, "#api", "17:00:00", failed("12510").event());
+        let lines = chat.lines("fixer", utc(), false);
+        assert!(lines.iter().all(|line| line.shape != RowShape::Woke));
+        let cards: Vec<_> = lines
+            .iter()
+            .filter_map(|line| line.incident.clone())
+            .collect();
+        assert_eq!(cards.len(), 2, "{lines:#?}");
+        assert_eq!(cards[0].source, "BUILD");
+        assert!(!cards[0].title.contains("woke"), "{}", cards[0].title);
+        assert_eq!(
+            cards[0].status.as_deref(),
+            Some(format!("woke fixer {}, last 16:05", zirc_proto::incident::times(2)).as_str())
+        );
+        let outcome = cards[0].outcome.clone().expect("answered");
+        assert_eq!(
+            outcome.text,
+            format!("{} 16:12", crate::chat::incident::ANSWERED)
+        );
+        assert_eq!(
+            cards[0].opens.as_ref().map(|opens| opens.label.as_str()),
+            Some("Build 12503")
+        );
+        // The same thing after it spoke is a card of its own, still waiting.
+        assert_eq!(cards[1].outcome, None);
+        assert!(
+            lines.iter().any(|line| line.text.contains("Same flake")),
+            "{lines:#?}"
+        );
+    }
+
     #[test]
     fn a_coworkers_header_says_it_is_at_work_while_its_session_is() {
         use crate::chat::HeaderLineKind;
@@ -1019,7 +1074,7 @@ mod tests {
         let lines = chat.lines("fixer", utc(), false);
         let wakes = lines
             .iter()
-            .filter(|line| line.shape == RowShape::Woke)
+            .filter(|line| line.shape == RowShape::Incident)
             .count();
         assert_eq!(wakes, 2);
         // Never "No messages yet" over lines: how many wakes, as the core words it.
@@ -1123,7 +1178,7 @@ mod tests {
     }
 
     #[test]
-    fn a_roles_wakes_show_in_our_conversation_with_it_saying_who_woke_as_it() {
+    fn a_roles_wakes_show_in_our_conversation_as_cards() {
         use zirc_proto::woke::Woke;
         let mut chat = with_fixer();
         // Our conversation with the fixer, as when we wrote it.
@@ -1157,18 +1212,23 @@ mod tests {
         let lines = chat.lines("fixer", utc(), false);
         let wakes: Vec<&crate::chat::lines::Line> = lines
             .iter()
-            .filter(|line| line.shape == RowShape::Woke)
+            .filter(|line| line.shape == RowShape::Incident)
             .collect();
         assert_eq!(wakes.len(), 1);
+        // Its kind, then the thing itself: no `henrik's cc-1 woke as fixer:` in the role's own
+        // conversation (the user's choice, 1 Dec 2026).
         assert_eq!(
             wakes[0].text,
-            "henrik's cc-1 woke as fixer: A webhook from an unknown tool, as it was sent: “backup job nightly-db finished with warnings”"
+            format!(
+                "NEWS: “backup job nightly-db finished with warnings”. {}",
+                zirc_proto::inbound::WEBHOOK_FROM
+            )
         );
         // Below what was said before it, and nothing unread for it.
         assert!(
             lines
                 .last()
-                .is_some_and(|line| line.shape == RowShape::Woke)
+                .is_some_and(|line| line.shape == RowShape::Incident)
         );
         let unread = chat.conversation("fixer").unwrap().unread;
         // The fixer's own line before it counts once; the wake adds nothing.
@@ -1231,7 +1291,7 @@ mod tests {
     fn wakes_in(chat: &Chat, name: &str) -> Vec<String> {
         chat.lines(name, utc(), false)
             .into_iter()
-            .filter(|line| line.shape == RowShape::Woke)
+            .filter(|line| matches!(line.shape, RowShape::Woke | RowShape::Incident))
             .map(|line| line.text)
             .collect()
     }
@@ -1246,7 +1306,9 @@ mod tests {
         };
         // Its holder is called by the role it holds, which isn't said twice (the user's
         // choices, 26 Nov 2026).
-        assert_eq!(said, "fixer woke: you wrote to it");
+        // Its kind, then what happened: no `fixer woke:` in its own conversation (the user's
+        // choice, 1 Dec 2026).
+        assert_eq!(said, "QUESTION: You wrote to it");
         assert_eq!(chat.conversation("fixer").unwrap().unread, 0);
     }
 

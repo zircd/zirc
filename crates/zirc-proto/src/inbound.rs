@@ -477,10 +477,13 @@ pub struct Heard {
     pub tools: Vec<HeardTool>,
 }
 
+/// What a post from a tool zirc doesn't know is: `A webhook from an unknown tool`.
+pub const WEBHOOK_FROM: &str = "A webhook from an unknown tool";
+
 /// What a wake says of a post from a tool zirc doesn't know, which began `excerpt`.
 #[must_use]
 pub fn webhook_words(excerpt: &str) -> String {
-    format!("A webhook from an unknown tool, as it was sent: “{excerpt}”")
+    format!("{WEBHOOK_FROM}, as it was sent: “{excerpt}”")
 }
 
 /// What a role's card in the agents' room heads a tool's report with: `Sentry · woke

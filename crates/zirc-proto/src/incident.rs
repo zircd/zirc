@@ -278,6 +278,14 @@ pub struct Incident {
     pub done: bool,
     /// The coworker's latest word on it, and when.
     pub outcome: Option<(i64, String)>,
+    /// When its coworker next spoke after it, for a wake that's no report: a question it
+    /// answered, a build it saw (the user's choice, 1 Dec 2026: "→ answered 15:40"). Its
+    /// next wake about the same thing is a card of its own.
+    pub answered: Option<i64>,
+    /// Whether its coworker's next words answer it ([`Incidents::spoke`]): a wake its
+    /// reader keys ([`Incidents::woke_as`]), never a report's, which its coworker answers
+    /// `--about`.
+    pub answers: bool,
 }
 
 impl Incident {
@@ -341,24 +349,60 @@ impl Incidents {
     /// it went to one: its line is then the card's.
     pub fn woke(&mut self, at_ms: i64, woke: &Woke, words: &str) -> Option<String> {
         let key = key(woke)?;
+        let head = head(woke)?;
+        Some(self.woke_as(at_ms, key, head, words, false))
+    }
+
+    /// Takes in a wake said at `at_ms` in `words`, about what `key` names and headed by
+    /// `head` should it open a card: as [`Incidents::woke`] does, for a wake its reader keys
+    /// itself, such as a question in a coworker's own conversation, which its coworker's next
+    /// words answer when `answers`. The key it went to.
+    pub fn woke_as(
+        &mut self,
+        at_ms: i64,
+        key: String,
+        head: Head,
+        words: &str,
+        answers: bool,
+    ) -> String {
         let seen = Seen {
             at_ms,
             words: words.to_owned(),
         };
-        if let Some(incident) = self.get_mut(&key).filter(|incident| !incident.done) {
+        if let Some(incident) = self
+            .get_mut(&key)
+            .filter(|incident| !incident.done && incident.answered.is_none())
+        {
             incident.seen.push(seen);
         } else {
-            // One its coworker was done with, come again, is an incident of its own.
-            let head = head(woke)?;
+            // One its coworker was done with, or answered, come again, is one of its own.
             self.all.push(Incident {
                 key: key.clone(),
                 head,
                 seen: vec![seen],
                 done: false,
                 outcome: None,
+                answered: None,
+                answers,
             });
         }
-        Some(key)
+        key
+    }
+
+    /// Its coworker spoke at `at_ms`: every card still waiting on it, its wakes before then,
+    /// is answered then.
+    pub fn spoke(&mut self, at_ms: i64) {
+        for incident in &mut self.all {
+            let before = incident.seen.last().is_some_and(|seen| seen.at_ms <= at_ms);
+            if incident.answers
+                && before
+                && !incident.done
+                && incident.outcome.is_none()
+                && incident.answered.is_none()
+            {
+                incident.answered = Some(at_ms);
+            }
+        }
     }
 
     /// Takes in `outcome`, the line `text` said at `at_ms`: the latest incident it's about
@@ -448,6 +492,32 @@ mod tests {
         assert_eq!(fine.words(), stands(crate::state::Level::Ok));
         // Nobody reports one: no job's form, and no `zirc report`, offers it.
         assert!(!Subject::ALL.contains(&Subject::State));
+    }
+
+    /// A wake its reader keys folds into the card about the same thing until its coworker
+    /// next speaks; after that, the same thing again is a card of its own (the user's choice,
+    /// 1 Dec 2026).
+    #[test]
+    fn a_keyed_wake_folds_until_its_coworker_speaks() {
+        let head = || Head {
+            source: "BUILD".into(),
+            tone: Tone::Failed,
+            title: "master fails".into(),
+            detail: None,
+            reference: None,
+        };
+        let mut incidents = Incidents::default();
+        incidents.woke_as(1, "build:master".into(), head(), "one", true);
+        incidents.woke_as(2, "build:master".into(), head(), "two", true);
+        assert_eq!(incidents.all.len(), 1);
+        incidents.spoke(3);
+        assert_eq!(incidents.all[0].answered, Some(3));
+        incidents.woke_as(4, "build:master".into(), head(), "three", true);
+        assert_eq!(incidents.all.len(), 2);
+        // A report's card waits for its coworker's word about it.
+        incidents.woke_as(5, "item".into(), head(), "four", false);
+        incidents.spoke(6);
+        assert_eq!(incidents.all[2].answered, None);
     }
 
     #[test]

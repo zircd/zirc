@@ -291,7 +291,7 @@ pub use waiting::{
     WAITING_FOR_YOU, WITHDRAWN, WaitingAction, WaitingButton, WaitingCard, WaitingDoes,
     WaitingItem, WaitingKind,
 };
-pub use woke::{Callout, EXCERPT as WOKE_EXCERPT, outcome_of, settled_of, woke_of};
+pub use woke::{Callout, EXCERPT as WOKE_EXCERPT, WakeOpens, outcome_of, settled_of, woke_of};
 pub use words::labels;
 pub use words::{
     ACTIVITY, ACTIVITY_HINT, ADD_REACTION, ADVANCED, ASKING_ZIRC_DEV, ATTACH, BACK,

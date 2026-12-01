@@ -16,7 +16,7 @@ use super::flat::{RichBlock, RichSpan, is_plain};
 use super::incident::IncidentCard;
 use super::rich::{Block, Span, SpanKind};
 use super::view::{Item, Landing, Parts};
-use super::woke::{Callout, settled_of, woke_of};
+use super::woke::{Callout, outcome_of, settled_of, woke_of};
 use super::{Chat, Icon, Presence, Standing, activity_conversation, file, first_link, link_blocks};
 
 /// The largest an image or a video's poster is drawn, in points: wider ones are fitted.
@@ -1241,6 +1241,52 @@ impl<'a> Layout<'a> {
         line
     }
 
+    /// Whether this is a coworker's own conversation, where every wake is a card about its
+    /// thing (the user's choice, 1 Dec 2026), which the coworker's next words answer.
+    fn owns_its_wakes(&self) -> bool {
+        self.conversation.kind == super::Kind::Query && self.chat.is_role(&self.conversation.name)
+    }
+
+    /// When the coworker this conversation is with spoke in it, oldest first: none in any
+    /// other conversation.
+    fn coworker_spoke(&self) -> Vec<i64> {
+        let here = &self.conversation.name;
+        if !self.owns_its_wakes() {
+            return Vec::new();
+        }
+        self.conversation
+            .entries
+            .iter()
+            .filter(|entry| {
+                fold(&entry.from) == fold(here)
+                    && entry.is_said()
+                    && woke_of(entry).is_none()
+                    && outcome_of(entry).is_none()
+            })
+            .map(|entry| entry.time.timestamp_millis())
+            .collect()
+    }
+
+    /// Takes `wake`, no report's, into `incidents` as a card about its thing, read in the
+    /// conversation called `here`, keeping what the card it went to opens in `opens_of`, by
+    /// its place. The card's key.
+    fn wake_card(
+        &self,
+        incidents: &mut zirc_proto::incident::Incidents,
+        wake: &Woken,
+        here: &str,
+        opens_of: &mut HashMap<usize, Option<super::WakeOpens>>,
+    ) -> String {
+        let (head, open) = self.chat.wake_head(&wake.woke, here);
+        let thing = wake.woke.thing().unwrap_or_else(|| wake.key.clone());
+        let key = incidents.woke_as(wake.time_ms, thing, head, &wake.words, true);
+        // The card it went to is the latest about its thing.
+        if let Some(at) = incidents.all.iter().rposition(|each| each.key == key) {
+            opens_of.insert(at, open);
+        }
+        key
+    }
+
     /// Folds each incident's wakes into one card, where its first wake was
     /// ([`zirc_proto::incident`]): its other wakes' lines go, and so does each line its
     /// coworker said about it, whose latest the card shows. A coworker's line about no
@@ -1250,9 +1296,14 @@ impl<'a> Layout<'a> {
             return;
         }
         let mut incidents = zirc_proto::incident::Incidents::default();
-        // Each line's incident, and the first line of each, by key.
+        // Each line's incident, and the first line of each, by key, with what its card opens.
         let mut of_line: HashMap<String, String> = HashMap::new();
         let mut first: Vec<(String, String, Woken)> = Vec::new();
+        // What each card opens: its latest wake's source.
+        let mut opens_of: HashMap<usize, Option<super::WakeOpens>> = HashMap::new();
+        let here = self.conversation.name.as_str();
+        let own = self.owns_its_wakes();
+        let mut spoke = self.coworker_spoke().into_iter().peekable();
         let mut spoken: HashMap<String, Option<LineSpeaker>> = HashMap::new();
         let wakes = std::mem::take(&mut self.wakes);
         let outcomes = std::mem::take(&mut self.outcomes);
@@ -1265,9 +1316,23 @@ impl<'a> Layout<'a> {
                 (None, Some(_)) => false,
                 (None, None) => break,
             };
+            let next_ms = match (wakes_left.peek(), outcomes_left.peek()) {
+                (Some(wake), Some(outcome)) => wake.time_ms.min(outcome.1),
+                (Some(wake), None) => wake.time_ms,
+                (None, Some(outcome)) => outcome.1,
+                (None, None) => i64::MAX,
+            };
+            while let Some(at) = spoke.next_if(|at| *at < next_ms) {
+                incidents.spoke(at);
+            }
             if wake_next {
                 let wake = wakes_left.next().expect("peeked");
-                let Some(key) = incidents.woke(wake.time_ms, &wake.woke, &wake.words) else {
+                let key = incidents
+                    .woke(wake.time_ms, &wake.woke, &wake.words)
+                    .or_else(|| {
+                        own.then(|| self.wake_card(&mut incidents, wake, here, &mut opens_of))
+                    });
+                let Some(key) = key else {
                     continue;
                 };
                 // A new incident's first wake, or one that closed and came again.
@@ -1288,6 +1353,9 @@ impl<'a> Layout<'a> {
                 }
             }
         }
+        for at in spoke {
+            incidents.spoke(at);
+        }
         if first.is_empty() {
             return;
         }
@@ -1299,15 +1367,16 @@ impl<'a> Layout<'a> {
         let firsts: HashMap<&str, usize> = first
             .iter()
             .enumerate()
-            .map(|(at, (_, line, _))| (line.as_str(), at))
+            .map(|(at, (_, line, ..))| (line.as_str(), at))
             .collect();
         lines.retain_mut(|line| {
             if let Some(&at) = firsts.get(line.key.as_str()) {
                 let (_, _, woken) = &first[at];
+                let opens = opens_of.get(&at).cloned().flatten();
                 let incident = &incidents.all[at];
                 let who = self.chat.woke_agent(&woken.nick, &woken.session);
                 let speaker = spoken.get(&incident.key).cloned().flatten();
-                let card = IncidentCard::of(incident, &who, clock, speaker);
+                let card = IncidentCard::of(incident, &who, clock, speaker, opens);
                 line.text = card.said();
                 line.callout = None;
                 line.shape = RowShape::Incident;
