@@ -1215,17 +1215,23 @@ pub struct SidebarSpace {
     pub row: u16,
     /// Above and below a row's words, every row alike.
     pub pad: u16,
+    /// How wide the sidebar is until the person drags it (the web's frame, oss/web's office-frame.css and resizer.tsx).
+    pub width: u16,
+    /// How far the pane beside it sits in from the window's edges, on the sidebar's ground.
+    pub inset: u16,
 }
 
 impl SidebarSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 4] {
+    pub fn all(&self) -> [(&'static str, u16); 6] {
         [
             ("section", self.section),
             ("head", self.head),
             ("row", self.row),
             ("pad", self.pad),
+            ("width", self.width),
+            ("inset", self.inset),
         ]
     }
 }
