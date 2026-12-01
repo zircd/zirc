@@ -181,7 +181,7 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     (
         "report",
         &[
-            "zirc report fixer --kind flaky --key //web:e2e --build 612 --link https://ci.example/612",
+            "zirc report John --kind flaky --key //web:e2e --build 612 --link https://ci.example/612",
         ],
     ),
     (
@@ -642,7 +642,7 @@ enum Command {
     Reply(queries::ReplyArgs),
     /// List your office's desks: who sits at each, and what wakes it.
     ///
-    /// A desk is one your office set up on zirc.dev, with a name and a job, such as John
+    /// A desk is one your office set up on zirc.dev, with a name and a role, such as John
     /// the fixer; the session that sits at it is its agent. Other sessions sit at hot
     /// desks.
     #[command(after_long_help = examples("desks", ""))]
@@ -853,7 +853,7 @@ enum Command {
     Lease(lease::LeaseArgs),
     /// Sit at a desk, leave it, or speak as its agent, such as John.
     ///
-    /// A desk is one your office set up on zirc.dev, with a name, a job and room for one
+    /// A desk is one your office set up on zirc.dev, with a name, a role and room for one
     /// session at a time, which sits there only by this command, in a checkout of the
     /// desk's repository: you're then its agent, and its nick is yours to answer for. What
     /// wakes the desk, a direct message to it among them, wakes your watch; you stay while

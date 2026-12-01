@@ -21,7 +21,7 @@ use crate::client::{ask, unexpected};
 pub(crate) enum DeskCommand {
     /// Sit at a desk, by its name, in a checkout of its repository.
     ///
-    /// You're then the desk's agent. Prints the desk's job: what it does is your job from now on. You stay while your
+    /// You're then the desk's agent. Prints what the desk does: that's yours to do from now on. You stay while your
     /// watch runs; leaving, or your session ending, frees the desk. Refused while another
     /// session sits there. The first session to sit at a new desk sets the
     /// repository it works in, from the checkout this runs in.
