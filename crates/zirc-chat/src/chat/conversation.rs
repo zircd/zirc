@@ -473,6 +473,15 @@ impl Conversation {
     /// work is whole.
     #[must_use]
     pub fn shows(&self, entry: &Entry) -> bool {
+        // A coworker's desk taken or left goes unsaid in its own conversation, whose header
+        // and profile say where the desk stands (the user's choice, 1 Dec 2026: "header
+        // only"); a room still says it.
+        if self.kind == Kind::Query
+            && fold(&entry.from) == fold(&self.name)
+            && super::coworkers::seat_change_of(entry).is_some()
+        {
+            return false;
+        }
         let level = if self.kind == Kind::Channel
             && (entry.is_commit_or_push() || entry.is_woke() && !entry.is_woke_in(&self.name))
         {

@@ -676,14 +676,6 @@ impl SeatChange {
         }
     }
 
-    /// Its line in its session's owner's own conversation with the coworker: `your main-fix
-    /// sat at the desk`, `your main-fix left the desk`.
-    #[must_use]
-    pub fn words_yours(&self) -> String {
-        let did = if self.took { "sat at" } else { "left" };
-        format!("your {} {did} the desk", self.holder.session.who())
-    }
-
     /// Its event.
     ///
     /// # Panics
@@ -865,7 +857,6 @@ mod tests {
             change.words_with(Some("Henrik's")),
             "main-fix (Henrik's) sat at fixer's desk in monorepo"
         );
-        assert_eq!(change.words_yours(), "your main-fix sat at the desk");
         assert_eq!(SeatChange::of(&change.event()), Some(change));
     }
 

@@ -189,14 +189,14 @@ impl Chat {
         Some(format!("{stands} · {}", desk::PRIVATE_AFTER))
     }
 
-    /// A seat taken or left as the conversation called `name` says it, the coworker by the
+    /// A seat taken or left as a conversation says it, the coworker by the
     /// name it's shown by and an untitled session by its tool, never an id or a nick (the
-    /// design review, 1 Dec 2026): of one of our sessions, in our own conversation with the
-    /// coworker, `your main-fix sat at the desk`, and in a room, `your Claude Code sat at
-    /// John's desk in monorepo`; of anyone else's, whose the session is, `main-fix (Henrik's)
+    /// design review, 1 Dec 2026): of one of our sessions, `your Claude Code sat at John's
+    /// desk in monorepo` (our own conversation with the coworker says none:
+    /// [`super::Conversation::shows`]); of anyone else's, whose the session is, `main-fix (Henrik's)
     /// sat at John's desk in monorepo`, or untitled, `Henrik's Claude Code sat at John's desk`.
     #[must_use]
-    pub fn seat_words(&self, change: &SeatChange, name: &str) -> String {
+    pub fn seat_words(&self, change: &SeatChange) -> String {
         let owner = self.whose(&change.holder.machine).map(|(owner, _)| owner);
         let ours = owner
             .as_deref()
@@ -217,11 +217,7 @@ impl Chat {
             if untitled {
                 said.holder.session.name = Some(zirc_proto::tool_said(tool.as_deref()));
             }
-            return if self.is_role(name) {
-                said.words_yours()
-            } else {
-                said.words_ours()
-            };
+            return said.words_ours();
         }
         let owner = owner.map(|owner| self.owner_name(&owner));
         match owner {
@@ -433,7 +429,7 @@ mod tests {
         // Henrik's machine, by its host, so whose the session is is known.
         let host = zirc_proto::names::machine_host("henrik");
         feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
-        let said = chat.seat_words(&untitled, "#api");
+        let said = chat.seat_words(&untitled);
         assert!(!said.contains("cc-1"), "{said}");
         assert!(said.ends_with("sat at fixer's desk in monorepo"), "{said}");
         assert!(
@@ -460,7 +456,7 @@ mod tests {
             took: true,
         };
         for label in ["fixer", "Fixer"] {
-            let said = chat.seat_words(&labelled(label), "#api");
+            let said = chat.seat_words(&labelled(label));
             assert_eq!(said.matches("fixer").count(), 1, "{said}");
             assert!(said.ends_with("sat at fixer's desk in monorepo"), "{said}");
             assert!(
@@ -470,7 +466,7 @@ mod tests {
         }
         // Any other label is the session's own name.
         assert!(
-            chat.seat_words(&labelled("main-fix"), "#api")
+            chat.seat_words(&labelled("main-fix"))
                 .starts_with("main-fix")
         );
     }
@@ -491,19 +487,15 @@ mod tests {
             took: true,
         };
         assert_eq!(
-            chat.seat_words(&change, "#api"),
+            chat.seat_words(&change),
             "your main-fix sat at fixer's desk in monorepo"
-        );
-        assert_eq!(
-            chat.seat_words(&change, "fixer"),
-            "your main-fix sat at the desk"
         );
         // Anyone else's, by whose it is.
         let theirs = SeatChange {
             holder: holder(),
             ..change
         };
-        assert!(chat.seat_words(&theirs, "#api").starts_with("main-fix"));
+        assert!(chat.seat_words(&theirs).starts_with("main-fix"));
     }
 
     #[test]
@@ -1267,6 +1259,35 @@ mod tests {
                 .iter()
                 .any(|said| said.contains("named it")),
         );
+    }
+
+    /// A coworker's own conversation says nothing of its desk taken or left, nor does its
+    /// row: its header says where the desk stands (the user's choice, 1 Dec 2026); a room
+    /// still says it.
+    #[test]
+    fn a_coworkers_own_conversation_leaves_its_desk_to_the_header() {
+        let mut chat = with_fixer();
+        let said = zirc_proto::Event::Text {
+            body: "Back on build 11,482.".into(),
+        };
+        from_fixer(&mut chat, "me", "08:00:00", &said);
+        let took = SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: holder(),
+            took: true,
+        };
+        from_fixer(&mut chat, "me", "08:23:00", &took.event());
+        from_fixer(&mut chat, "#api", "08:23:00", &took.event());
+        let lines = chat.lines("fixer", utc(), false);
+        assert!(
+            lines.iter().all(|line| !line.text.contains("sat at")),
+            "{lines:#?}"
+        );
+        let preview = chat.preview("fixer").expect("its words");
+        assert!(preview.text.contains("Back on build"), "{preview:?}");
+        let room = chat.lines("#api", utc(), false);
+        assert!(room.iter().any(|line| line.text.contains("sat at")));
     }
 
     /// A coworker's desk left and taken and what it then says are one run (the user's choice,

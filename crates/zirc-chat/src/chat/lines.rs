@@ -1178,7 +1178,7 @@ impl<'a> Layout<'a> {
         let Some(change) = super::coworkers::seat_change_of(entry) else {
             return text;
         };
-        let words = self.chat.seat_words(&change, &self.conversation.name);
+        let words = self.chat.seat_words(&change);
         if !parts.details.is_empty() {
             parts.details.clone_from(&words);
         }
