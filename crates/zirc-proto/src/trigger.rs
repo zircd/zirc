@@ -419,7 +419,10 @@ impl Trigger {
             .or_else(|| every.strip_prefix("an "))
             .unwrap_or(&every);
         let mut words = template
-            .replace("{state}", self.state.as_deref().unwrap_or_default())
+            .replace(
+                "{state}",
+                crate::ci::state_shown(self.state.as_deref().unwrap_or_default()),
+            )
             .replace("{level}", self.level.map_or("", Level::word))
             .replace("{said}", self.said.as_deref().unwrap_or_default())
             .replace("{reaction}", self.reaction.as_deref().unwrap_or_default())
@@ -594,7 +597,7 @@ mod tests {
         let words = |json| trigger(json).words();
         assert_eq!(
             words(serde_json::json!({"state": "master", "level": "broken"})),
-            "master is broken"
+            "default branch is broken"
         );
         assert_eq!(
             words(serde_json::json!({"every": "1d", "at": "09:00"})),

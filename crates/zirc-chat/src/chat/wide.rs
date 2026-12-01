@@ -12,6 +12,7 @@
 
 use serde::Serialize;
 use ts_rs::TS;
+use zirc_proto::ci::state_shown;
 
 use zirc_proto::standing::{ALL_FINE, NEEDS_A_LOOK, SERVER};
 use zirc_proto::state::{self, Level, State};
@@ -226,9 +227,9 @@ impl Chat {
         let mut wrong: Vec<(Level, String)> = Vec::new();
         for said in &newest {
             match said.level {
-                _ if said.ended(&now) => fine.push(said.name.clone()),
-                Level::Ok => fine.push(said.name.clone()),
-                level => wrong.push((level, said.name.clone())),
+                _ if said.ended(&now) => fine.push(state_shown(&said.name).to_owned()),
+                Level::Ok => fine.push(state_shown(&said.name).to_owned()),
+                level => wrong.push((level, state_shown(&said.name).to_owned())),
             }
         }
         if self.is_connected() {
@@ -326,7 +327,7 @@ impl Chat {
                     _ => text.to_owned(),
                 };
                 HealthRow {
-                    label: said.name.clone(),
+                    label: state_shown(&said.name).to_owned(),
                     text,
                     tone,
                     opens: ops.clone(),

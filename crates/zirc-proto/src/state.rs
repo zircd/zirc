@@ -172,7 +172,12 @@ impl State {
     /// 1008; cc-2b76ff is on it`, or `#monorepo master is ok`.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut said = format!("{} {} is {}", self.repo, self.name, self.level.word());
+        let mut said = format!(
+            "{} {} is {}",
+            self.repo,
+            crate::ci::state_shown(&self.name),
+            self.level.word()
+        );
         if let Some(why) = &self.why {
             said = format!("{said}: {why}");
         }
@@ -208,7 +213,7 @@ mod tests {
         assert!(crate::check_kind(KIND).is_none());
         assert_eq!(
             event.human_text(),
-            "#monorepo master is broken: //web:e2e fails since build 1008; cc-2b76ff is on it"
+            "#monorepo default branch is broken: //web:e2e fails since build 1008; cc-2b76ff is on it"
         );
         assert_eq!(State::of(&event), Some(state.clone()));
         let fine = State {
@@ -217,7 +222,7 @@ mod tests {
             owner: None,
             ..state
         };
-        assert_eq!(fine.text(), "#monorepo master is ok");
+        assert_eq!(fine.text(), "#monorepo default branch is ok");
         let held = State {
             name: HOLD.into(),
             level: Level::Broken,

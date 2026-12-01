@@ -548,7 +548,10 @@ mod tests {
         let role = fixer();
         assert_eq!(role.seats, 1);
         assert_eq!(role.check(), Ok(()));
-        assert_eq!(role.wakes_on(), ["master is broken", "a direct message"]);
+        assert_eq!(
+            role.wakes_on(),
+            ["default branch is broken", "a direct message"]
+        );
         let listing = Listing {
             roles: vec![role.clone(), role],
             addresses: vec![],
@@ -668,7 +671,7 @@ mod tests {
                 "last": {"machine": "mattias-mbp", "since": 1, "session": "cc-1",
                          "title": "Fix master"},
                 "waiting": 2,
-                "wakes_on": ["master is broken", "a direct message"],
+                "wakes_on": ["default branch is broken", "a direct message"],
                 "woke_today": 3,
                 "picture": "fixer",
                 "hue": 210,
@@ -737,7 +740,10 @@ mod tests {
                 crate::job_report::Subject::Flaky
             ]
         );
-        assert_eq!(fixer.wakes_on(), ["master is broken", WAKES_ON_MESSAGE]);
+        assert_eq!(
+            fixer.wakes_on(),
+            ["default branch is broken", WAKES_ON_MESSAGE]
+        );
         assert_eq!(
             standing.listing.addresses[0]
                 .signing
@@ -748,7 +754,7 @@ mod tests {
         // What it wakes on is the server's words, which name what this reader can't.
         assert_eq!(
             seat.unwrap().wakes_on,
-            ["master is broken", "a direct message"]
+            ["default branch is broken", "a direct message"]
         );
         assert_eq!(
             seat.unwrap().holder.as_ref().unwrap().session.session,

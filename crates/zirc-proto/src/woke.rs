@@ -454,7 +454,12 @@ impl Woke {
         match self.what {
             What::Build => self.build_words(),
             What::State => {
-                let name = branch.unwrap_or("the default branch");
+                // The default branch's key as people read it (crate::ci::state_shown), in a
+                // sentence: `the default branch is broken`, as when no branch is known.
+                let name = match branch.map(crate::ci::state_shown) {
+                    None | Some(crate::ci::DEFAULT_BRANCH_SHOWN) => "the default branch",
+                    Some(name) => name,
+                };
                 match self.level {
                     Some(Level::Broken) => format!("{name} is broken"),
                     Some(Level::Ok) => format!("{name} is fine again"),
@@ -845,7 +850,7 @@ mod tests {
             branch: Some("master".into()),
             ..Woke::new(What::State, By::Ci)
         };
-        assert_eq!(broken.words(None), "master is broken");
+        assert_eq!(broken.words(None), "the default branch is broken");
         assert_eq!(broken.tone(), Tone::Failed);
     }
 

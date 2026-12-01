@@ -60,12 +60,12 @@ fn the_health_chip_names_what_it_checked_or_what_needs_a_look() {
     scene.hears(&[&state_said("master", Level::Broken)]);
     let health = scene.office_health(&scene.office(utc()));
     assert_eq!(health.tone, HealthTone::Broken);
-    assert_eq!(health.line, "Needs a look · master");
+    assert_eq!(health.line, "Needs a look · default branch");
     assert_eq!(health.short, health.line);
     scene.hears(&[&state_said("master", Level::Ok)]);
     let health = scene.office_health(&scene.office(utc()));
     assert_eq!(health.tone, HealthTone::Fine);
-    assert_eq!(health.line, "All fine · master, server");
+    assert_eq!(health.line, "All fine · default branch, server");
     assert_eq!(health.short, "All fine");
 }
 

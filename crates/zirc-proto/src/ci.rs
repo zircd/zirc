@@ -129,6 +129,7 @@ pub fn typescript() -> Vec<String> {
         format!("const CI_SECRET_NAME = {SECRET_NAME:?};"),
         format!("const CI_STEP_NAME = {STEP_NAME:?};"),
         format!("const CI_DEFAULT_BRANCH_STATE = {DEFAULT_BRANCH_STATE:?};"),
+        format!("const CI_DEFAULT_BRANCH_SHOWN = {DEFAULT_BRANCH_SHOWN:?};"),
         format!("const CI_STEP_VERSION = {STEP_VERSION};"),
         format!("const CI_STEP_OUTDATED = {:?};", step_outdated()),
         format!("const CI_STATE_CHANNEL = {:?};", crate::state::CHANNEL),
@@ -186,6 +187,23 @@ pub const CONNECT_BRANCH: &str = "zirc-ci-connect";
 /// says it for a repository whose CI has [`actions_step`] ([`Data::default_branch`]), so a Fixer's
 /// trigger names one state in every office.
 pub const DEFAULT_BRANCH_STATE: &str = "master";
+
+/// What people read for [`DEFAULT_BRANCH_STATE`], which is the key every repository's
+/// default branch stands at, never its name: `default branch` (the design review, 1 Dec
+/// 2026: a chip said `master broken` of a repository on main).
+pub const DEFAULT_BRANCH_SHOWN: &str = "default branch";
+
+/// A state's name as people read it, `name` as its key says it: the default branch's as
+/// [`DEFAULT_BRANCH_SHOWN`], any other as it is. Every chip, line and row naming a state
+/// reads this.
+#[must_use]
+pub fn state_shown(name: &str) -> &str {
+    if name == DEFAULT_BRANCH_STATE {
+        DEFAULT_BRANCH_SHOWN
+    } else {
+        name
+    }
+}
 
 /// What the step does for the default branch, once [`CONNECT_COMMAND`]'s pull request is
 /// merged, `branch` being the repository's default branch: said where CI is connected.
