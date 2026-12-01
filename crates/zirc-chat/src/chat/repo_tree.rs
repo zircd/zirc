@@ -11,6 +11,10 @@
 //! a branch holds and what it's stacked on, and intents and `taking:` say what's only planned.
 //! Every word, and where each row and line sits, is said here: an app draws it and decides
 //! nothing. Several repositories heard in one room share the one tree for now.
+//!
+//! The trunk shows its newest commits and those a branch forks from, the rest folded, so the
+//! page is of what's in flight and a branch's line is short. A branch built on a commit older
+//! than any heard to land has nothing to fork from: it's listed under the tree, apart.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -22,6 +26,12 @@ use zirc_proto::{Event, card::State, ci};
 use super::forge::{branch_link, commit_link};
 use super::{Chat, EntryKind, Face, Line, agent_channel, ago_short, fold};
 
+/// What the tree is called, atop its page and wherever a menu lists it (the user's word, 1 Dec
+/// 2026: "In-flight work").
+pub const TITLE: &str = "In-flight work";
+/// What heads the branches built on a commit older than any the tree has heard land: listed
+/// under the tree, where it has no commit to fork them from.
+pub const FAR_BEHIND: &str = "Far behind";
 /// With nothing landed and no branch heard, what the page says in the tree's place.
 pub const NOTHING_HEARD: &str =
     "Nothing heard yet: branches show here as sessions change, commit and land.";
@@ -53,13 +63,16 @@ const FRESH: usize = 8;
 const FAR: usize = 30;
 /// How far back the rooms are read for the trunk before the tree stops asking for more.
 const SPAN_HOURS: i64 = 3;
+/// How long a task taken on with nothing changed for it counts as planned: one nobody ended
+/// with a `done:` or a `dropped:` isn't still to come a day later.
+const PLANNED_HOURS: u64 = 3;
 
 /// The repo tree ([`Chat::repo_tree`]), top to bottom.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct RepoTree {
-    /// Its title: [`super::office::IN_FLIGHT`].
+    /// Its title: [`TITLE`].
     pub title: String,
     /// Beside it, what's in it: `4 branches · 2 in CI · 1 planned`; `None` with none.
     pub line: Option<String>,
@@ -71,7 +84,12 @@ pub struct RepoTree {
     pub rows: Vec<TreeRow>,
     /// The branches' lines, each from its top row down its column and into the trunk.
     pub lines: Vec<TreeLine>,
-    /// What each mark means, under the tree.
+    /// What heads [`RepoTree::behind`], with how many: `Far behind · 2`; `None` with none.
+    pub behind_heading: Option<String>,
+    /// The branches built on a commit older than any the tree has heard land, under the
+    /// tree: each a row with its card and no line, as there's no commit to fork it from.
+    pub behind: Vec<TreeRow>,
+    /// What each mark shown means, under the tree: only those it draws now.
     pub legend: Vec<TreeKey>,
     /// Whether the rooms' older history is worth reading for it ([`Chat::older`]): the trunk
     /// is short of what its branches fork from, and the rooms have more. Never while a page of
@@ -296,6 +314,9 @@ struct Group {
     rows: Vec<TreeRow>,
     dashed: bool,
     tone: Option<String>,
+    /// Whether it's built on a commit older than any heard to land: listed apart, under the
+    /// tree ([`RepoTree::behind`]).
+    apart: bool,
 }
 
 /// `text` as a row says it: its first line, clipped.
@@ -378,8 +399,8 @@ fn fold_row(key: String, words: String) -> TreeRow {
     }
 }
 
-/// What each mark means.
-fn legend() -> Vec<TreeKey> {
+/// What each mark means, of those among `rows`.
+fn legend(rows: &[&TreeRow]) -> Vec<TreeKey> {
     let key = |mark, ring: Option<&str>, dashed, words: &str| TreeKey {
         mark,
         ring: ring.map(str::to_owned),
@@ -399,6 +420,12 @@ fn legend() -> Vec<TreeKey> {
         key(TreeMark::Face, Some("warning"), false, "far behind"),
         key(TreeMark::Copy, None, false, "already landed"),
     ]
+    .into_iter()
+    .filter(|key| {
+        rows.iter()
+            .any(|row| row.mark == key.mark && row.ring == key.ring && row.dashed == key.dashed)
+    })
+    .collect()
 }
 
 impl Heard {
@@ -719,6 +746,18 @@ impl Chat {
         let older = self.tree_rooms().any(|room| self.has_older(room));
         let coming = self.tree_rooms().any(|room| self.history_coming(room));
         let unplaced = groups.iter().any(|group| group.fork.is_none());
+        // What's built on a commit older than any heard to land has nothing to fork from: its
+        // rows are listed under the tree, without their rings, which their heading says.
+        let (apart, groups): (Vec<Group>, Vec<Group>) =
+            groups.into_iter().partition(|group| group.apart);
+        let behind: Vec<TreeRow> = apart
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .map(|row| TreeRow {
+                ring: row.ring.filter(|ring| ring != "warning"),
+                ..row
+            })
+            .collect();
         let (rows, lines) = self.tree_laid_out(&heard.trunk, groups, older, now);
         let since = self
             .tree_entries()
@@ -726,13 +765,16 @@ impl Chat {
             .min()
             .unwrap_or(now);
         RepoTree {
-            title: super::office::IN_FLIGHT.to_owned(),
+            title: TITLE.to_owned(),
             line: (!line.is_empty()).then(|| line.join(" · ")),
             empty: rows.is_empty().then(|| NOTHING_HEARD.to_owned()),
             columns: lines.iter().map(|line| line.column).max().unwrap_or(0),
+            legend: legend(&rows.iter().chain(&behind).collect::<Vec<_>>()),
+            behind_heading: (!behind.is_empty())
+                .then(|| format!("{FAR_BEHIND} · {}", behind.len())),
+            behind,
             rows,
             lines,
-            legend: legend(),
             more: older
                 && !coming
                 && (unplaced || heard.trunk.len() < TRUNK_LEAST)
@@ -966,6 +1008,7 @@ impl Chat {
                 ),
                 dashed: rows.iter().all(|row| row.dashed),
                 tone: far.then(|| "warning".to_owned()),
+                apart: fork.is_none() && branches[root].base.is_some() && !heard.trunk.is_empty(),
                 rows,
             });
         }
@@ -1086,6 +1129,7 @@ impl Chat {
         let claims = rooms
             .iter()
             .flat_map(|room| self.presence.claims(room))
+            .filter(|claim| secs.saturating_sub(claim.since) < PLANNED_HOURS * 3600)
             .filter(|claim| !landed_since(&claim.nick, &claim.session, claim.since))
             .map(|claim| (claim.nick, claim.session, claim.task));
         let by_zircd = zirc_proto::BY_ZIRCD.trim_start();
@@ -1118,6 +1162,7 @@ impl Chat {
                     order: (0, key.clone()),
                     dashed: true,
                     tone: None,
+                    apart: false,
                     rows: vec![TreeRow {
                         key,
                         column: 0,
@@ -1211,10 +1256,10 @@ impl Chat {
 
     /// The rows and the branches' lines, laid out: the groups that fork near the trunk's head
     /// above it, a column each, the one forking from the newest commit innermost, so nothing
-    /// is ever drawn right of a node on its own row; then the trunk, folded between what's
-    /// shown; a group that forks deeper just above the commit it forks from, and one that
-    /// forks before what's heard above the trunk's last row. `older` says the rooms have
-    /// history before what's read.
+    /// is ever drawn right of a node on its own row; then the trunk, its newest commits and
+    /// those something forks from, folded between; a group that forks deeper just above the
+    /// commit it forks from, and one whose machine doesn't say what it's built on above the
+    /// trunk's last row. `older` says the rooms have history before what's read.
     fn tree_laid_out(
         &self,
         trunk: &[Landed],
@@ -1244,20 +1289,16 @@ impl Chat {
         };
         let near = |group: &Group| group.fork.is_some_and(|fork| fork <= FRESH);
         let (fresh, deep): (Vec<Group>, Vec<Group>) = groups.into_iter().partition(near);
-        let deepest = fresh.iter().filter_map(|group| group.fork).max();
-        for (i, group) in fresh.into_iter().enumerate() {
-            place(&mut rows, group, i + 1);
-        }
-        // The trunk's commits shown: its newest, down to the deepest fork among the groups
-        // above it, and every commit a deeper group forks from.
+        // The trunk's commits shown: its newest few, and every commit a group forks from. The
+        // rest fold between them, so a branch's line passes a row or two on its way down, not
+        // every landing since it forked.
         let mut shown: BTreeSet<usize> = BTreeSet::new();
         if !trunk.is_empty() {
-            let top = deepest
-                .unwrap_or(0)
-                .max(TRUNK_LEAST - 1)
-                .min(trunk.len() - 1);
-            shown.extend(0..=top);
-            shown.extend(deep.iter().filter_map(|group| group.fork));
+            shown.extend(0..TRUNK_LEAST.min(trunk.len()));
+            shown.extend(fresh.iter().chain(&deep).filter_map(|group| group.fork));
+        }
+        for (i, group) in fresh.into_iter().enumerate() {
+            place(&mut rows, group, i + 1);
         }
         let mut deep = deep;
         let mut trunk_row: HashMap<usize, usize> = HashMap::new();

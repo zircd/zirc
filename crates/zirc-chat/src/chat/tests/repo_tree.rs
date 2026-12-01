@@ -114,7 +114,7 @@ fn drawn(tree: &RepoTree) -> Vec<(u32, u32, TreeMark, String)> {
 #[test]
 fn with_nothing_heard_the_tree_says_so() {
     let tree = office().repo_tree();
-    assert_eq!(tree.title, "Work in flight");
+    assert_eq!(tree.title, "In-flight work");
     assert_eq!(tree.empty.as_deref(), Some(NOTHING_HEARD));
     assert!(tree.rows.is_empty() && tree.lines.is_empty());
     assert_eq!(tree.line, None);
@@ -506,21 +506,81 @@ fn a_branch_that_forks_deep_sits_above_its_commit_with_the_trunk_folded_between(
 }
 
 #[test]
-fn a_branch_built_on_what_wasnt_heard_forks_from_the_trunks_last_row() {
+fn a_branch_built_on_a_commit_nobody_heard_land_is_listed_under_the_tree() {
     let mut scene = landed();
     scene.hears(&[&working("ancient", "999000000000", 1, &[])]);
     let tree = scene.repo_tree();
+    // Nothing to fork it from: no row of the tree's, and no line.
+    assert_eq!(drawn(&tree).len(), 4);
+    assert_eq!(tree.lines, []);
+    assert_eq!(tree.behind_heading.as_deref(), Some("Far behind · 1"));
+    let row = &tree.behind[0];
     assert_eq!(
-        drawn(&tree)[3..],
+        (row.what.as_str(), row.state.as_str(), row.line),
+        ("ancient", "1 file, over 3 behind", None)
+    );
+    assert!(row.card.is_some());
+    assert_eq!(tree.line.as_deref(), Some("1 branch"));
+}
+
+#[test]
+fn the_trunk_folds_between_its_newest_commits_and_where_a_branch_forks() {
+    let mut scene = office();
+    let names = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
+    for (minute, name) in names.iter().enumerate() {
+        let time = format!("11:{:02}", 10 + minute);
+        scene.hears(&[&ci(
+            &time,
+            &format!("3{minute:02}"),
+            name,
+            "passed",
+            Some(&commit(name)),
+        )]);
+    }
+    // Built on the third landing of eight: five behind, near enough to sit above the head.
+    scene.hears(&[&working("tls", "a30000000000", 1, &[])]);
+    let tree = scene.repo_tree();
+    assert_eq!(
+        drawn(&tree),
         [
-            (
-                1,
-                1,
-                TreeMark::Face,
-                "ancient | 1 file, over 3 behind".to_owned()
-            ),
-            (0, 1, TreeMark::Fold, "Earlier commits".to_owned()),
+            (1, 1, TreeMark::Face, "tls | 1 file, 5 behind".to_owned()),
+            (0, 1, TreeMark::Face, "The a8 change | 43m".to_owned()),
+            (0, 1, TreeMark::Face, "The a7 change | 44m".to_owned()),
+            (0, 1, TreeMark::Face, "The a6 change | 45m".to_owned()),
+            (0, 1, TreeMark::Fold, "2 more commits".to_owned()),
+            (0, 1, TreeMark::Face, "The a3 change | 48m".to_owned()),
+            (0, 0, TreeMark::Fold, "2 more commits".to_owned()),
+            (0, 0, TreeMark::Fold, "Earlier commits".to_owned()),
         ]
     );
-    assert_eq!(tree.lines[0].to, 4);
+    assert_eq!(
+        tree.lines
+            .iter()
+            .map(|line| (line.from, line.to))
+            .collect::<Vec<_>>(),
+        [(0, 5)]
+    );
+}
+
+#[test]
+fn the_legend_lists_only_the_marks_the_tree_draws() {
+    let mut scene = landed();
+    let words = |tree: &RepoTree| -> Vec<String> {
+        tree.legend.iter().map(|key| key.words.clone()).collect()
+    };
+    assert_eq!(words(&scene.repo_tree()), ["a session's commit"]);
+    scene.hears(&[&working("wip", "ccc000000000", 0, &["a.rs"])]);
+    assert_eq!(
+        words(&scene.repo_tree()),
+        ["a session's commit", "uncommitted or planned"]
+    );
+}
+
+#[test]
+fn a_task_taken_on_hours_ago_with_nothing_to_show_is_no_longer_planned() {
+    let mut scene = office();
+    scene.hears(&[&says("08:30", "cc-7", "taking: something long forgotten")]);
+    assert_eq!(scene.repo_tree().line, None);
+    scene.hears(&[&says("11:30", "cc-8", "taking: something just begun")]);
+    assert_eq!(scene.repo_tree().line.as_deref(), Some("1 planned"));
 }

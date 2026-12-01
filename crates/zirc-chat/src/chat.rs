@@ -135,7 +135,10 @@ pub use wide::{
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod repo_tree;
-pub use repo_tree::{RepoTree, TreeCard, TreeFact, TreeKey, TreeLine, TreeLink, TreeMark, TreeRow};
+pub use repo_tree::{
+    RepoTree, TITLE as REPO_TREE_TITLE, TreeCard, TreeFact, TreeKey, TreeLine, TreeLink, TreeMark,
+    TreeRow,
+};
 mod office_menu;
 pub use office_menu::{MenuOffice, OfficeMenu, OfficeMenuGroup, OfficeMenuItem, office_menu};
 mod room_tabs;
