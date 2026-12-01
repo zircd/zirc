@@ -10,6 +10,13 @@ zirc_rust_library(
     wasm = True,
 )
 
+# What a script that runs zirc sets to say so (CALLER_ENV), which //ops:zirc_caller_test
+# compares with the copies shell scripts keep.
+exports_files(
+    ["src/telemetry.rs"],
+    visibility = ["//ops:__pkg__"],
+)
+
 # TypeScript types for the `zirc login` handshake, cards and more, generated from these, for
 # a web app that shares them: it checks its copy against what this prints.
 rust_binary(
