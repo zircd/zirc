@@ -1850,7 +1850,7 @@ fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
     };
     scene.hears(&[&zirc("henrik-mbp", &Message::new("cc-1", event))]);
     let page = scene.coworker_page("john", utc()).unwrap();
-    assert_eq!(page.in_flight_heading, "Work in flight");
+    assert_eq!(page.in_flight_heading, "In-flight work");
     let rows: Vec<(&str, bool, &str, &str)> = page
         .in_flight
         .iter()

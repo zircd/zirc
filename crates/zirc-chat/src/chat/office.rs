@@ -71,8 +71,10 @@ pub const HIDE_CONVERSATION: &str = "Hide conversation";
 pub const SHOW_CONVERSATION: &str = "Show conversation";
 
 /// What heads what a coworker's desk has under way, on its page: its branches with changes,
-/// then what it landed today.
-pub const IN_FLIGHT: &str = "Work in flight";
+/// then what it landed today. The office's whole tree of it goes by the same name
+/// ([`super::repo_tree::TITLE`]; the user's words, 1 Dec 2026: "In-flight work", and of this
+/// heading, which said "Work in flight", "Yes, rename it").
+pub const IN_FLIGHT: &str = "In-flight work";
 
 /// A landing of the day, beside what it was, in [`CoworkerPage::in_flight`].
 pub const LANDED: &str = "landed";

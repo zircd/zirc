@@ -26,9 +26,9 @@ use zirc_proto::{Event, card::State, ci};
 use super::forge::{branch_link, commit_link};
 use super::{Chat, EntryKind, Face, Line, agent_channel, ago_short, fold};
 
-/// What the tree is called, atop its page and wherever a menu lists it (the user's word, 1 Dec
-/// 2026: "In-flight work").
-pub const TITLE: &str = "In-flight work";
+/// What the tree is called, atop its page and wherever a menu lists it: what a coworker's page
+/// heads its own branches by, the same thing for one desk ([`super::office::IN_FLIGHT`]).
+pub const TITLE: &str = super::office::IN_FLIGHT;
 /// What heads the branches built on a commit older than any the tree has heard land: listed
 /// under the tree, where it has no commit to fork them from.
 pub const FAR_BEHIND: &str = "Far behind";
