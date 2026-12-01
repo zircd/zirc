@@ -1157,7 +1157,12 @@ impl Chat {
 
     /// What session `session` on `machine` is on, in words: its live intent's task or
     /// summary, or what it's taking on. `None` with nothing in progress.
-    fn doing_words(&self, machine: &str, session: &str, now: DateTime<Utc>) -> Option<String> {
+    pub(super) fn doing_words(
+        &self,
+        machine: &str,
+        session: &str,
+        now: DateTime<Utc>,
+    ) -> Option<String> {
         let doing = self.doing_now(machine, session, now);
         if doing.active {
             let said = doing.task.unwrap_or_else(|| {
@@ -1596,15 +1601,7 @@ impl Chat {
                     zirc_proto::short_intent(words).unwrap_or_else(|| words.clone())
                 })
             });
-        let avatar = super::Avatar::Agent {
-            tool: tool.cloned(),
-            picture: self.session_pictures.get(session).cloned(),
-            hue: super::nick_degrees(session),
-            owner: self
-                .whose(nick)
-                .map_or_else(|| nick.to_owned(), |(owner, _)| owner),
-            session: Some(session.to_owned()),
-        };
+        let avatar = self.session_avatar(nick, session);
         let active = self.last_active(nick, session, said.as_ref().map(|(at, _)| *at));
         let seen = zirc_proto::hot_desks::Seen {
             key: super::agent_channel(nick, session),
@@ -1636,6 +1633,30 @@ impl Chat {
             chat: self.preview(&super::agent_channel(nick, session)),
         };
         (seen, desk)
+    }
+
+    /// What the session `session` on the machine `nick` is drawn as while it sits at no
+    /// desk: its own character or the one it's dealt, with whose it is ([`Chat::face`]).
+    fn session_avatar(&self, nick: &str, session: &str) -> super::Avatar {
+        super::Avatar::Agent {
+            tool: self.session_tools.get(session).cloned(),
+            picture: self.session_pictures.get(session).cloned(),
+            hue: super::nick_degrees(session),
+            owner: self
+                .whose(nick)
+                .map_or_else(|| nick.to_owned(), |(owner, _)| owner),
+            session: Some(session.to_owned()),
+        }
+    }
+
+    /// The face of the session `session` on the machine `nick`, wherever a list draws it:
+    /// its coworker's while it sits at a desk, else its hot desk's
+    /// ([`Chat::session_avatar`]).
+    pub(super) fn session_face(&self, nick: &str, session: &str) -> Face {
+        match self.desk_of(nick, session) {
+            Some(desk) => self.face(&super::Avatar::Person { nick: desk }),
+            None => self.face(&self.session_avatar(nick, session)),
+        }
     }
 
     /// When session `session` on machine `nick` last said or took on something, as its row

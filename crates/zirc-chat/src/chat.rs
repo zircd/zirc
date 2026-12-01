@@ -87,8 +87,8 @@ mod office;
 mod office_row;
 pub use office::{
     AboutRow, CameRow, CoworkerCard, CoworkerPage, DeskState, EmptyDesk, FlightRow, HeadingOpens,
-    HotDesk, NoCoworkers, Office, OfficeFolds, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE,
-    REMOVE, Reaching, ReachingState, SectionFold, TodayCount, coworker_web_page, hire_page,
+    HotDesk, IN_FLIGHT, NoCoworkers, Office, OfficeFolds, OfficePerson, OfficeQuestion, OfficeSpan,
+    PEOPLE, REMOVE, Reaching, ReachingState, SectionFold, TodayCount, coworker_web_page, hire_page,
     more_count,
 };
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
@@ -134,6 +134,8 @@ pub use wide::{
 };
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
+mod repo_tree;
+pub use repo_tree::{RepoTree, TreeCard, TreeFact, TreeKey, TreeLine, TreeLink, TreeMark, TreeRow};
 mod office_menu;
 pub use office_menu::{MenuOffice, OfficeMenu, OfficeMenuGroup, OfficeMenuItem, office_menu};
 mod room_tabs;

@@ -18,6 +18,7 @@ mod office;
 mod office_row;
 mod perf;
 mod plain_words;
+mod repo_tree;
 mod room_directory;
 mod room_tabs;
 mod row_lines;
