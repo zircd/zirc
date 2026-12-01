@@ -71,7 +71,7 @@ text = "Said to you or about your work: answer or adjust if it needs you, otherw
 [[hint]]
 kind = "landing.yours.landed"
 level = "act"
-text = "Update from the remote, and tell the user in one line. If landing it took a fix the next session there would trip over too, such as a check only CI runs or a flaky test, keep it: zirc gotcha --session <your session> <paths> -m \"<what goes wrong, and what to do instead>\"."
+text = "Update from the remote, and tell the user in one line. If you go on to check it once it's deployed, start zirc wait deployed <its commit> --session <your session> as a background command now: a deploy's line doesn't end your watch by itself. If landing it took a fix the next session there would trip over too, such as a check only CI runs or a flaky test, keep it: zirc gotcha --session <your session> <paths> -m \"<what goes wrong, and what to do instead>\"."
 
 [[hint]]
 kind = "landing.yours.failed"

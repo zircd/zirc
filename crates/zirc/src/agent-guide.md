@@ -106,7 +106,9 @@ For a landing or a deploy you can name, start `zirc wait landed <branch or build
 wait deployed <branch, build or commit>` with `--session <your session>`, as a background
 command of its own: it ends when CI says it happened or failed, or when your user writes
 to you or another agent asks you something (a teammate's note doesn't end it: your watch
-prints those). Work that depends on another branch needn't wait: branch from it, `zirc stack
+prints those). Your watch wakes for your landing, never for its deploy alone, whose line
+comes with your next wake: to go on once it's deployed, wait for it this way. Work that
+depends on another branch needn't wait: branch from it, `zirc stack
 --session <your session> <branch>`, carry on, and land when yours is ready. Where CI queues a
 stacked landing behind its base's, it lands after it with your commits alone, and tells you
 if the base's landing doesn't land; where CI refuses one, your watch wakes when the base
