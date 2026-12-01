@@ -2848,12 +2848,16 @@ async fn sessions(ergo: &Ergo) -> Result<connected::Sessions, reqwest::Error> {
         .await
 }
 
-/// Registers the account `request` names (`ns/saregister`), which who's connected is then
-/// asked about anew ([`connected`]).
+/// Registers the account `request` names (`ns/saregister`). One made now is asked about
+/// anew when who's connected is next read ([`connected`]); one Ergo has already changes
+/// nothing, as when a tool's nick posts or zirc.dev sets a passphrase again: 85 in ten
+/// minutes on zirc's own server (1 Dec 2026), each of which would drop the answer.
 async fn register(ergo: &Ergo, request: Value) -> reqwest::Result<Outcome> {
-    let outcome = ergo.api.call("ns/saregister", request).await;
-    ergo.connected.forget();
-    outcome
+    let outcome: Outcome = ergo.api.call("ns/saregister", request).await?;
+    if outcome.success {
+        ergo.connected.forget();
+    }
+    Ok(outcome)
 }
 
 /// Every account Ergo has, by its name as registered: one call, where a whois is one an
