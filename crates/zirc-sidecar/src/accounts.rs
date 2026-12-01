@@ -170,6 +170,9 @@ struct Ergo {
     history: PathBuf,
     /// When each account last had a client connected (`usage`).
     seen: tokio::sync::Mutex<usage::Seen>,
+    /// The integrations' and zirc's own nicks known to have their account
+    /// ([`integration_account`]), so a post doesn't ask Ergo to make it again.
+    integrations: std::sync::Mutex<BTreeSet<String>>,
     /// Who's connected, as Ergo says it when it changes (`crate::presence`).
     presence: Arc<crate::presence::Presence>,
     /// Who's connected, as Ergo last said when asked, where that isn't known ([`sessions`]).
@@ -415,6 +418,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
         machines: crate::machines::Machines::beside(&history),
         invite_only: tokio::sync::Mutex::default(),
         seen: tokio::sync::Mutex::new(usage::Seen::beside(&history)),
+        integrations: std::sync::Mutex::default(),
         presence: Arc::default(),
         connected: connected::Connected::default(),
         profiles: tokio::sync::Mutex::new(profiles::Profiles::beside(&history)),
@@ -1845,7 +1849,31 @@ async fn someones(ergo: &Ergo, name: &str) -> bool {
 /// the endpoint's token, which it logs in with. An account that exists is left as it is, as
 /// its passphrase is the derived one already, unless `reset` says it isn't (the token changed):
 /// then it's set again.
+///
+/// Ergo is asked once a nick, while the sidecar runs: every post by a tool's nick asked it
+/// to register the account again, 7.6 times a minute on zirc's own server (1 Dec 2026),
+/// each a line of its log. An account gone since, as one erased by hand, is found by its
+/// login being refused, which asks again with `reset`.
 async fn integration_account(ergo: &Ergo, nick: &str, reset: bool) -> Result<(), Box<Response>> {
+    let known = || {
+        ergo.integrations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if !reset && known().contains(nick) {
+        return Ok(());
+    }
+    made_integration_account(ergo, nick, reset).await?;
+    known().insert(nick.to_owned());
+    Ok(())
+}
+
+/// [`integration_account`], asking Ergo.
+async fn made_integration_account(
+    ergo: &Ergo,
+    nick: &str,
+    reset: bool,
+) -> Result<(), Box<Response>> {
     let request = json!({"accountName": nick, "passphrase": say::passphrase(&ergo.token, nick)});
     let registered: Outcome = register(ergo, request.clone())
         .await
@@ -2280,6 +2308,10 @@ async fn erase_account(ergo: &Ergo, name: &str) -> Result<(), OperatorError> {
     ergo.operator.erase(name).await?;
     ergo.connected.forget();
     ergo.presence.remove(name);
+    ergo.integrations
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(name);
     ergo.signin.keys.lock().await.forget(name);
     if ergo.push_subscriber.is_some() {
         crate::pusher::forget_phones(&ergo.history, name).await;
