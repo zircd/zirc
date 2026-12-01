@@ -97,11 +97,15 @@ impl Chat {
                 .map(|latest| super::ago_short(latest.at, now));
             let words = latest.map(|latest| latest.text).unwrap_or_default();
             let line = super::line_two(when.as_deref(), &words);
-            let label = [row.name.trim_start_matches('#'), ROOM, &line]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let label = [
+                row.name.trim_start_matches('#'),
+                ROOM,
+                &super::office_row::spoken(&line),
+            ]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
             RoomTab {
                 label,
                 name: row.name.clone(),

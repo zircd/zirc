@@ -161,9 +161,15 @@ fn a_rooms_row_is_read_as_its_name_a_room_and_its_line_never_number() {
         .chain(&tabs.rest)
         .find(|tab| tab.name == "#agents")
         .expect("the room's row");
+    // Line two's parts as a reader pauses on them, never "middle dot" (the design review).
     assert_eq!(
         tab.label,
-        format!("agents, {}, {}", super::super::room_tabs::ROOM, tab.line)
+        format!(
+            "agents, {}, {}",
+            super::super::room_tabs::ROOM,
+            tab.line.replace(" · ", ", ")
+        )
     );
+    assert!(!tab.label.contains('·'), "{}", tab.label);
     assert!(!tab.label.contains('#'), "{}", tab.label);
 }

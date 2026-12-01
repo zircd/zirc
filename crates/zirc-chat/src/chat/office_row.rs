@@ -142,6 +142,13 @@ pub fn line_two(when: Option<&str>, words: &str) -> String {
         .join(SEPARATOR)
 }
 
+/// `text` as a label says it aloud: its [`SEPARATOR`]s as commas, which a screen reader
+/// pauses on, where it reads `·` as "middle dot" (the design review, 1 Dec 2026).
+#[must_use]
+pub fn spoken(text: &str) -> String {
+    text.replace(SEPARATOR, ", ")
+}
+
 impl OfficeRow {
     /// A row standing as `presence`, last active at `active` (`now` being now), its line two
     /// saying `words`.

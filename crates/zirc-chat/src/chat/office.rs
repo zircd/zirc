@@ -809,7 +809,7 @@ fn desk_label(head: &str, whose: Option<&str>, row: &super::OfficeRow) -> String
             parts.push(part);
         }
     }
-    parts.join(", ")
+    super::office_row::spoken(&parts.join(", "))
 }
 
 /// The sheet an empty desk opens ([`Chat::empty_desk`]).
