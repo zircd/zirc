@@ -1806,11 +1806,18 @@ impl Membership {
                 Some(format!("{first}, {second} and {} others {did}", rest.len()))
             }
         };
-        [say(&self.joined, "joined"), say(&self.left, "left")]
+        let line = [say(&self.joined, "joined"), say(&self.left, "left")]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
-            .join(", ")
+            .join(", ");
+        // The person's own machine leading the line reads as a name does, `Your mbp`, as the
+        // hot desks say `Your session`; anyone's name as they show it, whatever its case.
+        let yours = format!("{} ", zirc_rules::words::possessive(zirc_rules::words::YOU));
+        match line.strip_prefix(&yours) {
+            Some(rest) => format!("{}{rest}", zirc_proto::capitalised(&yours)),
+            None => line,
+        }
     }
 }
 

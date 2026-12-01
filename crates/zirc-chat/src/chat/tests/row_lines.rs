@@ -207,4 +207,13 @@ fn a_room_says_the_persons_own_machine_joined_as_theirs() {
         .expect("a join line");
     // As the hot desks say yours (the design review, 1 Dec 2026), never "me's mbp".
     assert!(joined.verb.contains("your mbp"), "{}", joined.verb);
+    // Leading the line, it reads as a name does: `Your mbp joined`.
+    let mut alone = Scene::in_api();
+    alone.hears(&[":me!u@h JOIN #ops", ":me-mbp!u@machine/me JOIN #ops"]);
+    let lines = alone.lines("#ops", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    let first = lines
+        .iter()
+        .find_map(|line| line.system.as_ref().filter(|s| s.verb.contains("joined")))
+        .expect("a join line");
+    assert!(first.verb.starts_with("Your mbp"), "{}", first.verb);
 }
