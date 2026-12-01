@@ -1775,9 +1775,21 @@ impl Chat {
     }
 
     /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
-    /// everyone joins; before the person has, those in any room they're in, once each. Their
-    /// machines are theirs, not people; nor are coworkers, apps or zirc's own integrations.
+    /// everyone joins; before the person has, those in any room they're in, once each; and
+    /// anyone else they have a conversation with, as someone outside their rooms who wrote to
+    /// them (the user's choice, 30 Nov 2026). Their machines are theirs, not people; nor are
+    /// coworkers, agents' sessions, apps, zirc's own integrations or those blocked.
     fn office_people(&self) -> Vec<OfficePerson> {
+        // Who's a person, for a room's members and conversation partners alike: never zirc's
+        // own integrations (CI, alerts), which say things but aren't people (the design
+        // review of 30 Nov 2026).
+        let a_person = |p: &super::Person| {
+            p.app.is_none()
+                && !self.is_role(&p.nick)
+                && !zirc_proto::names::RESERVED_INTEGRATION_NICKS
+                    .iter()
+                    .any(|own| own.eq_ignore_ascii_case(&p.nick))
+        };
         // While the connection's down, the rooms the person was in, as last seen, as the
         // sidebar keeps them ([`Chat::is_in`]): never an office emptied to its invite row (the
         // journeys, 1 Dec 2026).
@@ -1797,19 +1809,7 @@ impl Chat {
             .flat_map(|room| {
                 // The people list's rows without their sessions' rows, which the Office
                 // only counts: made for every refresh, so kept cheap.
-                let people = self
-                    .people(room)
-                    .into_iter()
-                    // Never zirc's own integrations (CI, alerts): they say things, they
-                    // aren't people (the design review of 30 Nov 2026).
-                    .filter(|p| {
-                        p.app.is_none()
-                            && !self.is_role(&p.nick)
-                            && !zirc_proto::names::RESERVED_INTEGRATION_NICKS
-                                .iter()
-                                .any(|own| own.eq_ignore_ascii_case(&p.nick))
-                    })
-                    .collect();
+                let people = self.people(room).into_iter().filter(a_person).collect();
                 super::people::rows(
                     people,
                     &self.me,
@@ -1817,6 +1817,19 @@ impl Chat {
                     |nick| self.shown_name(nick),
                 )
             })
+            .chain(self.conversation_partners().filter(a_person).map(|person| {
+                // Here only as a room we're in says: the server tells nothing of anyone else.
+                let here = self.conversations().iter().any(|c| {
+                    c.kind == super::Kind::Channel
+                        && self.is_in(&c.name)
+                        && c.has_member(&person.nick)
+                });
+                super::PersonRow {
+                    person,
+                    here,
+                    machines: Vec::new(),
+                }
+            }))
             .filter(|row| seen.insert(fold(&row.person.nick)))
             .map(|row| {
                 let at_work: usize = row
@@ -1875,6 +1888,35 @@ impl Chat {
             )
         });
         people
+    }
+
+    /// Those who wrote to the person in a conversation of their own, as people: never a
+    /// machine, an agent's session, the person themself or someone blocked. Only who wrote:
+    /// a conversation the person opened is no one yet, as a coworker just added is until the
+    /// office's staff says so (zirc.dev's coworkers.spec: Ada, added, was picked as a person).
+    fn conversation_partners(&self) -> impl Iterator<Item = super::Person> + '_ {
+        self.conversations()
+            .iter()
+            .filter(|c| {
+                c.kind == super::Kind::Query
+                    && c.entries
+                        .iter()
+                        .any(|e| e.from.eq_ignore_ascii_case(&c.name))
+                    && c.standing != super::Attendance::Left
+                    && !c.name.eq_ignore_ascii_case(&self.me)
+                    && super::agent(&c.name).is_none()
+                    && self.machine_owner(&c.name).is_none()
+                    && !self.is_blocked(&c.name)
+            })
+            .map(|c| super::Person {
+                nick: c.name.clone(),
+                name: self.shown_name(&c.name),
+                machine: None,
+                op: false,
+                me: false,
+                away: self.away(&c.name).map(str::to_owned),
+                app: self.app_of(&c.name),
+            })
     }
 
     /// `came` as a row: when, on a clock `offset` from UTC, and what.

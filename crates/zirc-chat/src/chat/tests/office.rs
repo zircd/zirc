@@ -1457,6 +1457,36 @@ fn the_offices_people_are_the_others_the_person_themself_in_its_foot() {
 }
 
 #[test]
+fn someone_outside_the_rooms_who_writes_is_one_of_the_offices_people() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":henrik!u@h JOIN #general",
+        ":me!u@h JOIN #general",
+        ":dana!u@h JOIN #general",
+        // Dana is in a room of ours but not #agents; Olga is in none: both wrote.
+        ":dana!u@h PRIVMSG me :hi",
+        ":olga!u@h PRIVMSG me :hello from outside",
+        // Henrik's machine, its session and CI write too: none is a person.
+        ":henrik-mbp!u@machine/henrik PRIVMSG me :built",
+        ":zirc-ci!u@h PRIVMSG me :passed",
+    ]);
+    // A conversation the person opened, before anyone wrote in it, is no one yet: a coworker
+    // just added is such a one until the office's staff says so.
+    scene.open("ada");
+    let office = scene.office(utc());
+    let people: Vec<(&str, bool)> = office
+        .people
+        .iter()
+        .map(|p| (p.nick.as_str(), p.here))
+        .collect();
+    // Here as a room says, where one does; the server says nothing of anyone else.
+    assert_eq!(people, [("dana", true), ("henrik", true), ("olga", false)]);
+    assert_eq!(office.people[2].standing, "Offline");
+}
+
+#[test]
 fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
     let mut scene = office();
     scene.hears(&[":me!u@h JOIN #agents"]);
