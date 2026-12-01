@@ -20,7 +20,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::NaiveDate;
-use serde_json::Value;
 use zirc_proto::telemetry::{Caller, Client, CommandCounts, CommandsDaily, Event};
 
 use super::{Telemetry, append};
@@ -39,13 +38,6 @@ fn today() -> NaiveDate {
     chrono::Utc::now().date_naive()
 }
 
-/// `value` as events say it, such as `agent`.
-fn name(value: impl serde::Serialize) -> Option<String> {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-}
-
 /// A day's file's lines, counted: each a command's name, a tab and who ran it. Anything
 /// else is left out.
 fn counted(text: &str) -> BTreeMap<String, CommandCounts> {
@@ -54,10 +46,9 @@ fn counted(text: &str) -> BTreeMap<String, CommandCounts> {
         let Some((command, caller)) = line.split_once('\t') else {
             continue;
         };
-        let Ok(caller) = serde_json::from_value::<Caller>(Value::String(caller.to_owned())) else {
-            continue;
-        };
-        if !command.is_empty() {
+        if let Some(caller) = Caller::named(caller)
+            && !command.is_empty()
+        {
             commands.entry(command.to_owned()).or_default().add(caller);
         }
     }
@@ -76,12 +67,10 @@ impl Telemetry {
     /// [`Telemetry::count`], on `day`.
     pub(super) fn count_on(&self, day: NaiveDate, command: &str, caller: Caller) -> bool {
         let Some(on) = &self.0 else { return false };
-        if let Some(caller) = name(caller)
-            && !command.is_empty()
-            && !command.contains(['\t', '\n'])
-        {
+        if !command.is_empty() && !command.contains(['\t', '\n']) {
             let path = on.dir.join(format!("{PREFIX}{day}{SUFFIX}"));
-            let _ = append(&path, &format!("{command}\t{caller}\n"), TALLY_MAX_BYTES);
+            let line = format!("{command}\t{}\n", caller.name());
+            let _ = append(&path, &line, TALLY_MAX_BYTES);
         }
         self.roll_up_before(day)
     }

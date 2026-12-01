@@ -187,13 +187,33 @@ pub enum Caller {
 }
 
 impl Caller {
+    /// Every caller, in the order [`CommandCounts`] counts them.
+    pub const ALL: [Self; 3] = [Self::Person, Self::Agent, Self::Script];
+
+    /// Its name, as events say it and as [`CommandCounts`] names its count: what a script
+    /// sets [`CALLER_ENV`] to, for [`Caller::Script`].
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+            Self::Script => "script",
+        }
+    }
+
+    /// The caller called `name`, if one is.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|caller| caller.name() == name)
+    }
+
     /// Who ran a command: `said` is [`CALLER_ENV`]'s value, if it's set, `session` whether
     /// the command had `--session`, and `terminal` whether someone is at its terminal. A
     /// script that says it's one is one, whatever it passes: `tools/bazel` leases for a
     /// session, at a person's terminal.
     #[must_use]
     pub fn of(said: Option<&str>, session: bool, terminal: bool) -> Self {
-        if said.is_some_and(|said| said.trim().eq_ignore_ascii_case("script")) {
+        if said.is_some_and(|said| said.trim().eq_ignore_ascii_case(Self::Script.name())) {
             Self::Script
         } else if session {
             Self::Agent
@@ -540,9 +560,31 @@ mod tests {
         assert_eq!(Caller::of(None, false, false), Caller::Script);
         // Anything else it's set to says nothing.
         assert_eq!(Caller::of(Some("person"), true, false), Caller::Agent);
+    }
+
+    #[test]
+    fn a_callers_name_is_what_events_say_and_what_its_count_is_called() {
+        let mut counts = CommandCounts::default();
+        for caller in Caller::ALL {
+            counts.add(caller);
+            assert_eq!(
+                serde_json::to_value(caller).unwrap(),
+                serde_json::json!(caller.name())
+            );
+            assert_eq!(Caller::named(caller.name()), Some(caller));
+        }
+        let counted = serde_json::to_value(counts).unwrap();
+        let names: Vec<_> = Caller::ALL.iter().map(|caller| caller.name()).collect();
         assert_eq!(
-            serde_json::to_value(Caller::Script).unwrap(),
-            serde_json::json!("script")
+            counted
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>()
+                .len(),
+            names.len()
         );
+        assert!(names.iter().all(|name| counted[name] == 1), "{counted}");
+        assert_eq!(Caller::named("nobody"), None);
     }
 }

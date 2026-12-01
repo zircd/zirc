@@ -5,6 +5,7 @@
 //! insight charts declared events and properties only.
 
 use serde_json::{Value, json};
+use zirc_proto::telemetry::Caller;
 
 /// One dashboard and its insights.
 pub struct Dashboard {
@@ -166,18 +167,35 @@ fn activation() -> String {
     )
 }
 
-/// One row a command, most run first: how often `who` (`person`, `agent` or `script`, a
-/// [`zirc_proto::telemetry::CommandCounts`] field) ran it in the last 90 days, summed over
-/// installs' days (`commands_daily`, whose `commands` is an object by the command's name).
-fn commands_by(who: &str) -> String {
-    format!(
+/// One row a command, most run first: how often `who` ran it in the last 90 days, summed
+/// over installs' days (`commands_daily`, whose `commands` is an object by the command's
+/// name, of counts by the caller's).
+fn commands_by(who: Caller) -> Insight {
+    let (name, description) = match who {
+        Caller::Person => (
+            "Commands people run",
+            "zirc commands by name, run at a terminal without --session.",
+        ),
+        Caller::Agent => (
+            "Commands agents run",
+            "zirc commands by name, run with --session.",
+        ),
+        Caller::Script => (
+            "Commands scripts run",
+            "zirc commands by name, run by a script (ZIRC_CALLER=script), or with neither \
+             --session nor a terminal.",
+        ),
+    };
+    let who = who.name();
+    let sql = format!(
         "SELECT command, sum(runs) AS runs, uniq(install) AS installs \
          FROM (SELECT distinct_id AS install, \
              arrayJoin(JSONExtractKeysAndValuesRaw(toString(properties.commands))) AS counted, \
              counted.1 AS command, JSONExtractInt(counted.2, '{who}') AS runs \
            FROM events WHERE event = 'commands_daily' AND {{filters}}) \
          WHERE runs > 0 GROUP BY command ORDER BY runs DESC"
-    )
+    );
+    table(name, description, &["commands_daily"], &sql)
 }
 
 /// Dashboards made before, by name, which [`Api::apply`] deletes: they became sections of
@@ -438,25 +456,9 @@ pub fn dashboards() -> Vec<Dashboard> {
                 "Installs that ran any zirc command that day (commands_daily).",
                 line(vec![series("commands_daily", "dau", None, &[])], None),
             ),
-            table(
-                "Commands people run",
-                "zirc commands by name, run at a terminal without --session.",
-                &["commands_daily"],
-                &commands_by("person"),
-            ),
-            table(
-                "Commands agents run",
-                "zirc commands by name, run with --session.",
-                &["commands_daily"],
-                &commands_by("agent"),
-            ),
-            table(
-                "Commands scripts run",
-                "zirc commands by name, run by a script (ZIRC_CALLER=script), or with neither \
-                 --session nor a terminal.",
-                &["commands_daily"],
-                &commands_by("script"),
-            ),
+            commands_by(Caller::Person),
+            commands_by(Caller::Agent),
+            commands_by(Caller::Script),
             // Before 0.1.76 every command was an event (command_run), and one without
             // --session counted as a person's, scripts' included: kept for the history.
             insight(
@@ -716,23 +718,19 @@ mod tests {
     }
 
     #[test]
-    fn commands_are_charted_by_each_declared_caller() {
-        let schema: Value = serde_json::from_str(&crate::generated::telemetry::schema()).unwrap();
-        let counts = &schema["$defs"]["CommandCounts"]["properties"];
-        for who in ["person", "agent", "script"] {
-            assert!(counts[who].is_object(), "CommandCounts has no {who}");
-            assert!(
-                dashboards()
-                    .iter()
-                    .flat_map(|d| &d.insights)
-                    .any(|insight| {
-                        insight.query["source"]["query"]
-                            .as_str()
-                            .is_some_and(|sql| sql.contains(&format!("'{who}'")))
-                    })
-            );
+    fn commands_are_charted_by_each_caller() {
+        for who in Caller::ALL {
+            let counted = format!("'{}'", who.name());
+            let charted = dashboards()
+                .iter()
+                .flat_map(|d| &d.insights)
+                .any(|insight| {
+                    insight.query["source"]["query"]
+                        .as_str()
+                        .is_some_and(|sql| sql.contains(&counted))
+                });
+            assert!(charted, "no table of the commands a {} runs", who.name());
         }
-        assert_eq!(counts.as_object().unwrap().len(), 3);
     }
 
     #[test]
