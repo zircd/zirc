@@ -101,8 +101,34 @@ pub struct ActivityLink {
     pub heading: String,
     /// [`super::activity_page::WHAT_CHANGED`].
     pub title: String,
-    /// Its unread rows at its end, `4`; `None` for none.
+    /// Its unread rows at its end, `4`; `None` for none. No app draws it: the bell shows
+    /// [`ActivityLink::unread`]'s dot; it goes once none reads it.
     pub count: Option<String>,
+    /// Whether something in it waits unread, which the bell shows as a plain dot, never a
+    /// number (the user's choice, 1 Dec 2026, as office tiles and rows).
+    pub unread: bool,
+    /// What a screen reader says of the bell: `What changed`, then `, unread` while
+    /// something is, never how many.
+    pub label: String,
+}
+
+impl ActivityLink {
+    /// The bell for Activity with `unread` rows unread.
+    #[must_use]
+    pub fn of(unread: usize) -> Self {
+        let title = super::activity_page::WHAT_CHANGED;
+        Self {
+            heading: ACTIVITY_HEADING.to_owned(),
+            title: title.to_owned(),
+            count: (unread > 0).then(|| unread.to_string()),
+            unread: unread > 0,
+            label: if unread > 0 {
+                format!("{title}, {}", super::activity::UNREAD)
+            } else {
+                title.to_owned()
+            },
+        }
+    }
 }
 
 /// What a place atop the wide sidebar opens.
@@ -207,11 +233,7 @@ impl Chat {
                 .cloned()
                 .collect(),
             first_room: super::FIRST_ROOMS[0].to_owned(),
-            activity: ActivityLink {
-                heading: ACTIVITY_HEADING.to_owned(),
-                title: super::activity_page::WHAT_CHANGED.to_owned(),
-                count: (activity > 0).then(|| activity.to_string()),
-            },
+            activity: ActivityLink::of(activity),
         }
     }
 

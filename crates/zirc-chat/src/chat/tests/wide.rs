@@ -101,9 +101,23 @@ fn the_wide_sidebar_lists_four_hot_desks_and_folds_the_rest() {
     assert_eq!(wide.activity.heading, "Activity");
     assert_eq!(wide.activity.title, "What changed for you");
     assert_eq!(wide.activity.count, None);
+    assert!(!wide.activity.unread);
     // With no more than four, nothing folds.
     let mut scene = super::office::office();
     scene.hears(&[&super::office::live_away("henrik-mbp", &["cc-2"], &[])]);
     let office = scene.office(utc());
     assert_eq!(scene.wide_sidebar(&office).hot_desks_more, None);
+}
+
+/// The bell says something waits by a plain dot and a word, never how many (the user's
+/// choice, 1 Dec 2026, as office tiles and rows).
+#[test]
+fn the_bell_says_unread_never_how_many() {
+    let bell = ActivityLink::of(4);
+    assert!(bell.unread);
+    assert!(!bell.label.contains('4'), "{}", bell.label);
+    assert!(bell.label.starts_with(&bell.title));
+    let quiet = ActivityLink::of(0);
+    assert!(!quiet.unread);
+    assert_eq!(quiet.label, quiet.title);
 }
