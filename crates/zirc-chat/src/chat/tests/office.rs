@@ -626,8 +626,8 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
     );
     // Its page is headed as its badge is.
     assert_eq!(
-        (page.office.as_str(), page.staff.as_str()),
-        ("Home", "Staff")
+        (page.office.as_str(), page.badge.as_str()),
+        ("Home", "Desk")
     );
     assert_eq!(page.pill, "At desk, idle");
     assert_eq!(page.now.as_deref(), Some("the flaky checkout wait"));
@@ -847,10 +847,10 @@ fn a_coworkers_card_is_its_office_badge() {
     assert_eq!(
         (
             office.name.as_str(),
-            office.staff.as_str(),
+            office.desk.as_str(),
             office.hot_desk.as_str()
         ),
-        ("Home", "Staff", "Hot desk")
+        ("Home", "Desk", "Hot desk")
     );
     let handles: Vec<&str> = office.coworkers.iter().map(|c| c.handle.as_str()).collect();
     // Hired this year says the day; another year says it too.

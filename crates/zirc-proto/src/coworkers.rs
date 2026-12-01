@@ -462,9 +462,9 @@ pub const ADDED_BY: &str = "Added by";
 /// triggers'): `Wakes on master breaking, a flaky test`.
 pub const WAKES_ON: &str = "Wakes on";
 
-/// What a coworker's badge says it is, beside its office's name (the user's choice, 27 Nov
-/// 2026: a coworker's card is its office badge, clipped on).
-pub const STAFF: &str = "Staff";
+/// What a desk's badge says it is, beside its office's name, `ZIRC … DESK` (the user's choices:
+/// a desk's card is its office badge, clipped on, 27 Nov 2026; Desk, not Staff, 1 Dec 2026).
+pub const DESK: &str = "Desk";
 
 /// What the badge of a session at a hot desk says it is, beside its office's name.
 pub const HOT_DESK: &str = "Hot desk";
@@ -941,7 +941,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DESK_COMMAND = {DESK_COMMAND:?};"),
         format!("const TELL_A_SESSION = {TELL_A_SESSION:?};"),
         format!("const TELL_A_SESSION_HELLO = {TELL_A_SESSION_HELLO:?};"),
-        format!("const BADGE_STAFF = {STAFF:?};"),
+        format!("const BADGE_DESK = {DESK:?};"),
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
         format!("const ADDED_BY = {ADDED_BY:?};"),
         format!("const WAKES_ON = {WAKES_ON:?};"),

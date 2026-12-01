@@ -281,8 +281,8 @@ pub struct Office {
     /// page (the design review, 1 Dec 2026).
     pub people_none: Option<String>,
     /// What a coworker's badge says it is, beside the office's name:
-    /// [`zirc_proto::coworkers::STAFF`].
-    pub staff: String,
+    /// [`zirc_proto::coworkers::DESK`].
+    pub desk: String,
     /// What a hot desk's badge says it is: [`zirc_proto::coworkers::HOT_DESK`].
     pub hot_desk: String,
     /// What heads the cards: [`COWORKERS`].
@@ -689,7 +689,7 @@ pub struct NoCoworkers {
 }
 
 /// A coworker's card in the office, drawn as its office badge (the user's choice, 27 Nov 2026):
-/// clipped on, [`Office::name`] and [`Office::staff`] across the top, its character on its
+/// clipped on, [`Office::name`] and [`Office::desk`] across the top, its character on its
 /// colour, its name large, its job in small capitals, [`CoworkerCard::handle`] and a strip of
 /// its state at the bottom, toned by [`CoworkerCard::desk`]: green working, amber asked or
 /// empty, an empty desk's badge edged amber with its character faded, plain idle.
@@ -913,8 +913,8 @@ pub struct CoworkerPage {
     pub nick: String,
     /// Atop the page, as atop its badge: the office's name, `Home`.
     pub office: String,
-    /// Beside it: [`zirc_proto::coworkers::STAFF`].
-    pub staff: String,
+    /// Beside it, the word its badge says: [`zirc_proto::coworkers::DESK`].
+    pub badge: String,
     /// The name it's shown by, large: `John`.
     pub name: String,
     /// Its nick as it's written to and when it was hired, in mono under the name, as its
@@ -1927,7 +1927,7 @@ impl Chat {
             hot_desks_hidden,
             folds,
             hot_desks_count,
-            staff: zirc_proto::coworkers::STAFF.to_owned(),
+            desk: zirc_proto::coworkers::DESK.to_owned(),
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),
             count,
@@ -2315,7 +2315,7 @@ impl Chat {
             remove: REMOVE.to_owned(),
             nick: card.nick,
             office: self.office_name(),
-            staff: zirc_proto::coworkers::STAFF.to_owned(),
+            badge: zirc_proto::coworkers::DESK.to_owned(),
             handle: card.handle,
             message: format!("Message {}", card.name),
             name: card.name,
