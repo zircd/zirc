@@ -419,7 +419,7 @@ mod tests {
         let Event::Custom { text, .. } = &message.event else {
             panic!("{message:?}");
         };
-        assert_eq!(text, "#server master is broken: test failed");
+        assert_eq!(text, "#server's default branch is broken: test failed");
         // And fine again, as zirc.dev says it once the job that failed passes.
         let data = serde_json::json!({"repo": "#server", "name": "master", "level": "ok", "why": "main passed in CI (test)"});
         let message = ci(zirc_proto::state::KIND, "master ok", data)
@@ -428,7 +428,10 @@ mod tests {
         let Event::Custom { text, .. } = &message.event else {
             panic!("{message:?}");
         };
-        assert_eq!(text, "#server master is ok: main passed in CI (test)");
+        assert_eq!(
+            text,
+            "#server's default branch is ok: main passed in CI (test)"
+        );
     }
 
     #[test]
