@@ -146,7 +146,8 @@ impl Subject {
         match self {
             Self::Warning => "a new warning",
             Self::Flaky => "a flaky test",
-            Self::Container => "a container or tenant",
+            // Never "tenant", the code's word for an office's server (the states audit, 1 Dec 2026).
+            Self::Container => "a container restarting",
             Self::Error => "an error",
             Self::Issue => "a new issue",
             Self::Incident => "an incident",
