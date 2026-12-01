@@ -15,8 +15,8 @@
 //! What's known is rebuilt on every (re)connect: one `ns/list`, the `MONITOR` replies, and
 //! one `whois` a person, as `MONITOR` says a person's account is there whether or not an
 //! app is. Until every account is answered for, while the connection is down, and where
-//! Ergo watches no more for it (`734`: more accounts than [`WATCHED_MOST`], or than the
-//! hundred of an Ergo started before that was asked for), [`Presence::known`] is none and
+//! Ergo watches no more for it (`734`: more accounts than the hundred it lets one
+//! connection watch, `limits.monitor-entries`), [`Presence::known`] is none and
 //! its reader asks Ergo as before (`crate::accounts::sessions`). Nothing a client or
 //! Ergo's login waits on is here.
 
@@ -35,11 +35,6 @@ pub use zirc_proto::AUTO_AWAY;
 /// The capabilities the watching connection needs beside the client's defaults, which have
 /// `away-notify`: `extended-monitor` sends a watched nick's `AWAY` with no room shared.
 pub const CAPS: [&str; 1] = ["extended-monitor"];
-
-/// How many accounts Ergo is asked to let one connection watch (`limits.monitor-entries`,
-/// a hundred unless said: `crate::environment`): well past an office's people, machines
-/// and builds' machines.
-pub const WATCHED_MOST: usize = 2000;
 
 /// How many names one `MONITOR` line carries: ten of 32 characters stay well inside a line.
 const NAMES_A_LINE: usize = 10;
