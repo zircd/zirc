@@ -1449,6 +1449,18 @@ fn offline_the_office_keeps_its_people_as_last_seen_and_the_person_is_offline() 
 }
 
 #[test]
+fn offline_the_office_keeps_its_coworkers_as_last_seen() {
+    let mut scene = office();
+    let before = scene.office(utc());
+    assert!(!before.coworkers.is_empty());
+    scene.disconnected("timed out");
+    let office = scene.office(utc());
+    // As last seen, never "none yet" (the release gate, 1 Dec 2026).
+    assert_eq!(office.coworkers.len(), before.coworkers.len());
+    assert_eq!(office.coworkers_none, None);
+}
+
+#[test]
 fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     let mut scene = office();
     scene.hears(&[
