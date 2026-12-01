@@ -1062,6 +1062,9 @@ pub struct Design {
     pub presence_dot: f32,
     /// The ring round a presence dot, in the surface's colour, in points.
     pub presence_ring: u16,
+    /// A small caret's glyph, in points: after the office's name, after "N more rooms", one
+    /// size in every app (the user's choice, 1 Dec 2026).
+    pub chevron: u16,
     /// A wake's line, a settled overlap's box and a one-time note (zirc-chat's `Callout`),
     /// their corners the card's radius: how strongly its tone tints a box and edges it, and
     /// how wide a wake's edge is.
@@ -1748,6 +1751,7 @@ fn scales(design: &Design) -> String {
     }
     let _ = writeln!(out, "  --zirc-presence-dot: {};", design.presence_dot);
     let _ = writeln!(out, "  --zirc-presence-ring: {}px;", design.presence_ring);
+    let _ = writeln!(out, "  --zirc-chevron: {}px;", design.chevron);
     let callout = design.callout;
     let _ = writeln!(out, "  --zirc-callout-tint: {};", callout.tint);
     let _ = writeln!(out, "  --zirc-callout-border: {};", callout.border);
