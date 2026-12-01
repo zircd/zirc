@@ -121,9 +121,7 @@ pub fn words(body: &str) -> String {
 /// Whether `words`, a session's own, ask a question: they end in a question mark.
 #[must_use]
 pub fn asks_in_words(words: &str) -> bool {
-    crate::body::strip_formatting(words)
-        .trim_end()
-        .ends_with(['?', '？'])
+    zirc_proto::asks(&crate::body::strip_formatting(words))
 }
 
 /// What a zirc message of zirc's own kinds is in `me`'s Activity: `Some(None)` for one that's

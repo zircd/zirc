@@ -289,13 +289,6 @@ const QUESTION_REFUSED: &str = "not decided: the quote is a question, so it isn'
 /// How long the same quote relayed again counts as the same decision.
 const REPEAT_SECONDS: u64 = 60 * 60;
 
-/// Whether `quote` asks rather than decides: it ends with a question mark. One decision
-/// quoted "Can we make web deployment automatic …?" and went further than it asked (the
-/// chat analysis, 11 Nov 2026).
-fn asks(quote: &str) -> bool {
-    quote.trim_end().ends_with('?')
-}
-
 /// The id of a decision in `found` that `session` relayed with the same `quote` within
 /// [`REPEAT_SECONDS`] of `now`: one promotion was decided twice, six minutes apart, on the
 /// same "Yes, push it" (the chat analysis, 11 Nov 2026).
@@ -383,7 +376,9 @@ pub(crate) async fn decide(socket: &Path, args: DecideArgs, out: &mut impl Write
         force,
         org,
     } = args;
-    if asks(&quote) && !force {
+    // A quote that asks rather than decides isn't relayed: one quoted "Can we make web deployment
+    // automatic …?" and went further than it asked (the chat analysis, 11 Nov 2026).
+    if zirc_proto::asks(&quote) && !force {
         bail!("{QUESTION_REFUSED}");
     }
     // Without a session, it's the person's own: only one at a terminal says so.
@@ -520,14 +515,6 @@ mod tests {
             "time": zirc_core::time::tag(at),
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn a_question_isnt_a_decision_yet() {
-        assert!(asks("Can we make web deployment automatic?"));
-        assert!(asks("ship it? "));
-        assert!(!asks("Yes, push it"));
-        assert!(!asks("Header inbox popover"));
     }
 
     #[test]

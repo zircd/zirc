@@ -98,6 +98,14 @@ pub fn possessive(owner: &str) -> String {
     format!("{owner}'s")
 }
 
+/// Whether `text` asks a question: it ends in a question mark, a full-width one too (`？`).
+/// The one test of it, for what's waiting on a person, what's aimed at them and the decisions
+/// the CLI won't relay; a caller strips IRC formatting first where its text may carry some.
+#[must_use]
+pub fn asks(text: &str) -> bool {
+    text.trim_end().ends_with(['?', '？'])
+}
+
 /// How many times something happened, as every count of them is said: `once`, `3 times`.
 #[must_use]
 pub fn times(n: u32) -> String {
@@ -1844,6 +1852,14 @@ pub fn from_payload(payload: &str) -> Result<Message, Error> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_question_ends_in_a_question_mark() {
+        assert!(super::asks("Can we make web deployment automatic?"));
+        assert!(super::asks("ship it? "));
+        assert!(super::asks("どうしますか？"));
+        assert!(!super::asks("Yes, push it"));
+        assert!(!super::asks("Header inbox popover"));
+    }
 
     #[test]
     fn an_intent_zircd_said_is_said_short_with_its_first_file_and_branch() {

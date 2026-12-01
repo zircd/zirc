@@ -419,7 +419,7 @@ impl Chat {
             state => {
                 let note = match (state, sent) {
                     (State::Answered { .. }, _) => Some(format!(
-                        "You asked for more: {} answers in {}.",
+                        "{ASKED_FOR_MORE}: {} answers in {}.",
                         self.session_label(&asked.session),
                         request::CHANNEL
                     )),
@@ -560,10 +560,10 @@ pub(super) fn asks(entry: &Entry) -> Option<String> {
         _ => return None,
     };
     let text = super::strip_formatting(text);
-    let text = text.trim_end();
-    if !text.ends_with(['?', '？']) {
+    if !zirc_proto::asks(&text) {
         return None;
     }
+    let text = text.trim_end();
     let last = text.rsplit("\n\n").next().unwrap_or(text);
     Some(last.split_whitespace().collect::<Vec<_>>().join(" "))
 }
