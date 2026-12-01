@@ -617,10 +617,11 @@ impl Conversation {
             .map(|entry| entry.time)
     }
 
-    /// Whether something a row would show was said in it, but none of it at or above its
-    /// threshold ([`Conversation::shows`]): its row says [`super::NOTHING_AT_THIS_LEVEL`].
+    /// Whether something a row would show was said in it, but none of it worth its row
+    /// ([`Conversation::notable`]): its row says its newest line quietly
+    /// ([`super::Chat::quiet_preview`]).
     #[must_use]
-    pub fn all_hidden(&self) -> bool {
+    pub fn only_quiet(&self) -> bool {
         self.last_said().is_none() && self.entries.iter().any(Entry::is_shown_in_list)
     }
 

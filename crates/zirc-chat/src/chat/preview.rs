@@ -30,11 +30,29 @@ impl Chat {
     /// its headline. `None` before anything's said.
     #[must_use]
     pub fn preview(&self, name: &str) -> Option<Preview> {
+        self.preview_of(name, false)
+    }
+
+    /// What the list previews of the conversation called `name` when nothing in it is worth
+    /// its row ([`super::Conversation::notable`]): its newest line of any level, which its
+    /// row says quietly, never bold (the design review, 1 Dec 2026: "john-desk pushed to
+    /// main-fix"). `None` when something is, or nothing's said.
+    #[must_use]
+    pub fn quiet_preview(&self, name: &str) -> Option<Preview> {
+        if self.preview(name).is_some() {
+            return None;
+        }
+        self.preview_of(name, true)
+    }
+
+    /// [`Chat::preview`], of a line of any level when `any_level`.
+    fn preview_of(&self, name: &str, any_level: bool) -> Option<Preview> {
         let conversation = self.conversation(name)?;
         let entries = &conversation.entries;
-        let at = entries
-            .iter()
-            .rposition(|entry| conversation.lists(entry))?;
+        let at = entries.iter().rposition(|entry| {
+            conversation.lists(entry)
+                || any_level && entry.is_shown_in_list() && conversation.shows(entry)
+        })?;
         let entry = &entries[at];
         let who = if fold(&entry.from) == fold(&self.me) {
             "You".to_owned()

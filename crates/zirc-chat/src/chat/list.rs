@@ -252,7 +252,7 @@ impl Chat {
         let conversation = self.conversation(name);
         // All of it below its threshold: nothing its row shows, so nothing to sort it by,
         // not even what `TARGETS` said, which counts those lines too.
-        if conversation.is_some_and(super::Conversation::all_hidden) {
+        if conversation.is_some_and(super::Conversation::only_quiet) {
             return None;
         }
         conversation

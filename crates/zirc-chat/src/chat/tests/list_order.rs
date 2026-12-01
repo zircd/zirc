@@ -135,3 +135,25 @@ fn a_row_previews_and_sorts_by_its_newest_line_whatever_the_show_menu_said() {
     );
     assert!(channel_at(&chat, "#ops") < channel_at(&chat, "#api"));
 }
+
+/// A row whose lines are all below info previews its newest one quietly, never bold, where it
+/// said "Nothing at this level" (the design review, 1 Dec 2026): what happens there, said
+/// faintly.
+#[test]
+fn a_row_of_only_machine_notes_previews_its_newest_quietly() {
+    let mut chat = Scene::in_api();
+    let push: Event = serde_json::from_str(
+        r#"{"type": "push", "branch": "main-fix", "head": "abc1234", "forced": false}"#,
+    )
+    .unwrap();
+    chat.hears(&[&zirc("henrik-mbp", &Message::new("cc-1", push))]);
+    let row = chat
+        .sidebar_list(&ListOptions::default())
+        .into_iter()
+        .find(|row| row.name == "#api")
+        .expect("#api's row");
+    let under = row.under.expect("its newest line");
+    assert_eq!(under.kind, UnderKind::Nothing);
+    assert!(under.text.contains("main-fix"), "{}", under.text);
+    assert!(!row.bold);
+}
