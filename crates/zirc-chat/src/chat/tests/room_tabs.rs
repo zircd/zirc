@@ -52,3 +52,15 @@ fn a_room_says_what_is_new_in_it() {
     // Bold, and no count (the user's choice, 30 Nov 2026: "No counts anywhere").
     assert!(ops.unread);
 }
+
+#[test]
+fn in_no_room_the_rooms_say_none_yet_as_the_other_sections_do() {
+    let mut scene = Scene::in_api();
+    scene.hears(&[":me!u@h PART #api"]);
+    let rooms = scene.room_tabs();
+    assert!(rooms.tabs.is_empty() && rooms.rest.is_empty(), "{rooms:?}");
+    assert_eq!(rooms.none.as_deref(), Some(super::super::words::NONE_YET));
+    // In one, nothing's said for none.
+    scene.hears(&[":me!u@h JOIN #agents"]);
+    assert_eq!(scene.room_tabs().none, None);
+}

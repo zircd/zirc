@@ -40,6 +40,10 @@ pub struct RoomTabs {
     pub more: Option<String>,
     /// The others: the rest with nothing unread.
     pub hidden: Vec<RoomTab>,
+    /// Beside the heading while the person is in no room at all, [`super::words::NONE_YET`], as
+    /// People, Coworkers and Hot desks say theirs ([`super::Office::people_none`]): what an
+    /// app shows, never a test of its own (the design review, 1 Dec 2026).
+    pub none: Option<String>,
     /// What the rooms' heading says beside it while they're folded: how many have something
     /// unread, `2 unread`; never that one asked, as no room asks.
     pub fold: super::SectionFold,
@@ -140,6 +144,7 @@ impl Chat {
             heading: SidebarSection::Channels.label().to_owned(),
             shown: tabs.iter().cloned().chain(pinned).collect(),
             more: super::office::more_count(hidden.len(), Some(MORE_ROOMS)),
+            none: (tabs.is_empty() && rest.is_empty()).then(|| super::words::NONE_YET.to_owned()),
             hidden,
             fold: super::SectionFold {
                 count: (unread > 0).then(|| format!("{unread} unread")),
