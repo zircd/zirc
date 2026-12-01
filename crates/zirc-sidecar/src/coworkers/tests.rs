@@ -170,12 +170,73 @@ fn a_trigger_wakes_the_holder_and_its_words_say_the_role() {
     );
     assert_eq!(outs.len(), 1);
     let (wake, text) = wake_of(&outs[0]);
-    assert_eq!(text, zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING);
+    let id = zirc_proto::job_report::JobReport::state("fixer", &state, None).id();
+    // The state's own line, then its item's id; its words are how it stands.
+    assert_eq!(text, format!("{} [{id}]", state.text()));
     assert_eq!(
         wake.woke.words(None),
-        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
+        zirc_proto::state::stands(&state.name, Some(state.level))
     );
     assert_eq!(wake.woke.heading("main-fix"), "main-fix woke as fixer:");
+    // The item its holder's `zirc desk say --about` names, and its card is keyed by.
+    assert_eq!(zirc_proto::incident::key(&wake.woke), Some(id));
+}
+
+/// The fixer's seat taken, then `#ops` told the default branch stands at `level`.
+fn default_branch(brain: &mut Brain, level: Level, now: u64) -> Vec<Out> {
+    let state = zirc_proto::state::State {
+        repo: "monorepo".into(),
+        name: "master".into(),
+        level,
+        why: None,
+        owner: None,
+        link: None,
+        until: None,
+    };
+    brain.heard(
+        Input::Said {
+            channel: "#ops".into(),
+            from: "zirc-ci".into(),
+            sender: Sender::Integration,
+            id: None,
+            message: Some(Message::new("ci", state.event())),
+            text: String::new(),
+        },
+        now,
+    )
+}
+
+#[test]
+fn a_state_fine_again_says_its_item_done_once() {
+    let mut brain = brain();
+    take(&mut brain, "henrik-mbp", "cc-1", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+    let woke = default_branch(&mut brain, Level::Broken, LATER + 5000);
+
+    let fine = default_branch(&mut brain, Level::Ok, LATER + 6000);
+    let again = default_branch(&mut brain, Level::Ok, LATER + 7000);
+
+    let about = zirc_proto::incident::key(&wake_of(&woke[0]).0.woke);
+    assert_eq!(fine.len(), 1);
+    assert_eq!(fine[0].to, zirc_proto::AGENTS_CHANNEL);
+    let Event::Custom { data, text, .. } = &fine[0].message.event else {
+        panic!("an outcome: {:?}", fine[0].message.event);
+    };
+    let outcome: zirc_proto::incident::Outcome = serde_json::from_value(data.clone()).unwrap();
+    assert_eq!((Some(outcome.about), outcome.done), (about, true));
+    assert_eq!(text, &zirc_proto::state::stands("master", Some(Level::Ok)));
+    assert!(again.is_empty(), "said again: {again:?}");
+}
+
+#[test]
+fn a_state_fine_with_nothing_woken_for_it_says_nothing() {
+    let mut brain = brain();
+    take(&mut brain, "henrik-mbp", "cc-1", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+
+    let fine = default_branch(&mut brain, Level::Ok, LATER + 5000);
+
+    assert!(fine.is_empty(), "{fine:?}");
 }
 
 #[test]
@@ -896,10 +957,9 @@ fn a_coworker_nobody_has_left_tells_nobody_of_work_waiting() {
     assert!(emptied(&master_broke(&mut brain, Some("web"), LATER)).is_empty());
 }
 
-/// The default branch said broken in `#ops`, naming `owner`, by CI or by the machine's
-/// session `by`, heard at `at`.
-fn master_stands(brain: &mut Brain, owner: Option<&str>, by: Option<&str>, at: u64) -> Vec<Out> {
-    let state = zirc_proto::state::State {
+/// The default branch broken, naming `owner`.
+fn master_broken(owner: Option<&str>) -> zirc_proto::state::State {
+    zirc_proto::state::State {
         repo: "monorepo".into(),
         name: "master".into(),
         level: Level::Broken,
@@ -907,7 +967,13 @@ fn master_stands(brain: &mut Brain, owner: Option<&str>, by: Option<&str>, at: u
         owner: owner.map(str::to_owned),
         link: None,
         until: None,
-    };
+    }
+}
+
+/// The default branch said broken in `#ops`, naming `owner`, by CI or by the machine's
+/// session `by`, heard at `at`.
+fn master_stands(brain: &mut Brain, owner: Option<&str>, by: Option<&str>, at: u64) -> Vec<Out> {
+    let state = master_broken(owner);
     brain.heard(
         Input::Said {
             channel: zirc_proto::state::CHANNEL.into(),
@@ -931,10 +997,8 @@ fn a_break_that_names_sessions_wakes_the_fixer_once_each_has_said_its_not_theirs
     // cc-b too: nobody is named, and the fixer is woken.
     let outs = master_stands(&mut brain, None, Some("cc-b"), at + 3);
     assert_eq!(outs.len(), 1);
-    assert_eq!(
-        wake_of(&outs[0]).1,
-        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
-    );
+    let told = wake_of(&outs[0]).1;
+    assert!(told.starts_with(&master_broken(None).text()), "{told}");
     // Nothing is left to come round later.
     assert!(brain.tick(at + 3 + ANSWER_WITHIN).is_empty());
 }
@@ -949,10 +1013,8 @@ fn a_break_nobody_it_names_answers_wakes_the_fixer_after_a_quarter_of_an_hour() 
     assert!(brain.next_due(at + ANSWER_WITHIN - 1) <= at + ANSWER_WITHIN);
     let outs = brain.tick(at + ANSWER_WITHIN);
     assert_eq!(outs.len(), 1);
-    assert_eq!(
-        wake_of(&outs[0]).1,
-        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
-    );
+    let told = wake_of(&outs[0]).1;
+    assert!(told.starts_with(&master_broken(None).text()), "{told}");
     assert!(brain.tick(at + 2 * ANSWER_WITHIN).is_empty());
     // And a sidecar started again meanwhile still knows: it's kept.
     let (mut brain, at) = fixer_seated();

@@ -240,7 +240,8 @@ impl Tool {
                 | Subject::Warning
                 | Subject::Flaky
                 | Subject::Container
-                | Subject::Error,
+                | Subject::Error
+                | Subject::State,
             ) => None,
         };
         match (thing, reference) {

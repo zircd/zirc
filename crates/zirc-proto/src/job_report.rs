@@ -86,10 +86,16 @@ pub enum Subject {
     /// A dependency update or advisory: a pull request Dependabot or Renovate opened, or a
     /// Dependabot alert, GitHub's. Its key is the pull request or the alert.
     Dependency,
+    /// How something a repository shares stands ([`crate::state::State`]), such as its
+    /// default branch broken, when a job's trigger wakes its holder for it
+    /// ([`JobReport::state`]): its key is the repository and the state's name, so the same
+    /// thing fine again is the same item. Nobody reports one: a job takes it by its trigger.
+    State,
 }
 
 impl Subject {
-    /// Every kind.
+    /// Every kind a job can be given to take and a report can be sent as: all but
+    /// [`Self::State`], which a trigger makes.
     pub const ALL: [Self; 9] = [
         Self::Warning,
         Self::Flaky,
@@ -115,6 +121,7 @@ impl Subject {
             Self::PullRequest => "pull-request",
             Self::Review => "review",
             Self::Dependency => "dependency",
+            Self::State => "state",
         }
     }
 
@@ -137,6 +144,7 @@ impl Subject {
             Self::PullRequest => "pull request",
             Self::Review => "review",
             Self::Dependency => "dependency update",
+            Self::State => "state",
         }
     }
 
@@ -154,6 +162,7 @@ impl Subject {
             Self::PullRequest => "a pull request",
             Self::Review => "a review on a pull request",
             Self::Dependency => "a dependency update or advisory",
+            Self::State => "a state changing",
         }
     }
 
@@ -163,7 +172,7 @@ impl Subject {
     #[must_use]
     pub const fn reporter(self) -> Option<&'static str> {
         match self {
-            Self::Warning | Self::Flaky => Some(CI_REPORTER),
+            Self::Warning | Self::Flaky | Self::State => Some(CI_REPORTER),
             Self::Container => Some("Alerts"),
             Self::Error
             | Self::Issue
@@ -201,11 +210,12 @@ impl Subject {
     /// for a flaky test, a new warning in CI or a container, info for a new issue, and for a
     /// pull request, a review or a dependency update likewise. A
     /// report's event says it whoever sends it ([`crate::Event::level`]), and its wake's
-    /// tone follows it ([`crate::woke::Woke::tone`]).
+    /// tone follows it ([`crate::woke::Woke::tone`]). A state is an error as a broken one
+    /// is, though its wake says its own level ([`crate::woke::Woke::level`]).
     #[must_use]
     pub const fn level(self) -> crate::Level {
         match self {
-            Self::Error | Self::Incident => crate::Level::Error,
+            Self::Error | Self::Incident | Self::State => crate::Level::Error,
             Self::Warning | Self::Flaky | Self::Container => crate::Level::Warn,
             Self::Issue | Self::PullRequest | Self::Review | Self::Dependency => crate::Level::Info,
         }
@@ -233,7 +243,7 @@ impl Subject {
     pub const fn wakes_once_for(self) -> u64 {
         match self {
             Self::Warning => 2 * 60 * 60,
-            Self::Flaky | Self::Container | Self::Error => 30 * 60,
+            Self::Flaky | Self::Container | Self::Error | Self::State => 30 * 60,
             Self::Incident => 15 * 60,
             Self::Issue | Self::Review | Self::Dependency => 8 * 60 * 60,
             Self::PullRequest => 4 * 60 * 60,
@@ -311,6 +321,21 @@ impl JobReport {
         .tidied()
     }
 
+    /// What job `role`'s holder is woken about when `state` changes, about `repository` or
+    /// the one the state names: how it stands, why, and where to read more.
+    #[must_use]
+    pub fn state(role: &str, state: &crate::state::State, repository: Option<&str>) -> Self {
+        let repo = repository.unwrap_or_else(|| state.repo.trim_start_matches('#'));
+        Self {
+            repository: Some(repo.to_owned()),
+            summary: crate::state::stands(&state.name, Some(state.level)),
+            details: state.why.clone(),
+            link: state.link.clone(),
+            ..Self::new(role, Subject::State, &format!("{repo}/{}", state.name))
+        }
+        .tidied()
+    }
+
     /// Itself, each field on one line and cut to its length, and its summary its key when it
     /// has none.
     #[must_use]
@@ -366,6 +391,10 @@ impl JobReport {
     pub fn words(&self) -> String {
         if let Some(tool) = self.tool {
             return format!("{}: {}", tool.name(), self.summary);
+        }
+        // A state's summary is the whole of it: `the default branch is broken`.
+        if self.kind == Subject::State {
+            return self.summary.clone();
         }
         let build = self
             .build

@@ -89,6 +89,20 @@ pub struct State {
     pub until: Option<String>,
 }
 
+/// How the state `name` stands at `level`, in a sentence, the default branch's key as people
+/// read it ([`crate::ci::state_in_sentence`]): `the default branch is broken`, `e2e is fine
+/// again`. What a wake, its report and its card say of it.
+#[must_use]
+pub fn stands(name: &str, level: Option<Level>) -> String {
+    let name = crate::ci::state_in_sentence(name);
+    match level {
+        Some(Level::Broken) => format!("{name} is broken"),
+        Some(Level::Ok) => format!("{name} is fine again"),
+        Some(Level::Warning) => format!("{name} needs a look"),
+        None => format!("{name} changed"),
+    }
+}
+
 /// The name of the team's hold on landing: `landings` broken, until a time it must say,
 /// stops every landing, its fixes too (the user's decisions, 14 Nov 2026).
 pub const HOLD: &str = "landings";

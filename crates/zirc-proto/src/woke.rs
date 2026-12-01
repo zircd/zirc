@@ -386,7 +386,8 @@ impl Woke {
         if self.what == What::Webhook {
             return Tone::Person;
         }
-        if let Some(reported) = &self.report {
+        // A state's wake says its own level, below: fine again isn't red.
+        if let Some(reported) = self.report.as_ref().filter(|_| self.what != What::State) {
             return match reported.report.kind.level() {
                 crate::Level::Error => Tone::Failed,
                 crate::Level::Warn => Tone::Person,
@@ -453,18 +454,11 @@ impl Woke {
         }
         match self.what {
             What::Build => self.build_words(),
-            What::State => {
-                // The default branch's key as people read it (crate::ci::state_shown), in a
-                // sentence: `the default branch is broken`, as when no branch is known.
-                let name =
-                    crate::ci::state_in_sentence(branch.unwrap_or(crate::ci::DEFAULT_BRANCH_STATE));
-                match self.level {
-                    Some(Level::Broken) => format!("{name} is broken"),
-                    Some(Level::Ok) => format!("{name} is fine again"),
-                    Some(Level::Warning) => format!("{name} needs a look"),
-                    None => format!("{name} changed"),
-                }
-            }
+            // The default branch's, when no branch is known.
+            What::State => crate::state::stands(
+                branch.unwrap_or(crate::ci::DEFAULT_BRANCH_STATE),
+                self.level,
+            ),
             What::Wrote => format!("{who} wrote to it"),
             What::Mentioned => format!("{who} named it{place}"),
             What::Replied => format!("{who} replied{place}"),

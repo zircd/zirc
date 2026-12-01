@@ -155,6 +155,8 @@ pub fn head(woke: &Woke) -> Option<Head> {
         | Subject::PullRequest
         | Subject::Review
         | Subject::Dependency => (summary, details, report.reference.clone()),
+        // How it stands, and why: `The default branch is broken`, `//web:e2e fails`.
+        Subject::State => (summary, details, None),
     };
     Some(Head {
         source,
@@ -399,6 +401,53 @@ mod tests {
                 "WARNING: Build option --@@rules_android+//flags:android_platforms has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advance",
             )
         }
+    }
+
+    #[test]
+    fn a_state_is_headed_by_how_it_stands_and_why_and_is_one_item_broken_or_fine() {
+        let state = |level, why: Option<&str>| crate::state::State {
+            repo: "#monorepo".into(),
+            name: crate::ci::DEFAULT_BRANCH_STATE.into(),
+            level,
+            why: why.map(str::to_owned),
+            owner: None,
+            link: None,
+            until: None,
+        };
+        let broken = state(
+            crate::state::Level::Broken,
+            Some("//web:e2e fails since build 1008"),
+        );
+        let report = JobReport::state("fixer", &broken, None);
+        let woke = Woke {
+            level: Some(broken.level),
+            report: Some(Box::new(crate::woke::Reported {
+                id: report.id(),
+                report: report.clone(),
+            })),
+            ..Woke::new(What::State, By::Ci)
+        };
+        let head = head(&woke).unwrap();
+        assert_eq!(head.source, "CI");
+        let stands = |level| crate::state::stands(crate::ci::DEFAULT_BRANCH_STATE, Some(level));
+        assert_eq!(
+            head.title,
+            crate::capitalised(&stands(crate::state::Level::Broken))
+        );
+        assert_eq!(
+            head.detail.as_deref(),
+            Some("//web:e2e fails since build 1008")
+        );
+        assert_eq!(head.tone, Tone::Failed);
+        let fine = JobReport::state(
+            "fixer",
+            &state(crate::state::Level::Ok, None),
+            Some("monorepo"),
+        );
+        assert_eq!(fine.id(), report.id());
+        assert_eq!(fine.words(), stands(crate::state::Level::Ok));
+        // Nobody reports one: no job's form, and no `zirc report`, offers it.
+        assert!(!Subject::ALL.contains(&Subject::State));
     }
 
     #[test]

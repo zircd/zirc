@@ -228,6 +228,11 @@
           "type": "string",
           "const": "dependency",
           "description": "A dependency update or advisory: a pull request Dependabot or Renovate opened, or a\nDependabot alert, GitHub's. Its key is the pull request or the alert."
+        },
+        {
+          "type": "string",
+          "const": "state",
+          "description": "How something a repository shares stands ([`crate::state::State`]), such as its\ndefault branch broken, when a job's trigger wakes its holder for it\n([`JobReport::state`]): its key is the repository and the state's name, so the same\nthing fine again is the same item. Nobody reports one: a job takes it by its trigger."
         }
       ],
       "description": "What a report is about. Kinds are added here; a sidecar older than a kind doesn't read its\nreports, as it couldn't say what they are."

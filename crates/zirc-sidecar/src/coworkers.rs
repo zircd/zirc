@@ -1333,18 +1333,61 @@ impl Brain {
         self.state_wakes(&state, repository.as_deref(), now)
     }
 
-    /// Wakes the jobs that wake on `state`.
+    /// Wakes one holder of each held job that wakes on `state`, about an item of its own
+    /// ([`JobReport::state`]), so its line ends in the id `zirc desk say --about` takes and
+    /// its card shows what its coworker did. Fine again, each job woken for the same state
+    /// since says it's done with it (the user's choice, 1 Dec 2026), as nothing is left to
+    /// do; one woken longer ago than [`crate::reports::longest`] is forgotten, and says
+    /// nothing.
+    ///
+    /// [`JobReport::state`]: zirc_proto::job_report::JobReport::state
     fn state_wakes(&mut self, state: &State, repository: Option<&str>, now: u64) -> Vec<Out> {
-        let woke = Woke {
-            level: Some(state.level),
-            branch: Some(state.name.clone()),
-            ..Woke::new(What::State, By::Ci)
-        };
+        use zirc_proto::job_report::JobReport;
         let happened = Happened::State {
             name: &state.name,
             level: state.level,
         };
-        self.triggered(&happened, &woke, repository, now)
+        let mut outs = Vec::new();
+        for job in self.held_jobs() {
+            let report = JobReport::state(&job.name, state, repository);
+            let id = report.id();
+            if job.triggers.iter().any(|t| t.matches(&happened)) {
+                let woke = Woke {
+                    level: Some(state.level),
+                    branch: Some(state.name.clone()),
+                    report: Some(Box::new(zirc_proto::woke::Reported {
+                        id: id.clone(),
+                        report: report.clone(),
+                    })),
+                    ..Woke::new(What::State, By::Ci)
+                };
+                // The state's own line, which names its repository, where a coworker of two
+                // couldn't tell which broke; then the item's id.
+                let told = format!("{} [{id}]", state.text());
+                self.woken.insert(id, now / 1000);
+                outs.extend(self.wake_job(&job.name, repository, woke, &told, now));
+            } else if state.level == zirc_proto::state::Level::Ok
+                && self.woken.remove(&id).is_some()
+                && let Some(role) = self
+                    .speaker(&job.name, repository)
+                    .and_then(|name| self.role(&name).cloned())
+            {
+                let outcome = zirc_proto::incident::Outcome {
+                    role: role.name.clone(),
+                    about: id,
+                    done: true,
+                };
+                outs.push(Out {
+                    role: role.name.clone(),
+                    to: zirc_proto::AGENTS_CHANNEL.to_owned(),
+                    message: Message {
+                        repo: repo_of(&role),
+                        ..Message::new(&role.name, outcome.event(&report.summary))
+                    },
+                });
+            }
+        }
+        outs
     }
 
     /// Wakes one holder of each held job with a trigger `happened` matches, which is about
