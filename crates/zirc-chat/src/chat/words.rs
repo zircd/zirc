@@ -357,6 +357,10 @@ pub fn nothing_called(query: &str) -> String {
     format!("Nothing called “{}”.", query.trim())
 }
 
+/// Why a sign-in failed when zirc.dev didn't answer, in place of the transport's own words
+/// (the states audit, 1 Dec 2026: "client error (SendRequest): connection closed…").
+pub const SIGNIN_UNREACHABLE: &str = "zirc.dev can't be reached";
+
 /// What a sign-in that failed says: `Couldn't sign in: zirc.dev can't be reached`.
 #[must_use]
 pub fn signin_failed(why: &str) -> String {
