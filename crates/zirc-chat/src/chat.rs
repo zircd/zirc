@@ -141,6 +141,8 @@ pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, ROOM, RoomTab, RoomTabs};
 mod woke;
 mod you_page;
 pub use you_page::{CopyLine, SeatRow, YouPage, YourMachine};
+mod lines_to_come;
+pub use lines_to_come::{LinesToCome, lines_to_come};
 mod words;
 mod working;
 
