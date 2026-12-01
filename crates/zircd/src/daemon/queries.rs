@@ -499,7 +499,8 @@ impl Daemon {
     pub(super) fn note_here(&mut self, session: &str, to: &str, text: &str) -> Result<()> {
         anyhow::ensure!(
             self.agents.queries != Queries::Off,
-            "notes to this machine's agents are off: zirc agents queries mine"
+            "notes to this machine's sessions are off: {} mine",
+            zirc_core::agents::QUERIES_COMMAND
         );
         let me = self
             .client
@@ -536,7 +537,8 @@ impl Daemon {
     ) -> Result<()> {
         anyhow::ensure!(
             self.agents.queries != Queries::Off,
-            "queries to this machine's agents are off: zirc agents queries mine"
+            "queries to this machine's sessions are off: {} mine",
+            zirc_core::agents::QUERIES_COMMAND
         );
         let to = match to {
             Some(to) => Some(

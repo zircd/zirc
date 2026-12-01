@@ -21,10 +21,12 @@ pub fn command(matches: &ArgMatches) -> (String, bool) {
         names.push(name);
         deepest = sub;
     }
-    (
-        names.join(" "),
-        matches!(deepest.try_get_raw("session"), Ok(Some(_))),
-    )
+    let name = names.join(" ");
+    let name = crate::RENAMED
+        .iter()
+        .find(|(old, _)| *old == name)
+        .map_or(name, |(_, new)| (*new).to_owned());
+    (name, matches!(deepest.try_get_raw("session"), Ok(Some(_))))
 }
 
 /// Counts the command `matches` ran, and, at a terminal, says once that analytics is on.
@@ -71,5 +73,13 @@ mod tests {
         assert_eq!(command, "repo add");
         assert!(!session);
         assert_eq!(run(&["who"]).0, "who");
+    }
+
+    #[test]
+    fn a_command_run_by_its_old_name_is_counted_under_its_new_one() {
+        assert_eq!(run(&["coworkers"]).0, "agents");
+        assert_eq!(run(&["agents"]).0, "agents");
+        assert_eq!(run(&["agents", "queries", "mine"]).0, "queries");
+        assert_eq!(run(&["queries"]).0, "queries");
     }
 }

@@ -5,7 +5,7 @@
 //! messages between agents stay undelivered.
 //!
 //! Kept in `agents.toml` beside `config.toml` ([`crate::paths::agents`]), set with
-//! `zirc agents queries <off|mine|anyone>` or an app's settings, through zircd.
+//! `zirc queries <off|mine|anyone>` ([`QUERIES_COMMAND`]) or an app's settings, through zircd.
 
 use std::path::Path;
 
@@ -256,6 +256,11 @@ impl Queries {
     }
 }
 
+/// The command that says, or sets, who may query this machine's sessions, as lines that
+/// point at it spell it. `zirc agents queries`, its name before `zirc agents` listed the
+/// office's agents (1 Dec 2026), still works.
+pub const QUERIES_COMMAND: &str = "zirc queries";
+
 /// What a machine whose agents take queries as `queries` say, while the organisation does or
 /// doesn't let members' sessions ask each other's, answers an agent whose query it won't take,
 /// so it doesn't wait for an answer that won't come.
@@ -267,8 +272,11 @@ pub fn refused(queries: Queries, colleagues_may: bool) -> String {
             "the organisation doesn't let members' sessions ask each other's"
         }
         _ => {
-            "this machine's sessions take queries only from its person's own machines (its person \
-             can let colleagues' sessions in with `zirc agents queries anyone`)"
+            return format!(
+                "{REFUSED}this machine's sessions take queries only from its person's own \
+                 machines (its person can let colleagues' sessions in with `{QUERIES_COMMAND} \
+                 anyone`). {INSTEAD}"
+            );
         }
     };
     format!("{REFUSED}{why}. {INSTEAD}")

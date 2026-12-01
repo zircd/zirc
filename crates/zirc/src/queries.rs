@@ -13,29 +13,33 @@ use crate::args::{OrgArg, session_or_user, words};
 use crate::client::{ask, ask_in, org_here};
 use crate::post::{print_channel, print_posted};
 
+// `zirc agents`' one subcommand, from before it listed the office's agents: `zirc agents
+// queries` is `zirc queries` now, and still works, unsaid.
 #[derive(Debug, Subcommand)]
 pub(crate) enum AgentsCommand {
-    /// Say, or set, who may query this machine's sessions with `zirc ask`.
-    ///
-    /// off, mine (this machine's other sessions, and your own account and machines, by
-    /// default) or anyone, which lets any member's agents try to steer yours.
-    Queries {
-        /// Who may.
-        who: Option<Who>,
-        /// Let anyone, knowing that their agents could then try to steer yours.
-        #[arg(long)]
-        yes: bool,
-    },
+    /// Say, or set, who may query this machine's sessions: `zirc queries`.
+    #[command(hide = true)]
+    Queries(QueriesArgs),
 }
 
-/// Who may query this machine's agents, as `zirc agents queries` takes it.
+// `zirc queries`' arguments: their doc comments are its --help.
+#[derive(Debug, Args)]
+pub(crate) struct QueriesArgs {
+    /// Who may.
+    who: Option<Who>,
+    /// Let anyone, knowing that their sessions could then try to steer yours.
+    #[arg(long)]
+    yes: bool,
+}
+
+/// Who may query this machine's sessions, as `zirc queries` takes it.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub(crate) enum Who {
     /// No one.
     Off,
     /// This machine's other sessions, and your own account and machines.
     Mine,
-    /// Anyone signed in to the server: their agents could then try to steer yours.
+    /// Anyone signed in to the server: their sessions could then try to steer yours.
     Anyone,
 }
 
@@ -230,27 +234,27 @@ pub(crate) async fn reply(socket: &Path, args: ReplyArgs, out: &mut impl Write) 
 }
 
 /// `zirc agents`.
-pub(crate) async fn agents(
+/// `zirc queries`.
+pub(crate) async fn queries(
     socket: &Path,
-    command: AgentsCommand,
+    QueriesArgs { who, yes }: QueriesArgs,
     out: &mut impl Write,
 ) -> Result<()> {
-    let AgentsCommand::Queries { who, yes } = command;
     let set = who.map(Who::queries);
     if set == Some(agents::Queries::Anyone) {
-        // A person's choice, never an agent's: an agent talked into it by a query
+        // A person's choice, never a session's: a session talked into it by a query
         // runs without a terminal.
         if !std::io::stdin().is_terminal() {
             bail!(
                 "only a person at a terminal can let anyone query this machine's \
-                 agents: run it yourself"
+                 sessions: run it yourself"
             );
         }
         if !yes {
             bail!(
-                "{}\nTo let anyone query them all the same: zirc agents queries anyone \
-                 --yes",
-                agents::ANYONE_WARNING
+                "{}\nTo let anyone query them all the same: {} anyone --yes",
+                agents::ANYONE_WARNING,
+                agents::QUERIES_COMMAND
             );
         }
     }

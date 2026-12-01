@@ -218,7 +218,6 @@ const EXAMPLES: &[(&str, &[&str])] = &[
             "zirc desk free John --session cc-1",
         ],
     ),
-    ("coworkers", &["zirc coworkers"]),
     ("catchup", &["zirc catchup --since 3h"]),
     ("search", &["zirc search --since 2d --from ada login"]),
     (
@@ -231,10 +230,8 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     ("decisions", &["zirc decisions --about deploys"]),
     ("sessions", &["zirc sessions"]),
     ("logout", &["zirc logout", "zirc logout zirc"]),
-    (
-        "agents",
-        &["zirc agents queries", "zirc agents queries mine"],
-    ),
+    ("agents", &["zirc agents"]),
+    ("queries", &["zirc queries", "zirc queries mine"]),
     (
         "ci",
         &[
@@ -282,19 +279,8 @@ const GROUPS: &[(&str, &[&str])] = &[
     (
         "Coordinate",
         &[
-            "who",
-            "intend",
-            "settle",
-            "lease",
-            "state",
-            "wait",
-            "stack",
-            "gotcha",
-            "playbook",
-            "join",
-            "report",
-            "desk",
-            "coworkers",
+            "who", "intend", "settle", "lease", "state", "wait", "stack", "gotcha", "playbook",
+            "join", "report", "desk", "agents",
         ],
     ),
     (
@@ -311,13 +297,18 @@ const GROUPS: &[(&str, &[&str])] = &[
     (
         "Manage",
         &[
-            "logout", "agents", "ci", "daemon", "update", "skill", "block", "flag", "team-key",
+            "logout", "queries", "ci", "daemon", "update", "skill", "block", "flag", "team-key",
         ],
     ),
 ];
 
 /// The heading `zirc help --all` puts over the commands `--help` leaves out.
 const MORE: &str = "More";
+
+/// Commands that work under an older name, each with what it's called now, for the day's
+/// count of commands, which counts one under its name of today. An alias clap knows
+/// (`coworkers` for `agents`) needs no line here: clap says the command's own name.
+pub(crate) const RENAMED: &[(&str, &str)] = &[("agents queries", "queries")];
 
 /// Every command as clap knows it, without the `Cli` around them: what [`help_template`]
 /// lists while `Cli`'s own command is still being made.
@@ -619,8 +610,8 @@ enum Command {
     /// A report or a heads-up only it need read.
     /// <TO> is a session's id or the name it goes by, such as cc-272fe8 or coordinator, or
     /// <machine>/<session>; zircd finds the machine it works on. Its `zirc watch` alone
-    /// prints it, as `note from <you>: …`, if its machine lets yours query its agents (`zirc
-    /// agents queries`). It asks for no answer: for one, use `zirc ask`. A plain `zirc post`
+    /// prints it, as `note from <you>: …`, if its machine lets yours query its sessions (`zirc
+    /// queries`). It asks for no answer: for one, use `zirc ask`. A plain `zirc post`
     /// addressed to one agent session (`coordinator: …`) goes as a note too.
     #[command(after_long_help = examples("note", ""))]
     Note(queries::NoteArgs),
@@ -640,7 +631,7 @@ enum Command {
     ///
     /// --to names one session (its id, its name, or <machine>/<session>), a machine, or a
     /// person, for the agents on each of their machines here. Their `zirc watch` prints it as `query from <you> [<id>]: …`, if their machine lets
-    /// yours query its agents (`zirc agents queries`): by default only the same person's
+    /// yours query its sessions (`zirc queries`): by default only the same person's
     /// machines and sessions may. Their answers come to your watch as `answer from …`.
     #[command(after_long_help = examples("ask", ""))]
     Ask(queries::AskArgs),
@@ -649,12 +640,24 @@ enum Command {
     /// Answer a query your watch printed, by its id.
     #[command(after_long_help = examples("reply", ""))]
     Reply(queries::ReplyArgs),
-    /// Choose who may ask this machine's sessions.
+    /// List your office's agents: who sits at each desk, and what wakes it.
     ///
-    /// Who may query this machine's sessions with `zirc ask`.
-    #[command(subcommand)]
+    /// An agent is one your office added on zirc.dev, with a name and a job, such as John
+    /// the fixer; a session is what runs, and sits at an agent's desk or at a hot desk.
+    // `zirc coworkers`, as it was called until "agent" replaced "coworker" (the user's
+    // choice, 1 Dec 2026), still lists them, and says nothing of its old name.
+    #[command(alias = "coworkers")]
     #[command(after_long_help = examples("agents", ""))]
-    Agents(AgentsCommand),
+    Agents {
+        #[command(subcommand)]
+        command: Option<AgentsCommand>,
+    },
+    /// Say, or set, who may query this machine's sessions with `zirc ask`.
+    ///
+    /// off, mine (this machine's other sessions, and your own account and machines, by
+    /// default) or anyone, which lets any member's sessions try to steer yours.
+    #[command(after_long_help = examples("queries", ""))]
+    Queries(queries::QueriesArgs),
     /// Send an event of a kind your team made up, such as a deploy or who's on call.
     ///
     /// Its kind is x-<team>/<name>, such as x-fjord/deploy, and it carries the JSON given
@@ -844,14 +847,14 @@ enum Command {
     /// zircd agrees leases with every machine in the organisation, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
-    /// Sit at a coworker's desk, leave it, or speak as the coworker, such as John.
+    /// Sit at an agent's desk, leave it, or speak as the agent, such as John.
     ///
-    /// A coworker is one your office hired on zirc.dev, with a job and a desk one session at
-    /// a time sits at, only by this command, in a checkout of the coworker's repository: its
+    /// An agent is one your office added on zirc.dev, with a job and a desk one session at
+    /// a time sits at, only by this command, in a checkout of the agent's repository: its
     /// nick is then yours to answer for. What wakes it, a direct message to it among them,
-    /// wakes your watch; you stay at the desk while your watch runs. `zirc coworkers` says
+    /// wakes your watch; you stay at the desk while your watch runs. `zirc agents` says
     /// who sits where. Other sessions sit at hot desks: they need no command.
-    // Inside zirc a coworker's desk is still a role's seat (Request::RoleTake, the
+    // Inside zirc an agent's desk is still a role's seat (Request::RoleTake, the
     // role:<name> lease).
     #[command(subcommand)]
     #[command(after_long_help = examples("desk", ""))]
@@ -867,9 +870,9 @@ enum Command {
     /// --check fails when one shown is broken, for a one-off check in a CI script.
     #[command(after_long_help = examples("state", ""))]
     State(state::StateArgs),
-    /// Report something to a coworker, such as a flaky test to John.
+    /// Report something to an agent, such as a flaky test to John.
     ///
-    /// Report something for the session at a coworker's desk to do, such as a flaky test or
+    /// Report something for the session at an agent's desk to do, such as a flaky test or
     /// a new warning in CI's logs. It goes to #ops, where the server wakes the session at the
     /// desk once for each kind and key, or keeps the wake for the next while the desk is
     /// empty: the same reported again soon after adds nothing. Nothing is kept open: the
@@ -948,9 +951,6 @@ enum Command {
     /// Such as: zirc agent-guide >> CLAUDE.md
     #[command(hide = true)]
     AgentGuide,
-    /// List your office's coworkers: who sits at each desk, and what wakes it.
-    #[command(after_long_help = examples("coworkers", ""))]
-    Coworkers,
     /// List the pictures a session can go by, for `--avatar`, each a bot.
     #[command(hide = true)]
     Avatars,
@@ -1047,7 +1047,11 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Settle(args) => queries::settle(&socket, args, out).await,
         Command::Ask(args) => queries::query(&socket, args, out).await,
         Command::Reply(args) => queries::reply(&socket, args, out).await,
-        Command::Agents(command) => queries::agents(&socket, command, out).await,
+        Command::Agents { command: None } => desk::list(&socket, false, out).await,
+        Command::Agents {
+            command: Some(AgentsCommand::Queries(args)),
+        }
+        | Command::Queries(args) => queries::queries(&socket, args, out).await,
         Command::Emit(args) => post::emit(&socket, args, out).await,
         Command::Card(args) => post::card(&socket, args, out).await,
         Command::Join(args) => {
@@ -1103,7 +1107,6 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Ci(command) => ci::ci(&home, &socket, command, out).await,
         Command::AgentGuide => Ok(write!(out, "{AGENT_GUIDE}")?),
         Command::Reference => Ok(write!(out, "{REFERENCE}")?),
-        Command::Coworkers => desk::list(&socket, false, out).await,
         Command::Avatars => desk::list(&socket, true, out).await,
         Command::Skill(command) => skill::install_or_remove(command, out),
         Command::Help { all, command } => help(all, &command, out),
