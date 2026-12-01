@@ -99,7 +99,7 @@ impl Chat {
             return lines;
         }
         // Offline: it waits, and goes once the conversation's joined again.
-        self.held.push((target.to_owned(), lines));
+        self.held.push((target.to_owned(), lines, None));
         Vec::new()
     }
 
@@ -108,12 +108,23 @@ impl Chat {
     pub(super) fn release(&mut self, target: Option<&str>) -> Vec<Line> {
         let (going, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.held)
             .into_iter()
-            .partition(|(to, _)| match target {
+            .partition(|(to, _, _)| match target {
                 Some(channel) => to.eq_ignore_ascii_case(channel),
                 None => !super::is_channel(to),
             });
         self.held = waiting;
-        going.into_iter().flat_map(|(_, lines)| lines).collect()
+        let echoes = self.link.as_ref().is_some_and(|link| link.echo);
+        going
+            .into_iter()
+            .flat_map(|(to, lines, shown)| {
+                // Shown while it waited; the server says it again now, so that copy goes and
+                // its echo stands alone (the journeys, 1 Dec 2026: an offline line twice).
+                if echoes && let Some(shown) = shown {
+                    self.unshow(&to, &shown);
+                }
+                lines
+            })
+            .collect()
     }
 
     fn said_now(&mut self, target: &str, text: &str, action: bool) -> Vec<Line> {
@@ -235,6 +246,15 @@ impl Chat {
         if self.link.as_ref().is_some_and(|link| link.echo) {
             return;
         }
+        // Offline it waits ([`Chat::said`]) and shows meanwhile, to be taken back once it goes
+        // where the server echoes ([`Chat::release`]).
+        if !self.is_connected()
+            && let Some((to, _, shown)) = self.held.last_mut()
+            && to.eq_ignore_ascii_case(target)
+            && shown.is_none()
+        {
+            *shown = Some(kind.clone());
+        }
         let at = self.ensure(target, kind_of(target));
         let entry = Entry {
             from: self.me.clone(),
@@ -246,6 +266,21 @@ impl Chat {
             ..Entry::info((self.clock)(), String::new())
         };
         self.conversations[at].insert(entry, self.options.max_entries);
+    }
+
+    /// Takes back the newest of our own lines in `target` shown as `kind` before the server
+    /// echoed it: one with no id of the server's.
+    fn unshow(&mut self, target: &str, kind: &EntryKind) {
+        let Some(at) = self.position(target) else {
+            return;
+        };
+        let me = super::conversation::fold(&self.me);
+        let entries = &mut self.conversations[at].entries;
+        if let Some(index) = entries.iter().rposition(|e| {
+            e.id.is_none() && super::conversation::fold(&e.from) == me && e.kind == *kind
+        }) {
+            entries.remove(index);
+        }
     }
 
     /// `lines` saying which app they're from, when the app said: each message, or a

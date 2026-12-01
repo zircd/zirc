@@ -555,7 +555,7 @@ pub struct Chat {
     /// What was said while not connected, by where to, oldest first: it goes once that
     /// conversation is joined again, a direct message's once connected, so what's typed
     /// offline waits rather than being refused, in every app (the user's choice, 20 Nov 2026).
-    held: Vec<(String, Vec<Line>)>,
+    held: Vec<(String, Vec<Line>, Option<EntryKind>)>,
     /// What was said directly and not yet echoed by the server, oldest first: one it refused
     /// goes back to its composer ([`unechoed`]).
     unechoed: Vec<unechoed::Unechoed>,
