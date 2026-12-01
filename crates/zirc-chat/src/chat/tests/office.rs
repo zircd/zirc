@@ -1460,6 +1460,36 @@ fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
 }
 
 #[test]
+fn a_paused_coworkers_question_still_counts_in_its_day() {
+    let mut scene = office();
+    // John's desk held by a session on the person's own machine, as only theirs ask them.
+    let mut seated = standing();
+    seated.seats[0].holder.as_mut().unwrap().machine = "me-mbp".into();
+    scene.learn_standing(seated);
+    // It asks the person something, to them alone.
+    let ask = Message::new(
+        "cc-1",
+        Event::Text {
+            body: "Land the fix?".to_owned(),
+        },
+    );
+    scene.hears(&[&line_from("me-mbp", "me", &ask).to_string()]);
+    let asked = |scene: &Scene| {
+        let page = scene.coworker_page("john", utc()).unwrap();
+        page.today[1].count.clone()
+    };
+    assert_eq!(asked(&scene), "1");
+    // Paused, the row says so, but the day's count stands (the journeys, 1 Dec 2026).
+    scene.hears(&[&super::stepping_in::said(
+        "me-mbp",
+        &["cc-1"],
+        &[],
+        &["cc-1"],
+    )]);
+    assert_eq!(asked(&scene), "1");
+}
+
+#[test]
 fn a_coworkers_page_says_its_day_and_what_wakes_it() {
     let mut standing = standing();
     standing.seats[0].wakes_on = vec!["A message to John".into(), "master breaking".into()];

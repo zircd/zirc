@@ -1873,13 +1873,8 @@ impl Chat {
             return None;
         }
         let now = (self.clock)();
-        let card = self.coworker_card(
-            nick,
-            &self.waiting_asked(offset),
-            &|name| self.wakes_shown(name),
-            offset,
-            now,
-        );
+        let waiting = self.waiting_asked(offset);
+        let card = self.coworker_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
         let seat = self.role_seat(nick);
         let handover = self.office.handovers.get(&fold(nick));
         let pill = match card.desk {
@@ -1907,7 +1902,12 @@ impl Chat {
                     .collect()
             })
             .unwrap_or_default();
-        let asked = u32::from(card.question.is_some());
+        // A question of its waiting on the person, paused or not: a pause hides it from the
+        // row, never from the day's count (the journeys, 1 Dec 2026).
+        let asked = u32::from(
+            seat.as_ref()
+                .is_some_and(|seat| Self::seat_asked(seat, &waiting).is_some()),
+        );
         let today = vec![
             counted(
                 seat.as_ref().map_or(0, |seat| seat.woke_today) + heard,
