@@ -16,8 +16,9 @@ pub struct MenuOffice {
     pub org: String,
     /// Its name as people read it: `Fjord Works`.
     pub name: String,
-    /// What its tile counts, if anything: `3`.
-    pub count: Option<String>,
+    /// Whether something there is unread, which its item says by a bold name or a plain dot,
+    /// never a number (the user's rule, 30 Nov 2026: no counts on offices).
+    pub unread: bool,
 }
 
 /// Which part of the menu an item is in: apps draw a rule between the parts.
@@ -42,14 +43,16 @@ pub struct OfficeMenuItem {
     pub title: String,
     /// Its mark by name, a page's (`chart`, `book`, `case`); none for an office.
     pub icon: Option<String>,
-    /// Plain at its end: another office's count, as its tile says it.
+    /// Plain at its end: a page's count, where it has one; never an office's.
     pub count: Option<String>,
+    /// For an office, whether something there is unread: a bold name or a plain dot.
+    pub unread: bool,
     /// The web app's address it opens, under the person's zirc.dev: `/office/zirc/insights`.
     /// A phone opens it in the browser, the web as a page of its own.
     pub path: String,
     /// For an office, its short name: a phone switches to it in the app, never by address.
     pub office: Option<String>,
-    /// What a screen reader says of it: `Insights`, `Fjord Works, 3, switch office`.
+    /// What a screen reader says of it: `Insights`, `Fjord Works, unread, switch office`.
     pub spoken: String,
 }
 
@@ -77,6 +80,7 @@ pub fn office_menu(name: &str, org: &str, others: &[MenuOffice]) -> OfficeMenu {
             title: page.title.to_owned(),
             icon: Some(page.icon.to_owned()),
             count: None,
+            unread: false,
             path: zirc_proto::profile::office_page_of(org, page),
             office: None,
             spoken: page.title.to_owned(),
@@ -86,12 +90,13 @@ pub fn office_menu(name: &str, org: &str, others: &[MenuOffice]) -> OfficeMenu {
         group: OfficeMenuGroup::Office,
         title: other.name.clone(),
         icon: None,
-        count: other.count.clone(),
+        count: None,
+        unread: other.unread,
         path: zirc_proto::profile::office_page_path(&other.org),
         office: Some(other.org.clone()),
         spoken: [
             Some(other.name.as_str()),
-            other.count.as_deref(),
+            other.unread.then_some(super::activity::UNREAD),
             Some(&switch),
         ]
         .into_iter()
@@ -114,7 +119,7 @@ mod tests {
         let others = [MenuOffice {
             org: "fjord".into(),
             name: "Fjord Works".into(),
-            count: Some("3".into()),
+            unread: true,
         }];
         let menu = office_menu("Zirc", "zirc", &others);
         assert_eq!(
@@ -144,8 +149,10 @@ mod tests {
                 zirc_proto::profile::office_page_path("fjord").as_str()
             )
         );
+        // Unread by a word, never a number.
+        assert!(fjord.unread && fjord.count.is_none());
         assert!(
-            fjord.spoken.starts_with("Fjord Works, 3"),
+            fjord.spoken.starts_with("Fjord Works, unread"),
             "{}",
             fjord.spoken
         );
