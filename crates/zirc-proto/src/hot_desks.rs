@@ -195,7 +195,8 @@ pub fn last_active(seen: &Seen, now: u64) -> u64 {
 }
 
 /// The hot desks of the sessions `facts` says were seen, at its `now`: those in the office,
-/// then the rest folded, each the most recently active first, by name where that's the same.
+/// then the rest folded, each the most recently active first, by name where that's the same,
+/// then by key.
 #[must_use]
 pub fn hot_desks(facts: &Facts) -> HotDesks {
     let (mut shown, mut folded): (Vec<&Seen>, Vec<&Seen>) = facts
@@ -206,6 +207,9 @@ pub fn hot_desks(facts: &Facts) -> HotDesks {
         last_active(b, facts.now)
             .cmp(&last_active(a, facts.now))
             .then_with(|| a.name.cmp(&b.name))
+            // Then by its key, so two desks of one name and time never swap places between
+            // one look and the next (the design review, 1 Dec 2026).
+            .then_with(|| a.key.cmp(&b.key))
     };
     shown.sort_by(newest);
     folded.sort_by(newest);
@@ -289,6 +293,34 @@ mod tests {
             now,
         };
         assert_eq!(names(&hot_desks(&asking).shown), ["tls"]);
+    }
+
+    #[test]
+    fn desks_of_one_name_and_time_keep_their_order_however_they_were_heard() {
+        let now = 100_000;
+        let twin = |key: &str| Seen {
+            key: key.to_owned(),
+            ..seen("Henrik's Claude Code", true, None)
+        };
+        let keys = |seen: Vec<Seen>| {
+            hot_desks(&Facts {
+                seen,
+                taken: Vec::new(),
+                now,
+            })
+            .shown
+            .into_iter()
+            .map(|b| b.key)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            keys(vec![twin("m/cc-2"), twin("m/cc-1")]),
+            ["m/cc-1", "m/cc-2"]
+        );
+        assert_eq!(
+            keys(vec![twin("m/cc-1"), twin("m/cc-2")]),
+            ["m/cc-1", "m/cc-2"]
+        );
     }
 
     #[test]
