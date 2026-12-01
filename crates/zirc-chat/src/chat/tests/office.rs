@@ -467,10 +467,16 @@ fn an_office_with_no_coworkers_offers_to_hire_one() {
     // And stays one with none while the connection is lost again: as last known.
     scene.disconnected("timed out");
     assert!(scene.office(utc()).reaching.is_none());
+    // `none yet` beside its heading (the user's choice, 30 Nov 2026).
+    let said = office.coworkers_none.as_deref();
     let none = office.no_coworkers.unwrap();
     assert_eq!(
-        (none.line.as_str(), none.hire.as_str()),
-        ("No coworkers yet.", "Add a coworker")
+        (none.line.as_str(), none.hire.as_str(), said),
+        (
+            "No coworkers yet.",
+            "Add a coworker",
+            Some(super::super::words::NONE_YET)
+        )
     );
     assert_eq!(
         hire_page("https://zirc.dev/", "acme"),
@@ -1376,6 +1382,31 @@ fn the_offices_people_are_the_others_the_person_themself_in_its_foot() {
     assert_eq!((me.nick.as_str(), me.you.as_deref()), ("me", Some("you")));
     assert_eq!(people, [("henrik", None, true), ("andre", None, false)]);
     assert_eq!(office.people[1].line, "Away: lunch");
+}
+
+#[test]
+fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
+    let mut scene = office();
+    scene.hears(&[":me!u@h JOIN #agents"]);
+    let office = scene.office(utc());
+    // Nobody else, no hot desks: People asks someone in, the hot desks say none yet.
+    assert!(office.invite);
+    assert_eq!(
+        office.hot_desks_none.as_deref(),
+        Some(super::super::words::NONE_YET)
+    );
+    // Someone else, at a hot desk: no invite, no none yet.
+    scene.hears(&[
+        ":henrik!u@h JOIN #agents",
+        ":henrik-mbp!u@machine/henrik JOIN #agents",
+    ]);
+    let office = scene.office(utc());
+    assert!(!office.invite);
+    // Coworkers say none yet exactly when the office says it has none.
+    assert_eq!(
+        office.coworkers_none.is_some(),
+        office.no_coworkers.is_some()
+    );
 }
 
 #[test]

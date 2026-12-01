@@ -26,6 +26,7 @@ use super::face::Face;
 use super::office_overlap::OfficeOverlap;
 use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
+use super::words::NONE_YET;
 use super::{Chat, RowPresence, conversation::fold, profile};
 
 /// The Office tab's name, in the tab bar.
@@ -259,6 +260,9 @@ pub struct Office {
     /// The person themself, as the sidebar's foot draws them: their face, name and how they
     /// stand. `None` before the server lists them.
     pub me: Option<OfficePerson>,
+    /// Whether People shows its ghost row to ask someone in: nobody else is in the office
+    /// (the user's choice, 30 Nov 2026). An app draws it where the person may invite.
+    pub invite: bool,
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::STAFF`].
     pub staff: String,
@@ -273,6 +277,10 @@ pub struct Office {
     /// In place of the cards once the office's server has answered with none: `None` before
     /// it has, when [`Office::reaching`] says how that stands.
     pub no_coworkers: Option<NoCoworkers>,
+    /// Beside the coworkers' heading in place of [`Office::count`] while there are none,
+    /// [`NONE_YET`] (the user's choice, 30 Nov 2026), its plus adding one: whenever
+    /// [`Office::no_coworkers`] is said.
+    pub coworkers_none: Option<String>,
     /// While the office's server hasn't been heard yet, in place of its coworkers' cards and
     /// of [`Office::no_coworkers`]: that the app is connecting, or that the server can't be
     /// reached. `None` once it has answered, and whenever coworkers are known.
@@ -281,6 +289,9 @@ pub struct Office {
     pub hot_desks_heading: String,
     /// Beside it: how many of those shown are online, `3 working`. `None` while none are.
     pub hot_desks_count: Option<String>,
+    /// Beside the hot desks' heading in place of [`Office::hot_desks_count`] while there are
+    /// none at all, [`NONE_YET`] (the user's choice, 30 Nov 2026).
+    pub hot_desks_none: Option<String>,
     /// Everyone's sessions at hot desks while they're in the office: online, or away less
     /// than five minutes ([`zirc_proto::hot_desks::in_office`]), online first.
     pub hot_desks: Vec<HotDesk>,
@@ -1562,15 +1573,20 @@ impl Chat {
             },
         };
         let reaching = self.office_reaching(!coworkers.is_empty());
+        let no_coworkers = self.no_coworkers(coworkers.is_empty());
+        let hot_desks_more = more_count(hot_desks_hidden.len(), None);
         Office {
             name: self.office_name(),
             working: working(busy),
             overlaps: self.office_overlaps(),
             people_heading: PEOPLE.to_owned(),
+            invite: people.is_empty(),
             people,
             me,
             people_count,
-            hot_desks_more: more_count(hot_desks_hidden.len(), None),
+            hot_desks_none: (hot_desks_shown.is_empty() && hot_desks_more.is_none())
+                .then(|| NONE_YET.to_owned()),
+            hot_desks_more,
             hot_desks_shown,
             hot_desks_hidden,
             folds,
@@ -1579,12 +1595,8 @@ impl Chat {
             hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),
             count,
-            no_coworkers: (coworkers.is_empty()
-                && (self.office_answered() || self.office.host_said))
-                .then(|| NoCoworkers {
-                    line: NO_COWORKERS.to_owned(),
-                    hire: HIRE.to_owned(),
-                }),
+            coworkers_none: no_coworkers.as_ref().map(|_| NONE_YET.to_owned()),
+            no_coworkers,
             reaching,
             coworkers,
             hot_desks_heading: HOT_DESKS.to_owned(),
@@ -1592,6 +1604,15 @@ impl Chat {
             hot_desks_away,
             hot_desks_folded,
         }
+    }
+
+    /// What stands in for the cards once the office's server has answered with `none`, or
+    /// the host said it has none: `None` before, and while there are coworkers.
+    fn no_coworkers(&self, none: bool) -> Option<NoCoworkers> {
+        (none && (self.office_answered() || self.office.host_said)).then(|| NoCoworkers {
+            line: NO_COWORKERS.to_owned(),
+            hire: HIRE.to_owned(),
+        })
     }
 
     /// How reaching the office stands until its server has answered who's there: that its

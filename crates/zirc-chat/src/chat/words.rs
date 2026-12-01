@@ -900,7 +900,9 @@ pub struct Words {
     /// What a screen reader says of the tile while another organisation mentions the
     /// person: `Mentions in another organisation`.
     pub mentions_elsewhere: String,
-    /// After an empty section's heading, muted, the coworkers' and the hot desks': [`NONE_YET`].
+    /// After an empty section's heading, muted, where the core says no section of its own:
+    /// [`NONE_YET`]. The Office says its own ([`super::Office::coworkers_none`],
+    /// [`super::Office::hot_desks_none`]).
     pub none_yet: String,
     /// After the rooms' heading while the server isn't up, with a spinner: [`AFTER_SETUP`].
     pub after_setup: String,
