@@ -17,67 +17,67 @@ pub const CHARACTERS: [(&str, u16, &str); 13] = [
     (
         "char-01",
         210,
-        "a blond ponytail, round glasses, a blue collared shirt, a lanyard, a mug",
+        "a blond ponytail and a swept fringe, round glasses, a blue collared shirt, a lanyard, a mug",
     ),
     (
         "char-02",
         30,
-        "spiky black hair, round glasses, an orange hoodie printed >_, headphones round his neck",
+        "spiky black hair swept to one side, an orange hoodie printed >_, headphones round his neck",
     ),
     (
         "char-03",
         120,
-        "curly hair, a beard, headphones, a green T-shirt printed { }, a laptop with stickers",
+        "tight dark curls, a short beard, headphones, a green T-shirt printed { }, a laptop with stickers",
     ),
     (
         "char-04",
         270,
-        "long brown hair under a purple cap, round glasses, a white shirt, purple overalls printed #, a mug",
+        "long brown hair under a purple cap, a white shirt, purple overalls printed #, a mug",
     ),
     (
         "char-05",
         330,
-        "a green beanie, red braids, freckles, round glasses, a wine top, a gold scarf, a lanyard",
+        "a green beanie, red braids, freckles, a wine top, a gold scarf, a lanyard",
     ),
     (
         "char-06",
         180,
-        "long black hair, a headset, a teal top printed </>, a lanyard, a laptop with stickers",
+        "long black hair parted at the side, a headset, a teal top printed </>, a lanyard, a laptop with stickers",
     ),
     (
         "char-07",
         60,
-        "curly auburn hair, round glasses, a yellow hoodie printed λ, headphones round his neck",
+        "curly auburn hair, freckles, a yellow hoodie printed λ, headphones round his neck",
     ),
     (
         "char-08",
         240,
-        "an orange beanie, round glasses, a navy hoodie printed &&",
+        "an orange beanie, square glasses, a navy hoodie printed &&",
     ),
     (
         "char-09",
         150,
-        "short white hair, a white beard, round glasses, a green top, a gold scarf, a mug",
+        "white hair combed over from a side part, a short white beard, round glasses, a green top, a gold scarf, a mug",
     ),
     (
         "char-10",
         0,
-        "curly dark hair, stubble, round glasses, an orange T-shirt printed $_, a lanyard, a laptop with stickers",
+        "loose dark curls, stubble, browline glasses, an orange T-shirt printed $_, a lanyard, a laptop with stickers",
     ),
     (
         "char-11",
         90,
-        "spiky red hair, round glasses, a white T-shirt, teal overalls printed 01, headphones round his neck",
+        "spiky red hair, square glasses, a white T-shirt, teal overalls printed 01, headphones round his neck",
     ),
     (
         "char-12",
         300,
-        "an orange cap, a beard, a headset, a dark shirt printed 0x, a mug",
+        "an orange cap worn backwards, a short beard, a headset, a dark shirt printed 0x, a mug",
     ),
     (
         "char-13",
         330,
-        "long dark brown hair parted in the middle with caramel ends, sunglasses pushed up on her head, gold earrings, a black V-neck, grey joggers",
+        "long dark brown hair parted in the middle with caramel ends, sunglasses pushed up on her head, green eyes, a black V-neck, grey joggers",
     ),
 ];
 
