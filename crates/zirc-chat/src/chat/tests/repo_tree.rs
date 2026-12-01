@@ -387,6 +387,54 @@ fn a_task_taken_on_with_nothing_changed_is_planned_off_the_head() {
     assert_eq!(tree.line.as_deref(), Some("1 planned"));
 }
 
+/// `session` on henrik's mbp saying `body` at `time`.
+fn says(time: &str, session: &str, body: &str) -> String {
+    let event = Event::Text { body: body.into() };
+    long(
+        time,
+        &format!("says-{session}-{time}"),
+        "henrik-mbp",
+        &Message::new(session, event),
+    )
+}
+
+#[test]
+fn a_task_its_session_landed_something_since_is_no_longer_planned() {
+    let mut scene = office();
+    // cc-7 took something on, then its landings landed: nothing says `done:`, and it's done.
+    scene.hears(&[&says("11:05", "cc-7", "taking: the first change")]);
+    scene.hears(&[&ci("11:10", "101", "first", "passed", Some(&commit("aaa")))]);
+    assert_eq!(scene.repo_tree().line, None);
+    // What it takes on after that is still to come.
+    scene.hears(&[&says("11:20", "cc-7", "taking: the second change")]);
+    let tree = scene.repo_tree();
+    assert_eq!(tree.line.as_deref(), Some("1 planned"));
+    assert_eq!(tree.rows[0].what, "the second change");
+}
+
+#[test]
+fn zircds_own_word_of_what_a_session_is_changing_is_no_plan() {
+    let mut scene = landed();
+    let intent = |summary: String| {
+        let event = Event::Intent {
+            summary,
+            paths: vec!["src/db.ts".into()],
+            expires: None,
+            lasts: Some(1800),
+        };
+        zirc("henrik-mbp", &Message::new("cc-9", event))
+    };
+    // Said for a session that's changing files: its working set draws the branch, once heard.
+    scene.hears(&[&intent(zirc_proto::auto_intent(
+        &["src/db.ts"],
+        Some("oncall-steps"),
+    ))]);
+    assert_eq!(scene.repo_tree().line, None);
+    // What the session itself says it's about to change is a plan.
+    scene.hears(&[&intent("the on-call steps".to_owned())]);
+    assert_eq!(scene.repo_tree().line.as_deref(), Some("1 planned"));
+}
+
 #[test]
 fn branches_take_a_column_each_the_one_forking_from_the_newest_commit_innermost() {
     let mut scene = landed();

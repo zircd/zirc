@@ -1054,7 +1054,10 @@ impl Chat {
     }
 
     /// What sessions said they're taking on or about to change, with no branch changed for
-    /// it yet: each a group of one row, forking from the trunk's head.
+    /// it yet: each a group of one row, forking from the trunk's head. Only what's still to
+    /// come: a task its session has landed something since isn't (a `taking:` stays until a
+    /// `done:`, which not every landing brings), and zircd's own word of what a session is
+    /// changing ([`zirc_proto::auto_intent`]) is of a branch, which its working set draws.
     fn tree_planned(&self, heard: &Heard, now: DateTime<Utc>) -> Vec<Group> {
         let rooms: Vec<&str> = self.tree_rooms().collect();
         let secs = u64::try_from(now.timestamp()).unwrap_or_default();
@@ -1070,13 +1073,26 @@ impl Chat {
                     .filter_map(|member| Some((fold(&member.nick), member.session?))),
             )
             .collect();
+        let landed_since = |nick: &str, session: &str, since: u64| {
+            heard.trunk.iter().any(|landed| {
+                landed.session.as_deref() == Some(session)
+                    && landed
+                        .machine
+                        .as_deref()
+                        .is_some_and(|machine| machine.eq_ignore_ascii_case(nick))
+                    && u64::try_from(landed.at.timestamp()).unwrap_or_default() >= since
+            })
+        };
         let claims = rooms
             .iter()
             .flat_map(|room| self.presence.claims(room))
+            .filter(|claim| !landed_since(&claim.nick, &claim.session, claim.since))
             .map(|claim| (claim.nick, claim.session, claim.task));
+        let by_zircd = zirc_proto::BY_ZIRCD.trim_start();
         let intents = rooms
             .iter()
             .flat_map(|room| self.presence.intents(room, secs))
+            .filter(|intent| !intent.summary.trim_end().ends_with(by_zircd))
             .map(|intent| {
                 let task = zirc_proto::short_intent(&intent.summary).unwrap_or(intent.summary);
                 (intent.nick, intent.session, task)
