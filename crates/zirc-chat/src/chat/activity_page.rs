@@ -169,7 +169,9 @@ impl Chat {
         changes.extend(self.activity().into_iter().map(|row| {
             let kind = match row.kind {
                 ActivityKind::Mention => ChangeKind::Mention,
-                ActivityKind::Reply if row.text.trim_end().ends_with('?') => ChangeKind::Answered,
+                ActivityKind::Reply if zirc_rules::aimed::asks_in_words(&row.text) => {
+                    ChangeKind::Answered
+                }
                 ActivityKind::Reply => ChangeKind::Reply,
                 ActivityKind::Reaction => ChangeKind::Reaction,
                 ActivityKind::Question => ChangeKind::Asked,

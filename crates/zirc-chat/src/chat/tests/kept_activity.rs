@@ -117,7 +117,7 @@ fn shows_what_the_office_keeps_unread_after_what_was_seen() {
         [
             (
                 ActivityKind::Question,
-                format!("{ASKED} in #decisions"),
+                format!("{} in #decisions", asked()),
                 "q:mbp/1".into(),
                 true,
                 Some("mbp/1".into())
@@ -324,5 +324,5 @@ fn a_sessions_question_opens_its_desks_conversation() {
     let desk = super::super::conversation::agent_channel("mbp", "cc-1");
     assert_eq!(row.conversation, desk);
     assert_eq!(row.place, chat.title(&desk));
-    assert_eq!(row.headline, ASKED, "said to us alone");
+    assert_eq!(row.headline, asked(), "said to us alone");
 }

@@ -32,12 +32,15 @@ pub const MENTIONED: &str = "mentioned you";
 pub const REPLIED: &str = "replied to you";
 /// What a reaction's row says it is, before its emoji: `reacted 👍`.
 pub const REACTED: &str = "reacted";
-/// What a question's row says it is.
-pub const ASKED: &str = "asked you";
+/// What a question's row says it is: [`zirc_proto::home::ASKED_YOU`] after a name.
+#[must_use]
+pub fn asked() -> String {
+    zirc_proto::home::ASKED_YOU.to_lowercase()
+}
 /// What a landing's row says it is, by how it stands ([`landing_words`]).
 pub const LANDING_FAILED: &str = "landing failed";
-/// A landing that landed, CI having named us on it.
-pub const LANDED: &str = "landed";
+/// A landing that landed, CI having named us on it: the office's word for one.
+pub use super::office::LANDED;
 /// A landing stopped before it was done.
 pub const LANDING_CANCELLED: &str = "landing cancelled";
 /// A landing still to start or under way, CI having named us on it.
@@ -314,7 +317,7 @@ impl Chat {
             (ActivityKind::Reaction, None, _) => REACTED.to_owned(),
             (ActivityKind::Reply, ..) => REPLIED.to_owned(),
             (ActivityKind::Mention, ..) => MENTIONED.to_owned(),
-            (ActivityKind::Question, ..) => ASKED.to_owned(),
+            (ActivityKind::Question, ..) => asked(),
             (ActivityKind::Landing, _, state) => landing_words(state).to_owned(),
         };
         let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
@@ -349,7 +352,7 @@ impl Chat {
             (ActivityKind::Reply, _) => REPLIED.to_owned(),
             (ActivityKind::Mention, _) => MENTIONED.to_owned(),
             // The office's server's alone ([`Chat::kept_row`]).
-            (ActivityKind::Question, _) => ASKED.to_owned(),
+            (ActivityKind::Question, _) => asked(),
             (ActivityKind::Landing, _) => landing_words(None).to_owned(),
         };
         ActivityRow {
