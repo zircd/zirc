@@ -62,6 +62,24 @@ pub const LISTEN_FIRST: u64 = 90_000;
 /// A day, in milliseconds.
 const DAY_MS: u64 = 86_400_000;
 
+/// How long the sessions a state names have to take it or say it isn't theirs before a job
+/// that wakes on it is woken, in milliseconds: a quarter of an hour (the user's choice, 1 Dec
+/// 2026). zirc-core's `broken` hint says the same to them, a copy: change both.
+pub const ANSWER_WITHIN: u64 = 15 * 60_000;
+
+/// A state that isn't fine and names who's on it, held back from the jobs that wake on it
+/// while those sessions may answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unanswered {
+    /// The state as last said, with the sessions still named.
+    pub state: State,
+    /// The repository it's about, if it's about one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// When it was first said naming someone, in unix milliseconds.
+    pub since: u64,
+}
+
 /// The most messages that wait for a vacant role's next holder: the oldest go first.
 pub const MAX_WAITING: usize = 50;
 
@@ -121,6 +139,9 @@ pub struct Kept {
     /// What waits for each vacant role's next holder, oldest first, by role.
     #[serde(default)]
     pub waiting: BTreeMap<String, Vec<Waiting>>,
+    /// The states that name who's on them, not yet answered ([`Brain::stands`]).
+    #[serde(default)]
+    pub unanswered: Vec<Unanswered>,
     /// When each job's trigger last came round and was dealt with, by job and trigger.
     #[serde(default)]
     pub fired: BTreeMap<String, BTreeMap<usize, u64>>,
@@ -548,9 +569,18 @@ impl Brain {
     }
 
     /// What a role's nick says as time passes, at `now`: a seat taken or left once heard
-    /// settled, and each trigger whose time came round.
+    /// settled, a state nobody it names answered, and each trigger whose time came round.
     pub fn tick(&mut self, now: u64) -> Vec<Out> {
         let mut outs = self.seats_moved(now);
+        // A state nobody it names answered in time: the jobs that wake on it, now.
+        let (late, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.kept.unanswered)
+            .into_iter()
+            .partition(|u| u.since + ANSWER_WITHIN <= now);
+        self.kept.unanswered = waiting;
+        self.changed |= !late.is_empty();
+        for u in late {
+            outs.extend(self.state_wakes(&u.state, u.repository.as_deref(), now));
+        }
         let seconds = now / 1000;
         for job in self.held_jobs() {
             for (i, trigger) in job.triggers.iter().enumerate() {
@@ -585,6 +615,7 @@ impl Brain {
             .flat_map(|job| &job.triggers)
             .filter_map(|trigger| trigger.schedule().ok().flatten())
             .map(|schedule| schedule.next(seconds) * 1000)
+            .chain(self.kept.unanswered.iter().map(|u| u.since + ANSWER_WITHIN))
             .chain([now + zirc_proto::leases::SETTLE])
             .min()
             .unwrap_or(now + zirc_proto::leases::SETTLE)
@@ -1203,17 +1234,11 @@ impl Brain {
             if sender == Sender::Other {
                 return Vec::new();
             }
-            let woke = Woke {
-                level: Some(state.level),
-                branch: Some(state.name.clone()),
-                ..Woke::new(What::State, By::Ci)
-            };
-            let happened = Happened::State {
-                name: &state.name,
-                level: state.level,
-            };
             let repository = about(message).or_else(|| named(&state.repo));
-            return self.triggered(&happened, &woke, repository.as_deref(), now);
+            let by = message
+                .filter(|_| sender == Sender::Machine)
+                .map(|m| m.session.as_str());
+            return self.stands(state, repository, by, now);
         }
         if let Some(Event::Custom { kind, data, .. }) = event
             && kind == zirc_proto::ci::LANDING_KIND
@@ -1267,6 +1292,57 @@ impl Brain {
             about(message).as_deref(),
             now,
         )
+    }
+
+    /// A state said, about `repository`, by the session `by` when a machine's said it: what
+    /// it wakes. One that names nobody, or is fine, wakes the jobs that wake on it at once.
+    /// One that isn't fine and names sessions is theirs first (the user's rule, 1 Dec 2026:
+    /// the session CI names hears it too, and a fixer woken beside it mended the same break
+    /// twice, builds 12304 and 12313, 12309 and 12311): it's held, and wakes those jobs once
+    /// said again naming nobody, as it is when each has said it isn't theirs (`zirc state
+    /// not-mine`), or [`ANSWER_WITHIN`] after it was first said ([`Brain::tick`]). Said by
+    /// one of those it names, it's taken (`zirc state take`), and wakes no job.
+    fn stands(
+        &mut self,
+        state: State,
+        repository: Option<String>,
+        by: Option<&str>,
+        now: u64,
+    ) -> Vec<Out> {
+        let held = self
+            .kept
+            .unanswered
+            .iter()
+            .position(|u| u.state.repo == state.repo && u.state.name == state.name);
+        let since = held.map(|at| self.kept.unanswered.remove(at).since);
+        self.changed |= since.is_some();
+        let owners = state.owners();
+        if state.level != zirc_proto::state::Level::Ok && !owners.is_empty() {
+            if !by.is_some_and(|by| owners.contains(&by)) {
+                self.kept.unanswered.push(Unanswered {
+                    state,
+                    repository,
+                    since: since.unwrap_or(now),
+                });
+                self.changed = true;
+            }
+            return Vec::new();
+        }
+        self.state_wakes(&state, repository.as_deref(), now)
+    }
+
+    /// Wakes the jobs that wake on `state`.
+    fn state_wakes(&mut self, state: &State, repository: Option<&str>, now: u64) -> Vec<Out> {
+        let woke = Woke {
+            level: Some(state.level),
+            branch: Some(state.name.clone()),
+            ..Woke::new(What::State, By::Ci)
+        };
+        let happened = Happened::State {
+            name: &state.name,
+            level: state.level,
+        };
+        self.triggered(&happened, &woke, repository, now)
     }
 
     /// Wakes one holder of each held job with a trigger `happened` matches, which is about

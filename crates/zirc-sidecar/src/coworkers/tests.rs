@@ -892,3 +892,97 @@ fn a_coworker_nobody_has_left_tells_nobody_of_work_waiting() {
     let mut brain = staffed();
     assert!(emptied(&master_broke(&mut brain, Some("web"), LATER)).is_empty());
 }
+
+/// The default branch said broken in `#ops`, naming `owner`, by CI or by the machine's
+/// session `by`, heard at `at`.
+fn master_stands(brain: &mut Brain, owner: Option<&str>, by: Option<&str>, at: u64) -> Vec<Out> {
+    let state = zirc_proto::state::State {
+        repo: "monorepo".into(),
+        name: "master".into(),
+        level: Level::Broken,
+        why: None,
+        owner: owner.map(str::to_owned),
+        link: None,
+        until: None,
+    };
+    brain.heard(
+        Input::Said {
+            channel: zirc_proto::state::CHANNEL.into(),
+            from: by.map_or("zirc-ci", |_| "raj-mbp").into(),
+            sender: by.map_or(Sender::Integration, |_| Sender::Machine),
+            id: None,
+            message: Some(Message::new(by.unwrap_or("ci"), state.event())),
+            text: String::new(),
+        },
+        at,
+    )
+}
+
+#[test]
+fn a_break_that_names_sessions_wakes_the_fixer_once_each_has_said_its_not_theirs() {
+    let (mut brain, at) = fixer_seated();
+    // CI names two landings' sessions: theirs first, so the fixer isn't woken beside them.
+    assert!(master_stands(&mut brain, Some("login-page (cc-a), cc-b"), None, at + 1).is_empty());
+    // cc-a says it isn't its own: said again without it, and cc-b is still named.
+    assert!(master_stands(&mut brain, Some("cc-b"), Some("cc-a"), at + 2).is_empty());
+    // cc-b too: nobody is named, and the fixer is woken.
+    let outs = master_stands(&mut brain, None, Some("cc-b"), at + 3);
+    assert_eq!(outs.len(), 1);
+    assert_eq!(wake_of(&outs[0]).1, "the default branch is broken");
+    // Nothing is left to come round later.
+    assert!(brain.tick(at + 3 + ANSWER_WITHIN).is_empty());
+}
+
+#[test]
+fn a_break_nobody_it_names_answers_wakes_the_fixer_after_a_quarter_of_an_hour() {
+    let (mut brain, at) = fixer_seated();
+    assert!(master_stands(&mut brain, Some("cc-a"), None, at).is_empty());
+    // Said again by CI, with one more suspect: the quarter of an hour is from the first.
+    assert!(master_stands(&mut brain, Some("cc-a, cc-b"), None, at + 60_000).is_empty());
+    assert!(brain.tick(at + ANSWER_WITHIN - 1).is_empty());
+    assert!(brain.next_due(at + ANSWER_WITHIN - 1) <= at + ANSWER_WITHIN);
+    let outs = brain.tick(at + ANSWER_WITHIN);
+    assert_eq!(outs.len(), 1);
+    assert_eq!(wake_of(&outs[0]).1, "the default branch is broken");
+    assert!(brain.tick(at + 2 * ANSWER_WITHIN).is_empty());
+    // And a sidecar started again meanwhile still knows: it's kept.
+    let (mut brain, at) = fixer_seated();
+    master_stands(&mut brain, Some("cc-a"), None, at);
+    let kept = brain.take_kept().unwrap();
+    assert_eq!(kept.unanswered.len(), 1);
+    assert_eq!(kept.unanswered[0].since, at);
+}
+
+#[test]
+fn a_break_one_of_its_sessions_takes_or_that_is_mended_wakes_no_fixer() {
+    // Taken: said again by a session it names, as zirc state take does.
+    let (mut brain, at) = fixer_seated();
+    assert!(master_stands(&mut brain, Some("cc-a, cc-b"), None, at).is_empty());
+    assert!(master_stands(&mut brain, Some("cc-a"), Some("cc-a"), at + 1).is_empty());
+    assert!(brain.tick(at + ANSWER_WITHIN).is_empty());
+    // Mended before anyone answered.
+    let (mut brain, at) = fixer_seated();
+    assert!(master_stands(&mut brain, Some("cc-a"), None, at).is_empty());
+    let fine = zirc_proto::state::State {
+        repo: "monorepo".into(),
+        name: "master".into(),
+        level: Level::Ok,
+        why: None,
+        owner: None,
+        link: None,
+        until: None,
+    };
+    let outs = brain.heard(
+        Input::Said {
+            channel: zirc_proto::state::CHANNEL.into(),
+            from: "zirc-ci".into(),
+            sender: Sender::Integration,
+            id: None,
+            message: Some(Message::new("ci", fine.event())),
+            text: String::new(),
+        },
+        at + 1,
+    );
+    assert!(outs.is_empty());
+    assert!(brain.tick(at + ANSWER_WITHIN).is_empty());
+}

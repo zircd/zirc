@@ -244,6 +244,7 @@ while it's busier or fuller.
 zirc state                                  # every state of this repository that isn't ok
 zirc state set --session cc-1a2b3c master broken --why "//web:e2e fails since build 1008" --owner cc-1a2b3c
 zirc state take --session cc-1a2b3c master  # you're on it: refused while its owner's watch is live
+zirc state not-mine --session cc-1a2b3c master  # it names you and isn't yours: said again without you
 zirc state set --session cc-1a2b3c landings broken --until 2h --why "the database moves"
 zirc state clear --session cc-1a2b3c master --why "fixed in build 1011"
 zirc wait state master ok                   # in the background: ends once it's fine

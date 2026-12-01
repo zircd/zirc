@@ -93,6 +93,22 @@ enum StateCommand {
         #[arg(long = "org", value_name = "NAME", hide = true)]
         org: Option<String>,
     },
+    /// Say it isn't yours: the state said again as it stands, without you on it.
+    ///
+    /// Such as: zirc state not-mine master --session cc-2b76ff, once you've run what failed
+    /// and it fails for a reason your change doesn't touch. When nobody is left on it, whoever
+    /// wakes on it does, such as a fixer. Yours after all: zirc state take.
+    NotMine {
+        /// What it's the state of, such as master.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// Whose it isn't. Defaults to $ZIRC_SESSION, then $USER.
+        #[arg(long, env = "ZIRC_SESSION")]
+        session: Option<String>,
+        /// The organisation, on a machine signed in to several.
+        #[arg(long = "org", value_name = "NAME", hide = true)]
+        org: Option<String>,
+    },
     /// Say it's fine again: the same as zirc state set <NAME> ok.
     Clear {
         /// What it's the state of, such as master.
@@ -143,6 +159,9 @@ pub(super) async fn state(socket: &Path, args: StateArgs, out: &mut impl Write) 
         }
         Some(StateCommand::Take { name, session, org }) => {
             take(socket, name, session, org, out).await
+        }
+        Some(StateCommand::NotMine { name, session, org }) => {
+            not_mine(socket, name, session, org, out).await
         }
         Some(StateCommand::Clear {
             name,
@@ -280,6 +299,71 @@ async fn take(
         org,
     };
     set(socket, saying, out).await
+}
+
+/// `state`'s owner without `session`: each of those it names, as it names them, but the one
+/// that is `session` ([`zirc_proto::state::State::owners`], which gives them in its order).
+/// None when nobody is left.
+fn without(state: &zirc_proto::state::State, session: &str) -> Option<String> {
+    let named = state.owner.as_deref().unwrap_or_default().split(',');
+    let left: Vec<&str> = named
+        .map(str::trim)
+        .filter(|who| !who.is_empty())
+        .zip(state.owners())
+        .filter(|(_, owner)| *owner != session)
+        .map(|(who, _)| who)
+        .collect();
+    (!left.is_empty()).then(|| left.join(", "))
+}
+
+/// `zirc state not-mine`: `name` said again as it stands, without `session` among its owners.
+async fn not_mine(
+    socket: &Path,
+    name: String,
+    session: Option<String>,
+    org: Option<String>,
+    out: &mut impl Write,
+) -> Result<()> {
+    let session = session_or_user(session);
+    let org_name = org_here(socket, OrgArg { name: org.clone() }).await?;
+    let all = read(socket, org_name.as_deref(), LOOK_BACK).await?;
+    let repo = repo_here(socket).await;
+    let Some(said) = all.into_iter().find(|said| {
+        said.state.name == name && repo.as_ref().is_none_or(|repo| &said.state.repo == repo)
+    }) else {
+        bail!(
+            "no state {name} said in {}: nothing to answer",
+            states::CHANNEL
+        );
+    };
+    let state = said.state;
+    if state.level == Level::Ok {
+        bail!("{name} is ok: nothing to answer");
+    }
+    if !state.owners().contains(&session.as_str()) {
+        bail!("{name} doesn't name {session}: nothing to answer");
+    }
+    let owner = without(&state, &session);
+    let left = owner.clone();
+    let saying = Saying {
+        name: name.clone(),
+        level: state.level,
+        why: state.why,
+        owner,
+        link: state.link,
+        until: state.until,
+        session: Some(session.clone()),
+        org,
+    };
+    set(socket, saying, out).await?;
+    match left {
+        Some(left) => writeln!(out, "{session} is off {name}; still on it: {left}")?,
+        None => writeln!(
+            out,
+            "{session} is off {name}, and nobody is on it now: whoever wakes on it does"
+        )?,
+    }
+    Ok(())
 }
 
 /// The organisation's live sessions and those gone, as zircd knows them
@@ -449,5 +533,29 @@ mod tests {
         );
         assert!(until_of(HOLD, Level::Broken, Some("2026-11-14T15:00:00Z"), NOW * 2).is_err());
         assert!(until_of(HOLD, Level::Broken, Some("later"), NOW).is_err());
+    }
+
+    #[test]
+    fn a_session_that_says_not_mine_leaves_the_others_named_as_they_were() {
+        let state = |owner: &str| zirc_proto::state::State {
+            repo: "#monorepo".into(),
+            name: "master".into(),
+            level: Level::Broken,
+            why: None,
+            owner: Some(owner.into()),
+            link: None,
+            until: None,
+        };
+        let named = state("login-page (cc-a), cc-b, raj");
+        assert_eq!(without(&named, "cc-a").as_deref(), Some("cc-b, raj"));
+        assert_eq!(
+            without(&named, "cc-b").as_deref(),
+            Some("login-page (cc-a), raj")
+        );
+        assert_eq!(
+            without(&named, "cc-z").as_deref(),
+            Some("login-page (cc-a), cc-b, raj")
+        );
+        assert_eq!(without(&state("login-page (cc-a)"), "cc-a"), None);
     }
 }
