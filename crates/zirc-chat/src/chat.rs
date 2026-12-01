@@ -133,6 +133,8 @@ pub use wide::{
 };
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
+mod office_menu;
+pub use office_menu::{MenuOffice, OfficeMenu, OfficeMenuGroup, OfficeMenuItem, office_menu};
 mod room_tabs;
 pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, ROOM, RoomTab, RoomTabs};
 mod woke;
