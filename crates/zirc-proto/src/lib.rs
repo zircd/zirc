@@ -1837,16 +1837,20 @@ pub fn payload(message: &Message) -> Result<String, Error> {
     Ok(BASE64.encode(serde_json::to_vec(message)?))
 }
 
-/// The message a payload carries, from a PRIVMSG body or an [`EVENT_TAG`].
+/// The message a payload carries, from a PRIVMSG body or an [`EVENT_TAG`]; a state's words
+/// as this zirc says them ([`state::State::reword`]).
 ///
 /// # Errors
 ///
 /// When it can't be read, or a newer zirc wrote it.
 pub fn from_payload(payload: &str) -> Result<Message, Error> {
-    let message: Message = serde_json::from_slice(&BASE64.decode(payload)?)?;
+    let mut message: Message = serde_json::from_slice(&BASE64.decode(payload)?)?;
     match message.v {
         v if v > VERSION => Err(Error::UnknownVersion(v)),
-        _ => Ok(message),
+        _ => {
+            state::State::reword(&mut message.event);
+            Ok(message)
+        }
     }
 }
 

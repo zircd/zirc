@@ -130,6 +130,19 @@ impl State {
         }
     }
 
+    /// `event`'s words said again from its data, where it's a state: as this version of
+    /// zirc says them, not as its sender did, so a line in history or one from an older
+    /// zircd or CI reads as a new one (the design review, 1 Dec 2026: `#web master is ok`
+    /// after `#web's default branch is ok`). Its words stay where its data can't be read.
+    pub fn reword(event: &mut Event) {
+        let Some(state) = Self::of(event) else {
+            return;
+        };
+        if let Event::Custom { text, .. } = event {
+            *text = state.text();
+        }
+    }
+
     /// Whether it has ended by itself by `now`, a time tag as `until` is: RFC 3339 in UTC
     /// sorts as text, so no clock is needed to compare them.
     #[must_use]
@@ -202,6 +215,39 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_old_lines_words_are_said_again_from_its_data() {
+        let state = State {
+            repo: "#web".into(),
+            name: crate::ci::DEFAULT_BRANCH_STATE.into(),
+            level: Level::Ok,
+            why: None,
+            owner: None,
+            link: None,
+            until: None,
+        };
+        // As an older zircd or CI wrote it.
+        let mut old = state.event();
+        if let Event::Custom { text, .. } = &mut old {
+            *text = "#web master is ok".into();
+        }
+        let message = crate::Message::new("cc-1", old);
+        let read = crate::from_payload(&crate::payload(&message).unwrap()).unwrap();
+        assert!(
+            matches!(&read.event, Event::Custom { text, .. } if text == "#web's default branch is ok"),
+            "{:?}",
+            read.event
+        );
+        // Data it can't read keeps its words.
+        let mut odd = Event::Custom {
+            kind: KIND.into(),
+            data: serde_json::json!({"nothing": "here"}),
+            text: "as it was said".into(),
+        };
+        State::reword(&mut odd);
+        assert!(matches!(&odd, Event::Custom { text, .. } if text == "as it was said"));
+    }
     use super::*;
 
     #[test]
