@@ -22,7 +22,7 @@ use zirc_proto::job_report::{JobReport, Subject};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Read {
     /// Something to report to the role: a new error, issue or incident.
-    Report(JobReport),
+    Report(Box<JobReport>),
     /// A test, as GitHub's ping: heard, and nobody woken.
     Test,
     /// Something the tool sends that no role is woken for, such as a comment, or what it
@@ -172,17 +172,89 @@ struct Known {
     link: Option<String>,
 }
 
+/// Where and how often something a tool reports happened, each only where the tool's post
+/// says it: nothing here is worked out or guessed.
+#[derive(Default)]
+struct Happened {
+    app: Option<String>,
+    count: Option<u64>,
+    first_seen: Option<u64>,
+    release: Option<String>,
+}
+
 /// A report from `tool` to `role` of `kind` about `key`, with what's `known` of it: a link
 /// only to an `https://` address.
 fn report(role: &str, tool: Tool, kind: Subject, key: &str, known: Known) -> Read {
-    Read::Report(JobReport {
-        summary: known.summary,
-        details: known.details,
-        reference: known.reference,
-        link: known.link.filter(|link| link.starts_with("https://")),
-        tool: Some(tool),
-        ..JobReport::new(role, kind, key)
-    })
+    report_seen(role, tool, kind, key, known, Happened::default())
+}
+
+/// [`report`], with where and how often it was `seen`.
+fn report_seen(
+    role: &str,
+    tool: Tool,
+    kind: Subject,
+    key: &str,
+    known: Known,
+    seen: Happened,
+) -> Read {
+    Read::Report(Box::new(
+        JobReport {
+            summary: known.summary,
+            details: known.details,
+            reference: known.reference,
+            link: known.link.filter(|link| link.starts_with("https://")),
+            tool: Some(tool),
+            app: seen.app,
+            count: seen.count,
+            first_seen: seen.first_seen,
+            release: seen.release,
+            ..JobReport::new(role, kind, key)
+        }
+        .tidied(),
+    ))
+}
+
+/// The unix seconds of a time a tool writes as RFC 3339, `2026-11-25T13:39:02.000000Z`.
+fn unix_seconds(value: &Value) -> Option<u64> {
+    let time = value.as_str()?.trim().parse::<jiff::Timestamp>().ok()?;
+    u64::try_from(time.as_second()).ok()
+}
+
+/// A count a tool writes as a number or as its digits, as Sentry's issue does (`"3"`).
+fn counted(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str()?.trim().parse().ok())
+}
+
+/// Where and how often Sentry says `thing` happened. An issue says its project by name, its
+/// count and when it was first seen, and no release. An event (an alert's, an error's, the
+/// plugin's) says its release, as a field or among its tags, and its project only as a
+/// number, so the name is the one in its own API address
+/// (`…/projects/<organisation>/<project>/events/…`); it's one event, so it has no count,
+/// and its own time isn't when the issue was first seen.
+fn sentry_seen(thing: &Value, project: Option<&str>) -> Happened {
+    let in_address = || {
+        let url = thing["url"].as_str()?;
+        let mut parts = url.split_once("/projects/")?.1.split('/');
+        let (_organisation, project) = (parts.next()?, parts.next()?);
+        (parts.next() == Some("events") && !project.is_empty()).then(|| project.to_owned())
+    };
+    let tagged = || {
+        thing["tags"].as_array()?.iter().find_map(|tag| {
+            (tag[0].as_str() == Some("release"))
+                .then(|| text(&tag[1]))
+                .flatten()
+        })
+    };
+    Happened {
+        app: text(&thing["project"]["name"])
+            .or_else(|| project.map(str::to_owned))
+            .or_else(in_address),
+        count: counted(&thing["count"]),
+        first_seen: unix_seconds(&thing["firstSeen"]),
+        release: text(&thing["release"]).or_else(tagged),
+    }
 }
 
 /// What Sentry's error says in a line: `TypeError in web: Cannot read …`, from its type and
@@ -223,12 +295,13 @@ fn sentry(role: &str, header: &dyn Fn(&str) -> Option<String>, json: &Value) -> 
                 .or_else(|| text(&thing["permalink"]))
                 .or_else(|| text(&thing["url"])),
         };
-        Some(report(
+        Some(report_seen(
             role,
             Tool::Sentry,
             Subject::Error,
             &format!("sentry:{issue}"),
             known,
+            sentry_seen(thing, project),
         ))
     };
     let Some(resource) = header("sentry-hook-resource") else {
@@ -471,12 +544,19 @@ fn pagerduty(role: &str, json: &Value) -> Option<Read> {
                 link: text(&data["html_url"]),
             };
             let key = format!("pagerduty:{}", text(&data["id"])?);
-            Some(report(
+            // Its service and when it was made; it counts nothing and knows no release.
+            let seen = Happened {
+                app: text(&data["service"]["summary"]),
+                first_seen: unix_seconds(&data["created_at"]),
+                ..Happened::default()
+            };
+            Some(report_seen(
                 role,
                 Tool::Pagerduty,
                 Subject::Incident,
                 &key,
                 known,
+                seen,
             ))
         }
         _ => Some(Read::Ignored),
@@ -535,7 +615,7 @@ mod tests {
 
     fn reported(result: Result<(Tool, Read), Refused>) -> JobReport {
         match result {
-            Ok((_, Read::Report(report))) => report,
+            Ok((_, Read::Report(report))) => *report,
             other => panic!("not a report: {other:?}"),
         }
     }
@@ -569,6 +649,51 @@ mod tests {
             report.words(),
             "Sentry: TypeError in web: Cannot read properties of undefined (reading 'slug')"
         );
+    }
+
+    #[test]
+    fn sentry_says_where_and_how_often_only_as_far_as_each_post_does() {
+        let none = BTreeMap::new();
+        let seen = |report: &JobReport| {
+            (
+                report.app.clone(),
+                report.count,
+                report.first_seen,
+                report.release.clone(),
+            )
+        };
+        let issue = reported(post(
+            &[("sentry-hook-resource", "issue")],
+            SENTRY_ISSUE,
+            &none,
+        ));
+        // 2026-11-25T13:39:02Z, and its count, which Sentry writes as a string.
+        assert_eq!(
+            seen(&issue),
+            (Some("web".into()), Some(3), Some(1_795_613_942), None)
+        );
+        let alert = reported(post(
+            &[("sentry-hook-resource", "event_alert")],
+            include_bytes!("testdata/sentry_event_alert.json"),
+            &none,
+        ));
+        let released = Some("0.1.75".to_owned());
+        assert_eq!(seen(&alert), (Some("web".into()), None, None, released));
+        // Its release is null, and among its tags.
+        let error = reported(post(
+            &[("sentry-hook-resource", "error")],
+            include_bytes!("testdata/sentry_error.json"),
+            &none,
+        ));
+        let tagged = Some("zircd@0.1.76".to_owned());
+        assert_eq!(seen(&error), (Some("zircd".into()), None, None, tagged));
+        // Sentry's own test event says none of it.
+        let untitled = reported(post(
+            &[("sentry-hook-resource", "event_alert")],
+            include_bytes!("testdata/sentry_event_alert_untitled.json"),
+            &none,
+        ));
+        assert_eq!(seen(&untitled), (None, None, None, None));
     }
 
     #[test]
@@ -1000,6 +1125,16 @@ mod tests {
             post(&[], include_bytes!("testdata/pagerduty_ping.json"), &none),
             Ok((Tool::Pagerduty, Read::Test))
         );
+    }
+
+    #[test]
+    fn pagerduty_says_its_service_and_when_the_incident_was_made() {
+        let body = include_bytes!("testdata/pagerduty_incident_triggered.json");
+        let report = reported(post(&[], body, &BTreeMap::new()));
+        assert_eq!(report.app.as_deref(), Some("zirc.dev web"));
+        // 2026-11-25T14:20:00Z.
+        assert_eq!(report.first_seen, Some(1_795_616_400));
+        assert_eq!((report.count, report.release), (None, None));
     }
 
     #[test]

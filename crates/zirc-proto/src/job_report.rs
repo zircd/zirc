@@ -48,6 +48,9 @@ pub const SUMMARY_MAX: usize = 300;
 /// The most characters a build's name keeps.
 pub const BUILD_MAX: usize = 32;
 
+/// The most characters an app's or a release's name keeps.
+pub const NAME_MAX: usize = 64;
+
 /// CI, as a reporter ([`Subject::reporter`]): it reports warnings and flaky tests, and is
 /// heard by anything it says ([`crate::ci::only_cis`]).
 pub const CI_REPORTER: &str = "CI";
@@ -289,6 +292,25 @@ pub struct JobReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reference: Option<String>,
+    /// Where it happened, as the tool names it: Sentry's project (`web`), `PagerDuty`'s
+    /// service. This and the three below are only what the tool's own post says
+    /// ([`crate::inbound`]), each left out where it doesn't, for a card's line of where and
+    /// how often.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub app: Option<String>,
+    /// How many times it has happened so far, where the tool counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub count: Option<u64>,
+    /// When it first happened, in unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub first_seen: Option<u64>,
+    /// The release it happened in, as the tool writes it: `0.1.75`, `web@0.1.75`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub release: Option<String>,
 }
 
 /// Why a report can't be sent.
@@ -317,6 +339,10 @@ impl JobReport {
             build: None,
             tool: None,
             reference: None,
+            app: None,
+            count: None,
+            first_seen: None,
+            release: None,
         }
         .tidied()
     }
@@ -359,6 +385,10 @@ impl JobReport {
             build: some(self.build, BUILD_MAX),
             tool: self.tool,
             reference: some(self.reference, BUILD_MAX),
+            app: some(self.app, NAME_MAX),
+            count: self.count,
+            first_seen: self.first_seen,
+            release: some(self.release, NAME_MAX),
             key,
         }
     }
@@ -619,6 +649,26 @@ mod tests {
     fn a_report_reads_back_from_its_event() {
         let report = warning();
         assert_eq!(JobReport::of(&report.event()), Some(report));
+    }
+
+    #[test]
+    fn where_and_how_often_ride_a_report_only_where_its_tool_said_them() {
+        let said = JobReport {
+            app: Some("web".into()),
+            count: Some(3),
+            first_seen: Some(1_795_000_000),
+            release: Some("0.1.75".into()),
+            ..warning()
+        };
+        let data = serde_json::to_value(&said).unwrap();
+        assert_eq!(data["app"], "web");
+        assert_eq!(data["count"], 3);
+        assert_eq!(data["first_seen"], 1_795_000_000_u64);
+        assert_eq!(data["release"], "0.1.75");
+        assert_eq!(JobReport::of(&said.event()), Some(said));
+        let unsaid = serde_json::to_value(warning()).unwrap();
+        assert!(unsaid.get("app").is_none() && unsaid.get("count").is_none());
+        assert!(unsaid.get("first_seen").is_none() && unsaid.get("release").is_none());
     }
 
     #[test]

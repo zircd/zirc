@@ -172,6 +172,38 @@
             "null"
           ],
           "description": "What the tool calls it, as people know it there: `#412`, `ENG-12`."
+        },
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it happened, as the tool names it: Sentry's project (`web`), `PagerDuty`'s\nservice. This and the three below are only what the tool's own post says\n([`crate::inbound`]), each left out where it doesn't, for a card's line of where and\nhow often."
+        },
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "How many times it has happened so far, where the tool counts."
+        },
+        "first_seen": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "When it first happened, in unix seconds."
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The release it happened in, as the tool writes it: `0.1.75`, `web@0.1.75`."
         }
       },
       "required": [
