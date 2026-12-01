@@ -2662,14 +2662,24 @@ async fn keep_profiles(ergo: Arc<Ergo>) {
 async fn look_for_profiles(ergo: &Ergo) {
     // Only an account Ergo has can be on. `said` keeps every account zirc.dev ever named,
     // machines long gone too: a whois each was some thousand calls every 30 s, nearly all of
-    // Ergo's API's work, where it had 26 accounts (24 Nov 2026).
-    let registered: BTreeSet<String> = match registered(&ergo.api).await {
-        Ok(names) => names.iter().map(|name| name.to_lowercase()).collect(),
-        Err(failure) => {
-            warn!(%failure, "couldn't list Ergo's accounts");
-            host_machines(ergo).await;
-            return;
-        }
+    // Ergo's API's work, where it had 26 accounts (24 Nov 2026). Which accounts there are,
+    // and which machines are on, is read from what Ergo has said as it changed
+    // (`crate::presence`), where that's known: the whois a machine here was the last Ergo
+    // was asked on a timer for who's on, a dozen every ten minutes (1 Dec 2026).
+    let heard: Option<BTreeMap<String, bool>> = ergo
+        .presence
+        .known()
+        .map(|known| known.into_iter().collect());
+    let registered: BTreeSet<String> = match &heard {
+        Some(heard) => heard.keys().cloned().collect(),
+        None => match registered(&ergo.api).await {
+            Ok(names) => names.iter().map(|name| name.to_lowercase()).collect(),
+            Err(failure) => {
+                warn!(%failure, "couldn't list Ergo's accounts");
+                host_machines(ergo).await;
+                return;
+            }
+        },
     };
     let (said, set) = {
         let profiles = ergo.profiles.lock().await;
@@ -2681,7 +2691,12 @@ async fn look_for_profiles(ergo: &Ergo) {
         if set.contains(&account) && is_person(&account) {
             continue;
         }
-        let on = registered.contains(&account) && whois(&ergo.api, &account).await.is_some();
+        // A person's account not yet set is asked about, as it's there with no app on.
+        let on = registered.contains(&account)
+            && match crate::presence::machine_on(heard.as_ref(), &account) {
+                Some(on) => on,
+                None => whois(&ergo.api, &account).await.is_some(),
+            };
         if on {
             due.push((account, profile));
         } else {

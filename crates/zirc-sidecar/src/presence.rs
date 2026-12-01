@@ -228,6 +228,17 @@ impl Live {
     }
 }
 
+/// Whether machine `account` is on, as `known` has it ([`Presence::known`], by name): none
+/// where nothing is known, and for a person's account, which is there for Ergo with every
+/// app closed, so that it's connected or not doesn't say.
+#[must_use]
+pub fn machine_on(known: Option<&BTreeMap<String, bool>>, account: &str) -> Option<bool> {
+    if crate::accounts::is_person(account) {
+        return None;
+    }
+    known?.get(account).copied()
+}
+
 /// `MONITOR + <names>` or `MONITOR - <names>`.
 fn monitor(sign: char, names: &str) -> Line {
     Line::new("MONITOR", [sign.to_string(), names.to_owned()])
@@ -346,6 +357,18 @@ mod tests {
         presence.remove("Ada-MBP");
         assert_eq!(on(&presence), ["ada", "ada-air"]);
         assert_eq!(presence.known().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_machine_is_on_or_off_as_known_and_a_person_isnt_said() {
+        let known: BTreeMap<String, bool> = answered().known().unwrap().into_iter().collect();
+        assert_eq!(machine_on(Some(&known), "ada-mbp"), Some(true));
+        assert_eq!(machine_on(Some(&known), "ada-air"), None, "no such account");
+        // Ada's account is there for Ergo whether her app is on or not.
+        assert_eq!(machine_on(Some(&known), "ada"), None);
+        assert_eq!(machine_on(None, "ada-mbp"), None, "nothing known");
+        let off = BTreeMap::from([("ada-mbp".to_owned(), false)]);
+        assert_eq!(machine_on(Some(&off), "ada-mbp"), Some(false));
     }
 
     #[test]
