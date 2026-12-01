@@ -203,6 +203,14 @@ impl Chat {
             .is_some_and(|owner| owner.eq_ignore_ascii_case(self.me()));
         let mut said = change.clone();
         said.role = self.coworker_name(&change.role);
+        // A session labelled with its desk's own name says nothing the desk doesn't: it's
+        // said as an untitled one is, never `fixer (Henrik's) sat at fixer's desk` (the
+        // design review, 1 Dec 2026).
+        if said.holder.session.name.as_deref().is_some_and(|label| {
+            label.eq_ignore_ascii_case(&change.role) || label.eq_ignore_ascii_case(&said.role)
+        }) {
+            said.holder.session.name = None;
+        }
         let tool = said.holder.session.tool.clone();
         let untitled = said.holder.session.name.is_none();
         if ours {
@@ -431,6 +439,39 @@ mod tests {
         assert!(
             said.contains(&zirc_proto::tool_said(Some(zirc_proto::CLAUDE_CODE))),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_session_labelled_with_its_desks_name_says_the_desk_once() {
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        let labelled = |label: &str| SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: Holder {
+                session: SessionCard {
+                    name: Some(label.into()),
+                    ..holder().session
+                },
+                ..holder()
+            },
+            took: true,
+        };
+        for label in ["fixer", "Fixer"] {
+            let said = chat.seat_words(&labelled(label), "#api");
+            assert_eq!(said.matches("fixer").count(), 1, "{said}");
+            assert!(said.ends_with("sat at fixer's desk in monorepo"), "{said}");
+            assert!(
+                said.contains(&zirc_proto::tool_said(Some(zirc_proto::CLAUDE_CODE))),
+                "{said}"
+            );
+        }
+        // Any other label is the session's own name.
+        assert!(
+            chat.seat_words(&labelled("main-fix"), "#api")
+                .starts_with("main-fix")
         );
     }
 
