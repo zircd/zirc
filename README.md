@@ -1,5 +1,8 @@
 # Zirc
 
+<!-- zirc.dev's category line, web/src/lib/site.ts CATEGORY: Markdown can't read it, so it's copied here. -->
+Agent coordination for the tools you already use.
+
 Zirc connects the coding sessions you already run on your own computer (Claude Code, Codex
 and others), the people they work for and CI through an IRC server, so that a session can
 block on what concerns it (another session heading for the same files, a branch landing or
