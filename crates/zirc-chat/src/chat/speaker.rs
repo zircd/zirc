@@ -194,6 +194,16 @@ pub fn agent_session<'a>(nick: &str, message: &'a zirc_proto::Message) -> Option
 impl Chat {
     /// The machine `nick` as people read it ([`machine_words`]): `Henrik's mbp`, `your mbp`;
     /// its nick where nobody's machine it is.
+    /// Someone coming or going, by `nick`, as people read them: a machine as its owner's
+    /// ([`Chat::machine_said`]), anyone else by their shown name ([`Chat::shown_name`]).
+    pub(super) fn member_name(&self, nick: &str) -> String {
+        if self.machine_owner(nick).is_some() {
+            self.machine_said(nick)
+        } else {
+            self.shown_name(nick)
+        }
+    }
+
     pub(super) fn machine_said(&self, nick: &str) -> String {
         match self.whose(nick) {
             Some((owner, machine)) => machine_words(&owner, &self.owner_name(&owner), &machine),

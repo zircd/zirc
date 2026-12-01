@@ -1835,6 +1835,7 @@ impl super::Chat {
             owner: &|owner| self.owner_name(owner),
             session: &|session| self.session_label(session),
             tool: &|nick, session| self.presence.tool_of(nick, session),
+            member: &|nick| self.member_name(nick),
         })
     }
 }
@@ -1851,6 +1852,10 @@ pub(crate) struct Names<'a> {
     /// The tool a session runs in, by its machine's nick and its id, where its line doesn't
     /// say: what follows its owner, `Alice's Claude Code`.
     pub tool: &'a dyn Fn(&str, &str) -> Option<String>,
+    /// Someone coming or going, by their nick, as people read them: a person's name, a
+    /// machine as its owner's, never a nick a room reads as a log (the journeys, 1 Dec 2026:
+    /// "henrik-mbp and raj-laptop joined").
+    pub member: &'a dyn Fn(&str) -> String,
 }
 
 /// Whether `message` starts a thread on a message that's among `entries`: then it's the line
@@ -1865,10 +1870,16 @@ fn starts_thread_here(entries: &[Entry], message: &zirc_proto::Message) -> bool 
 
 /// Someone coming or going, `entry`: added to the run of them that `items` ends with,
 /// unless it's a `new_day`, or else a run of its own to add.
-fn membership<'a>(items: &mut [Item<'a>], entry: &Entry, new_day: bool) -> Option<Item<'a>> {
+fn membership<'a>(
+    items: &mut [Item<'a>],
+    entry: &Entry,
+    new_day: bool,
+    member: &dyn Fn(&str) -> String,
+) -> Option<Item<'a>> {
     let joined = entry.kind == EntryKind::Join;
+    let who = member(&entry.from);
     if !new_day && let Some(Item::Membership(run)) = items.last_mut() {
-        add(run, &entry.from, joined);
+        add(run, &who, joined);
         return None;
     }
     let mut run = Membership {
@@ -1876,7 +1887,7 @@ fn membership<'a>(items: &mut [Item<'a>], entry: &Entry, new_day: bool) -> Optio
         joined: Vec::new(),
         left: Vec::new(),
     };
-    add(&mut run, &entry.from, joined);
+    add(&mut run, &who, joined);
     Some(Item::Membership(run))
 }
 
@@ -1973,7 +1984,7 @@ pub(crate) fn items<'a>(
             },
             EntryKind::Unreadable(text) => unreadable_item(entry, text, names.owner),
             EntryKind::Join | EntryKind::Part(_) | EntryKind::Quit(_) => {
-                match membership(&mut items, entry, new_day) {
+                match membership(&mut items, entry, new_day, names.member) {
                     Some(run) => run,
                     None => continue,
                 }

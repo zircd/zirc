@@ -853,6 +853,7 @@ fn both_rows(chat: &Chat) -> Vec<Parts> {
                         owner: &str::to_owned,
                         session: &str::to_owned,
                         tool: &|_, _| None,
+                        member: &str::to_owned,
                     },
                 )
             }),
@@ -1455,7 +1456,7 @@ fn shows_a_channel_as_every_app_does() {
         lines,
         [
             "--- 2026-10-30",
-            "· mattias-mbp, alice and 2 others joined",
+            "· mattias's mbp, alice and 2 others joined",
             "alice: morning",
             "  anyone around?",
             "◆ cc-1 committed on main: Fix",
@@ -8344,6 +8345,7 @@ fn a_push_of_several_commits_lists_them_under_its_verb() {
                 owner: &str::to_owned,
                 session: &str::to_owned,
                 tool: &|_, _| None,
+                member: &str::to_owned,
             },
         )
     };
