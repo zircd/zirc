@@ -163,6 +163,10 @@ impl Chat {
             }
             // ERR_NOSUCHNICK for a direct message of ours: it goes back to its composer.
             "401" if self.refused_to(param(1)) => {}
+            // Any other for someone we have a conversation with, such as a typing notice's: a
+            // send there says the core's own words ([`not_connected`]), never IRC's (the states
+            // audit, 1 Dec 2026: "mattias-mbp No such nick/channel" above "Not sent: …").
+            "401" if self.talks_with(param(1)) => {}
             // ERR_NOMOTD: the Server channel says so ([`Chat::server_window`]).
             "422" => {}
             numeric if numeric.starts_with(['4', '5']) && numeric.len() == 3 => {

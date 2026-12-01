@@ -86,6 +86,16 @@ impl Chat {
     /// The server wouldn't deliver to `nick`, as it isn't connected: the oldest message
     /// still waiting for it goes back to its composer, and its conversation says why. Whether
     /// it was one of ours; a refusal of anything else is said as any error is.
+    /// Whether there's a conversation with `nick`: theirs, or one of its agent sessions'.
+    pub(super) fn talks_with(&self, nick: &str) -> bool {
+        let folded = fold(nick);
+        self.conversations.iter().any(|c| {
+            let name = fold(&c.name);
+            name == folded
+                || super::agent(&name).is_some_and(|(machine, _)| fold(machine) == folded)
+        })
+    }
+
     pub(super) fn refused_to(&mut self, nick: &str) -> bool {
         let folded = fold(nick);
         let Some(waiting) = self.unechoed.iter_mut().find(|u| u.nick == folded) else {

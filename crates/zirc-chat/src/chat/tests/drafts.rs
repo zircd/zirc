@@ -105,4 +105,9 @@ fn a_message_to_a_machine_not_connected_goes_back_to_the_composer() {
     assert_eq!(chat.draft_in(agent), "and the tests\nmeanwhile");
     feed(&mut chat, &[":srv 401 me mattias-mbp :No such nick"]);
     assert_eq!(chat.draft_restored_in(agent), 2);
+    // One that answers no send of ours, as a typing notice's, says nothing of IRC's own words
+    // where a conversation with it is: its sends say the core's.
+    let before = chat.selected().entries.len();
+    feed(&mut chat, &[":srv 401 me mattias-mbp :No such nick"]);
+    assert_eq!(chat.selected().entries.len(), before);
 }
