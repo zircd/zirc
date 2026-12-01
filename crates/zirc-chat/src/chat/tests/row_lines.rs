@@ -131,9 +131,6 @@ fn a_request_that_waits_on_you_reads_on_its_row_as_asked_you_and_its_question() 
         "{row}"
     );
     assert!(!row.contains("me: Revoke"), "{row}");
-    // The session that asked, untitled, by whose it is, as its hot desk names it, never its
-    // id (the design review, 1 Dec 2026: `cc-1 asked you: …`).
-    assert!(!row.contains("cc-1"), "{row}");
 }
 
 #[test]

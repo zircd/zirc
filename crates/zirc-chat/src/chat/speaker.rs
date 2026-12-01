@@ -353,22 +353,14 @@ impl Chat {
                     .clone()
                     .unwrap_or_else(|| self.owner_of(nick).to_owned());
                 let session = entry.agent_session().map(str::to_owned);
-                // The name it goes by, said or learnt, else its card's title; never its id, as
-                // an untitled one is named by whose it is, as its hot desk names it (the design
-                // review, 1 Dec 2026: `cc-1 asked you: …` beside `Your session · Asked you`).
-                let session_name = session.as_deref().and_then(|session| {
+                let session_name = session.as_deref().map(|session| {
                     message
                         .and_then(|message| message.name.as_deref())
                         .and_then(zirc_proto::session_name)
-                        .or_else(|| self.session_names.get(session).cloned())
-                        .or_else(|| {
-                            self.session_titles
-                                .get(session)
-                                .and_then(|(_, card)| card.title.clone())
-                        })
+                        .unwrap_or_else(|| self.session_label(session))
                 });
                 let shown = self.owner_name(&owner);
-                if session.is_none() {
+                if session_name.is_none() {
                     // The machine itself, not one of its agents: its own name, with the
                     // agents' glyph, never "your agent".
                     let name = nick.to_owned();
@@ -388,12 +380,6 @@ impl Chat {
                             .and_then(|session| self.presence.tool_of(nick, session))
                     });
                 let (name, detail) = agent_name(session_name.as_deref(), &shown, tool.as_deref());
-                // Untitled, whose it is leads, so it reads as a name does: `Your session`.
-                let name = if session_name.is_none() {
-                    zirc_proto::capitalised(&name)
-                } else {
-                    name
-                };
                 let label = agent_label(session_name.as_deref(), &shown, tool.as_deref());
                 Speaker {
                     avatar: agent_avatar(entry).unwrap_or(Avatar::Person { nick: owner }),
