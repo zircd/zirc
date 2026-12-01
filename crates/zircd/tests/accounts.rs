@@ -832,7 +832,9 @@ async fn a_colleagues_query_a_machine_wont_take_is_answered_so_it_doesnt_wait() 
     assert_eq!(refused.answer, Some(id));
     assert!(refused.text.starts_with(REFUSED), "{}", refused.text);
     assert!(
-        refused.text.contains("zirc agents queries anyone"),
+        refused
+            .text
+            .contains(&format!("{} anyone", zirc_core::agents::QUERIES_COMMAND)),
         "{}",
         refused.text
     );
