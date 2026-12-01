@@ -581,7 +581,7 @@ fn lists_joins_and_fetches_history() {
             ":s 323 me :End of LIST",
         ],
     );
-    assert_eq!(sent, ["JOIN #extra"]);
+    assert_eq!(sent, ["JOIN #extra,#decisions"]);
     assert_eq!(
         chat.listed(),
         [("#api".to_owned(), 3), ("#web".to_owned(), 1)]
@@ -1234,7 +1234,7 @@ fn leaves_and_closes_and_doesnt_rejoin_what_was_left() {
     assert!(!api(&chat).joined);
     assert_eq!(
         feed(&mut chat, &[":s 322 me #api 2 :", ":s 323 me :End"]),
-        ["JOIN #extra"]
+        ["JOIN #extra,#decisions"]
     );
     assert!(texts(&chat.close(1)).is_empty());
     assert_eq!(names(&chat), ["irc.zirc.test"]);
@@ -2111,7 +2111,10 @@ fn rejoins_after_reconnecting() {
     // The server put us in #api unasked, so it keeps our channels and puts us back itself:
     // only what was asked for at the start is still to join.
     feed(&mut chat, &[":me!u@h JOIN #api"]);
-    assert_eq!(feed(&mut chat, &[":s 323 me :End"]), ["JOIN #extra"]);
+    assert_eq!(
+        feed(&mut chat, &[":s 323 me :End"]),
+        ["JOIN #extra,#decisions"]
+    );
     assert!(api(&chat).joined);
 }
 
@@ -2127,7 +2130,7 @@ fn a_channel_left_on_another_device_while_away_stays_left() {
     let mut chat = chat();
     chat.connected(link(true));
     feed(&mut chat, &[":me!u@h JOIN #api", ":me!u@h JOIN #ops"]);
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#decisions"]);
     feed(&mut chat, &[":me!u@h JOIN #extra"]);
     let _ = chat.select(chat.position("#ops").unwrap());
 
@@ -2136,17 +2139,17 @@ fn a_channel_left_on_another_device_while_away_stays_left() {
     chat.disconnected("gone");
     chat.connected(link(true));
     feed(&mut chat, &[":me!u@h JOIN #api"]);
-    assert!(feed(&mut chat, &listed).is_empty());
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #decisions"]);
     assert!(api(&chat).joined);
     let ops = chat.conversation("#ops").unwrap();
     assert!(!ops.joined);
     assert_eq!(ops.standing, Attendance::Left);
     assert_eq!(chat.selected().name, "#api", "what was left isn't shown");
 
-    // Every channel left elsewhere: none is joined again, nor the defaults.
+    // Every channel left elsewhere: none is joined again, nor the defaults; only #decisions.
     chat.disconnected("gone");
     chat.connected(link(true));
-    assert!(feed(&mut chat, &listed).is_empty());
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #decisions"]);
     assert!(!api(&chat).joined);
 
     // Joining one again is the person's choice, as ever.
@@ -2165,7 +2168,7 @@ fn a_channel_opened_offline_is_joined_on_connecting() {
     let mut chat = chat();
     chat.connected(link(true));
     feed(&mut chat, &[":me!u@h JOIN #api"]);
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#decisions"]);
     feed(&mut chat, &[":me!u@h JOIN #extra"]);
 
     // Opened while the connection is down (the server restarting, say): nothing can go, and
@@ -2186,7 +2189,7 @@ fn a_channel_opened_offline_is_joined_on_connecting() {
             ":me!u@h JOIN #ops",
         ],
     );
-    assert!(feed(&mut chat, &listed).is_empty());
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #decisions"]);
     let ops = chat.conversation("#ops").unwrap();
     assert!(ops.joined);
     assert_eq!(ops.standing, Attendance::Fresh);
@@ -2212,19 +2215,19 @@ fn a_server_that_keeps_no_channels_has_them_joined_again() {
     let listed = [":s 322 me #api 3 :", ":s 323 me :End"];
     let mut chat = chat();
     chat.connected(link(true));
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#decisions"]);
     assert_eq!(texts(&chat.join(&["#api".into()])), ["JOIN #api"]);
     feed(&mut chat, &[":me!u@h JOIN #extra", ":me!u@h JOIN #api"]);
     chat.disconnected("gone");
     chat.connected(link(true));
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#api"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#api,#decisions"]);
     // One asked for before the list is answered is our doing, not the server's keeping.
     feed(&mut chat, &[":me!u@h JOIN #extra", ":me!u@h JOIN #api"]);
     chat.disconnected("gone");
     chat.connected(link(true));
     assert_eq!(texts(&chat.join(&["#api".into()])), ["JOIN #api"]);
     feed(&mut chat, &[":me!u@h JOIN #api"]);
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #extra,#decisions"]);
 }
 
 #[test]
@@ -2238,7 +2241,7 @@ fn joins_only_by_choice_and_defaults_once() {
     // Asked for: joined. Listed: left for the person to pick.
     let mut chosen = chat();
     chosen.connected(link(true));
-    assert_eq!(feed(&mut chosen, &listed), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chosen, &listed), ["JOIN #extra,#decisions"]);
 
     // A branch's channel joined by choice is joined again after a reconnect, as are the
     // channels that were open.
@@ -2246,14 +2249,17 @@ fn joins_only_by_choice_and_defaults_once() {
     feed(&mut chosen, &[":me!u@h JOIN #api/login"]);
     chosen.disconnected("gone");
     chosen.connected(link(true));
-    assert_eq!(feed(&mut chosen, &listed), ["JOIN #extra,#api/login"]);
+    assert_eq!(
+        feed(&mut chosen, &listed),
+        ["JOIN #extra,#api/login,#decisions"]
+    );
 
     // Once the server no longer has it, it isn't joined again, which would make it anew.
     feed(&mut chosen, &[":me!u@h JOIN #api/login"]);
     chosen.disconnected("gone");
     chosen.connected(link(true));
     let without = [":s 322 me #general 4 :", ":s 323 me :End of LIST"];
-    assert_eq!(feed(&mut chosen, &without), ["JOIN #extra"]);
+    assert_eq!(feed(&mut chosen, &without), ["JOIN #extra,#decisions"]);
 }
 
 #[test]
@@ -2276,16 +2282,21 @@ fn leaving_a_channel_sticks() {
             .collect()
     };
     assert_eq!(rows(&chat), ["#general"]);
-    // Neither a later LIST nor a reconnect joins it again; #general is still ours.
-    assert!(feed(&mut chat, &listed).is_empty());
+    // Neither a later LIST nor a reconnect joins it again, only #decisions, which every app
+    // is in; #general is still ours.
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #decisions"]);
+    feed(&mut chat, &[":me!u@h JOIN #decisions"]);
     chat.disconnected("gone");
     chat.connected(link(true));
-    feed(&mut chat, &[":me!u@h JOIN #general"]);
+    feed(
+        &mut chat,
+        &[":me!u@h JOIN #general", ":me!u@h JOIN #decisions"],
+    );
     assert!(feed(&mut chat, &listed).is_empty());
     // Until the person joins it themselves.
     assert_eq!(texts(&chat.join(&["#ops".to_owned()])), ["JOIN #ops"]);
     feed(&mut chat, &[":me!u@h JOIN #ops"]);
-    assert_eq!(rows(&chat).len(), 2);
+    assert_eq!(rows(&chat), ["#decisions", "#general", "#ops"]);
 }
 
 #[test]
@@ -2297,18 +2308,18 @@ fn a_person_in_no_channel_gets_the_defaults_once() {
     ];
     let mut chat = bare();
     chat.connected(link(true));
-    assert_eq!(feed(&mut chat, &listed), ["JOIN #general"]);
+    assert_eq!(feed(&mut chat, &listed), ["JOIN #general,#decisions"]);
     // Leaving everything doesn't bring them back while connected.
     feed(&mut chat, &[":me!u@h JOIN #general"]);
     chat.part("#general", None);
     feed(&mut chat, &[":me!u@h PART #general"]);
     assert!(feed(&mut chat, &listed).is_empty());
 
-    // An account the server already holds channels for joins nothing by itself.
+    // An account the server already holds channels for joins nothing by itself but #decisions.
     let mut existing = bare();
     existing.connected(link(true));
     feed(&mut existing, &[":me!u@h JOIN #api"]);
-    assert!(feed(&mut existing, &listed).is_empty());
+    assert_eq!(feed(&mut existing, &listed), ["JOIN #decisions"]);
 }
 
 #[test]
@@ -3958,7 +3969,7 @@ fn joins_groups_by_invitation_never_from_the_list() {
             ":s 323 me :End",
         ],
     );
-    assert_eq!(sent, ["JOIN #extra"]);
+    assert_eq!(sent, ["JOIN #extra,#decisions"]);
     // Invited live: joined, without taking the person away from what they're looking at.
     let sent = feed(&mut chat, &[":bob!u@h INVITE me #dm-abc"]);
     assert_eq!(sent, ["JOIN #dm-abc"]);

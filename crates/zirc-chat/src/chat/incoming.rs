@@ -17,7 +17,8 @@ impl Chat {
     /// nothing stored here. Such a server has put us back in ours by now, before it answered
     /// `LIST`: one we were in that it left out was left on another device while this one was
     /// away, and joining it again would undo that for them all. Only a person in no channel
-    /// at all, who asked for none, is put in the [`DEFAULT_CHANNELS`] that exist, once. A
+    /// at all, who asked for none, is put in the [`DEFAULT_CHANNELS`] that exist, once; and every
+    /// app joins `#decisions` ([`zirc_proto::request::CHANNEL`]), where questions wait. A
     /// channel the server no longer lists is gone, a branch's removed after it was merged:
     /// joining it would make it again.
     fn list_ended(&mut self) -> Vec<Line> {
@@ -69,6 +70,16 @@ impl Chat {
                 .filter(|name| listed(name))
                 .map(|name| (*name).to_owned())
                 .collect();
+        }
+        // The questions the person's sessions ask wait in #decisions, answered there: every
+        // app is in it, whatever else was asked for, or it can neither show nor answer them
+        // (the user's choice, 1 Dec 2026: only machines were ever in it, the journeys' G-1).
+        let decisions = zirc_proto::request::CHANNEL;
+        if first
+            && !self.conversation(decisions).is_some_and(|c| c.joined)
+            && !wanted.iter().any(|w| w.eq_ignore_ascii_case(decisions))
+        {
+            wanted.push(decisions.to_owned());
         }
         lines.extend(joins(&wanted));
         lines
