@@ -38,6 +38,8 @@ exports_files([
     "zirc-theme.css",
     "art/apple-touch-icon.png",
     "art/favicon.svg",
+    # What a character's shirt's print is written in (//crates/zirc-characters:assets).
+    "fonts/JetBrainsMono-Bold.ttf",
 ])
 
 # JetBrains Mono, under the SIL Open Font License (fonts/OFL.txt): variable TTFs, static

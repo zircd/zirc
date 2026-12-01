@@ -81,6 +81,61 @@ pub const CHARACTERS: [(&str, u16, &str); 13] = [
     ),
 ];
 
+/// How a character is drawn for how its desk stands: the same person at rest, at work, asking,
+/// paused, and asleep at an empty desk, a still of its own for each (the user's choices, 1 Dec
+/// 2026: "let's use the variations too, I love the \"Desk empty\" support"). zirc-chat's
+/// `DeskState` says which. zirc-theme-art draws them by [`Pose::name`], which its `POSES` and
+/// the engine's `DESK` (characters/render/engine.js) name again, as neither can read this:
+/// change all three together (zirc-theme-art's tests fail otherwise).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pose {
+    /// At its desk with nothing in progress, or wherever its desk isn't the point: beside a
+    /// message, in the gallery.
+    Idle,
+    /// On something: eyes down, headphones on for one that wears them.
+    Working,
+    /// It asked the person something: a hand up.
+    Asked,
+    /// Paused by its person: eyes closed in a smile.
+    Paused,
+    /// Nobody at the desk: asleep.
+    Empty,
+}
+
+impl Pose {
+    /// Every pose, in the order zirc-theme-art draws them.
+    pub const ALL: [Self; 5] = [
+        Self::Idle,
+        Self::Working,
+        Self::Asked,
+        Self::Paused,
+        Self::Empty,
+    ];
+
+    /// Its name in a still's file: `working`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Asked => "asked",
+            Self::Paused => "paused",
+            Self::Empty => "empty",
+        }
+    }
+}
+
+/// The still the character `id` is drawn from in `pose`, by what its files' names start with
+/// ([`STILLS_PATH`]): `char-07` at rest, as before there were poses, so a page from an earlier
+/// build still finds it; `char-07-working` otherwise.
+#[must_use]
+pub fn still(id: &str, pose: Pose) -> String {
+    match pose {
+        Pose::Idle => id.to_owned(),
+        pose => format!("{id}-{}", pose.name()),
+    }
+}
+
 /// How many of [`CHARACTERS`], from the first, [`deal`] deals from: the twelve there were when
 /// dealing began, so a coworker or session dealt one keeps it as characters are added. Later
 /// ones (char-13, Weronika's, 28 Nov 2026) are only ever picked.
@@ -173,20 +228,22 @@ pub fn of_coworkers<'a>(
     all
 }
 
-/// Where zirc.dev serves the characters' stills, as `<id>-bust-<side>.png` (128 and 256) and
-/// `<id>-full-<width>.png` (256 and 512), and where both web apps load them from, the web chat
+/// Where zirc.dev serves the characters' stills, as `<still>-bust-<side>.png` (128 and 256) and
+/// `<still>-full-<width>.png` (256 and 512), `<still>` a character in a pose ([`still`]), and
+/// where both web apps load them from, the web chat
 /// embedded in zirc.dev's pages and alone: names that stay from build to build, so a page from
 /// one build still finds them on a server of the next, as it didn't when the web chat bundled
 /// copies named by their build's hashes (29 Nov 2026). Copied where a file can't read it, each
 /// saying so: web/BUILD.bazel's `:characters`, web/next.config.mjs and oss/web/e2e/serve.mjs.
 pub const STILLS_PATH: &str = "/characters";
 
-/// [`STILLS_PATH`]'s still of the character `id`, its bust or its whole figure, `size` pixels
-/// across, as TypeScript for both web apps' generated files: `characterStill`.
+/// [`STILLS_PATH`]'s picture of `still` (a character in a pose, [`still`]; a character's id is
+/// its still at rest), its bust or its whole figure, `size` pixels across, as TypeScript for
+/// both web apps' generated files: `characterStill`.
 #[must_use]
 pub fn still_typescript() -> String {
     format!(
-        "function characterStill(id: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/${{id}}-${{kind}}-${{size}}.png`; }}"
+        "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/${{still}}-${{kind}}-${{size}}.png`; }}"
     )
 }
 
@@ -210,6 +267,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_still_is_named_by_its_character_and_its_pose_and_plainly_at_rest() {
+        assert_eq!(still("char-07", Pose::Idle), "char-07");
+        assert_eq!(still("char-07", Pose::Working), "char-07-working");
+        assert_eq!(still("char-13", Pose::Empty), "char-13-empty");
+        assert_eq!(Pose::ALL.map(Pose::name).len(), 5);
+    }
+
+    #[test]
     fn every_character_has_its_own_colour_from_the_picker() {
         let mut hues: Vec<u16> = CHARACTERS.iter().map(|(_, hue, _)| *hue).collect();
         for hue in &hues {
@@ -226,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_still_is_at_a_name_zirc_dev_serves() {
-        assert!(still_typescript().contains("`/characters/${id}-${kind}-${size}.png`"));
+        assert!(still_typescript().contains("`/characters/${still}-${kind}-${size}.png`"));
     }
 
     #[test]
