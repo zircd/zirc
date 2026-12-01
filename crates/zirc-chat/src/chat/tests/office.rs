@@ -1578,10 +1578,32 @@ fn offline_the_office_keeps_its_people_as_last_seen_and_the_person_is_offline() 
     let nicks: Vec<&str> = office.people.iter().map(|p| p.nick.as_str()).collect();
     assert_eq!(nicks, ["andre", "henrik"]);
     assert!(!office.invite);
-    // The person themself is gone from the server: never the green dot.
+    // The person themself is gone from the server: never the green dot, and connecting again.
     let me = office.me.as_ref().unwrap();
     assert_eq!(me.presence, RowPresence::Offline);
-    assert_eq!(me.standing, super::super::office::OFFLINE);
+    assert_eq!(me.standing, crate::connection::CONNECTING);
+}
+
+/// The person's own row at the sidebar's foot says "Connecting…" until the server lists them,
+/// then how they stand (the user's choice, 1 Dec 2026 evening): the core's words for every app.
+#[test]
+fn your_own_row_says_connecting_until_the_server_lists_you() {
+    let mut scene = office();
+    // Connected and listed: how they stand.
+    let me = scene.office(utc()).me.unwrap();
+    assert_eq!(
+        (me.standing.as_str(), me.presence),
+        (super::super::office::HERE, RowPresence::Here)
+    );
+    // Not connected, as before the first connection or while reconnecting: Connecting…, still
+    // theirs, never the green dot.
+    scene.disconnected("timed out");
+    let me = scene.office(utc()).me.unwrap();
+    assert_eq!(
+        (me.standing.as_str(), me.you.is_some()),
+        (crate::connection::CONNECTING, true)
+    );
+    assert_ne!(me.presence, RowPresence::Here);
 }
 
 #[test]

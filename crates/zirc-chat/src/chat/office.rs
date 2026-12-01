@@ -255,7 +255,8 @@ pub struct Office {
     /// choice, 30 Nov 2026), so a new office's People is its invite alone.
     pub people: Vec<OfficePerson>,
     /// The person themself, as the sidebar's foot draws them: their face, name and how they
-    /// stand. `None` before the server lists them.
+    /// stand; `Connecting…` until connected and listed ([`crate::connection::CONNECTING`]).
+    /// Always there: an `Option` for the apps that read it so.
     pub me: Option<OfficePerson>,
     /// Whether People shows its ghost row to ask someone in: nobody else is in the office
     /// (the user's choice, 30 Nov 2026). An app draws it where the person may invite.
@@ -1701,7 +1702,14 @@ impl Chat {
             .office_people()
             .into_iter()
             .partition(|person| person.you.is_some());
-        let me = mine.into_iter().next();
+        // The person themself, as the server lists them once connected; until then, and
+        // while reconnecting, "Connecting…" (the user's choice, 1 Dec 2026 evening).
+        let me = Some(
+            mine.into_iter()
+                .next()
+                .filter(|_| self.is_connected())
+                .unwrap_or_else(|| self.me_connecting()),
+        );
         // Others here, as the list is others alone.
         let here = people.iter().filter(|person| person.here).count();
         let people_count = (here > 0).then(|| format!("{here} here"));
@@ -1984,6 +1992,31 @@ impl Chat {
             )
         });
         people
+    }
+
+    /// The person themself before the server says how they stand: [`crate::connection::CONNECTING`],
+    /// their mark grey, as no one's presence is known yet.
+    fn me_connecting(&self) -> OfficePerson {
+        let presence = RowPresence::Offline;
+        let me = self.me().to_owned();
+        let name = self.shown_name(&me);
+        let standing = crate::connection::CONNECTING.to_owned();
+        OfficePerson {
+            presence,
+            tone: presence.tone().to_owned(),
+            ring: presence.ring(),
+            dimmed: false,
+            line: standing.clone(),
+            label: format!("{name}, {standing}"),
+            standing,
+            state: None,
+            you: Some(super::YOU.to_owned()),
+            face: self.face(&super::Avatar::Person { nick: me.clone() }),
+            here: false,
+            bold: false,
+            name,
+            nick: me,
+        }
     }
 
     /// Those who wrote to the person in a conversation of their own, as people: never a
