@@ -1753,15 +1753,16 @@ impl Chat {
     /// everyone joins; before the person has, those in any room they're in, once each. Their
     /// machines are theirs, not people; nor are coworkers, apps or zirc's own integrations.
     fn office_people(&self) -> Vec<OfficePerson> {
-        let in_agents = self
-            .conversation(zirc_proto::AGENTS_CHANNEL)
-            .is_some_and(|c| c.joined);
+        // While the connection's down, the rooms the person was in, as last seen, as the
+        // sidebar keeps them ([`Chat::is_in`]): never an office emptied to its invite row (the
+        // journeys, 1 Dec 2026).
+        let in_agents = self.is_in(zirc_proto::AGENTS_CHANNEL);
         let rooms: Vec<&str> = if in_agents {
             vec![zirc_proto::AGENTS_CHANNEL]
         } else {
             self.conversations()
                 .iter()
-                .filter(|c| c.joined && c.name.starts_with('#'))
+                .filter(|c| c.name.starts_with('#') && self.is_in(&c.name))
                 .map(|c| c.name.as_str())
                 .collect()
         };
@@ -1800,7 +1801,10 @@ impl Chat {
                     .map(|live| live.sessions.len())
                     .sum();
                 let person = row.person;
-                let standing = match (&person.away, row.here) {
+                // The person themself is gone from the server while their connection's down,
+                // whatever was last heard (the journeys, 1 Dec 2026: a green dot offline).
+                let connected = row.here && (!person.me || self.is_connected());
+                let standing = match (&person.away, connected) {
                     (Some(why), _) => profile::away_title(why),
                     (None, true) => HERE.to_owned(),
                     (None, false) => OFFLINE.to_owned(),
@@ -1816,8 +1820,8 @@ impl Chat {
                     .map(String::as_str)
                     .collect::<Vec<_>>()
                     .join(", ");
-                let here = row.here && person.away.is_none();
-                let presence = RowPresence::of_person(row.here, person.away.is_some());
+                let here = connected && person.away.is_none();
+                let presence = RowPresence::of_person(connected, person.away.is_some());
                 OfficePerson {
                     presence,
                     tone: presence.tone().to_owned(),

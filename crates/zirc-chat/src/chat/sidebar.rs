@@ -555,7 +555,7 @@ impl Chat {
 
     /// Whether we're in the conversation called `name`: a channel we joined, or were in
     /// while the connection's down (joined again on connecting); a direct message always.
-    fn is_in(&self, name: &str) -> bool {
+    pub(super) fn is_in(&self, name: &str) -> bool {
         self.conversation(name).is_some_and(|c| match c.kind {
             Kind::Channel => c.joined || (!self.is_connected() && c.standing != Attendance::Left),
             Kind::Query => true,

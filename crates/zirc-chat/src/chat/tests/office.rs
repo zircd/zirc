@@ -1429,6 +1429,26 @@ fn a_coworkers_wake_is_headed_by_its_name_never_its_nick() {
 }
 
 #[test]
+fn offline_the_office_keeps_its_people_as_last_seen_and_the_person_is_offline() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":andre!u@h JOIN #agents",
+    ]);
+    scene.disconnected("timed out");
+    let office = scene.office(utc());
+    // Everyone else as last seen, never the invite row alone (the journeys, 1 Dec 2026).
+    let nicks: Vec<&str> = office.people.iter().map(|p| p.nick.as_str()).collect();
+    assert_eq!(nicks, ["andre", "henrik"]);
+    assert!(!office.invite);
+    // The person themself is gone from the server: never the green dot.
+    let me = office.me.as_ref().unwrap();
+    assert_eq!(me.presence, RowPresence::Offline);
+    assert_eq!(me.standing, super::super::office::OFFLINE);
+}
+
+#[test]
 fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     let mut scene = office();
     scene.hears(&[
