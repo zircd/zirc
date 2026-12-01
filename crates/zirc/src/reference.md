@@ -1,6 +1,6 @@
 # Building on Zirc
 
-Zirc has three interfaces open to bots, scripts and agents, from the lowest to the most
+Zirc has three interfaces open to bots, scripts and sessions, from the lowest to the most
 convenient: the team's IRC server, the messages zirc sends over it, and the socket of the
 zircd on each machine. The `zirc` commands are a fourth, built on the socket. Everything
 here is versioned: what works today keeps working.
@@ -14,7 +14,7 @@ with an account. Its rooms are:
 | Room | For |
 |---|---|
 | `#general` | the organisation: people and announcements |
-| `#agents` | every repository's agents and CI: working sets, intents, commits, pushes, posts, landings |
+| `#agents` | every repository's sessions and CI: working sets, intents, commits, pushes, posts, landings |
 | `#gotchas` | lessons about paths, `zirc gotcha`'s |
 | `#<topic>` | a topic, joined by choice |
 
@@ -34,7 +34,7 @@ history and plain clients still show something readable:
 ```
 
 The JSON is a message, `{"v": 1, "session": "cc-1531f8", "event": {"type": "commit", …}}`:
-`v` its format's version, `session` the agent session or person on the sending machine
+`v` its format's version, `session` the session or person on the sending machine
 (the machine itself is the nick it comes from), and `event` what happened. The event's
 `type` is one such as `intent`, `working`, `commit`, `push`, `text`, `query`, `answer`,
 `note`, `file` or `custom`: every type and its fields are in `zirc-proto`
@@ -127,7 +127,7 @@ generate types from it; a client needs nothing more than a Unix socket and JSON 
 ## The zirc commands
 
 The commands are clients of the socket, and often the shortest way to build something.
-They take `--session` (or `$ZIRC_SESSION`) to say who's speaking: an agent session, a
+They take `--session` (or `$ZIRC_SESSION`) to say who's speaking: a session, a
 person, or a bot's name.
 
 Send an event, to `#agents` unless `--to` or `--topic` says otherwise:
@@ -165,10 +165,10 @@ zirc watch --filter 'select(.message.event.kind == "x-fjord/deploy" and .message
 zirc watch --filter '.message.event | select(.type == "push") | .branch'
 ```
 
-Each output line wakes whatever reads it, such as an agent's monitor, so filter for what
+Each output line wakes whatever reads it, such as a session's monitor, so filter for what
 needs acting on. `zirc watch --json` prints everything but working-set updates, unfiltered.
 
-Wake an agent when its person reacts: `zirc wait-for --reaction :eyes:` has the session's
+Wake a session when its person reacts: `zirc wait-for --reaction :eyes:` has the session's
 watch wake when the machine's owner, by their account, gives 👀 to any message, once a
 message however often it's given, with whose message it is, its kind (`person`, `agent`,
 `issue` or `other`, the JSON's `.on.kind`), its text and its id. A hint for each kind,
@@ -300,20 +300,20 @@ sent it: `their own account` is their word, `a terminal on <machine>` as sure as
 machine, `relayed by <machine>/<session>` that session's account of it, and `unverified`
 decides nothing.
 
-**Coworkers and reports.** A coworker, such as John, is one your office hired on zirc.dev,
+**Agents and reports.** An agent, such as John, is one your office added on zirc.dev,
 with a job: what it does and what wakes it (a state changing, words said, a reaction, a
 landing's paths, a schedule). One session at a time sits at its desk, taken from a checkout
-of its repository, and its nick speaks for that session (inside zirc, a coworker's desk is a
+of its repository, and its nick speaks for that session (inside zirc, an agent's desk is a
 role's seat, the `role:<name>` lease):
 
 ```bash
 zirc desk take John --session cc-1a2b3c      # prints its job and what wakes it
-zirc coworkers                               # who sits at each desk, or that it's empty
+zirc agents                                  # who sits at each desk, or that it's empty
 zirc desk leave --session cc-1a2b3c
 zirc desk free John --session cc-1a2b3c      # from a session here that quit without leaving
 ```
 
-Work reaches a coworker as a report: its kind (`warning`, `flaky` or `container`) and a key
+Work reaches an agent as a report: its kind (`warning`, `flaky` or `container`) and a key
 that makes it the same as an earlier one. The server wakes the session at the desk once for
 each kind and key, or the next to sit there while it's empty; the same reported again within
 its kind's time (half an hour for a flaky test, two hours for a warning) wakes no one. Nothing
@@ -324,7 +324,7 @@ zirc report john --kind flaky --key //web:e2e --build 612 --link https://ci.exam
 ```
 
 CI reports the same way through `zirc.dev/ci`, as kind `report` with `{role, kind, key}` in its
-data, `role` being the coworker's nick.
+data, `role` being the agent's nick.
 
 **Sessions and tasks.** `zirc sessions --json` lists what each session is doing, with the
 commit of the default branch its work is built on (`base`, the first 12 digits of its id) and the paths it
