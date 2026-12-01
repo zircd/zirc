@@ -13,7 +13,7 @@ use crate::args::{OrgArg, session_or_user, words};
 use crate::client::{ask, ask_in, org_here};
 use crate::post::{print_channel, print_posted};
 
-// `zirc agents`' one subcommand, from before it listed the office's agents: `zirc agents
+// `zirc agents`' one subcommand, from before `zirc desks` listed the office's desks: `zirc agents
 // queries` is `zirc queries` now, and still works, unsaid.
 #[derive(Debug, Subcommand)]
 pub(crate) enum AgentsCommand {

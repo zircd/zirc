@@ -230,7 +230,7 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     ("decisions", &["zirc decisions --about deploys"]),
     ("sessions", &["zirc sessions"]),
     ("logout", &["zirc logout", "zirc logout zirc"]),
-    ("agents", &["zirc agents"]),
+    ("desks", &["zirc desks"]),
     ("queries", &["zirc queries", "zirc queries mine"]),
     (
         "ci",
@@ -280,7 +280,7 @@ const GROUPS: &[(&str, &[&str])] = &[
         "Coordinate",
         &[
             "who", "intend", "settle", "lease", "state", "wait", "stack", "gotcha", "playbook",
-            "join", "report", "desk", "agents",
+            "join", "report", "desk", "desks",
         ],
     ),
     (
@@ -308,7 +308,7 @@ const MORE: &str = "More";
 /// Commands that work under an older name, each with what it's called now, for the day's
 /// count of commands, which counts one under its name of today. An alias clap knows
 /// (`coworkers` for `agents`) needs no line here: clap says the command's own name.
-pub(crate) const RENAMED: &[(&str, &str)] = &[("agents queries", "queries")];
+pub(crate) const RENAMED: &[(&str, &str)] = &[("agents", "desks"), ("agents queries", "queries")];
 
 /// Every command as clap knows it, without the `Cli` around them: what [`help_template`]
 /// lists while `Cli`'s own command is still being made.
@@ -640,14 +640,18 @@ enum Command {
     /// Answer a query your watch printed, by its id.
     #[command(after_long_help = examples("reply", ""))]
     Reply(queries::ReplyArgs),
-    /// List your office's agents: who sits at each desk, and what wakes it.
+    /// List your office's desks: who sits at each, and what wakes it.
     ///
-    /// An agent is one your office added on zirc.dev, with a name and a job, such as John
-    /// the fixer; a session is what runs, and sits at an agent's desk or at a hot desk.
-    // `zirc coworkers`, as it was called until "agent" replaced "coworker" (the user's
-    // choice, 1 Dec 2026), still lists them, and says nothing of its old name.
-    #[command(alias = "coworkers")]
-    #[command(after_long_help = examples("agents", ""))]
+    /// A desk is one your office set up on zirc.dev, with a name and a job, such as John
+    /// the fixer; the session that sits at it is its agent. Other sessions sit at hot
+    /// desks.
+    #[command(after_long_help = examples("desks", ""))]
+    Desks,
+    /// List your office's desks: `zirc desks`.
+    // What `zirc desks` was called: `zirc coworkers` until "agent" replaced "coworker",
+    // then `zirc agents` for an evening (the user's choices, 1 Dec 2026). Both still list
+    // them and say nothing of themselves; `zirc agents queries` is `zirc queries`.
+    #[command(hide = true, alias = "coworkers")]
     Agents {
         #[command(subcommand)]
         command: Option<AgentsCommand>,
@@ -847,14 +851,15 @@ enum Command {
     /// zircd agrees leases with every machine in the organisation, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
-    /// Sit at an agent's desk, leave it, or speak as the agent, such as John.
+    /// Sit at a desk, leave it, or speak as its agent, such as John.
     ///
-    /// An agent is one your office added on zirc.dev, with a job and a desk one session at
-    /// a time sits at, only by this command, in a checkout of the agent's repository: its
-    /// nick is then yours to answer for. What wakes it, a direct message to it among them,
-    /// wakes your watch; you stay at the desk while your watch runs. `zirc agents` says
-    /// who sits where. Other sessions sit at hot desks: they need no command.
-    // Inside zirc an agent's desk is still a role's seat (Request::RoleTake, the
+    /// A desk is one your office set up on zirc.dev, with a name, a job and room for one
+    /// session at a time, which sits there only by this command, in a checkout of the
+    /// desk's repository: you're then its agent, and its nick is yours to answer for. What
+    /// wakes the desk, a direct message to it among them, wakes your watch; you stay while
+    /// your watch runs. `zirc desks` says who sits where. Other sessions sit at hot desks:
+    /// they need no command.
+    // Inside zirc a desk is still a role's seat (Request::RoleTake, the
     // role:<name> lease).
     #[command(subcommand)]
     #[command(after_long_help = examples("desk", ""))]
@@ -870,9 +875,9 @@ enum Command {
     /// --check fails when one shown is broken, for a one-off check in a CI script.
     #[command(after_long_help = examples("state", ""))]
     State(state::StateArgs),
-    /// Report something to an agent, such as a flaky test to John.
+    /// Report something to a desk, such as a flaky test to John.
     ///
-    /// Report something for the session at an agent's desk to do, such as a flaky test or
+    /// Report something for the agent at a desk to do, such as a flaky test or
     /// a new warning in CI's logs. It goes to #ops, where the server wakes the session at the
     /// desk once for each kind and key, or keeps the wake for the next while the desk is
     /// empty: the same reported again soon after adds nothing. Nothing is kept open: the
@@ -1047,7 +1052,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Settle(args) => queries::settle(&socket, args, out).await,
         Command::Ask(args) => queries::query(&socket, args, out).await,
         Command::Reply(args) => queries::reply(&socket, args, out).await,
-        Command::Agents { command: None } => desk::list(&socket, false, out).await,
+        Command::Desks | Command::Agents { command: None } => desk::list(&socket, false, out).await,
         Command::Agents {
             command: Some(AgentsCommand::Queries(args)),
         }

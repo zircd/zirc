@@ -19,14 +19,14 @@ use crate::client::{ask, unexpected};
 // `zirc desk`'s commands: their doc comments are their --help.
 #[derive(Debug, Subcommand)]
 pub(crate) enum DeskCommand {
-    /// Sit at an agent's desk, by its name, in a checkout of its repository.
+    /// Sit at a desk, by its name, in a checkout of its repository.
     ///
-    /// Prints the agent's job: what it does is your job from now on. You stay while your
+    /// You're then the desk's agent. Prints the desk's job: what it does is your job from now on. You stay while your
     /// watch runs; leaving, or your session ending, frees the desk. Refused while another
-    /// session sits there. The first session to sit at a new agent's desk sets the
+    /// session sits there. The first session to sit at a new desk sets the
     /// repository it works in, from the checkout this runs in.
     Take {
-        /// The agent, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name (John), its nick or its job (fixer).
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -38,24 +38,24 @@ pub(crate) enum DeskCommand {
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
-    /// Free an agent's desk from a session on this machine whose watch has stopped.
+    /// Free a desk from a session on this machine whose watch has stopped.
     ///
     /// For a session that quit without leaving the desk, which keeps it while zircd hasn't
     /// seen its watch go. Refused while that session's watch runs (ask it to leave) or when
     /// a session on another machine sits there. Then take it with `zirc desk take`.
     Free {
-        /// The agent, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name (John), its nick or its job (fixer).
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
-    /// Say something as the agent at whose desk you sit, to someone or in #agents.
+    /// Say something as the agent of the desk you sit at, to someone or in #agents.
     ///
     /// With --about, it's what you did about what woke you, in one line, which people read
     /// on that wake's card: the id is the one in brackets on the wake's line.
     Say {
-        /// Whom to, by nick: someone who wrote to the agent. Without it, #agents.
+        /// Whom to, by nick: someone who wrote to the desk. Without it, #agents.
         #[arg(long, conflicts_with = "about")]
         to: Option<String>,
         /// What a wake was about, by the id in brackets on its line: this says what you
@@ -75,11 +75,11 @@ pub(crate) enum DeskCommand {
         #[arg(required = true)]
         text: Vec<String>,
     },
-    /// Say which session sat at an agent's desk last, to ask it how things stood.
+    /// Say which session sat at a desk last, to ask it how things stood.
     ///
     /// Ask it with `zirc ask --to`.
     Last {
-        /// The agent, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name (John), its nick or its job (fixer).
         role: String,
     },
 }
@@ -207,7 +207,7 @@ async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
 /// [`roles`], from how the coworkers stand.
 fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
     if standing.listing.roles.is_empty() {
-        writeln!(out, "no agents: add one on zirc.dev")?;
+        writeln!(out, "no desks: add one on zirc.dev")?;
         return Ok(());
     }
     for seat in &standing.seats {
@@ -299,7 +299,7 @@ fn seat_of<'a>(standing: &'a Standing, role: &str) -> Result<&'a Seat> {
         .seats
         .iter()
         .find(|seat| seat.role == nick)
-        .ok_or_else(|| anyhow::anyhow!("there's no agent {role}: `{PROGRAM} agents` lists them"))
+        .ok_or_else(|| anyhow::anyhow!("there's no desk {role}: `{PROGRAM} desks` lists them"))
 }
 
 /// What a session is told once it sits at the desk of the coworker shown as `name`, in
@@ -313,7 +313,7 @@ fn sat_words(name: &str, repository: &str) -> String {
 fn unseen_words(name: &str) -> String {
     format!(
         "asked for {name}'s desk, but the office doesn't show you there yet: nothing reaches \
-         you as {name} until it does, which `{PROGRAM} coworkers` says"
+         you as {name} until it does, which `{PROGRAM} desks` says"
     )
 }
 
@@ -355,7 +355,7 @@ fn taken(
 /// brief that says to keep its owner up to date means.
 fn added_by_words(owner: &str) -> String {
     format!(
-        "added by {owner}, whom you tell as the agent with {PROGRAM} desk say --to {owner} \"…\""
+        "added by {owner}, whom you tell as its agent with {PROGRAM} desk say --to {owner} \"…\""
     )
 }
 
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(
             added_by_words("mattias"),
             format!(
-                "added by mattias, whom you tell as the agent with {PROGRAM} desk say --to mattias \"…\""
+                "added by mattias, whom you tell as its agent with {PROGRAM} desk say --to mattias \"…\""
             )
         );
     }
@@ -484,7 +484,7 @@ mod tests {
             unseen_words("Grace"),
             format!(
                 "asked for Grace's desk, but the office doesn't show you there yet: nothing \
-                 reaches you as Grace until it does, which `{PROGRAM} coworkers` says"
+                 reaches you as Grace until it does, which `{PROGRAM} desks` says"
             )
         );
     }

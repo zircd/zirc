@@ -77,8 +77,9 @@ mod tests {
 
     #[test]
     fn a_command_run_by_its_old_name_is_counted_under_its_new_one() {
-        assert_eq!(run(&["coworkers"]).0, "agents");
-        assert_eq!(run(&["agents"]).0, "agents");
+        assert_eq!(run(&["coworkers"]).0, "desks");
+        assert_eq!(run(&["agents"]).0, "desks");
+        assert_eq!(run(&["desks"]).0, "desks");
         assert_eq!(run(&["agents", "queries", "mine"]).0, "queries");
         assert_eq!(run(&["queries"]).0, "queries");
     }

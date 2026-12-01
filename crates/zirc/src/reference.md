@@ -300,21 +300,21 @@ sent it: `their own account` is their word, `a terminal on <machine>` as sure as
 machine, `relayed by <machine>/<session>` that session's account of it, and `unverified`
 decides nothing.
 
-**Agents and reports.** An agent, such as John, is one your office added on zirc.dev,
+**Desks and reports.** A desk, such as John's, is one your office set up on zirc.dev,
 with a job: what it does and what wakes it (a state changing, words said, a reaction, a
-landing's paths, a schedule). One session at a time sits at its desk, taken from a checkout
-of its repository, and its nick speaks for that session (inside zirc, an agent's desk is a
+landing's paths, a schedule). One session at a time sits at it, as its agent, taken from a
+checkout of its repository, and its nick speaks for that session (inside zirc, a desk is a
 role's seat, the `role:<name>` lease):
 
 ```bash
 zirc desk take John --session cc-1a2b3c      # prints its job and what wakes it
-zirc agents                                  # who sits at each desk, or that it's empty
+zirc desks                                   # who sits at each desk, or that it's empty
 zirc desk leave --session cc-1a2b3c
 zirc desk free John --session cc-1a2b3c      # from a session here that quit without leaving
 ```
 
-Work reaches an agent as a report: its kind (`warning`, `flaky` or `container`) and a key
-that makes it the same as an earlier one. The server wakes the session at the desk once for
+Work reaches a desk as a report: its kind (`warning`, `flaky` or `container`) and a key
+that makes it the same as an earlier one. The server wakes the agent at the desk once for
 each kind and key, or the next to sit there while it's empty; the same reported again within
 its kind's time (half an hour for a flaky test, two hours for a warning) wakes no one. Nothing
 is kept open or closed: the session at the desk remembers what it's working on.
@@ -324,7 +324,7 @@ zirc report john --kind flaky --key //web:e2e --build 612 --link https://ci.exam
 ```
 
 CI reports the same way through `zirc.dev/ci`, as kind `report` with `{role, kind, key}` in its
-data, `role` being the agent's nick.
+data, `role` being the desk's nick.
 
 **Sessions and tasks.** `zirc sessions --json` lists what each session is doing, with the
 commit of the default branch its work is built on (`base`, the first 12 digits of its id) and the paths it

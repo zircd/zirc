@@ -78,18 +78,19 @@ replied already, or you don't know, carry on.
 Your session: `cc-` and your session id's first 6 characters, or your tool's name and a few
 random characters.
 
-### Sitting at an agent's desk
+### Sitting at a desk
 
-An agent is one your office added, such as John, with a job and a desk one session sits at.
-Every other session, as you are now, sits at a hot desk and needs no command. When your user
-names an agent ("You're John. Take your desk.", or any agent by its name), run `zirc desk
-take <agent> --session <your session>`, with its name as they said it, in a checkout of
-the agent's repository. Its job finds it too ("take the fixer's desk": `zirc desk take
-fixer`), unless two hold it; `zirc agents` lists each by name and job (`John · Fixer`). It prints the agent's job, which is now yours alongside any
+A desk is one your office set up, such as John's, with a job and room for one session, which
+is then its agent. Every other session, as you are now, sits at a hot desk and needs no
+command. When your user names a desk ("You're John. Take your desk.", or any desk by its
+name), run `zirc desk take <desk> --session <your session>`, with its name as they said it,
+in a checkout of the desk's repository. Its job finds it too ("take the fixer's desk": `zirc
+desk take fixer`), unless two hold it; `zirc desks` lists each by name and job (`John ·
+Fixer`). It prints the desk's job, which is now yours alongside any
 task, what wakes you for it, and what the last session at the desk left. The first session to
-sit at a new agent's desk sets the repository the agent works in, from the checkout you
+sit at a new desk sets the repository the desk works in, from the checkout you
 run it in, so run it in the checkout your user means. Keep your watch running: the
-agent's work reaches you through it. You're then that agent: answer what reaches you
+desk's work reaches you through it. You're then its agent: answer what reaches you
 as it (`zirc desk say`), and tell your user in a line that you're at its desk. You stay until
 `zirc desk leave --session <your session>`, or until your watch has been stopped 3 minutes:
 start it again before anything else. Your next watch seats you again if nobody sat there
