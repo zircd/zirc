@@ -188,13 +188,54 @@ impl Leases {
         }
     }
 
-    /// What the machine `nick` said that's still remembered: each of its requests, and
-    /// their releases and extensions. Taking them in again changes nothing, so they can be
-    /// said again to a machine that missed them.
+    /// What the machine `nick` said that still bears on a lease at `now`, in milliseconds:
+    /// each of its requests whose turn hasn't ended, and each whose turn a later one's could
+    /// have waited on, with their releases and extensions. Taking them in again changes
+    /// nothing, so they can be said again to a machine that missed them, and one that hears
+    /// only these works out the same turns from them as from everything.
+    ///
+    /// Not everything remembered: a request is kept [`WAIT_LIMIT`] after it's made, and with
+    /// a build lease asked for by every Bazel run, a day's work left about 970 events. zircd
+    /// says them again to everyone who joins the organisation's channel, and the server
+    /// takes 20 lines a second from a machine after its first 50, so what it said next
+    /// waited behind them for 46 seconds: a session's desk on 1 Dec 2026, its `zirc desk
+    /// take` said at once, was seen taken 45 seconds later.
     #[must_use]
-    pub fn events_of(&self, nick: &str) -> Vec<LeaseEvent> {
+    pub fn events_of(&self, nick: &str, now: u64) -> Vec<LeaseEvent> {
+        let mut bearing: HashSet<String> = HashSet::new();
+        for name in self.names() {
+            let turns = self.turns(name);
+            // Turns that ended before the earliest request still counting was made can't
+            // have kept it waiting: its start is the latest of when it was made, when a slot
+            // came free and when its session's other turn ended. Those that ended later
+            // might have, and so might what they waited on in turn.
+            let Some(mut since) = turns
+                .iter()
+                .filter(|turn| turn.end > now)
+                .map(|turn| turn.want.at)
+                .min()
+            else {
+                continue;
+            };
+            while let Some(earlier) = turns
+                .iter()
+                .filter(|turn| turn.end > since)
+                .map(|turn| turn.want.at)
+                .min()
+                .filter(|&at| at < since)
+            {
+                since = earlier;
+            }
+            bearing.extend(
+                turns
+                    .into_iter()
+                    .filter(|turn| turn.end > since)
+                    .map(|turn| turn.want.id),
+            );
+        }
         let mut events = Vec::new();
-        for want in self.wants.values().filter(|want| want.nick == nick) {
+        let wants = self.wants.values();
+        for want in wants.filter(|want| want.nick == nick && bearing.contains(&want.id)) {
             events.push(LeaseEvent::Want(want.clone()));
             if let Some(&at) = self.released.get(&want.id) {
                 events.push(LeaseEvent::Release {
@@ -493,7 +534,8 @@ mod tests {
             id: "a1".into(),
             at: 50_000,
         });
-        let alphas = leases.events_of("alpha");
+        // Beta's turn waited on alpha's, which ended at its release: both still bear on it.
+        let alphas = leases.events_of("alpha", 60_000);
         assert_eq!(alphas.len(), 3, "{alphas:?}");
         // Another machine that heard only beta's hears alpha's again: the same state.
         let mut other = Leases::default();
@@ -507,6 +549,59 @@ mod tests {
             other.apply(event);
         }
         assert_eq!(other, leases);
+    }
+
+    /// A day of builds leaves hundreds of requests long over, which a machine joining needs
+    /// none of: said again, they held up everything said after them for 46 seconds (1 Dec
+    /// 2026). What still bears on a lease is said, and works out the same turns.
+    #[test]
+    fn what_is_said_again_is_only_what_still_bears_on_a_lease() {
+        let mut leases = Leases::default();
+        // A morning of builds, each released after a minute, two slots apart.
+        for n in 0..200 {
+            let id = format!("alpha-{n}");
+            leases.apply(want(&id, "build", "alpha", "cc-1", n * 3 * MIN, 20));
+            leases.apply(LeaseEvent::Release {
+                id,
+                at: n * 3 * MIN + MIN,
+            });
+        }
+        // Then three sessions build at once on two slots, each waiting on the one before it.
+        let busy = 600 * MIN;
+        for (n, session) in ["cc-1", "cc-2", "cc-3"].into_iter().enumerate() {
+            let at = busy + n as u64 * 1_000;
+            leases.apply(want(
+                &format!("alpha-busy-{n}"),
+                "build",
+                "alpha",
+                session,
+                at,
+                20,
+            ));
+        }
+        // The first two built; the third has the slot the first freed.
+        leases.apply(LeaseEvent::Release {
+            id: "alpha-busy-0".into(),
+            at: busy + 5 * MIN,
+        });
+        let now = busy + 6 * MIN;
+        let mut joined = Leases::default();
+        for event in leases.events_of("alpha", now) {
+            joined.apply(event);
+        }
+        // The two building, and the one whose release let the third start: no more.
+        let ids: Vec<&str> = joined.wants.keys().map(String::as_str).collect();
+        assert_eq!(ids, ["alpha-busy-0", "alpha-busy-1", "alpha-busy-2"]);
+        // One who hears only these sees the lease as the machine that said them does.
+        for at in [now, now + 10 * MIN, now + 20 * MIN, now + 40 * MIN] {
+            assert_eq!(
+                joined.lease("build", at, "x"),
+                leases.lease("build", at, "x"),
+                "{at}"
+            );
+        }
+        // Once nothing counts, nothing's said.
+        assert!(leases.events_of("alpha", now + 60 * MIN).is_empty());
     }
 
     #[test]

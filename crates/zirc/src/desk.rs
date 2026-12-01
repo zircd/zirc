@@ -84,9 +84,14 @@ pub(crate) enum DeskCommand {
     },
 }
 
-/// How long past [`zirc_proto::leases::SETTLE`] `zirc desk take` waits, for the lease's turn
-/// to have started here as the server sees it.
-const SETTLE_MARGIN_MS: u64 = 500;
+/// How long `zirc desk take` waits for the office's server to show the session at the desk
+/// before it says it sits there. The lease's turn starts [`zirc_proto::leases::SETTLE`] after
+/// it's asked for, and the server sees it as soon as it hears the request: a few seconds,
+/// unless what this machine said before it was still going through.
+const SEEN_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How often `zirc desk take` asks the server how the desk stands, meanwhile.
+const ASK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// `zirc desk`.
 pub(crate) async fn desk(
@@ -113,13 +118,12 @@ pub(crate) async fn desk(
             else {
                 return Err(unexpected());
             };
-            // The desk is this session's once its lease settles: only then does what it says
-            // as the coworker reach anyone, so it says it sits there only then.
-            tokio::time::sleep(std::time::Duration::from_millis(
-                zirc_proto::leases::SETTLE + SETTLE_MARGIN_MS,
-            ))
-            .await;
-            taken(out, &role, &seat, handover, added_by.as_deref())?;
+            // The desk is this session's once the office's server shows it there: only then
+            // does what it says as the coworker reach anyone, and only then do the apps show
+            // it at the desk, so it says it sits there only then. Said once this machine had
+            // asked, it was seen there 45 seconds later (1 Dec 2026).
+            let seen = seen_at_desk(socket, &role.name, &session).await?;
+            taken(out, &role, &seat, handover, added_by.as_deref(), seen)?;
             // Such as renaming the session after the coworker, so its user sees whose desk it is.
             let who = role.shown().to_owned();
             let hint =
@@ -240,6 +244,37 @@ fn shown_of<'a>(standing: &'a Standing, nick: &'a str) -> &'a str {
     standing.staff.coworker(nick).map_or(nick, Coworker::shown)
 }
 
+/// Whether the office's server shows `session` on this machine at coworker `role`'s desk
+/// within [`SEEN_WITHIN`], asking it every [`ASK_EVERY`].
+async fn seen_at_desk(socket: &Path, role: &str, session: &str) -> Result<bool> {
+    let Response::Status(status) = ask(socket, Request::Status).await? else {
+        return Err(unexpected());
+    };
+    let Some(me) = status.nick else {
+        return Ok(false);
+    };
+    let until = tokio::time::Instant::now() + SEEN_WITHIN;
+    loop {
+        if held_by(&standing(socket).await?, role, &me, session) {
+            return Ok(true);
+        }
+        if tokio::time::Instant::now() + ASK_EVERY > until {
+            return Ok(false);
+        }
+        tokio::time::sleep(ASK_EVERY).await;
+    }
+}
+
+/// Whether `standing` has machine `me`'s `session` at coworker `role`'s desk.
+fn held_by(standing: &Standing, role: &str, me: &str, session: &str) -> bool {
+    standing
+        .seats
+        .iter()
+        .filter(|seat| seat.role == role)
+        .filter_map(|seat| seat.holder.as_ref())
+        .any(|holder| holder.machine.eq_ignore_ascii_case(me) && holder.session.session == session)
+}
+
 /// How the roles stand, from the organisation's server.
 async fn standing(socket: &Path) -> Result<Standing> {
     let Response::RoleStanding(standing) = ask(socket, Request::RoleStanding).await? else {
@@ -275,16 +310,31 @@ fn sat_words(name: &str, repository: &str) -> String {
     format!("you're {name}, at your desk in {repository}")
 }
 
-/// What `zirc desk take` says once the desk is the session's: whose it is, its brief, who added
-/// it, what wakes it, who sat there last and what they left.
+/// What a session is told when its machine holds coworker `name`'s desk for it but the
+/// office's server hasn't shown it there within [`SEEN_WITHIN`].
+fn unseen_words(name: &str) -> String {
+    format!(
+        "asked for {name}'s desk, but the office doesn't show you there yet: nothing reaches \
+         you as {name} until it does, which `{PROGRAM} coworkers` says"
+    )
+}
+
+/// What `zirc desk take` says once the desk is the session's: whose it is (or, unless `seen`
+/// by the office's server, that it isn't yet), its brief, who added it, what wakes it, who
+/// sat there last and what they left.
 fn taken(
     out: &mut impl Write,
     role: &zirc_proto::roles::Definition,
     seat: &zirc_proto::desk::Seat,
     handover: Option<zirc_proto::desk::Handover>,
     added_by: Option<&str>,
+    seen: bool,
 ) -> Result<()> {
-    writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
+    if seen {
+        writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
+    } else {
+        writeln!(out, "{}", unseen_words(role.shown()))?;
+    }
     writeln!(out, "  ↳ brief: {}", role.brief.trim())?;
     if let Some(owner) = added_by {
         writeln!(out, "  ↳ {}", added_by_words(owner))?;
@@ -395,6 +445,50 @@ mod tests {
         assert_eq!(seat_of(&standing, "john").unwrap().role, "fixer");
         assert_eq!(seat_of(&standing, "On-call").unwrap().role, "mary_jane");
         assert!(seat_of(&standing, "noor").is_err());
+    }
+
+    /// `zirc desk take` says a session sits there once the server shows that session, on
+    /// that machine, at that desk: not another desk, machine or session.
+    #[test]
+    fn a_desk_is_seen_taken_by_this_machines_session_alone() {
+        let seat = |role: &str, holder: Option<Holder>| Seat {
+            role: role.into(),
+            repository: "monorepo".into(),
+            holder,
+            last: None,
+            waiting: 0,
+            wakes_on: Vec::new(),
+            woke_today: 0,
+        };
+        let holder = Holder {
+            machine: "m3-mac".into(),
+            since: 1,
+            session: zirc_proto::session::SessionCard {
+                session: "cc-1".into(),
+                name: None,
+                title: None,
+                tool: None,
+            },
+        };
+        let standing = Standing {
+            seats: vec![seat("fixer", Some(holder)), seat("oncall", None)],
+            ..Default::default()
+        };
+        assert!(held_by(&standing, "fixer", "M3-Mac", "cc-1"));
+        assert!(!held_by(&standing, "oncall", "m3-mac", "cc-1"));
+        assert!(!held_by(&standing, "fixer", "henrik-mbp", "cc-1"));
+        assert!(!held_by(&standing, "fixer", "m3-mac", "cc-2"));
+    }
+
+    #[test]
+    fn a_desk_the_office_doesnt_show_taken_yet_isnt_said_sat_at() {
+        assert_eq!(
+            unseen_words("Grace"),
+            format!(
+                "asked for Grace's desk, but the office doesn't show you there yet: nothing \
+                 reaches you as Grace until it does, which `{PROGRAM} coworkers` says"
+            )
+        );
     }
 
     #[test]

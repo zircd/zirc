@@ -213,9 +213,11 @@ impl Daemon {
         );
     }
 
-    /// Says again, as they were, the lease events of this machine's that are still
-    /// remembered, for one joining the organisation's channel: they go out of its history,
-    /// and taking one in twice changes nothing.
+    /// Says again, as they were, the lease events of this machine's that still bear on a
+    /// lease ([`zirc_core::leases::Leases::events_of`]), for one joining the organisation's
+    /// channel: they go out of its history, and taking one in twice changes nothing. Not
+    /// every one remembered: a day of builds left about 970, which the server took 46
+    /// seconds to let through, and a desk taken meanwhile waited behind them (1 Dec 2026).
     ///
     /// Only while this machine has a request that still counts, holding or waiting, and at
     /// most once every [`SAY_AGAIN_EVERY`]: apps join and leave the channel all the time,
@@ -240,7 +242,7 @@ impl Daemon {
         }
         self.leases.said_again = Some(self.clock.now());
         self.leases.say_owed = false;
-        for event in self.leases.leases.events_of(&me) {
+        for event in self.leases.leases.events_of(&me, now_ms()) {
             let session = match &event {
                 LeaseEvent::Want(want) => want.session.clone(),
                 _ => WATCHER_SESSION.to_owned(),
