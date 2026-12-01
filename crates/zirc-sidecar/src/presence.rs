@@ -28,14 +28,9 @@ use zirc_irc::{Client, Line};
 
 use crate::ergo::Api;
 
-/// What Ergo sets a person's account away with when its last client detaches (its
-/// `auto-away`), in English as our servers have no other language on
-/// (`ERGO__LANGUAGES__ENABLED`, `crate::environment`). Ergo's own words, not a protocol's:
-/// `//controller:ergo_test` fails if an Ergo we move to (`ERGO_VERSION`,
-/// bazel/published.MODULE.bazel) says it otherwise, as everyone would then read as
-/// connected. Someone typing this very sentence as their own Away would read as
-/// disconnected.
-pub const AUTO_AWAY: &str = "User is currently disconnected";
+/// What Ergo sets a person's account away with when its last client detaches, said once
+/// for the apps too.
+pub use zirc_proto::AUTO_AWAY;
 
 /// The capabilities the watching connection needs beside the client's defaults, which have
 /// `away-notify`: `extended-monitor` sends a watched nick's `AWAY` with no room shared.

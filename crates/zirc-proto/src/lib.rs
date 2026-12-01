@@ -157,6 +157,15 @@ pub fn listed(channel: &str) -> bool {
 /// no channels per repository: those from before 20 Nov 2026 are left as they were.
 pub const AGENTS_CHANNEL: &str = "#agents";
 
+/// The away message Ergo gives an always-on account while none of its clients is connected
+/// (its `auto-away`, which every person's account has: `zirc-sidecar`'s `set_always_on`),
+/// in English as our servers have no other language on. Ergo's own words, not a protocol's:
+/// how the apps tell offline from away, and how the sidecar hears a person's last app
+/// close. `//controller:ergo_test` fails if an Ergo we move to (`ERGO_VERSION`,
+/// bazel/published.MODULE.bazel) says it otherwise. Someone typing this very sentence
+/// as their own Away reads as offline.
+pub const AUTO_AWAY: &str = "User is currently disconnected";
+
 /// How many digits of a commit's id a working set says what it's built on by
 /// ([`Event::Working`]'s `base`): enough to name one commit of a repository, in a line whose
 /// sender, worktree and branch leave some 60 bytes.

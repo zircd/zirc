@@ -81,9 +81,9 @@ zirc_version(
 # (//dev/ergo, zirc-test-ergo): zirc's, the apps', the alert bridge's and the controller's.
 # Release assets and checksums:
 # https://github.com/ergochat/ergo/releases/tag/v2.19.1
-# Moving it: the sidecar reads Ergo's own English for a person whose last app closed, "User
-# is currently disconnected" (crates/zirc-sidecar/src/presence.rs, AUTO_AWAY), which
-# //controller:ergo_test checks against the release pinned here.
+# Moving it: the apps and the sidecar read Ergo's own English for a person whose last app
+# closed, "User is currently disconnected" (crates/zirc-proto/src/lib.rs, AUTO_AWAY),
+# which //controller:ergo_test checks against the release pinned here.
 
 ERGO_VERSION = "2.19.1"
 

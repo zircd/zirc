@@ -74,9 +74,9 @@ pub enum Standing {
     Unknown,
 }
 
-/// The away message Ergo gives an always-on account while none of its clients is connected.
-/// Ergo's own text, so it is how offline is told from away.
-pub const OFFLINE_AWAY: &str = "User is currently disconnected";
+/// The away message Ergo gives an always-on account while none of its clients is connected:
+/// how offline is told from away ([`zirc_proto::AUTO_AWAY`], said once there).
+pub const OFFLINE_AWAY: &str = zirc_proto::AUTO_AWAY;
 
 /// How long without input on a computer, in seconds, before its app goes away by itself.
 pub const IDLE_AFTER_SECS: u64 = 600;
