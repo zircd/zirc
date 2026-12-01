@@ -420,6 +420,44 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
 }
 
 #[test]
+fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff() {
+    // The host names each coworker's jobs but hands on none of their definitions.
+    let coworker = |name: &str, job: &str| Coworker {
+        name: name.into(),
+        shown_name: None,
+        jobs: vec![job.into()],
+        repository: None,
+        picture: None,
+        hue: None,
+        added_by: None,
+        hired: Some(1_761_523_200),
+    };
+    let mut scene = Scene::in_api();
+    scene.learn_host_staff(Staff {
+        coworkers: vec![coworker("john", "fixer"), coworker("ada", "release-notes")],
+        jobs: Vec::new(),
+    });
+    // A ready-made job reads from its name, as once the server has said (the design review,
+    // 1 Dec 2026: "No job yet" under "Fixer · @john").
+    let john = scene.coworker_page("john", utc()).unwrap();
+    let fixer = zirc_proto::coworkers::JobKind::Fixer;
+    assert!(john.job_line.starts_with("Fixer · "), "{}", john.job_line);
+    assert_eq!(
+        john.about[0].text.split(' ').next(),
+        fixer.line().split(' ').next()
+    );
+    assert!(john.about[0].text.ends_with(&format!("{}.", fixer.wakes())));
+    // An office's own job, by its name alone; never as no job.
+    let ada = scene.coworker_page("ada", utc()).unwrap();
+    assert_eq!(ada.job_line, "release-notes");
+    assert_eq!(ada.about[0].text, "release-notes");
+    for page in [&john, &ada] {
+        assert_ne!(page.job_line, super::super::office::NO_JOB);
+        assert_ne!(page.about[0].text, super::super::office::NO_JOB);
+    }
+}
+
+#[test]
 fn a_host_that_knows_no_coworkers_says_so_before_the_server_does() {
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff::default());

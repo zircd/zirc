@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::coworkers::{Coworker, Staff};
+use zirc_proto::coworkers::{Coworker, JobKind, Staff};
 use zirc_proto::desk::{Came, Handover, Seat};
 use zirc_proto::roles::{Look, Standing};
 
@@ -995,24 +995,34 @@ impl Chat {
         self.coworker_of(nick)?.job_title()
     }
 
+    /// What's known of coworker `nick`'s first job: its name, the ready-made job it is, if
+    /// one, and what it does as the office defined it, where the staff holds its definition.
+    /// The host's staff names each coworker's jobs but none of their definitions (zirc.dev's
+    /// office layout), so before the server has said, a ready-made job still reads from its
+    /// name, and an office's own by its name alone, never as no job (the design review, 1 Dec
+    /// 2026: "No job yet" under "Fixer · @john").
+    fn coworker_first_job(&self, nick: &str) -> Option<(&str, Option<JobKind>, Option<&str>)> {
+        let name = self.coworker_of(nick)?.jobs.first()?;
+        let brief = self
+            .office
+            .staff
+            .as_ref()
+            .and_then(|staff| staff.job(name))
+            .map(|job| job.brief.as_str());
+        Some((name, JobKind::of_name(name), brief))
+    }
+
     /// What coworker `nick`'s job does and what wakes it, on its page.
     fn coworker_job_words(&self, nick: &str) -> String {
-        let staff = self.office.staff.as_ref();
-        let job = self
-            .coworker_of(nick)
-            .and_then(|c| c.jobs.first())
-            .and_then(|name| staff?.job(name));
-        match job {
+        match self.coworker_first_job(nick) {
             None => NO_JOB.to_owned(),
-            Some(job) => match job.kind() {
-                Some(kind) => format!(
-                    "{} {} {}.",
-                    kind.line(),
-                    zirc_proto::coworkers::WAKES_ON,
-                    kind.wakes()
-                ),
-                None => job.brief.clone(),
-            },
+            Some((_, Some(kind), _)) => format!(
+                "{} {} {}.",
+                kind.line(),
+                zirc_proto::coworkers::WAKES_ON,
+                kind.wakes()
+            ),
+            Some((name, None, brief)) => brief.unwrap_or(name).to_owned(),
         }
     }
 
@@ -1029,18 +1039,16 @@ impl Chat {
     /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
     /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
-        let staff = self.office.staff.as_ref();
-        let coworker = self.coworker_of(nick);
-        let Some(job) = coworker
-            .and_then(|c| c.jobs.first())
-            .and_then(|name| staff?.job(name))
-        else {
+        let Some((name, kind, brief)) = self.coworker_first_job(nick) else {
             return NO_JOB.to_owned();
         };
-        let title = coworker
+        let title = self
+            .coworker_of(nick)
             .and_then(Coworker::job_title)
-            .unwrap_or_else(|| job.name.clone());
-        let does = job.kind().map_or(job.brief.as_str(), |kind| kind.line());
+            .unwrap_or_else(|| name.to_owned());
+        let Some(does) = kind.map(JobKind::line).or(brief) else {
+            return title;
+        };
         let mut does = does.chars();
         let does: String = does
             .next()
