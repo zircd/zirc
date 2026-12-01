@@ -536,6 +536,15 @@ pub fn duration_words(text: &str) -> String {
     if count.is_empty() || !count.bytes().all(|b| b.is_ascii_digit()) {
         return text.to_owned();
     }
+    // Whole weeks of days are said as weeks: `7d` is a week, `14d` 2 weeks (the design
+    // review, 1 Dec 2026: "every 7 days on Monday"). zirc.dev's trigger-words.ts says the same.
+    if *name == "day"
+        && let Ok(days) = count.parse::<u64>()
+        && days > 0
+        && days % 7 == 0
+    {
+        return duration_words(&format!("{}w", days / 7));
+    }
     if count == "1" {
         let article = if unit == 'h' { "an" } else { "a" };
         format!("{article} {name}")
@@ -705,6 +714,16 @@ mod tests {
     }
 
     #[test]
+    fn whole_weeks_of_days_are_said_as_weeks() {
+        let words = |json| trigger(json).words();
+        // Whole weeks of days, as weeks; anything else, as days.
+        assert_eq!(duration_words("14d"), "2 weeks");
+        assert_eq!(duration_words("7d"), "a week");
+        assert_eq!(duration_words("10d"), "10 days");
+        assert_eq!(words(serde_json::json!({"every": "1d"})), "every day");
+    }
+
+    #[test]
     fn says_what_it_wakes_on() {
         let words = |json| trigger(json).words();
         assert_eq!(
@@ -717,7 +736,7 @@ mod tests {
         );
         assert_eq!(
             words(serde_json::json!({"every": "7d", "day": "mon"})),
-            "every 7 days on Monday"
+            "every week on Monday"
         );
         assert_eq!(
             words(serde_json::json!({"landed": ["server/"]})),
