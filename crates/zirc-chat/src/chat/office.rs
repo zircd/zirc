@@ -1187,7 +1187,8 @@ impl Chat {
     pub(super) fn coworker_name(&self, nick: &str) -> String {
         self.coworker_of(nick).map_or_else(
             || self.said_name(nick).unwrap_or_else(|| fold(nick)),
-            |c| c.shown().to_owned(),
+            // Its one name: its own, or its role's title while it has none.
+            Coworker::badge_name,
         )
     }
 
@@ -1437,7 +1438,9 @@ impl Chat {
     ) -> CoworkerCard {
         let coworker = self.coworker_of(nick);
         let name = self.badge_name_of(nick);
-        let job = coworker.and_then(Coworker::badge_job);
+        // One name on screen (the user's choice, 1 Dec 2026): no role under it; the profile
+        // says what the desk does.
+        let job: Option<String> = None;
         let give_a_name = coworker
             .filter(|c| !c.named())
             .map(|_| zirc_proto::coworkers::GIVE_A_NAME.to_owned());

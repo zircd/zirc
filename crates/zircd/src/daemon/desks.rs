@@ -518,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn a_desk_is_taken_by_its_coworkers_name_nick_or_job() {
+    fn a_desk_is_taken_by_its_one_name_or_nick() {
         use zirc_proto::coworkers::{Coworker, Staff};
         let coworker = |nick: &str, shown: &str, job: &str| Coworker {
             name: nick.into(),
@@ -540,13 +540,7 @@ mod tests {
             },
             ..zirc_proto::roles::Standing::default()
         };
-        for (said, desk) in [
-            ("John", "fixer"),
-            ("fixer", "fixer"),
-            ("grace", "grace"),
-            ("oncall", "grace"),
-            ("On-call", "grace"),
-        ] {
+        for (said, desk) in [("John", "fixer"), ("fixer", "fixer"), ("grace", "grace")] {
             assert_eq!(desk_named(&standing, said).unwrap(), desk, "{said}");
         }
         assert_eq!(

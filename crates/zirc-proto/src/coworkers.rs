@@ -594,14 +594,12 @@ impl Coworker {
         self.job_title().filter(|_| self.named())
     }
 
-    /// What a line of text calls it, its badge's name and job: `John · Fixer`, `Fixer` while
-    /// it has no name of its own, `John` with no job. What `zirc coworkers` lists it by.
+    /// What a line of text calls it: its one name, `John`, or `Fixer` while it has no name of
+    /// its own (the user's choice, 1 Dec 2026: one name on screen, never `John · Fixer`). What
+    /// `zirc desks` lists it by.
     #[must_use]
     pub fn title(&self) -> String {
-        match self.badge_job() {
-            Some(job) => format!("{} · {job}", self.badge_name()),
-            None => self.badge_name(),
-        }
+        self.badge_name()
     }
 
     /// The rules a coworker keeps that need nothing but itself.
@@ -735,8 +733,9 @@ impl Staff {
     ///
     /// # Errors
     ///
-    /// In words for whoever said it: no coworker is meant so, naming each as
-    /// [`Coworker::title`] says it, or several hold the job it names, naming them.
+    /// In words for whoever said it: no desk is called so, naming each by its one name
+    /// ([`Coworker::title`]). A desk is meant by its name or its nick alone (the user's choice,
+    /// 1 Dec 2026), never by a role two desks may share.
     pub fn meant(&self, said: &str) -> Result<&Coworker, String> {
         let said = said.trim();
         if let Some(coworker) = self.coworker(said).or_else(|| {
@@ -746,24 +745,11 @@ impl Staff {
         }) {
             return Ok(coworker);
         }
-        let holding: Vec<&Coworker> = self
-            .coworkers
+        // A desk with no name of its own goes by its role's title, which is its one name.
+        self.coworkers
             .iter()
-            .filter(|coworker| coworker.jobs.iter().any(|job| names_job(job, said)))
-            .collect();
-        match holding.as_slice() {
-            [coworker] => Ok(coworker),
-            [] => Err(no_coworker(said, &self.coworkers)),
-            several => Err(format!(
-                "{} desks are {said}: say which by name, {}",
-                several.len(),
-                several
-                    .iter()
-                    .map(|coworker| coworker.shown())
-                    .collect::<Vec<_>>()
-                    .join(" or ")
-            )),
-        }
+            .find(|coworker| same_name(&coworker.badge_name(), said))
+            .ok_or_else(|| no_coworker(said, &self.coworkers))
     }
 
     /// The job what's reported for `said` goes to ([`crate::job_report::JobReport::role`]):
@@ -783,7 +769,7 @@ impl Staff {
             .jobs
             .first()
             .cloned()
-            .ok_or_else(|| format!("{} holds no job, which a report goes to", coworker.shown()))
+            .ok_or_else(|| format!("{} has no role, which a report goes to", coworker.title()))
     }
 
     /// The nick a coworker shown as `shown` is hired with ([`crate::names::nick_for`]): free
@@ -912,10 +898,7 @@ impl Staff {
 /// Why there's no coworker `said`: what [`Staff::meant`] refuses, naming who there is.
 fn no_coworker(said: &str, coworkers: &[Coworker]) -> String {
     // Each desk by its one name (the user's choice, 1 Dec 2026: "Fixer", never "John Fixer").
-    let titles: Vec<String> = coworkers
-        .iter()
-        .map(|coworker| coworker.shown().to_owned())
-        .collect();
+    let titles: Vec<String> = coworkers.iter().map(Coworker::title).collect();
     no_agent(said, &titles)
 }
 
@@ -1242,7 +1225,7 @@ mod tests {
     }
 
     #[test]
-    fn a_coworker_is_meant_by_its_name_its_nick_or_its_job() {
+    fn a_desk_is_meant_by_its_one_name_or_its_nick() {
         let staff = early_office();
         for (said, nick) in [
             ("John", "fixer"),
@@ -1251,8 +1234,6 @@ mod tests {
             ("Fixer", "fixer"),
             ("GRACE", "oncall"),
             ("oncall", "oncall"),
-            ("On-call", "oncall"),
-            ("manager", "lisa"),
             ("Lisa", "lisa"),
         ] {
             assert_eq!(
@@ -1269,14 +1250,16 @@ mod tests {
             Staff::default().meant("john").unwrap_err(),
             "there's no desk john: your office adds desks on zirc.dev"
         );
-        // Its title says what there is: name and job, the job alone unnamed, the nick alone.
-        assert_eq!(staff.coworkers[0].title(), "John · Fixer");
+        // Never by a role, which two desks may share (the user's choice, 1 Dec 2026).
+        assert!(staff.meant("manager").is_err());
+        // Its title is its one name: its own, its role's title unnamed, else its nick.
+        assert_eq!(staff.coworkers[0].title(), "John");
         assert_eq!(coworker("fixer", Some("fixer"), None).title(), "Fixer");
         assert_eq!(coworker("ada", None, None).title(), "ada");
     }
 
     #[test]
-    fn a_job_two_hold_means_neither_and_a_report_goes_to_a_job() {
+    fn a_role_two_desks_hold_names_neither_and_a_report_goes_to_a_role() {
         let mut staff = early_office();
         staff.coworkers.push(Coworker {
             shown_name: Some("Ada".to_owned()),
@@ -1284,7 +1267,7 @@ mod tests {
         });
         assert_eq!(
             staff.meant("On-call").unwrap_err(),
-            "2 desks are On-call: say which by name, Grace or Ada"
+            "there's no desk On-call: they're John, Grace, Lisa, Ada"
         );
         // A nick comes before a job of the same name.
         assert_eq!(staff.meant("oncall").unwrap().name, "oncall");
@@ -1295,7 +1278,7 @@ mod tests {
         staff.coworkers.push(coworker("idle", None, None));
         assert_eq!(
             staff.job_meant("idle").unwrap_err(),
-            "idle holds no job, which a report goes to"
+            "idle has no role, which a report goes to"
         );
     }
 

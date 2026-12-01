@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn coworkers_are_listed_by_name_and_job_then_nick() {
+    fn desks_are_listed_by_their_one_name_then_nick() {
         use zirc_proto::coworkers::Staff;
         let coworker = |nick: &str, shown: &str, job: &str| Coworker {
             name: nick.into(),
@@ -435,13 +435,13 @@ mod tests {
         listed(&standing, &mut out).unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "John · Fixer\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  wakes on: a \
-             direct message\nMary Jane · On-call\n  nick mary_jane (monorepo): Empty, in \
+            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  wakes on: a \
+             direct message\nMary Jane\n  nick mary_jane (monorepo): Empty, in \
              monorepo\n  wakes on: a direct message\n  sit there: zirc desk take 'Mary Jane'\n"
         );
-        // `zirc desk last` finds the desk by name or job too.
+        // `zirc desk last` finds the desk by its one name or nick, never a role.
         assert_eq!(seat_of(&standing, "john").unwrap().role, "fixer");
-        assert_eq!(seat_of(&standing, "On-call").unwrap().role, "mary_jane");
+        assert_eq!(seat_of(&standing, "Mary Jane").unwrap().role, "mary_jane");
         assert!(seat_of(&standing, "noor").is_err());
     }
 

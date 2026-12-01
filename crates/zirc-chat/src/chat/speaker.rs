@@ -407,19 +407,16 @@ impl Chat {
         }
     }
 
-    /// Someone who speaks as themselves, a person or a coworker, by `nick`: a coworker with the
-    /// job it holds after its name, muted, `John  Fixer` (the user's choice, 27 Nov 2026, in
-    /// place of a ROLE tag), and nothing there when it holds none.
+    /// Someone who speaks as themselves, a person or a desk, by `nick`: by its one name.
     fn person_speaker(&self, nick: &str) -> Speaker {
         let name = if self.coworker_of(nick).is_some() {
             self.coworker_name(nick)
         } else {
             self.shown_name(nick)
         };
-        let job = self
-            .is_role(nick)
-            .then(|| self.coworker_job(nick))
-            .flatten();
+        // A desk's lines are headed by its one name, `Fixer · 19:20`, no role after it (the
+        // user's choice, 1 Dec 2026); the session at it shows on its profile card.
+        let job: Option<String> = None;
         Speaker {
             avatar: Avatar::Person {
                 nick: nick.to_owned(),
