@@ -100,12 +100,9 @@ pub const PEOPLE: &str = super::plain::PEOPLE_SECTION;
 /// A person's line on the Office while they're here themselves.
 pub const HERE: &str = "Here";
 
-/// A person's line on the Office while only their machines are.
-pub const AWAY: &str = "Away";
-
-/// A one-line row's last word for a person who isn't here and has no session at work: `away`
-/// alone, as every app says someone away with no reason.
-pub const AWAY_STATE: &str = profile::BARE_AWAY;
+/// A person's line on the Office while they're gone from the server, only their machines
+/// there: never "away", which is what they say themselves (the design review, 1 Dec 2026).
+pub const OFFLINE: &str = "Offline";
 
 /// A count of a coworker's day, `2` wakes: `1 wake`, `2 wakes`, `0 questions to you`.
 fn counted(n: u32, one: &str, many: &str) -> TodayCount {
@@ -263,6 +260,10 @@ pub struct Office {
     /// Whether People shows its ghost row to ask someone in: nobody else is in the office
     /// (the user's choice, 30 Nov 2026). An app draws it where the person may invite.
     pub invite: bool,
+    /// Beside People's heading while nobody else is in the office, [`NONE_YET`]: what an app
+    /// says where it can't draw [`Office::invite`]'s row, as a self-hosted server has no invite
+    /// page (the design review, 1 Dec 2026).
+    pub people_none: Option<String>,
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::STAFF`].
     pub staff: String,
@@ -393,10 +394,14 @@ pub struct OfficePerson {
     /// How they stand alone, without their sessions: `Here`, `Away: lunch`, `Away`; what
     /// leads the column beside your conversation with them, after what the page says of them.
     pub standing: String,
-    /// At the end of a one-line row (the user's choice, 30 Nov 2026), the one thing to say of
-    /// them: how many sessions they have at work, `6 sessions`, else [`AWAY_STATE`] while
-    /// they aren't here. `None` for someone here with none.
+    /// At the end of a one-line row (the user's choice, 30 Nov 2026), how many sessions they
+    /// have at work, `6 sessions`; `None` with none. Never how they stand, which their mark
+    /// says (the user's choice, 1 Dec 2026: "away" is the ring alone) and [`OfficePerson::label`]
+    /// says in words.
     pub state: Option<String>,
+    /// The row in words, for a screen reader and a tooltip: their name, how they stand and how
+    /// many sessions they have at work, `Ana, Away: lunch`, `Raj, Offline, 1 session`.
+    pub label: String,
     /// Whether their name is bold: anything in your conversation with them unread
     /// ([`super::OfficeRow::bold`]'s rule). Never for the person themself.
     pub bold: bool,
@@ -630,7 +635,7 @@ pub struct OfficeQuestion {
     /// Whether [`OfficeQuestion::name`] is set in mono, as a hot desk's is.
     pub mono: bool,
     /// Beside the name, muted: the coworker's job, `Reviewer`, or whose the session is and
-    /// its tool, `Yours · Claude Code`.
+    /// its tool, `Yours · Claude Code`; empty where it would repeat the name.
     pub under: String,
     /// Under the name, in the warning colour: `Asked you · 25m`, as its line in a conversation
     /// says it ([`zirc_proto::request::asked_you_when`]).
@@ -1040,6 +1045,9 @@ impl Chat {
         let mut item = asked.item.clone();
         // Open does what Reply did: there's one way to the conversation.
         item.buttons.retain(|b| b.action != WaitingAction::Reply);
+        // Never the name twice, as `Your session` under `Your session` (the design review, 1 Dec
+        // 2026): nothing under it then.
+        let under = if under == name { String::new() } else { under };
         OfficeQuestion {
             item,
             name,
@@ -1581,6 +1589,7 @@ impl Chat {
             overlaps: self.office_overlaps(),
             people_heading: PEOPLE.to_owned(),
             invite: people.is_empty(),
+            people_none: people.is_empty().then(|| NONE_YET.to_owned()),
             people,
             me,
             people_count,
@@ -1760,13 +1769,19 @@ impl Chat {
                 let standing = match (&person.away, row.here) {
                     (Some(why), _) => profile::away_title(why),
                     (None, true) => HERE.to_owned(),
-                    (None, false) => AWAY.to_owned(),
+                    (None, false) => OFFLINE.to_owned(),
                 };
-                let line = if at_work == 0 {
-                    standing.clone()
-                } else {
-                    format!("{standing} · {}", super::list::sessions(at_work))
+                let sessions = (at_work > 0).then(|| super::list::sessions(at_work));
+                let line = match &sessions {
+                    None => standing.clone(),
+                    Some(sessions) => format!("{standing} · {sessions}"),
                 };
+                let label = [Some(&person.name), Some(&standing), sessions.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let here = row.here && person.away.is_none();
                 let presence = RowPresence::of_person(row.here, person.away.is_some());
                 OfficePerson {
@@ -1776,11 +1791,8 @@ impl Chat {
                     dimmed: presence.dimmed(),
                     line,
                     standing,
-                    state: if at_work > 0 {
-                        Some(super::list::sessions(at_work))
-                    } else {
-                        (!here).then(|| AWAY_STATE.to_owned())
-                    },
+                    state: sessions,
+                    label,
                     you: person.me.then(|| super::YOU.to_owned()),
                     face: self.face(&super::Avatar::Person {
                         nick: person.nick.clone(),

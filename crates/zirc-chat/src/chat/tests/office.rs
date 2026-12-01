@@ -957,7 +957,8 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
         (question.name.as_str(), question.mono),
         ("Your session", false)
     );
-    assert_eq!(question.under, "Your session");
+    // Never the name twice (the design review, 1 Dec 2026).
+    assert_eq!(question.under, "");
     assert_eq!(
         (
             question.opens.as_str(),
@@ -1389,8 +1390,13 @@ fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
     let mut scene = office();
     scene.hears(&[":me!u@h JOIN #agents"]);
     let office = scene.office(utc());
-    // Nobody else, no hot desks: People asks someone in, the hot desks say none yet.
+    // Nobody else, no hot desks: People asks someone in, or says none yet where it can't, and the
+    // hot desks say none yet.
     assert!(office.invite);
+    assert_eq!(
+        office.people_none.as_deref(),
+        Some(super::super::words::NONE_YET)
+    );
     assert_eq!(
         office.hot_desks_none.as_deref(),
         Some(super::super::words::NONE_YET)
@@ -1446,6 +1452,9 @@ fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     );
     let me = office.me.as_ref().unwrap();
     assert_eq!(me.presence, RowPresence::Here);
+    // Gone from the server is never said "away": that's what Ana said herself.
+    let standing: Vec<&str> = office.people.iter().map(|p| p.standing.as_str()).collect();
+    assert_eq!(standing, ["Here", "Away: lunch", "Offline"]);
 }
 
 #[test]

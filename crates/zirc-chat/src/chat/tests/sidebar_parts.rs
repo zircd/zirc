@@ -19,7 +19,7 @@ fn peopled() -> Scene {
 }
 
 #[test]
-fn a_persons_one_line_row_ends_with_their_sessions_or_that_theyre_away() {
+fn a_persons_one_line_row_ends_with_their_sessions_never_that_theyre_away() {
     let mut scene = peopled();
     scene.hears(&[&live_away("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);
     let office = scene.office(utc());
@@ -28,10 +28,10 @@ fn a_persons_one_line_row_ends_with_their_sessions_or_that_theyre_away() {
         .iter()
         .map(|p| (p.nick.as_str(), p.state.as_deref()))
         .collect();
-    assert_eq!(
-        states,
-        [("henrik", Some("3 sessions")), ("andre", Some("away"))]
-    );
+    assert_eq!(states, [("henrik", Some("3 sessions")), ("andre", None)]);
+    // Away is the ring alone (the user's choice, 1 Dec 2026); the label says it in words.
+    let labels: Vec<&str> = office.people.iter().map(|p| p.label.as_str()).collect();
+    assert_eq!(labels, ["henrik, Here, 3 sessions", "andre, Away: lunch"]);
     // Others here: the person themself is in the foot.
     assert_eq!(office.people_count.as_deref(), Some("1 here"));
     // How each stands alone, which leads the column beside a conversation with them.
