@@ -8153,7 +8153,7 @@ fn the_server_s_own_conversation_shown_says_to_join_a_channel() {
 }
 
 #[test]
-fn a_conversations_threshold_hides_what_asks_less_but_never_what_names_us() {
+fn every_line_shows_with_its_level_whatever_the_show_menu_said() {
     let mut chat = chat();
     connected(&mut chat);
     let warned = Message {
@@ -8183,47 +8183,37 @@ fn a_conversations_threshold_hides_what_asks_less_but_never_what_names_us() {
     };
     assert_eq!(chat.threshold("#api"), zirc_proto::Level::Info);
     assert_eq!(shown(&chat).len(), 3);
-    let before = api(&chat).unread;
-    chat.set_threshold("#api", zirc_proto::Level::Warn);
-    // The chatter goes; the warning and the line that names us stay.
-    assert_eq!(shown(&chat).len(), 2, "{:?}", shown(&chat));
-    assert!(shown(&chat).iter().all(|line| !line.contains("lunch")));
-    assert!(api(&chat).unread <= before);
-    assert_eq!(
-        chat.thresholds().into_iter().collect::<Vec<_>>(),
-        [("#api".to_owned(), zirc_proto::Level::Warn)]
-    );
-    // The "Show" menu ticks it, and every app is sent the level as the menu sets it.
-    let choices = chat.show_choices("#api");
-    let ticked = choices.iter().find(|choice| choice.checked).unwrap();
-    assert_eq!(
-        serde_json::to_value(ticked).unwrap(),
-        serde_json::json!({"level": "warn", "label": "Warnings", "checked": true})
-    );
-    // Errors only: the warning goes too, never the mention.
-    chat.set_threshold("#API", zirc_proto::Level::Error);
-    assert_eq!(shown(&chat).len(), 1);
-    // As an app puts back what it kept; back to the default, nothing's kept.
-    chat.set_thresholds([("#api".to_owned(), zirc_proto::Level::Info)]);
+    // A pick in the Show menu, which goes from every app, no longer hides anything (the
+    // user's choice, 1 Dec 2026 evening): every line shows, each with its level.
+    chat.set_threshold("#api", zirc_proto::Level::Error);
     assert_eq!(shown(&chat).len(), 3);
-    assert!(chat.thresholds().is_empty());
-    // #ops is as any room, info and up, before it's even open; a pick made then holds once it is.
-    assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Info);
-    chat.set_threshold("#ops", zirc_proto::Level::Warn);
-    feed(&mut chat, &[":me!u@h JOIN #ops"]);
-    assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Warn);
+    let lines = chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    let warned = lines
+        .iter()
+        .find(|line| line.text.contains("master is ahead"))
+        .expect("the warning's line");
+    assert_eq!(
+        warned.level.as_ref().map(|level| level.tone.as_str()),
+        Some("warning")
+    );
+    let chatter = lines
+        .iter()
+        .find(|line| line.text.contains("lunch"))
+        .unwrap();
+    assert_eq!(chatter.level, None);
 }
 
 #[test]
-fn everything_shows_whats_only_true_now_from_when_its_picked() {
+fn whats_only_true_now_is_never_a_row() {
     let mut chat = chat();
     connected(&mut chat);
     let entries = |chat: &Chat| api(chat).entries.len();
     feed_all(&mut chat, &[zirc("mbp", &working("cc-1", &["web/a.ts"]))]);
     assert_eq!(entries(&chat), 0);
+    // Whatever the Show menu said, which no longer hides or shows anything.
     chat.set_threshold("#api", zirc_proto::Level::Debug);
     feed_all(&mut chat, &[zirc("mbp", &working("cc-1", &["web/b.ts"]))]);
-    assert_eq!(entries(&chat), 1);
+    assert_eq!(entries(&chat), 0);
 }
 
 /// A decision posted by an older zirc, one plain line, is drawn in the house style as a

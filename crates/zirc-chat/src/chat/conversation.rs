@@ -427,15 +427,14 @@ pub struct Conversation {
     touched: BTreeSet<String>,
     /// Whether the last `NAMES` reply ended, so the next one starts the list afresh.
     pub(super) names_done: bool,
-    /// The least a line asks of its readers for this person to see it here, as they chose
-    /// in the conversation's menu ([`super::Chat::set_threshold`]): [`DEFAULT_THRESHOLD`]
-    /// until they do. What's below it is no row and nothing unread, but what's addressed to
-    /// them always is.
+    /// What the person chose in the conversation's Show menu, which no longer hides anything
+    /// (the user's choice, 1 Dec 2026 evening: every line shows, with its level): kept until
+    /// no app sets it, then it goes with [`super::Chat::set_threshold`].
     pub threshold: Level,
 }
 
-/// The least a channel shows its commits and pushes at ([`Conversation::shows`]): Show:
-/// Everything, as the user chose (19 Nov 2026). What a view or a test asks for to see them.
+/// The level a channel's commits and pushes count at for its row ([`Conversation::notable`]):
+/// debug, so they never make the room bold.
 pub const COMMITS_AND_PUSHES_SHOW_AT: Level = Level::Debug;
 
 /// The threshold every conversation has until the person picks one: info, which shows what
@@ -465,23 +464,26 @@ impl super::Chat {
 }
 
 impl Conversation {
-    /// Whether `entry` is shown here: at or above the [`Conversation::threshold`], or
-    /// addressed to us, whatever its level. In a channel, a commit or a push
-    /// ([`Entry::is_commit_or_push`]) shows only under Everything, though it stays in history
-    /// at info: 771 of the agents room's 1,395 lines in 16-19 Nov 2026 were these, and the
-    /// user chose to see them only there (19 Nov 2026). In an agent's own conversation, its
-    /// work is whole.
+    /// Whether `entry` is shown here: every line, debug ones too, each drawn with its level
+    /// (the user's choice, 1 Dec 2026 evening: the Show menu goes), but a coworker's desk
+    /// taken or left in its own conversation.
     #[must_use]
     pub fn shows(&self, entry: &Entry) -> bool {
         // A coworker's desk taken or left goes unsaid in its own conversation, whose header
         // and profile say where the desk stands (the user's choice, 1 Dec 2026: "header
         // only"); a room still says it.
-        if self.kind == Kind::Query
+        !(self.kind == Kind::Query
             && fold(&entry.from) == fold(&self.name)
-            && super::coworkers::seat_change_of(entry).is_some()
-        {
-            return false;
-        }
+            && super::coworkers::seat_change_of(entry).is_some())
+    }
+
+    /// Whether `entry`, shown, is worth the conversation's row: what makes it unread and
+    /// bold, what its line two previews and what notifies. At info or above, or addressed to
+    /// us; in a channel, a commit, a push or another room's wake only at debug, so the agents'
+    /// room isn't bold for its noise (771 of its 1,395 lines in 16-19 Nov 2026 were these).
+    /// In an agent's own conversation, its work is whole.
+    #[must_use]
+    pub fn notable(&self, entry: &Entry) -> bool {
         let level = if self.kind == Kind::Channel
             && (entry.is_commit_or_push() || entry.is_woke() && !entry.is_woke_in(&self.name))
         {
@@ -489,14 +491,14 @@ impl Conversation {
         } else {
             entry.level()
         };
-        entry.mention || level >= self.threshold
+        self.shows(entry) && (entry.mention || level >= DEFAULT_THRESHOLD)
     }
 
-    /// Whether `entry` counts as unread here, `me` being our nick: shown, and someone
-    /// else's words ([`Entry::counts`]).
+    /// Whether `entry` counts as unread here, `me` being our nick: notable
+    /// ([`Conversation::notable`]), and someone else's words ([`Entry::counts`]).
     #[must_use]
     pub fn counts(&self, entry: &Entry, me: &str) -> bool {
-        self.shows(entry) && entry.counts(me)
+        self.notable(entry) && entry.counts(me)
     }
 
     /// Counts again what's unread, `me` being our nick, as when the threshold changed:
@@ -601,7 +603,7 @@ impl Conversation {
     /// report at info.
     #[must_use]
     pub fn lists(&self, entry: &Entry) -> bool {
-        entry.is_shown_in_list() && self.shows(entry)
+        entry.is_shown_in_list() && self.notable(entry)
     }
 
     /// When the newest thing its list row shows was said ([`Conversation::lists`]): what the
@@ -1120,7 +1122,7 @@ mod tests {
     }
 
     #[test]
-    fn shows_commits_and_pushes_only_under_everything() {
+    fn commits_and_pushes_show_but_never_make_a_room_bold() {
         let entry = |event: zirc_proto::Event| Entry {
             kind: EntryKind::Zirc(zirc_proto::Message::new("cc-1", event)),
             ..at(0, None, "")
@@ -1133,12 +1135,13 @@ mod tests {
         let taking = entry(zirc_proto::Event::Text {
             body: "taking: login retries".into(),
         });
-        let mut agents = Conversation::new("#web/agents", Kind::Channel);
-        assert!(!agents.shows(&push) && agents.shows(&taking));
-        agents.threshold = COMMITS_AND_PUSHES_SHOW_AT;
-        assert!(agents.shows(&push));
-        // Its own conversation shows an agent's work whole.
-        assert!(Conversation::new("ada-mbp/cc-1", Kind::Query).shows(&push));
+        let agents = Conversation::new("#web/agents", Kind::Channel);
+        // Every line shows (the user's choice, 1 Dec 2026 evening); a push never makes the
+        // room bold nor is its row's line two.
+        assert!(agents.shows(&push) && agents.shows(&taking));
+        assert!(!agents.notable(&push) && agents.notable(&taking));
+        // Its own conversation has an agent's work whole.
+        assert!(Conversation::new("ada-mbp/cc-1", Kind::Query).notable(&push));
     }
 
     #[test]

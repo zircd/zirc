@@ -7,7 +7,7 @@ use super::{
     strip_formatting,
 };
 use chrono::{DateTime, Utc};
-use zirc_proto::{Level, Message};
+use zirc_proto::Message;
 
 impl Chat {
     /// The server has listed its channels (`RPL_LISTEND`): joins what was asked for and what
@@ -269,18 +269,13 @@ impl Chat {
     /// Whether `message`, `entry` in conversation `name`, is no row there. A lease's event is
     /// the machines' bookkeeping, kept in #leases, which no app lists (`zirc_proto::listed`):
     /// never a row, wherever it comes. Nor is anything else only true now, such as a card's
-    /// step, which a machine says live: never history, and no row unless the person asked to
-    /// see everything in this conversation. A card's live update is the exception: it folds
-    /// into its card.
-    fn no_row(&self, name: &str, entry: &Entry, message: &Message) -> bool {
+    /// step, which a machine says live: never history, and never a row, its state read where it
+    /// shows (presence, a card). A card's live update is the exception: it folds into its card.
+    fn no_row(entry: &Entry, message: &Message) -> bool {
         if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::LEASE_KIND) {
             return true;
         }
-        message.is_live()
-            && entry.live_card().is_none()
-            && self
-                .conversation(name)
-                .is_none_or(|conversation| conversation.threshold > Level::Debug)
+        message.is_live() && entry.live_card().is_none()
     }
 
     pub(super) fn message(&mut self, line: &Line, history: bool) -> Vec<Line> {
@@ -371,7 +366,7 @@ impl Chat {
                     self.say_both_changing(&name, entry.time);
                 }
             }
-            if self.no_row(&name, &entry, message) {
+            if Self::no_row(&entry, message) {
                 return asked;
             }
         }
@@ -623,7 +618,7 @@ impl Chat {
         let name = self.conversations[at].name.clone();
         self.arrived(&name, &entry.from);
         let theirs = !entry.from.eq_ignore_ascii_case(&self.me);
-        let fresh = theirs && !entry.history && self.conversations[at].shows(&entry);
+        let fresh = theirs && !entry.history && self.conversations[at].notable(&entry);
         // Unread is what [`Conversation::counts`] says, as every recount has it: a session's
         // title card is shown nowhere, so it's nothing to read.
         let unread = self.conversations[at].counts(&entry, &self.me)

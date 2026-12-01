@@ -217,6 +217,10 @@ pub struct Line {
     pub shape: RowShape,
     /// How a message's words are styled: an action's in italics, a notice's muted.
     pub style: WordStyle,
+    /// What its level asks of its reader, drawn as its tone (the user's choice, 1 Dec 2026
+    /// evening: every line shows, each with its level): an error's, a warning's or a debug
+    /// line's; `None` for info, plain.
+    pub level: Option<LineLevel>,
     /// Whether it carries on a run from the same sender, so its avatar and name go.
     pub continues: bool,
     /// Who: their nick, which replies, mentions and their card name. Empty for what no one
@@ -933,6 +937,36 @@ struct Woken {
     words: String,
 }
 
+/// A line's level as it's drawn, where it isn't info: its words' tone and what a screen
+/// reader says before them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct LineLevel {
+    /// Its words' colour, by zirc-theme's name: `error` red, `warning` amber, `muted` for
+    /// debug.
+    pub tone: String,
+    /// What a screen reader says of it before its words: `Error`, `Warning`, `Debug`.
+    pub label: String,
+}
+
+impl LineLevel {
+    /// How a line at `level` is drawn: `None` for info, which is plain.
+    #[must_use]
+    pub fn of(level: zirc_proto::Level) -> Option<Self> {
+        let (tone, label) = match level {
+            zirc_proto::Level::Error => ("error", "Error"),
+            zirc_proto::Level::Warn => ("warning", "Warning"),
+            zirc_proto::Level::Debug => ("muted", "Debug"),
+            zirc_proto::Level::Info => return None,
+        };
+        Some(Self {
+            tone: tone.to_owned(),
+            label: label.to_owned(),
+        })
+    }
+}
+
 /// Puts a conversation's items into lines.
 struct Layout<'a> {
     chat: &'a Chat,
@@ -1467,6 +1501,7 @@ impl<'a> Layout<'a> {
             kind,
             shape: RowShape::Message,
             style: WordStyle::Plain,
+            level: entry.and_then(|entry| LineLevel::of(entry.level())),
             continues: false,
             from: entry.map(|entry| entry.from.clone()).unwrap_or_default(),
             speaker: None,

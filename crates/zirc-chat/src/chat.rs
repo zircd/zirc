@@ -216,10 +216,10 @@ pub use header_line::{HeaderLine, HeaderLineKind};
 pub use incident::{IncidentCard, IncidentOutcome, IncidentWake};
 pub use layout::{ClockAt, Heading, row_heading};
 pub use lines::{
-    ANIMATION_PLAYS, CardAction, CardButtons, FileShape, LineActions, LineFile, LineKind, LineMore,
-    LineQuote, LineReaction, MEDIA_HEIGHT, MEDIA_WIDTH, MenuEntry, MenuItem, ReplyBar, RowShape,
-    SessionName, SystemBody, SystemLine, VIDEO_MAKING, VIDEO_PLAN, VIDEO_UNREACHABLE, VideoPlan,
-    WordStyle, copy_code_label,
+    ANIMATION_PLAYS, CardAction, CardButtons, FileShape, LineActions, LineFile, LineKind,
+    LineLevel, LineMore, LineQuote, LineReaction, MEDIA_HEIGHT, MEDIA_WIDTH, MenuEntry, MenuItem,
+    ReplyBar, RowShape, SessionName, SystemBody, SystemLine, VIDEO_MAKING, VIDEO_PLAN,
+    VIDEO_UNREACHABLE, VideoPlan, WordStyle, copy_code_label,
 };
 pub use list::{
     ActiveCard, Agent, AppMember, AppRow, BADGE_MOST, Badges, ChannelGroup, DirectKind, DirectRow,

@@ -122,51 +122,16 @@ fn channel_at(chat: &Chat, name: &str) -> Option<usize> {
         .position(|&at| chat.conversations()[at].name == name)
 }
 
-/// A line below a channel's threshold is hidden in it, so its row neither previews it nor
-/// sorts by it: `#ops` showed an oncall report at info, hidden in `#ops` at Warnings, as its
-/// preview (25 Nov 2026), when the room showed Warnings by itself.
+/// A row previews and sorts by its newest line at info or above, whatever its Show menu said,
+/// which hides nothing now (the user's choice, 1 Dec 2026 evening): `#ops`'s oncall report at
+/// info, which Warnings hid from its preview (25 Nov 2026), is its line two again.
 #[test]
-fn a_row_previews_and_sorts_by_only_what_its_threshold_shows() {
-    let mut chat = ops_with_a_hidden_report();
+fn a_row_previews_and_sorts_by_its_newest_line_whatever_the_show_menu_said() {
+    let chat = ops_with_a_hidden_report();
     assert_eq!(chat.threshold("#ops"), zirc_proto::Level::Warn);
-    assert_eq!(
-        ops_row(&chat),
-        (
-            Some(("CI: master is ahead of e2e".to_owned(), UnderKind::Said)),
-            Some("5h".to_owned())
-        )
-    );
-    assert_eq!(
-        chat.last_said("#ops"),
-        Some(Utc.with_ymd_and_hms(2026, 10, 30, 7, 0, 0).unwrap())
-    );
-    assert!(channel_at(&chat, "#api") < channel_at(&chat, "#ops"));
-    // Info: the report shows, so it's previewed and moves #ops up.
-    chat.set_threshold("#ops", zirc_proto::Level::Info);
     assert_eq!(
         ops_row(&chat).0.map(|(text, _)| text),
         Some("oncall: report to oncall: Sentry: TypeError".to_owned())
     );
     assert!(channel_at(&chat, "#ops") < channel_at(&chat, "#api"));
-}
-
-/// With nothing in it at or above its threshold, a row says so, faint, with no time, and
-/// sorts by nothing, not by what the server's `TARGETS` counts of the hidden lines (the
-/// user's choice, 25 Nov 2026).
-#[test]
-fn a_row_with_all_of_it_hidden_says_nothing_at_this_level() {
-    let mut chat = ops_with_a_hidden_report();
-    chat.set_threshold("#ops", zirc_proto::Level::Error);
-    assert_eq!(
-        ops_row(&chat),
-        (
-            Some((
-                crate::chat::NOTHING_AT_THIS_LEVEL.to_owned(),
-                UnderKind::Nothing
-            )),
-            None
-        )
-    );
-    assert_eq!(chat.last_said("#ops"), None);
-    assert!(channel_at(&chat, "#api") < channel_at(&chat, "#ops"));
 }

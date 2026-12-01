@@ -1413,30 +1413,4 @@ mod tests {
             "{run:?}"
         );
     }
-
-    #[test]
-    fn a_line_ops_hides_is_not_what_its_row_previews() {
-        let mut chat = with_fixer();
-        feed(
-            &mut chat,
-            &[
-                ":me!u@h JOIN #ops",
-                &format!(
-                    ":fixer!u@{} JOIN #ops",
-                    zirc_proto::names::role_host("fixer")
-                ),
-            ],
-        );
-        // What the role says at info, where its reader picked Warnings: its row previews
-        // nothing of it.
-        chat.set_threshold("#ops", zirc_proto::Level::Warn);
-        let said = zirc_proto::Event::Text {
-            body: "on it".into(),
-        };
-        from_fixer(&mut chat, "#ops", "10:00:00", &said);
-        assert!(chat.lines("#ops", utc(), false).is_empty());
-        assert_eq!(chat.preview("#ops"), None);
-        chat.set_threshold("#ops", zirc_proto::Level::Info);
-        assert!(chat.preview("#ops").is_some());
-    }
 }

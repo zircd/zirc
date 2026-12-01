@@ -605,8 +605,9 @@ mod tests {
             chat.woke_words(&elsewhere, OURS),
             "alice replied in #secret"
         );
-        // The room it was said in keeps it to Everything.
-        assert!(wakes(&chat.lines(AGENTS, utc(), false)).is_empty());
+        // The agents' room, where it was said, shows it as every line (the user's choice, 1
+        // Dec 2026 evening); the room that caused it doesn't hold it.
+        assert!(!wakes(&chat.lines(AGENTS, utc(), false)).is_empty());
         assert!(wakes(&chat.lines("#api", utc(), false)).is_empty());
     }
 
@@ -626,13 +627,10 @@ mod tests {
         );
         let agents = chat.conversation(AGENTS).unwrap();
         assert!(!agents.entries[1].is_shown_in_list());
-        // One said in the agents' room for what another room caused shows only under
-        // Everything, and counts nothing there either.
+        // One said in the agents' room for what another room caused shows, as every line,
+        // and counts nothing there.
         let older = woken_in("#api", AGENTS);
-        assert_eq!(shown(&older, AGENTS), [(false, false), (true, true)]);
-        let mut older = older;
-        older.set_threshold(AGENTS, zirc_proto::Level::Debug);
-        assert_eq!(shown(&older, AGENTS)[0], (true, false));
+        assert_eq!(shown(&older, AGENTS), [(true, false), (true, true)]);
         // A person's word to the agent: said to them, in their conversation with it.
         let wrote = Woke {
             from: Some("me".into()),
@@ -864,11 +862,13 @@ mod tests {
         assert_eq!(under, RowShape::Woke);
         let reply = reply_in("#api");
         assert_eq!(note.callout, chat.first_wake_note("me-mbp", "cc-1", &reply));
+        // The agents' room, which shows every line now, the wake's among them, has the first
+        // overlap's note under the settled overlap.
         let room = chat.lines(AGENTS, utc(), false);
-        let [(under, note)] = once(&room)[..] else {
+        let notes = once(&room);
+        let Some((_, note)) = notes.iter().find(|(under, _)| *under == RowShape::Settled) else {
             panic!("the first overlap's note: {room:#?}");
         };
-        assert_eq!(under, RowShape::Settled);
         assert_eq!(note.callout, chat.first_overlap_note(&settled()));
         // A wake in the chat it was caused in has it there, as does an overlap settled.
         let mut chat = woken();

@@ -112,7 +112,7 @@ impl Chat {
                 | EntryKind::Notice(_)
                 | EntryKind::Zirc(_)
         );
-        let shown = conversation.is_none_or(|conversation| conversation.shows(entry));
+        let shown = conversation.is_none_or(|conversation| conversation.notable(entry));
         if !said || !shown || !entry.counts(&self.me) {
             return false;
         }
