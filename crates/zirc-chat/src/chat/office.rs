@@ -287,7 +287,8 @@ pub struct Office {
     /// of [`Office::no_coworkers`]: that the app is connecting, or that the server can't be
     /// reached. `None` once it has answered, and whenever coworkers are known.
     pub reaching: Option<Reaching>,
-    /// What heads the hot desks: [`HOT_DESKS`].
+    /// What heads the sessions with no name of their own on the board, after the badges:
+    /// [`UNNAMED`] (the user's word, 1 Dec 2026), where the Unnamed row opens.
     pub hot_desks_heading: String,
     /// Beside it: how many of those shown are online, `3 working`. `None` while none are.
     pub hot_desks_count: Option<String>,
@@ -339,7 +340,8 @@ pub struct SectionFold {
     /// for `3 of 4 at a desk`; the same where it has no shorter form (`2 here`). An app shows
     /// the long one where it fits and this where it doesn't, never one cut mid-word.
     pub short: Option<String>,
-    /// `1 asked you`, while a row in it waits on the person's answer. `None` while none does.
+    /// `asked you`, while a row in it waits on the person's answer, never how many. `None`
+    /// while none does.
     pub asked: Option<String>,
     /// What its heading opens; `None` for a heading that opens nothing. An app that can't
     /// open it (People, signed out of zirc.dev) draws the heading plain.
@@ -532,10 +534,12 @@ impl UnnamedRow {
     }
 }
 
-/// `n asked you`, a folded part's words while rows in it wait on the person; none for none.
+/// What a folded part says while rows in it wait on the person: `asked you`, never how many
+/// (the design review, 1 Dec 2026: the user's no-counts rule, as the bell's dot); none for
+/// none.
 #[must_use]
 pub fn asked_you_count(n: usize) -> Option<String> {
-    (n > 0).then(|| format!("{n} asked you"))
+    (n > 0).then(|| ASKED_YOU.to_lowercase())
 }
 
 /// `n more`, what opens the rows a sidebar's part holds back, of what where it says, as one
@@ -1891,7 +1895,7 @@ impl Chat {
             no_coworkers,
             reaching,
             coworkers,
-            hot_desks_heading: HOT_DESKS.to_owned(),
+            hot_desks_heading: UNNAMED.to_owned(),
             parts: OFFICE_PARTS.to_vec(),
             agents_heading: AGENTS.to_owned(),
             unnamed: UnnamedRow::of(&[hot_desks.as_slice(), &hot_desks_folded].concat()),

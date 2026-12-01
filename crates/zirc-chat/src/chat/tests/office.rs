@@ -252,7 +252,8 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
         ]
     );
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks_heading, "Hot desks");
+    // The board heads them Unnamed, under the badges (the user's word, 1 Dec 2026).
+    assert_eq!(office.hot_desks_heading, super::super::office::UNNAMED);
     // Each is dealt a character, drawn on no colour.
     let Face::Agent {
         character, ground, ..

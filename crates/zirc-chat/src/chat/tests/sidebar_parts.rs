@@ -83,7 +83,7 @@ fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
     assert!(office.hot_desks.len() > SIDEBAR_HOT_DESKS);
     assert!(conversations(&office.hot_desks_shown).contains(&"me-mbp/cc-9"));
     assert!(office.hot_desks_hidden.iter().all(|d| d.question.is_none()));
-    assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("1 asked you"));
+    assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("asked you"));
     assert_eq!(office.folds.hot_desks.count, office.hot_desks_count);
     assert_eq!(office.folds.coworkers.asked, None);
 }
@@ -131,9 +131,9 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
         "Hot desks",
         None,
         Some("2 working".into()),
-        Some("1 asked you".into()),
+        Some("asked you".into()),
     );
-    assert_eq!(asked.label, "Hot desks, 2 working, 1 asked you");
+    assert_eq!(asked.label, "Hot desks, 2 working, asked you");
     assert_eq!(asked.hint, None);
 }
 
