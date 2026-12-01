@@ -11,6 +11,9 @@ pub struct OrgHeader {
     /// The organisation's name, `Zirc`: as the app signed in to it says
     /// ([`Chat::set_org_name`]), or else as the server calls its network, `zirc`.
     pub name: String,
+    /// Whether zirc.dev has named it ([`Chat::set_org_name`]): until then an app asks for its
+    /// name again, which [`OrgHeader::name`], never empty for an office, can't say.
+    pub named: bool,
     /// What its mark shows without a picture: `A`, `ZL` ([`crate::orgs::org_initials`]).
     pub initials: String,
     /// The people in its channels, us included: never machines, agents or apps.
@@ -148,6 +151,7 @@ impl Chat {
         OrgHeader {
             initials: crate::orgs::org_initials(&name),
             name,
+            named: self.org_name.is_some(),
             members: u32::try_from(people.len()).unwrap_or(u32::MAX),
             members_label: members_label(people.len()),
             stale: self.is_stale(),

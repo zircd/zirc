@@ -4361,6 +4361,7 @@ fn heads_the_channel_list_with_the_organisation_and_its_people() {
         chat.org_header(),
         OrgHeader {
             name: "zirc".into(),
+            named: false,
             initials: "Z".into(),
             members: 3,
             members_label: "3 members".into(),
@@ -8309,6 +8310,7 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
     assert_eq!(
         serde_json::to_value(OrgHeader {
             name: "Zirc".into(),
+            named: true,
             initials: "A".into(),
             members: 3,
             members_label: "3 members".into(),
@@ -8316,7 +8318,7 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
             mark_all_read: None,
         })
         .unwrap(),
-        json!({"name": "Zirc", "initials": "A", "members": 3, "membersLabel": "3 members", "stale": false, "markAllRead": null})
+        json!({"name": "Zirc", "named": true, "initials": "A", "members": 3, "membersLabel": "3 members", "stale": false, "markAllRead": null})
     );
 }
 
