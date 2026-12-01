@@ -51,6 +51,7 @@ fn day(year: i32, month: u32, day: u32) -> u64 {
 fn job(name: &str) -> Job {
     Job {
         name: name.into(),
+        shown_name: None,
         brief: "Does it.".into(),
         triggers: Vec::new(),
         reports: Vec::new(),
@@ -449,8 +450,8 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     assert!(john.about[0].text.ends_with(&format!("{}.", fixer.wakes())));
     // An office's own job, by its name alone; never as no job.
     let ada = scene.coworker_page("ada", utc()).unwrap();
-    assert_eq!(ada.job_line, "release-notes");
-    assert_eq!(ada.about[0].text, "release-notes");
+    assert_eq!(ada.job_line, "Release notes");
+    assert_eq!(ada.about[0].text, "Release notes");
     for page in [&john, &ada] {
         assert_ne!(page.job_line, super::super::office::NO_JOB);
         assert_ne!(page.about[0].text, super::super::office::NO_JOB);

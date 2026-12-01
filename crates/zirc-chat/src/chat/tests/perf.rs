@@ -503,6 +503,7 @@ fn seated(count: usize) -> zirc_proto::roles::Standing {
                 .collect(),
             jobs: vec![Job {
                 name: "fixer".into(),
+                shown_name: None,
                 brief: "Fixes what's broken.".into(),
                 triggers: Vec::new(),
                 reports: Vec::new(),

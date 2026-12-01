@@ -3478,7 +3478,14 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Its name, unique among the organisation's jobs, which coworkers hold it by: `fixer`."
+          "description": "Its name, unique among the organisation's jobs, which coworkers hold it by: `fixer`.\nIts handle: people read [`Job::title`]."
+        },
+        "shown_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name people read it by, as whoever made it typed it: `Release notes`. None for\none made before jobs had one, which reads as [`job_title_of`] its name says."
         },
         "brief": {
           "type": "string",

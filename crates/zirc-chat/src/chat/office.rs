@@ -989,10 +989,11 @@ impl Chat {
         )
     }
 
-    /// Coworker `nick`'s job as people read it: `Fixer`, or a job of the office's own by its
-    /// name.
+    /// Coworker `nick`'s job as people read it ([`Staff::job_title`]): `Fixer`, or a job of
+    /// the office's own by the name it was given.
     pub(super) fn coworker_job(&self, nick: &str) -> Option<String> {
-        self.coworker_of(nick)?.job_title()
+        let job = self.coworker_of(nick)?.jobs.first()?;
+        self.office.staff.as_ref().map(|staff| staff.job_title(job))
     }
 
     /// What's known of coworker `nick`'s first job: its name, the ready-made job it is, if
@@ -1022,7 +1023,8 @@ impl Chat {
                 zirc_proto::coworkers::WAKES_ON,
                 kind.wakes()
             ),
-            Some((name, None, brief)) => brief.unwrap_or(name).to_owned(),
+            Some((_, None, Some(brief))) => brief.to_owned(),
+            Some((_, None, None)) => self.coworker_job(nick).unwrap_or_default(),
         }
     }
 
@@ -1039,13 +1041,10 @@ impl Chat {
     /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
     /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
-        let Some((name, kind, brief)) = self.coworker_first_job(nick) else {
+        let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
             return NO_JOB.to_owned();
         };
-        let title = self
-            .coworker_of(nick)
-            .and_then(Coworker::job_title)
-            .unwrap_or_else(|| name.to_owned());
+        let title = self.coworker_job(nick).unwrap_or_default();
         let Some(does) = kind.map(JobKind::line).or(brief) else {
             return title;
         };

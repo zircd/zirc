@@ -323,12 +323,36 @@ pub fn tools_of(reports: &[Subject]) -> Vec<Tool> {
         .collect()
 }
 
+/// A job as people read it by its name alone, where it has no shown name of its own: a
+/// ready-made job's label (`Fixer`, `On-call`), any other its handle read back as a name, as a
+/// name's spaces became a handle's underscores: underscores and hyphens as spaces, then a
+/// capital (`release_notes` and `release-notes` read `Release notes`). zirc.dev's `coworker-words.ts` (`jobLabel`)
+/// says the same, as zirc.dev runs no Rust: change the two together.
+#[must_use]
+pub fn job_title_of(name: &str) -> String {
+    if let Some(kind) = JobKind::of_name(name) {
+        return kind.label().to_owned();
+    }
+    let spaced = name.replace(['_', '-'], " ");
+    let mut chars = spaced.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 /// What a coworker does, and what wakes whoever holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(rename = "Job")]
 pub struct Job {
     /// Its name, unique among the organisation's jobs, which coworkers hold it by: `fixer`.
+    /// Its handle: people read [`Job::title`].
     pub name: String,
+    /// The name people read it by, as whoever made it typed it: `Release notes`. None for
+    /// one made before jobs had one, which reads as [`job_title_of`] its name says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shown_name: Option<String>,
     /// What it does, given to whoever holds it.
     pub brief: String,
     /// What wakes its holder, besides a direct message. A trigger this reader can't read is
@@ -354,6 +378,14 @@ pub struct Job {
 }
 
 impl Job {
+    /// The name people read it by: its own shown name, else as [`job_title_of`] its name.
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.shown_name
+            .clone()
+            .unwrap_or_else(|| job_title_of(&self.name))
+    }
+
     /// The ready-made kind it's named as, if any.
     #[must_use]
     pub fn kind(&self) -> Option<JobKind> {
@@ -393,6 +425,13 @@ impl Job {
     /// What's wrong, in words for whoever wrote it.
     pub fn check(&self) -> Result<(), String> {
         if let Some(why) = crate::names::job_problem(&self.name) {
+            return Err(why);
+        }
+        if let Some(why) = self
+            .shown_name
+            .as_deref()
+            .and_then(crate::names::shown_name_problem)
+        {
             return Err(why);
         }
         if self.brief.trim().is_empty() || self.brief.chars().count() > roles::MAX_BRIEF {
@@ -515,12 +554,12 @@ impl Coworker {
             .filter(|shown| !shown.trim().is_empty())
     }
 
-    /// Its first job as people read it: a ready-made job's label (`Fixer`), any other by its
-    /// name. None with none.
+    /// Its first job as people read it by its name alone ([`job_title_of`]); where the
+    /// staff is known, [`Staff::job_title`] reads the job's own shown name too. None with
+    /// none.
     #[must_use]
     pub fn job_title(&self) -> Option<String> {
-        let job = self.jobs.first()?;
-        Some(JobKind::of_name(job).map_or_else(|| job.clone(), |kind| kind.label().to_owned()))
+        self.jobs.first().map(|job| job_title_of(job))
     }
 
     /// Whether it has a name of its own: not so for one with no shown name, as those that
@@ -613,6 +652,14 @@ pub struct Staff {
 }
 
 impl Staff {
+    /// Job `name` as people read it: its own shown name where the staff holds it, else as
+    /// [`job_title_of`] its name.
+    #[must_use]
+    pub fn job_title(&self, name: &str) -> String {
+        self.job(name)
+            .map_or_else(|| job_title_of(name), Job::title)
+    }
+
     /// The job named `name`.
     #[must_use]
     pub fn job(&self, name: &str) -> Option<&Job> {
@@ -925,6 +972,32 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_job_reads_by_its_shown_name_else_its_kind_else_its_handle_with_a_capital() {
+        let mut job = Job {
+            name: "release-notes".into(),
+            shown_name: None,
+            brief: "Writes them.".into(),
+            triggers: Vec::new(),
+            reports: Vec::new(),
+        };
+        assert_eq!(job.title(), "Release notes");
+        assert_eq!(job_title_of("release_notes"), "Release notes");
+        assert_eq!(job_title_of("fixer"), JobKind::Fixer.label());
+        job.shown_name = Some("Release notes".into());
+        assert_eq!(job.title(), "Release notes");
+        let staff = Staff {
+            coworkers: Vec::new(),
+            jobs: vec![job.clone()],
+        };
+        assert_eq!(staff.job_title("release-notes"), "Release notes");
+        // A job the staff doesn't hold reads by its name.
+        assert_eq!(staff.job_title("upkeep"), job_title_of("upkeep"));
+        // Its shown name is held to a coworker's rules.
+        job.shown_name = Some(" ".into());
+        assert!(job.check().is_err());
+    }
+
     fn coworker(name: &str, job: Option<&str>, repository: Option<&str>) -> Coworker {
         Coworker {
             name: name.to_owned(),
@@ -941,6 +1014,7 @@ mod tests {
     fn job(name: &str, reports: &[Subject]) -> Job {
         Job {
             name: name.to_owned(),
+            shown_name: None,
             brief: format!("Does what {name} does."),
             triggers: Vec::new(),
             reports: reports.to_vec(),

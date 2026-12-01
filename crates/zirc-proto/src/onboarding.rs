@@ -1500,6 +1500,7 @@ mod tests {
                 .iter()
                 .map(|(name, reports)| Job {
                     name: (*name).to_owned(),
+                    shown_name: None,
                     brief: "Does it.".to_owned(),
                     triggers: Vec::new(),
                     reports: reports.to_vec(),
