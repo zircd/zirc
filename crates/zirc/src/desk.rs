@@ -26,7 +26,7 @@ pub(crate) enum DeskCommand {
     /// session sits there. The first session to sit at a new desk sets the
     /// repository it works in, from the checkout this runs in.
     Take {
-        /// The desk, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name, such as John.
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -44,7 +44,7 @@ pub(crate) enum DeskCommand {
     /// seen its watch go. Refused while that session's watch runs (ask it to leave) or when
     /// a session on another machine sits there. Then take it with `zirc desk take`.
     Free {
-        /// The desk, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name, such as John.
         role: String,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
@@ -79,7 +79,7 @@ pub(crate) enum DeskCommand {
     ///
     /// Ask it with `zirc ask --to`.
     Last {
-        /// The desk, by its name (John), its nick or its job (fixer).
+        /// The desk, by its name, such as John.
         role: String,
     },
 }

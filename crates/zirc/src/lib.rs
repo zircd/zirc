@@ -213,7 +213,7 @@ const EXAMPLES: &[(&str, &[&str])] = &[
         &[
             "zirc desk take John --session cc-1",
             "zirc desk say --session cc-1 --to ada \"on it: the flake is the port rebind\"",
-            "zirc desk last john",
+            "zirc desk last John",
             "zirc desk leave --session cc-1",
             "zirc desk free John --session cc-1",
         ],
