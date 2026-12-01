@@ -2,7 +2,7 @@
 //! reader says. A person shows as themselves; an agent session by its name, with its
 //! owner's after it and a robot on the owner's photo; one of zirc's apps by its label.
 
-use super::conversation::{Entry, EntryKind};
+use super::conversation::{Entry, EntryKind, fold};
 use super::{Chat, SenderKind, ZIRC_LABEL, app_label, nick_degrees};
 
 /// What a row's avatar shows.
@@ -197,8 +197,15 @@ impl Chat {
     /// Someone coming or going, by `nick`, as people read them: a machine as its owner's
     /// ([`Chat::machine_said`]), anyone else by their shown name ([`Chat::shown_name`]).
     pub(super) fn member_name(&self, nick: &str) -> String {
-        if self.machine_owner(nick).is_some() {
-            self.machine_said(nick)
+        if let Some((owner, machine)) = self.whose(nick) {
+            // The person's own as theirs, `your mbp`, as the hot desks say yours (the design
+            // review, 1 Dec 2026).
+            let name = if fold(&owner) == fold(self.me()) {
+                YOU.to_owned()
+            } else {
+                self.owner_name(&owner)
+            };
+            machine_words(&owner, &name, &machine)
         } else {
             self.shown_name(nick)
         }

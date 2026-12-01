@@ -194,3 +194,17 @@ fn a_sessions_own_conversation_doesnt_say_its_id_after_its_lines() {
         Some(false)
     );
 }
+
+#[test]
+fn a_room_says_the_persons_own_machine_joined_as_theirs() {
+    let mut scene = in_agents();
+    scene.hears(&[":me-mbp!u@machine/me JOIN #agents"]);
+    let lines = scene.lines("#agents", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    let joined = lines
+        .iter()
+        .rev()
+        .find_map(|line| line.system.as_ref().filter(|s| s.verb.contains("joined")))
+        .expect("a join line");
+    // As the hot desks say yours (the design review, 1 Dec 2026), never "me's mbp".
+    assert!(joined.verb.contains("your mbp"), "{}", joined.verb);
+}
