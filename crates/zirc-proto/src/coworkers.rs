@@ -213,7 +213,7 @@ impl JobKind {
     pub const fn line(self) -> &'static str {
         match self {
             Self::Fixer => {
-                "Owns a red master and failures nobody else owns. Never silences a test."
+                "Owns a broken default branch and failures nobody else owns. Never silences a test."
             }
             Self::Oncall => {
                 "Owns errors and incidents in production: finds the cause, fixes it or says who should."
@@ -264,7 +264,9 @@ impl JobKind {
     /// What wakes it that no report is, said first.
     const fn wakes_first(self) -> Option<&'static str> {
         match self {
-            Self::Fixer => Some("master breaking"),
+            // The default branch, never `master`, which is one repository's name for it (the
+            // design review's banned words, 1 Dec 2026).
+            Self::Fixer => Some(DEFAULT_BRANCH_BREAKING),
             Self::Release => Some("a message, or a schedule"),
             Self::Manager => Some("a message, an issue handed to it, once a day for its note"),
             Self::Upkeep => Some("a weekly schedule"),
@@ -861,6 +863,10 @@ fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
+/// What wakes a fixer that no report is: its repository's default branch breaking, never
+/// `master`, which is one repository's name for it (the design review, 1 Dec 2026).
+pub const DEFAULT_BRANCH_BREAKING: &str = "the default branch breaking";
+
 /// The TypeScript the web app reads coworkers and jobs as.
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
@@ -880,6 +886,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
         format!("const ADDED_BY = {ADDED_BY:?};"),
         format!("const WAKES_ON = {WAKES_ON:?};"),
+        format!("const DEFAULT_BRANCH_BREAKING = {DEFAULT_BRANCH_BREAKING:?};"),
         format!("const DESK_EMPTY = {:?};", crate::desk::EMPTY),
         format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
@@ -1052,7 +1059,7 @@ mod tests {
         );
         assert_eq!(
             JobKind::Fixer.wakes(),
-            "master breaking, a flaky test, a new warning"
+            "the default branch breaking, a flaky test, a new warning"
         );
         assert_eq!(JobKind::Triage.tools(), [Tool::Github, Tool::Linear]);
         assert_eq!(

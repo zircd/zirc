@@ -543,8 +543,8 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         .map(|row| (row.label.as_str(), row.text.as_str()))
         .collect();
     assert_eq!(about[0].0, "Job");
-    assert!(about[0].1.starts_with("Owns a red master"));
-    assert!(about[0].1.contains(" Wakes on master breaking"));
+    assert!(about[0].1.starts_with("Owns a broken default branch"));
+    assert!(about[0].1.contains(" Wakes on the default branch breaking"));
     assert_eq!(
         about[1],
         ("Desk", "Claude Code on henrik's mbp · since 08:02")
@@ -558,7 +558,10 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     assert_eq!(page.about_label, "About John");
     assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
     assert_eq!(page.job_heading, "Job");
-    assert!(page.job_line.starts_with("Fixer · owns a red master"));
+    assert!(
+        page.job_line
+            .starts_with("Fixer · owns a broken default branch")
+    );
     assert_eq!(page.desk_heading, "Desk");
     assert_eq!(page.desk_line, "Claude Code on henrik's mbp · since 08:02");
     assert_eq!(page.wakes_on_line, None);

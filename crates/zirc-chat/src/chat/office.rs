@@ -738,10 +738,10 @@ pub struct CoworkerPage {
     pub about: Vec<AboutRow>,
     /// What heads its job beside its conversation (mock M1): [`JOB`].
     pub job_heading: String,
-    /// Its job in one line: `Fixer · owns a red master and failures nobody else owns.`, or
+    /// Its job in one line: `Fixer · owns a broken default branch and failures nobody else owns.`, or
     /// [`NO_JOB`].
     pub job_line: String,
-    /// What wakes it in one line, as its server says each: `master breaking · a flaky test`.
+    /// What wakes it in one line, as its server says each: `the default branch breaking · a flaky test`.
     /// `None` before its server says.
     pub wakes_on_line: Option<String>,
     /// What heads its desk: [`DESK`].
@@ -1026,7 +1026,7 @@ impl Chat {
     }
 
     /// Coworker `nick`'s job in one line, beside its conversation (mock M1): its job's name,
-    /// then what it does, `Fixer · owns a red master and failures nobody else owns.`; what
+    /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
     /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
         let staff = self.office.staff.as_ref();
