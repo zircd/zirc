@@ -497,7 +497,7 @@ pub fn card_head(report: &JobReport, held: bool) -> String {
     if held {
         format!("{source} · woke {}", report.role)
     } else {
-        format!("{source} · {}", crate::desk::EMPTY.to_lowercase())
+        format!("{source} · {}", crate::desk::DESK_EMPTY)
     }
 }
 

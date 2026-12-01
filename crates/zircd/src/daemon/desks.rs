@@ -551,7 +551,7 @@ mod tests {
         }
         assert_eq!(
             desk_named(&standing, "noor").unwrap_err().to_string(),
-            "there's no agent noor: they're John · Fixer, Grace · On-call"
+            "there's no desk noor: they're John, Grace"
         );
         // A server older than staff names roles by nick alone.
         let old = zirc_proto::roles::Standing::default();

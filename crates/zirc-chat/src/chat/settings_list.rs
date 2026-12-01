@@ -136,7 +136,7 @@ pub const OFFICE_SETTINGS: &str = "Office settings";
 pub const OFFICE_SETTINGS_NOTE: &str = "Name, rooms, history, plan: on zirc.dev";
 
 /// On the Mac's This Mac: how a coworker comes to sit at this machine.
-pub const SEAT_NOTE: &str = "Seat a coworker here by telling a session \u{201c}You're <name>. Take your desk.\u{201d} \
+pub const SEAT_NOTE: &str = "Seat an agent here by telling a session \u{201c}You're <name>. Take your desk.\u{201d} \
      Its desk shows in the Office.";
 
 /// Settings' own name: its page's title, and what opens it.

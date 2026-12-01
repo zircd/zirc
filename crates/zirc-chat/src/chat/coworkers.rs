@@ -28,7 +28,7 @@ pub struct CoworkerMember {
     /// What it's called: the name it's shown by, `John` ([`Chat::coworker_name`]), never its nick.
     pub label: String,
     /// Its row's second line: what the session at its desk is doing, `Fixing build 431`, as its
-    /// Office card says; else `main-fix · Henrik's mbp`, or `Desk empty · 1 waiting` ([`Seat::member_line`]).
+    /// Office card says; else `main-fix · Henrik's mbp`, or `Empty · 1 waiting` ([`Seat::member_line`]).
     pub line: String,
     /// Whether nobody holds it, which apps draw muted.
     pub vacant: bool,
@@ -172,7 +172,7 @@ impl Chat {
     }
 
     /// The line under a role's name in our conversation with it, where its desk stands first
-    /// (mock M1, 29 Nov 2026): `At desk on Henrik's mbp · private to you`, `Desk empty, in
+    /// (mock M1, 29 Nov 2026): `At desk on Henrik's mbp · private to you`, `Empty, in
     /// monorepo · private to you`; `Private to you` while its seat isn't known.
     #[must_use]
     pub fn role_header(&self, nick: &str) -> Option<String> {
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(members.len(), 1);
         assert_eq!(
             (members[0].line.as_str(), members[0].vacant),
-            ("Desk empty", true)
+            ("Empty", true)
         );
         assert!(matches!(
             &members[0].face,
@@ -1140,7 +1140,7 @@ mod tests {
         from_fixer(&mut chat, "me", "10:00:00", &vacant.event());
         assert_eq!(
             chat.header_line("fixer").unwrap().text,
-            "Desk empty, in monorepo · private to you"
+            "Empty, in monorepo · private to you"
         );
         let lines = chat.lines("fixer", utc(), false);
         let line = lines

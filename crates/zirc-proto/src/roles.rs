@@ -360,7 +360,7 @@ pub struct SeatShown {
     /// Its day in words ([`Seat::day`]).
     pub day: String,
     /// Who holds it, as a member row's second line says ([`Seat::member_line`]): `main-fix ·
-    /// Henrik's mbp`, or `Desk empty · 1 waiting`. Empty from a server older than it.
+    /// Henrik's mbp`, or `Empty · 1 waiting`. Empty from a server older than it.
     #[serde(default)]
     pub held: String,
 }

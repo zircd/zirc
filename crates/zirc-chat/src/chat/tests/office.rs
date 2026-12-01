@@ -177,13 +177,13 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
             (
                 "Julien",
                 Some("Triage"),
-                "Desk empty · 1 waiting",
+                "Empty · 1 waiting",
                 DeskState::Empty
             ),
         ]
     );
-    assert_eq!(office.coworkers_heading, "Agents");
-    assert_eq!(office.count.as_deref(), Some("1 of 2 at a desk"));
+    assert_eq!(office.coworkers_heading, "Desks");
+    assert_eq!(office.count.as_deref(), Some("1 of 2 taken"));
     assert_eq!(office.coworkers[0].label, "John, Fixer, At desk, idle");
     assert!(office.no_coworkers.is_none());
     // Drawn as the character each was given.
@@ -536,8 +536,8 @@ fn an_office_with_no_coworkers_offers_to_hire_one() {
     assert_eq!(
         (none.line.as_str(), none.hire.as_str(), said),
         (
-            "No agents yet.",
-            "Add an agent",
+            "No desks yet.",
+            "Add a desk",
             Some(super::super::words::NONE_YET)
         )
     );
@@ -644,7 +644,7 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
 fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
     let julien = julien_waits().coworker_page("julien", utc()).unwrap();
     assert_eq!(julien.pause, None);
-    assert_eq!(julien.desk_line, "Desk empty · 1 waiting");
+    assert_eq!(julien.desk_line, "Empty · 1 waiting");
     // Its mark is its badge's, wherever its desk is said: a muted ring while nobody sits
     // there, a dot in its desk's colour once one does.
     assert_eq!((julien.tone.as_str(), julien.ring), ("muted", true));
@@ -708,7 +708,7 @@ fn a_coworkers_conversation_says_where_its_desk_is_then_that_its_private() {
     );
     assert_eq!(
         scene.header_line("julien").unwrap().text,
-        "Desk empty, in web · private to you"
+        "Empty, in web · private to you"
     );
 }
 
@@ -748,8 +748,8 @@ fn an_empty_desk_says_what_waits_for_it() {
     );
     // Its page says so too.
     let page = scene.coworker_page("julien", utc()).unwrap();
-    assert_eq!(page.pill, "Desk empty · 1 waiting");
-    assert_eq!(page.about[1].text, "Desk empty · 1 waiting");
+    assert_eq!(page.pill, "Empty · 1 waiting");
+    assert_eq!(page.about[1].text, "Empty · 1 waiting");
 }
 
 #[test]
@@ -788,7 +788,7 @@ fn a_server_that_says_no_staff_shows_the_roles_its_lines_name() {
     let office = scene.office(utc());
     assert_eq!(
         states(&office),
-        [("fixer", None, "Desk empty", DeskState::Empty)]
+        [("fixer", None, "Empty", DeskState::Empty)]
     );
 }
 
@@ -813,7 +813,7 @@ fn a_coworkers_card_is_its_office_badge() {
     );
     // Julien's empty desk says what waits, muted: only a question draws attention.
     let julien = &office.coworkers[1];
-    assert_eq!(julien.state, "Desk empty · 1 waiting");
+    assert_eq!(julien.state, "Empty · 1 waiting");
     assert!(!julien.desk.wants_you());
 }
 
@@ -1323,7 +1323,7 @@ fn an_empty_desks_row_offers_seat_and_every_coworker_has_its_menu() {
         .iter()
         .find(|c| c.nick == "julien")
         .unwrap();
-    assert_eq!(julien.seat.as_deref(), Some("Seat"));
+    assert_eq!(julien.seat.as_deref(), Some("Take a desk"));
     // An empty desk's menu too: Message, Edit, Remove (the user's choice, 30 Nov 2026).
     assert!(julien.menu.is_some());
     let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
@@ -1352,7 +1352,7 @@ fn messages_lists_people_then_coworkers_and_says_where_sessions_went() {
     };
     assert_eq!(page.people_heading, "People");
     assert_eq!(names(&page.people), ["bob"]);
-    assert_eq!(page.coworkers_heading, "Agents");
+    assert_eq!(page.coworkers_heading, "Desks");
     assert_eq!(names(&page.coworkers), ["john"]);
     let desks = page
         .desks
@@ -1464,7 +1464,7 @@ fn you_lists_our_machines_with_their_zircd_and_the_empty_desks_to_seat() {
     let [julien] = page.seats.as_slice() else {
         panic!("one empty desk: {:?}", page.seats);
     };
-    assert_eq!(julien.under, "Triage · Desk empty");
+    assert_eq!(julien.under, "Triage · Empty");
     assert_eq!(julien.sentence.text, "You're Julien. Take your desk.");
 }
 
@@ -1838,7 +1838,7 @@ fn a_desk_names_its_repository_only_while_the_office_has_several() {
         "Claude Code on henrik's mbp, in web · since 08:02"
     );
     let julien = scene.coworker_page("julien", utc()).unwrap();
-    assert_eq!(julien.about[1].text, "Desk empty · 1 waiting · in api");
+    assert_eq!(julien.about[1].text, "Empty · 1 waiting · in api");
 }
 
 #[test]

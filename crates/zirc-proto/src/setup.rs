@@ -173,7 +173,7 @@ pub const ANSWERED: &str = "{coworker} woke and answered you";
 pub const CI_ABOUT: &str = "So any agent can wait for a build to land and wake when one fails, and a failed build of your default branch wakes your Fixer. Connected once, for the whole office.";
 
 /// The tools step's part for the jobs' own tools when none is missing.
-pub const JOBS_NEED_NOTHING: &str = "Nothing more: your agents' jobs need only CI.";
+pub const JOBS_NEED_NOTHING: &str = "Nothing more: what your desks do needs only CI.";
 
 /// Below it: what happens when a later job needs a tool.
 pub const JOBS_LATER: &str = "When a later job needs Sentry, PagerDuty or GitHub issues, Zirc walks you through connecting it then, and checks it works.";

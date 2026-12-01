@@ -78,7 +78,7 @@ pub fn role_problem(name: &str) -> Option<String> {
 /// role's rules, as it's a nick as a role's is.
 #[must_use]
 pub fn coworker_problem(name: &str) -> Option<String> {
-    nick_problem("coworker", name)
+    nick_problem("desk", name)
 }
 
 /// What's wrong with `name` as a job's name ([`crate::coworkers`]), if anything: a role's
@@ -92,13 +92,13 @@ pub fn job_problem(name: &str) -> Option<String> {
 pub const SHOWN_NAME_MAX: usize = 32;
 
 /// What [`shown_name_problem`] says of no name at all, as zirc.dev's hiring form says it too.
-pub const SHOWN_NAME_NONE: &str = "Name a coworker.";
+pub const SHOWN_NAME_NONE: &str = "Name a desk.";
 
 /// What [`shown_name_problem`] says of a name over [`SHOWN_NAME_MAX`] characters, as zirc.dev's
 /// hiring form says it too.
 #[must_use]
 pub fn shown_name_too_long() -> String {
-    format!("An agent's name is {SHOWN_NAME_MAX} characters at most.")
+    format!("A desk's name is {SHOWN_NAME_MAX} characters at most.")
 }
 
 /// What's wrong with `shown` as the name a coworker is shown by, `John`, if anything: one
@@ -116,7 +116,7 @@ pub fn shown_name_problem(shown: &str) -> Option<String> {
         return Some(shown_name_too_long());
     }
     if shown.chars().any(char::is_control) {
-        return Some("An agent's name is one line.".to_owned());
+        return Some("A desk's name is one line.".to_owned());
     }
     nick_base(shown).is_none().then(|| {
         format!(

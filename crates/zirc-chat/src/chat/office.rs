@@ -126,7 +126,7 @@ pub const ADDED_BY: &str = zirc_proto::coworkers::ADDED_BY;
 pub const NO_JOB: &str = zirc_proto::coworkers::NO_JOB_BRIEF;
 
 /// What an empty desk's row offers in its ⋯'s place, which opens its sheet.
-pub const SEAT: &str = "Seat";
+pub const SEAT: &str = "Take a desk";
 
 /// A coworker's page's button that opens its page on zirc.dev to edit it.
 pub const EDIT: &str = "Edit";
@@ -272,7 +272,7 @@ pub struct Office {
     pub hot_desk: String,
     /// What heads the cards: [`COWORKERS`].
     pub coworkers_heading: String,
-    /// Beside it: `3 of 4 at a desk`. `None` with no coworkers.
+    /// Beside it: `3 of 4 taken`. `None` with no coworkers.
     pub count: Option<String>,
     /// A card each, in the order they were hired.
     pub coworkers: Vec<CoworkerCard>,
@@ -333,11 +333,11 @@ pub struct Office {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct SectionFold {
-    /// As beside the heading while it's open: `3 of 4 at a desk`, `2 here`, `5 working`; for
+    /// As beside the heading while it's open: `3 of 4 taken`, `2 here`, `5 working`; for
     /// the rooms, how many have something unread, `2 unread`. `None` with nothing to count.
     pub count: Option<String>,
     /// [`SectionFold::count`] short, for where it doesn't fit beside the heading: `3 of 4`
-    /// for `3 of 4 at a desk`; the same where it has no shorter form (`2 here`). An app shows
+    /// for `3 of 4 taken`; the same where it has no shorter form (`2 here`). An app shows
     /// the long one where it fits and this where it doesn't, never one cut mid-word.
     pub short: Option<String>,
     /// `asked you`, while a row in it waits on the person's answer, never how many. `None`
@@ -346,7 +346,7 @@ pub struct SectionFold {
     /// What its heading opens; `None` for a heading that opens nothing. An app that can't
     /// open it (People, signed out of zirc.dev) draws the heading plain.
     pub opens: Option<HeadingOpens>,
-    /// What a screen reader says of the heading, its button: `Coworkers, 3 of 4 at a desk`.
+    /// What a screen reader says of the heading, its button: `Coworkers, 3 of 4 taken`.
     pub label: String,
     /// What a screen reader hints it does: `Opens the board`. `None` when it opens nothing.
     pub hint: Option<String>,
@@ -441,10 +441,10 @@ impl OfficeFolds {
 pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 
 /// What the row for the sessions with no name of their own says, under the named agents.
-pub const UNNAMED: &str = "Unnamed";
+pub const UNNAMED: &str = "Unnamed agents";
 
-/// What a screen reader calls those sessions on that row.
-pub const UNNAMED_AGENTS: &str = "Unnamed agents";
+/// What a screen reader calls those sessions on that row: [`UNNAMED`], as it reads.
+pub const UNNAMED_AGENTS: &str = UNNAMED;
 
 /// What a screen reader hints the Unnamed row does: it opens their list, the board's UNNAMED part.
 pub const OPENS_THE_LIST: &str = "Opens the list";
@@ -698,7 +698,7 @@ pub struct CoworkerCard {
     /// empty.
     pub face: Face,
     /// Its one state line: `Fixing build 431`, `Asked you · Land John's checkout fix?`,
-    /// `At desk, idle`, `Desk empty · 1 waiting`. Empty while [`CoworkerCard::unheard`].
+    /// `At desk, idle`, `Empty · 1 waiting`. Empty while [`CoworkerCard::unheard`].
     pub state: String,
     /// How its desk stands.
     pub desk: DeskState,
@@ -948,7 +948,7 @@ pub struct CoworkerPage {
     pub wakes_on_line: Option<String>,
     /// What heads its desk: [`DESK`].
     pub desk_heading: String,
-    /// Its desk: `Claude Code on your m3-mac · since 08:23`, `Desk empty · 1 waiting`.
+    /// Its desk: `Claude Code on your m3-mac · since 08:23`, `Empty · 1 waiting`.
     pub desk_line: String,
     /// The button that opens its page on zirc.dev to edit it ([`coworker_web_page`]):
     /// [`EDIT`].
@@ -1840,7 +1840,7 @@ impl Chat {
         // Who's at a desk only once the server has said: before, its count is unknown.
         let seated_of = (!coworkers.is_empty() && !self.staff_unheard())
             .then(|| format!("{seated} of {}", coworkers.len()));
-        let count = seated_of.as_ref().map(|of| format!("{of} at a desk"));
+        let count = seated_of.as_ref().map(|of| format!("{of} taken"));
         let hot_desks_count = working(online_desks);
         // A sidebar's few: the first of them, and whoever asked, wherever it stands.
         let (mut hot_desks_shown, mut held) = (Vec::new(), Vec::new());
@@ -1864,7 +1864,7 @@ impl Chat {
                 .filter(|d| d.question.is_some())
                 .count(),
         );
-        // Where `3 of 4 at a desk` doesn't fit beside the heading, `3 of 4` (the design review,
+        // Where `3 of 4 taken` doesn't fit beside the heading, `3 of 4` (the design review,
         // 1 Dec 2026: the Mac's narrow sidebar cut it mid-word).
         folds.coworkers.short = seated_of;
         let reaching = self.office_reaching(!coworkers.is_empty());
@@ -2397,7 +2397,7 @@ impl Chat {
     }
 
     /// Coworker `nick`'s desk, on its page: `Claude Code on Henrik's mbp · since 08:02`, or
-    /// `Desk empty · 1 waiting`; with the repository it's in, `…, in web`, only while the
+    /// `Empty · 1 waiting`; with the repository it's in, `…, in web`, only while the
     /// office has several ([`Chat::several_repositories`]).
     fn desk_words(
         &self,

@@ -126,7 +126,7 @@ impl Handover {
 }
 
 /// What a coworker's card and row say while nobody sits at its desk, with how many things
-/// wait for it: `Desk empty`, `Desk empty · 1 waiting` (the user's words, 27 Nov 2026).
+/// wait for it: `Empty`, `Empty · 1 waiting` (the user's words, 27 Nov 2026).
 #[must_use]
 pub fn empty(waiting: u32) -> String {
     match waiting {
@@ -136,7 +136,11 @@ pub fn empty(waiting: u32) -> String {
 }
 
 /// A desk nobody sits at, as [`empty`] starts.
-pub const EMPTY: &str = "Desk empty";
+pub const EMPTY: &str = "Empty";
+
+/// What a card about a desk says of one nobody sits at: `desk empty`, as [`EMPTY`] reads in a line
+/// of its own.
+pub const DESK_EMPTY: &str = "desk empty";
 
 /// The kind of the event a coworker's nick sends the person who hired it when its desk
 /// empties with work waiting, or work comes to it empty ([`Emptied`]).
@@ -154,7 +158,7 @@ pub struct Emptied {
 }
 
 impl Emptied {
-    /// What it says, as the notification and the conversation show it: `Desk empty · 1
+    /// What it says, as the notification and the conversation show it: `Empty · 1
     /// waiting. To seat a session, tell it: "You're john. Take your desk."`.
     #[must_use]
     pub fn text(&self) -> String {
@@ -339,7 +343,7 @@ impl Seat {
     }
 
     /// Under the coworker's name, in its conversation's header: `main-fix at the desk, on
-    /// Henrik's MacBook`, `Desk empty, in monorepo`. `machine` is the holder's machine as the
+    /// Henrik's MacBook`, `Empty, in monorepo`. `machine` is the holder's machine as the
     /// reader's app names it.
     #[must_use]
     pub fn status(&self, machine: &str) -> String {
@@ -351,7 +355,7 @@ impl Seat {
     }
 
     /// A member row's second line: `main-fix · Henrik's MacBook`, or, with nobody at its
-    /// desk, `Desk empty · 1 waiting` ([`empty`]).
+    /// desk, `Empty · 1 waiting` ([`empty`]).
     #[must_use]
     pub fn member_line(&self, machine: &str) -> String {
         match &self.holder {
@@ -740,8 +744,8 @@ mod tests {
         };
         assert_eq!(seat(0, 0).day(), "Not woken today");
         // Nobody at its desk: its row says so, and how much waits.
-        assert_eq!(seat(0, 0).member_line(""), "Desk empty");
-        assert_eq!(seat(0, 2).member_line(""), "Desk empty · 2 waiting");
+        assert_eq!(seat(0, 0).member_line(""), "Empty");
+        assert_eq!(seat(0, 2).member_line(""), "Empty · 2 waiting");
         assert_eq!(seat(1, 1).day(), "Woke once today · 1 message waiting");
         assert_eq!(seat(3, 2).day(), "Woke 3 times today · 2 messages waiting");
     }
@@ -823,7 +827,7 @@ mod tests {
             "Last at the desk: main-fix (Claude Code) on Henrik's MacBook; the next session \
              there can ask it. Nobody else is told."
         );
-        assert_eq!(vacant.seat.status("x"), "Desk empty, in monorepo");
+        assert_eq!(vacant.seat.status("x"), "Empty, in monorepo");
         assert_eq!(Vacant::of(&vacant.event()), Some(vacant));
         assert_eq!(waiting("fixer"), "Waiting: nobody's at fixer's desk");
     }

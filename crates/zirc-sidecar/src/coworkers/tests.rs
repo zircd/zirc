@@ -627,7 +627,7 @@ fn the_first_session_to_sit_sets_a_coworkers_repository_and_zirc_devs_next_word_
     let standing = brain.standing(LATER);
     assert_eq!(standing.seats[2].role, "hedy");
     assert_eq!(standing.seats[2].repository, "");
-    assert_eq!(standing.seats[2].status(""), "Desk empty");
+    assert_eq!(standing.seats[2].status(""), "Empty");
     assert_eq!(standing.staff.coworkers[2].repository, None);
     let (role, _) = brain.sit("hedy", "docs", LATER).unwrap();
     assert_eq!(role.repository, "docs");
@@ -941,13 +941,13 @@ fn whoever_hired_a_coworker_is_told_once_when_work_comes_to_its_empty_desk() {
     assert_eq!(told, [("henrik".to_owned(), expected.clone())]);
     assert_eq!(
         expected.text(),
-        "Desk empty · 1 waiting. To seat a session, tell it: \"You're ada. Take your desk.\""
+        "Empty · 1 waiting. To seat a session, tell it: \"You're ada. Take your desk.\""
     );
     // Once per emptying: more work tells nobody again.
     assert!(emptied(&master_broke(&mut brain, Some("web"), later + 1)).is_empty());
     assert_eq!(
         brain.standing(later).seats[0].member_line(""),
-        "Desk empty · 2 waiting"
+        "Empty · 2 waiting"
     );
 }
 

@@ -24,7 +24,7 @@ pub fn menu_label(name: &str) -> String {
 pub const MESSAGE_UNDER: &str = "It hears it on its watch, between steps";
 
 /// Under Edit, on a coworker's menu.
-pub const EDIT_UNDER: &str = "Its name, character and job, on zirc.dev";
+pub const EDIT_UNDER: &str = "Its name, picture and role, on zirc.dev";
 
 /// Under Remove…, on a coworker's menu.
 pub const REMOVE_UNDER: &str = "Takes it off the staff, on zirc.dev";

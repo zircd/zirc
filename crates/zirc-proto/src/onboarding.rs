@@ -283,10 +283,10 @@ pub const STEPS: [Step; 7] = [
         signals: &[Signal::Hired],
         get_started: true,
         early: false,
-        title: "Add your first agent",
+        title: "Add your first desk",
         short: "Add",
         about: "One is enough to start; add more once they're at work.",
-        next_line: "add your first agent at zirc.dev.",
+        next_line: "add your first desk at zirc.dev.",
         agent_hint: None,
     },
     Step {
@@ -299,7 +299,7 @@ pub const STEPS: [Step; 7] = [
         early: false,
         title: "Sign up your office",
         short: "Sign up",
-        about: "Keeps your agent and starts your office's server.",
+        about: "Keeps your desk and starts your office's server.",
         next_line: "your office's server is starting: zirc.dev says when it's ready.",
         agent_hint: None,
     },
@@ -411,7 +411,7 @@ pub const ZIRCD_BACKGROUND_ABOUT: &str =
     "It works. When you'd rather zircd ran out of sight, at login, instead of in its tab:";
 
 /// What step 3 says over [`ZIRCD_COMMAND`], under its first commands.
-pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run zircd in a terminal tab of its own, and leave it open to watch what it does for your coworkers:";
+pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run zircd in a terminal tab of its own, and leave it open to watch what it does for your agents:";
 
 /// From when zirc.dev records the seven steps as they're reached, in RFC 3339: one reached
 /// before then is history, which zirc.dev's sweep and the backfill record as filled in, so the

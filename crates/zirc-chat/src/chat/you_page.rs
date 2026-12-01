@@ -74,7 +74,7 @@ pub struct SeatRow {
     pub face: Face,
     /// Its name, in bold: `Noor`.
     pub name: String,
-    /// After it, muted: `Triage · Desk empty`.
+    /// After it, muted: `Triage · Empty`.
     pub under: String,
     /// [`SAY_TO_A_SESSION`].
     pub say: String,

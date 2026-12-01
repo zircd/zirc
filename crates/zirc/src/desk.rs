@@ -436,7 +436,7 @@ mod tests {
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "John · Fixer\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  wakes on: a \
-             direct message\nMary Jane · On-call\n  nick mary_jane (monorepo): Desk empty, in \
+             direct message\nMary Jane · On-call\n  nick mary_jane (monorepo): Empty, in \
              monorepo\n  wakes on: a direct message\n  sit there: zirc desk take 'Mary Jane'\n"
         );
         // `zirc desk last` finds the desk by name or job too.

@@ -133,7 +133,7 @@ impl Given {
 
 /// What a coworker with no job does, as the brief of the role it amounts to
 /// ([`Staff::roles`]), which a role can't be without.
-pub const NO_JOB_BRIEF: &str = "No job yet: does what it's asked in a direct message.";
+pub const NO_JOB_BRIEF: &str = "No role yet: does what it's asked in a direct message.";
 
 /// A job zirc.dev offers ready-made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
@@ -453,7 +453,7 @@ impl Job {
 }
 
 /// What heads an office's coworkers: the Office tab's cards in the apps, and zirc.dev's tab.
-pub const COWORKERS: &str = "Agents";
+pub const COWORKERS: &str = "Desks";
 
 /// A coworker's page's row for who added it, in the apps and on zirc.dev.
 pub const ADDED_BY: &str = "Added by";
@@ -625,15 +625,15 @@ impl Coworker {
             .as_deref()
             .is_some_and(|repository| repository.trim().is_empty())
         {
-            return Err("an agent's repository has a name".to_owned());
+            return Err("a desk's repository has a name".to_owned());
         }
         if let Some(picture) = &self.picture
             && !crate::characters::is_picture(picture)
         {
-            return Err(format!("{picture} isn't a picture an agent can have"));
+            return Err(format!("{picture} isn't a picture a desk can have"));
         }
         if self.hue.is_some_and(|hue| hue >= 360) {
-            return Err("an agent's colour is a hue under 360 degrees".to_owned());
+            return Err("a desk's colour is a hue under 360 degrees".to_owned());
         }
         Ok(())
     }
@@ -755,7 +755,7 @@ impl Staff {
             [coworker] => Ok(coworker),
             [] => Err(no_coworker(said, &self.coworkers)),
             several => Err(format!(
-                "{} agents are {said}: say which by name, {}",
+                "{} desks are {said}: say which by name, {}",
                 several.len(),
                 several
                     .iter()
@@ -799,7 +799,7 @@ impl Staff {
             .find(|coworker| same_name(coworker.shown(), shown))
         {
             return Err(format!(
-                "There's an agent called {} already: choose another name.",
+                "There's a desk called {} already: choose another name.",
                 other.shown()
             ));
         }
@@ -859,7 +859,7 @@ impl Staff {
     /// What's wrong, in words for whoever changed it.
     pub fn check(&self) -> Result<(), String> {
         if self.coworkers.len() > MAX_COWORKERS {
-            return Err(format!("an office has at most {MAX_COWORKERS} agents"));
+            return Err(format!("an office has at most {MAX_COWORKERS} desks"));
         }
         if self.jobs.len() > MAX_JOBS {
             return Err(format!("an office has at most {MAX_JOBS} jobs"));
@@ -876,10 +876,10 @@ impl Staff {
         for coworker in &self.coworkers {
             coworker.check()?;
             if !names.insert(coworker.name.as_str()) {
-                return Err(format!("there are two agents named {}", coworker.name));
+                return Err(format!("there are two desks named {}", coworker.name));
             }
             if !shown.insert(coworker.shown().trim().to_lowercase()) {
-                return Err(format!("there are two agents called {}", coworker.shown()));
+                return Err(format!("there are two desks called {}", coworker.shown()));
             }
             if let Some(missing) = coworker
                 .jobs
@@ -911,7 +911,11 @@ impl Staff {
 
 /// Why there's no coworker `said`: what [`Staff::meant`] refuses, naming who there is.
 fn no_coworker(said: &str, coworkers: &[Coworker]) -> String {
-    let titles: Vec<String> = coworkers.iter().map(Coworker::title).collect();
+    // Each desk by its one name (the user's choice, 1 Dec 2026: "Fixer", never "John Fixer").
+    let titles: Vec<String> = coworkers
+        .iter()
+        .map(|coworker| coworker.shown().to_owned())
+        .collect();
     no_agent(said, &titles)
 }
 
@@ -920,9 +924,9 @@ fn no_coworker(said: &str, coworkers: &[Coworker]) -> String {
 #[must_use]
 pub fn no_agent(said: &str, names: &[String]) -> String {
     if names.is_empty() {
-        return format!("there's no agent {said}: your office adds agents on zirc.dev");
+        return format!("there's no desk {said}: your office adds desks on zirc.dev");
     }
-    format!("there's no agent {said}: they're {}", names.join(", "))
+    format!("there's no desk {said}: they're {}", names.join(", "))
 }
 
 /// Whether `said` names job `job`, by its name or as people call a ready-made one (`On-call`).
@@ -1114,7 +1118,7 @@ mod tests {
             coworkers: vec![coworker("ada", None, None), coworker("ada", None, None)],
             jobs: Vec::new(),
         };
-        assert_eq!(twice.check().unwrap_err(), "there are two agents named ada");
+        assert_eq!(twice.check().unwrap_err(), "there are two desks named ada");
         let missing = Staff {
             coworkers: vec![coworker("ada", Some("fixer"), None)],
             jobs: Vec::new(),
@@ -1127,14 +1131,14 @@ mod tests {
             coworkers: vec![coworker("Ada Lovelace", None, None)],
             jobs: Vec::new(),
         };
-        assert!(unnamed.check().unwrap_err().starts_with("Name an agent"));
+        assert!(unnamed.check().unwrap_err().starts_with("Name a desk"));
         let pictured = Coworker {
             picture: Some("unicorn".to_owned()),
             ..coworker("ada", None, None)
         };
         assert_eq!(
             pictured.check().unwrap_err(),
-            "unicorn isn't a picture an agent can have"
+            "unicorn isn't a picture a desk can have"
         );
     }
 
@@ -1196,7 +1200,7 @@ mod tests {
         // A second John is refused; another whose nick would be john gets the next.
         assert_eq!(
             staff.nick_for("john", |_| false).unwrap_err(),
-            "There's an agent called John already: choose another name."
+            "There's a desk called John already: choose another name."
         );
         assert_eq!(staff.nick_for("Jöhn", |_| false).as_deref(), Ok("john2"));
         assert_eq!(
@@ -1209,7 +1213,7 @@ mod tests {
         staff.coworkers[1].shown_name = Some("JOHN".to_owned());
         assert_eq!(
             staff.check().unwrap_err(),
-            "there are two agents called JOHN"
+            "there are two desks called JOHN"
         );
         staff.coworkers[1].shown_name = Some("李明".to_owned());
         assert!(staff.check().unwrap_err().contains("letters from a to z"));
@@ -1259,11 +1263,11 @@ mod tests {
         }
         assert_eq!(
             staff.meant("triage").unwrap_err(),
-            "there's no agent triage: they're John · Fixer, Grace · On-call, Lisa · Manager"
+            "there's no desk triage: they're John, Grace, Lisa"
         );
         assert_eq!(
             Staff::default().meant("john").unwrap_err(),
-            "there's no agent john: your office adds agents on zirc.dev"
+            "there's no desk john: your office adds desks on zirc.dev"
         );
         // Its title says what there is: name and job, the job alone unnamed, the nick alone.
         assert_eq!(staff.coworkers[0].title(), "John · Fixer");
@@ -1280,7 +1284,7 @@ mod tests {
         });
         assert_eq!(
             staff.meant("On-call").unwrap_err(),
-            "2 agents are On-call: say which by name, Grace or Ada"
+            "2 desks are On-call: say which by name, Grace or Ada"
         );
         // A nick comes before a job of the same name.
         assert_eq!(staff.meant("oncall").unwrap().name, "oncall");

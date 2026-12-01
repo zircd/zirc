@@ -126,7 +126,7 @@ impl Chat {
     }
 
     /// Whether `entry`, newly arrived in the conversation called `name`, is a question to the
-    /// person still waiting on them, which Settings' "Questions a coworker asks you" turns
+    /// person still waiting on them, which Settings' "Questions an agent asks you" turns
     /// off: an agent's open request of them ([`super::push::asks`]), or, in a conversation
     /// with them alone, a session's own words ending in a question mark, as Waiting for you
     /// shows one.
@@ -142,7 +142,7 @@ impl Chat {
 
     /// Whether `entry`, newly arrived in the conversation called `name`, says a coworker
     /// finished a job: its outcome that closes what it was woken about
-    /// ([`zirc_proto::incident::Outcome`]), which Settings' "A coworker finishes a job"
+    /// ([`zirc_proto::incident::Outcome`]), which Settings' "An agent finishes a job"
     /// notifies of, whatever the room's level, unless it's muted.
     #[must_use]
     pub fn finishes_a_job(&self, name: &str, entry: &Entry) -> bool {
