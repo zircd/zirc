@@ -314,6 +314,14 @@ pub struct Office {
     pub hot_desks_hidden: Vec<HotDesk>,
     /// What each part says beside its heading while it's folded ([`SectionFold`]).
     pub folds: OfficeFolds,
+    /// The sidebar's parts, top to bottom ([`OFFICE_PARTS`]): the agents, the people, the
+    /// rooms. Hot desks are none of them: their sessions are on the board.
+    pub parts: Vec<OfficePart>,
+    /// What heads the agents: [`AGENTS`]. Beside it, [`Office::count`], the named ones only.
+    pub agents_heading: String,
+    /// Under the named agents, the row for the sessions with no name of their own; `None`
+    /// while none is working and none asked ([`UnnamedRow::of`]).
+    pub unnamed: Option<UnnamedRow>,
 }
 
 /// What a part of a sidebar's heading says and does (the user's choices, 30 Nov and 1 Dec
@@ -410,7 +418,7 @@ impl OfficeFolds {
         let [coworkers, people, hot_desks] = counts;
         Self {
             coworkers: SectionFold::of(
-                COWORKERS,
+                AGENTS,
                 Some(HeadingOpens::Board),
                 coworkers,
                 asked_you_count(coworkers_asked),
@@ -423,6 +431,104 @@ impl OfficeFolds {
                 asked_you_count(desks_asked),
             ),
         }
+    }
+}
+
+/// What heads the named agents atop the sidebar (the user's choice, 1 Dec 2026: one AGENTS
+/// section, above People and Rooms).
+pub const AGENTS: &str = "Agents";
+
+/// What the row for the sessions with no name of their own says, under the named agents.
+pub const UNNAMED: &str = "Unnamed";
+
+/// What a screen reader calls those sessions on that row.
+pub const UNNAMED_AGENTS: &str = "Unnamed agents";
+
+/// What a screen reader hints the Unnamed row does: it opens their list, the board's UNNAMED part.
+pub const OPENS_THE_LIST: &str = "Opens the list";
+
+/// A part of the office's sidebar, in the order [`Office::parts`] gives every app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum OfficePart {
+    /// The agents: the named ones, then the Unnamed row ([`Office::unnamed`]).
+    Agents,
+    /// The people.
+    People,
+    /// The rooms ([`super::RoomTabs`]).
+    Rooms,
+}
+
+/// The sidebar's parts, top to bottom (the user's choice, 1 Dec 2026): the agents first, then
+/// the people and the rooms; the hot desks are no part of it, their sessions on the board.
+pub const OFFICE_PARTS: [OfficePart; 3] =
+    [OfficePart::Agents, OfficePart::People, OfficePart::Rooms];
+
+/// The row under the named agents for the sessions with no name of their own (the user's
+/// choice, 1 Dec 2026): a stack mark, no face; `3 working · <the busiest's title>`, or, while
+/// one of them asked the person, amber, `Asked you · <question>`. It opens their list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct UnnamedRow {
+    /// Its name: [`UNNAMED`].
+    pub title: String,
+    /// Its line two: `3 working · Rotating the TLS certificates`, or `Asked you · Revoke …?`.
+    pub line: String,
+    /// Its line two's colour, by zirc-theme's name: `warning` while one asked, `muted` else.
+    pub tone: String,
+    /// Whether one of them asked the person something that waits.
+    pub asked: bool,
+    /// Whether its name is bold: something new in one of their conversations. Never a count.
+    pub bold: bool,
+    /// What a screen reader says of it: `Unnamed agents, 3 working`, or `Unnamed agents, one
+    /// asked you: Revoke …?`.
+    pub label: String,
+    /// What a screen reader hints it does: [`OPENS_THE_LIST`].
+    pub hint: String,
+}
+
+impl UnnamedRow {
+    /// The row for `desks`, the office's unnamed sessions as it orders them, the busiest
+    /// first; `None` while none is working and none asked.
+    #[must_use]
+    pub fn of(desks: &[HotDesk]) -> Option<Self> {
+        let asked = desks.iter().find(|desk| desk.question.is_some());
+        let online: Vec<&HotDesk> = desks.iter().filter(|desk| desk.online).collect();
+        if asked.is_none() && online.is_empty() {
+            return None;
+        }
+        let bold = desks.iter().any(|desk| desk.row.bold);
+        let (line, label) = if let Some(desk) = asked {
+            let question = desk
+                .question
+                .as_ref()
+                .map(|question| question.item.question.clone())
+                .unwrap_or_default();
+            (
+                desk.row.words.clone(),
+                format!("{UNNAMED_AGENTS}, one asked you: {question}"),
+            )
+        } else {
+            let working = working(online.len()).unwrap_or_default();
+            let line = [
+                Some(working.clone()),
+                online.first().map(|desk| desk.name.clone()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            (line, format!("{UNNAMED_AGENTS}, {working}"))
+        };
+        Some(Self {
+            title: UNNAMED.to_owned(),
+            line,
+            tone: if asked.is_some() { "warning" } else { "muted" }.to_owned(),
+            asked: asked.is_some(),
+            bold,
+            label,
+            hint: OPENS_THE_LIST.to_owned(),
+        })
     }
 }
 
@@ -1723,14 +1829,7 @@ impl Chat {
             .office_people()
             .into_iter()
             .partition(|person| person.you.is_some());
-        // The person themself, as the server lists them once connected; until then, and
-        // while reconnecting, "Connecting…" (the user's choice, 1 Dec 2026 evening).
-        let me = Some(
-            mine.into_iter()
-                .next()
-                .filter(|_| self.is_connected())
-                .unwrap_or_else(|| self.me_connecting()),
-        );
+        let me = Some(self.office_me(mine));
         // Others here, as the list is others alone.
         let here = people.iter().filter(|person| person.here).count();
         let people_count = (here > 0).then(|| format!("{here} here"));
@@ -1793,6 +1892,9 @@ impl Chat {
             reaching,
             coworkers,
             hot_desks_heading: HOT_DESKS.to_owned(),
+            parts: OFFICE_PARTS.to_vec(),
+            agents_heading: AGENTS.to_owned(),
+            unnamed: UnnamedRow::of(&[hot_desks.as_slice(), &hot_desks_folded].concat()),
             hot_desks,
             hot_desks_away,
             hot_desks_folded,
@@ -2013,6 +2115,16 @@ impl Chat {
             )
         });
         people
+    }
+
+    /// The person themself, as the server lists them once connected, from `mine`, their own
+    /// row among the people; until then, and while reconnecting, "Connecting…" (the user's
+    /// choice, 1 Dec 2026 evening).
+    fn office_me(&self, mine: Vec<OfficePerson>) -> OfficePerson {
+        mine.into_iter()
+            .next()
+            .filter(|_| self.is_connected())
+            .unwrap_or_else(|| self.me_connecting())
     }
 
     /// The person themself before the server says how they stand: [`crate::connection::CONNECTING`],

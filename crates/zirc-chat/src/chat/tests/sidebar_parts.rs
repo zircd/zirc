@@ -182,3 +182,62 @@ fn one_room_held_back_is_one_more_room() {
     scene.hears(&[":me!u@h JOIN #agents"]);
     assert_eq!(scene.room_tabs().more.as_deref(), Some("1 more room"));
 }
+
+/// The sidebar's parts are the core's: the agents first, then the people and the rooms, and
+/// no Hot desks part; the agents' heading counts the named ones alone (the user's choice, 1 Dec
+/// 2026).
+#[test]
+fn the_sidebar_leads_with_the_agents_and_has_no_hot_desks_part() {
+    let office = peopled().office(utc());
+    assert_eq!(
+        office.parts,
+        [OfficePart::Agents, OfficePart::People, OfficePart::Rooms]
+    );
+    assert_eq!(office.agents_heading, AGENTS);
+    assert_eq!(
+        office.folds.coworkers.label.split(", ").next(),
+        Some(AGENTS)
+    );
+    assert!(
+        office
+            .count
+            .as_deref()
+            .is_some_and(|count| !count.contains(UNNAMED))
+    );
+}
+
+/// The unnamed sessions are one row under the named agents: how many work and the busiest's
+/// title, opening their list; none while none works (the user's choice, 1 Dec 2026).
+#[test]
+fn the_unnamed_sessions_are_one_row_saying_how_many_work() {
+    assert_eq!(peopled().office(utc()).unnamed, None);
+    let mut scene = peopled();
+    scene.hears(&[&live_away("henrik-mbp", &["cc-2", "cc-3"], &[])]);
+    let office = scene.office(utc());
+    let row = office.unnamed.expect("the Unnamed row");
+    assert_eq!(row.title, UNNAMED);
+    assert!(row.line.starts_with("2 working · "), "{}", row.line);
+    assert_eq!((row.tone.as_str(), row.asked), ("muted", false));
+    assert_eq!(
+        row.label,
+        format!("{}, 2 working", super::super::office::UNNAMED_AGENTS)
+    );
+    assert!(!row.label.contains('·'));
+}
+
+/// While an unnamed session asks the person, its row says so in the asking tone, the question
+/// there in the sidebar (the user's choice, 1 Dec 2026).
+#[test]
+fn an_unnamed_session_asking_turns_its_row_to_the_question() {
+    let office = tls_asks().office(utc());
+    let row = office.unnamed.expect("the Unnamed row");
+    assert!(row.asked);
+    assert_eq!(row.tone, "warning");
+    assert!(row.line.starts_with("Asked you"), "{}", row.line);
+    assert!(
+        row.label
+            .contains("Revoke last month's TLS certificate now?"),
+        "{}",
+        row.label
+    );
+}
