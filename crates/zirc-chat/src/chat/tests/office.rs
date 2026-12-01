@@ -928,9 +928,11 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
     };
     scene.hears(&[&zirc("henrik-mbp", &hot)]);
     let line = scene.lines("#api", utc(), false).pop().unwrap();
+    let speaker = line.speaker.unwrap();
+    // Untitled, it's named by whose it is, as its hot desk names it, never its id.
     assert_eq!(
-        line.speaker.unwrap().detail.as_deref(),
-        Some("henrik's Codex")
+        (speaker.name.as_str(), speaker.detail.as_deref()),
+        ("Henrik's Codex", None)
     );
 }
 
