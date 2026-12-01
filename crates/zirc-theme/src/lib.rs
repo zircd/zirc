@@ -925,10 +925,8 @@ pub struct Design {
     pub presence_dot: f32,
     /// The ring round a presence dot, in the surface's colour, in points.
     pub presence_ring: u16,
-    /// A small caret's glyph, in points: after the office's name, after "N more rooms", one
-    /// size in every app (the user's choice, 1 Dec 2026).
-    pub chevron: u16,
-    /// Small marks' sizes, in points ([`IconSizes`]): a row's ⋯ and a menu's line icons.
+    /// Small marks' sizes, in points ([`IconSizes`]): a chevron and a fold's arrow beside
+    /// words, a row's ⋯ and a menu's line icons.
     pub icon: IconSizes,
     /// A row's menu: its padding, an item's height and its header's picture ([`MenuSpace`]).
     pub menu: MenuSpace,
@@ -1109,7 +1107,12 @@ impl SidebarSpace {
     }
 }
 
-/// Small marks' sizes, in points (the user's choices, 2 Dec 2026: row menu A, "make the kebab
+/// Small marks' sizes, in points, one in every app. Beside words (the user's choice, 1 Dec 2026,
+/// with the design review: the web's `▾` was a text glyph, about 6 px in its font): a `chevron`
+/// after a word that opens something (the office's name, "N more rooms", a heading's ›), at
+/// `chevron-weight`, and a `fold`'s arrow before a section's heading. The web draws them as SVG
+/// (`--zirc-icon-*`), the iPhone and the Mac as SF Symbols (`Theme.icon`), Android as vectors.
+/// And a row's ⋯ (the user's choices, 2 Dec 2026: row menu A, "make the kebab
 /// menu smaller"): a row keeps a `more-column` for its ⋯ whether or not it shows, so it never
 /// covers text; the ⋯ is a `more-button` square centred in it, with the control radius, drawn
 /// as three dots `more-dot` across and `more-dot-gap` apart in the muted ink, never a glyph;
@@ -1117,6 +1120,12 @@ impl SidebarSpace {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct IconSizes {
+    /// A chevron's size, down or right.
+    pub chevron: f32,
+    /// A chevron's weight, as a font's: 600, semibold.
+    pub chevron_weight: f32,
+    /// A fold's arrow, before a section's heading, the board's sections too.
+    pub fold: f32,
     /// The column a row keeps at its end for its ⋯.
     pub more_column: f32,
     /// The ⋯'s button, square.
@@ -1134,8 +1143,11 @@ pub struct IconSizes {
 impl IconSizes {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, f32); 6] {
+    pub fn all(&self) -> [(&'static str, f32); 9] {
         [
+            ("chevron", self.chevron),
+            ("chevron-weight", self.chevron_weight),
+            ("fold", self.fold),
             ("more-column", self.more_column),
             ("more-button", self.more_button),
             ("more-dot", self.more_dot),
@@ -1683,9 +1695,10 @@ fn scales(design: &Design) -> String {
     }
     let _ = writeln!(out, "  --zirc-presence-dot: {};", design.presence_dot);
     let _ = writeln!(out, "  --zirc-presence-ring: {}px;", design.presence_ring);
-    let _ = writeln!(out, "  --zirc-chevron: {}px;", design.chevron);
     for (name, size) in design.icon.all() {
-        let _ = writeln!(out, "  --zirc-icon-{name}: {size}px;");
+        // A weight is a number alone, as a font's: every other mark's size is in px.
+        let unit = if name.ends_with("-weight") { "" } else { "px" };
+        let _ = writeln!(out, "  --zirc-icon-{name}: {size}{unit};");
     }
     for (name, space) in design.menu.all() {
         let _ = writeln!(out, "  --zirc-menu-{name}: {space}px;");
