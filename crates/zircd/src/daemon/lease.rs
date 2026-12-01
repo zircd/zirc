@@ -89,6 +89,9 @@ pub(super) struct LeaseState {
     idle_checked: Option<Instant>,
     /// How many times each request has been held longer.
     renewals: std::collections::BTreeMap<String, u32>,
+    /// This machine's requests found in #leases's history since it last asked for it
+    /// (`super::replay`): what it holds beside them is said again ([`Daemon::say_unread`]).
+    pub(super) read_back: std::collections::BTreeSet<String>,
 }
 
 impl LeaseState {
@@ -294,19 +297,50 @@ impl Daemon {
             // The request again too: a machine joining reads back [`leases::READ_BACK`] of
             // #leases's history, and a desk held for days was asked for long before that.
             // Said again, it's within the last renewal; heard twice, it changes nothing.
-            let text = format!("{session} still holds lease {name}");
-            self.say_lease(session, LeaseEvent::Want(turn.want.clone()), text);
-            let event = LeaseEvent::Extend {
-                id: turn.want.id.clone(),
-                until,
-            };
-            let text = format!("{session} holds lease {name} longer");
-            self.say_lease(session, event, text);
+            self.say_held(turn, until);
         }
         if capped && !self.leases.leases.asked_again(turn) {
             tracing::info!("{session} has held lease {name} its most in a row: queued again");
             let (name, session) = (name.clone(), session.clone());
             let _ = self.want(me, &name, &session, seconds, now);
+        }
+    }
+
+    /// Says again that `turn`'s session holds its lease, until `until`: its request as it
+    /// was made, then how long it's held, which is all a machine or the office's server
+    /// reading #leases back needs to work out the same turn.
+    pub(super) fn say_held(&mut self, turn: &leases::Turn, until: u64) {
+        let (name, session) = (&turn.want.name, &turn.want.session);
+        let text = format!("{session} still holds lease {name}");
+        self.say_lease(session, LeaseEvent::Want(turn.want.clone()), text);
+        let event = LeaseEvent::Extend {
+            id: turn.want.id.clone(),
+            until,
+        };
+        let text = format!("{session} holds lease {name} longer");
+        self.say_lease(session, event, text);
+    }
+
+    /// Says again each request of this machine's, holding or waiting, that #leases's
+    /// history lacks, once it's read back as this machine joins: one made before leases were
+    /// said there, or whose history the server lost, is known to this machine alone, from
+    /// what it saved, so the office's server, which learns the desks from #leases, showed
+    /// every such desk empty after it restarted and woke nobody at it (all four of zirc's,
+    /// 1 Dec 2026) until its session left it and took it again.
+    pub(super) fn say_unread(&mut self) {
+        let read = std::mem::take(&mut self.leases.read_back);
+        let Ok(me) = self.lease_nick() else { return };
+        let now = now_ms();
+        let unread = self.leases.leases.mine(&me, now);
+        for turn in unread.iter().filter(|turn| !read.contains(&turn.want.id)) {
+            let (name, session) = (&turn.want.name, &turn.want.session);
+            tracing::info!("{LEASES_CHANNEL}'s history lacks {session}'s lease {name}: said again");
+            if turn.start <= now {
+                self.say_held(turn, turn.end);
+            } else {
+                let text = format!("{session} still wants lease {name}");
+                self.say_lease(session, LeaseEvent::Want(turn.want.clone()), text);
+            }
         }
     }
 

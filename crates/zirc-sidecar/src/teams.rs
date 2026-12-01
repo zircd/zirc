@@ -273,12 +273,6 @@ pub(crate) async fn channels(api: &Api) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// Ergo's answer to `OPER` from a client that's its operator already (`ERR_UNKNOWNERROR`,
-/// "You're already opered-up!", irc/handlers.go's operHandler in the release `MODULE.bazel`
-/// pins): every connection logged in as the founder is one client to Ergo, so this one is
-/// the operator when another still is.
-const ALREADY_OPERATOR: &str = "400";
-
 /// The founder's turn on the server ([`crate::ergo::FounderTurn`]), held until it's dropped.
 pub(crate) type Turn = tokio::sync::OwnedMutexGuard<()>;
 
@@ -335,8 +329,8 @@ pub(crate) async fn log_in(
         session.send(Line::new("OPER", ["admin", operator.password.as_str()]))?;
         session
             .until(
-                |l| l.command == "381" || already_operator(l),
-                |l| matches!(l.command.as_str(), "464" | "491"),
+                |l| crate::ergo::oper_answer(l) == Some(true),
+                |l| crate::ergo::oper_answer(l) == Some(false),
             )
             .await
     };
@@ -346,11 +340,6 @@ pub(crate) async fn log_in(
     }
     let Session { client, .. } = session;
     Ok((client, incoming, existing, turn))
-}
-
-/// Whether `line` is Ergo saying this client is its operator already ([`ALREADY_OPERATOR`]).
-fn already_operator(line: &Line) -> bool {
-    line.command == ALREADY_OPERATOR && line.params.get(1).is_some_and(|what| what == "OPER")
 }
 
 /// An IRC connection to Ergo as the founder and operator ([`log_in`]).

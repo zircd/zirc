@@ -525,10 +525,10 @@ impl Operator {
             client.send(Line::new("OPER", ["admin", self.password.as_str()]))?;
             loop {
                 let line = incoming.recv().await.ok_or(OperatorError::Closed)?;
-                match line.command.as_str() {
-                    "381" => return Ok(()),
-                    "464" | "491" => return Err(OperatorError::Refused),
-                    _ => {}
+                match oper_answer(&line) {
+                    Some(true) => return Ok(()),
+                    Some(false) => return Err(OperatorError::Refused),
+                    None => {}
                 }
             }
         };
@@ -539,6 +539,24 @@ impl Operator {
                 Err(failure)
             }
         }
+    }
+}
+
+/// Ergo's answer to `OPER` from a client that's its operator already (`ERR_UNKNOWNERROR`,
+/// "You're already opered-up!", irc/handlers.go's operHandler in the release `MODULE.bazel`
+/// pins). Every connection logged in to one account is one client to Ergo, so the founder's
+/// ([`crate::teams::log_in`]) is the operator when another of its connections still is.
+const ALREADY_OPERATOR: &str = "400";
+
+/// What `line` answers an `OPER` with, for the operator's login and the founder's alike:
+/// `Some(true)` when the connection is the operator (`RPL_YOUREOPER`, or one already),
+/// `Some(false)` when Ergo refused it, `None` for any other line.
+pub(crate) fn oper_answer(line: &Line) -> Option<bool> {
+    match line.command.as_str() {
+        "381" => Some(true),
+        ALREADY_OPERATOR if line.params.get(1).is_some_and(|what| what == "OPER") => Some(true),
+        "464" | "491" => Some(false),
+        _ => None,
     }
 }
 

@@ -79,15 +79,8 @@ async fn in_api_again(ergo: &zirc_test_ergo::Ergo, nicks: &[&str]) {
     .expect("everyone in #api again");
 }
 
-#[tokio::test]
-async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again() {
-    // History on disk, as every tenant's server keeps it: #leases's survives the restart.
-    let Some(mut ergo) = Ergo::start_with(zirc_test_ergo::HISTORY) else {
-        return;
-    };
-    let alpha = Peer::join(Machine::start(&ergo, "alpha").await, Some("cc-a")).await;
-    let beta = Peer::join(Machine::start(&ergo, "beta").await, Some("cc-b")).await;
-    let _alpha_watch = alpha.watch().await;
+/// alpha's cc-a asks for the emulator, for an hour.
+async fn takes_the_emulator(alpha: &Peer) {
     alpha
         .machine
         .request(Request::Lease {
@@ -98,6 +91,64 @@ async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again()
             wait: false,
         })
         .await;
+}
+
+// A lease #leases's history doesn't have, such as one asked for before leases were said
+// there, is known to its machine alone, from what it saved: it says it again once it has
+// read #leases back, or nobody who joins later, the office's server among them, learns of
+// it. Here the server keeps its history in memory, so restarted it has none.
+#[tokio::test]
+async fn a_lease_the_history_lacks_is_said_again_by_its_machine_as_it_joins() {
+    let Some(mut ergo) = Ergo::start() else {
+        return;
+    };
+    let alpha = Peer::join(Machine::start(&ergo, "alpha").await, Some("cc-a")).await;
+    let _alpha_watch = alpha.watch().await;
+    takes_the_emulator(&alpha).await;
+    sees_lease(&alpha, "alpha's own, before").await;
+
+    ergo.restart();
+
+    let delta = Peer::join(Machine::start(&ergo, "delta").await, Some("cc-d")).await;
+    sees_lease(&delta, "delta, new, with no history to read it from").await;
+}
+
+// The same with zircd itself restarted meanwhile: what it holds, it saved.
+#[tokio::test]
+async fn a_restarted_machine_says_again_the_lease_it_saved_that_the_history_lacks() {
+    let Some(mut ergo) = Ergo::start() else {
+        return;
+    };
+    let alpha = Peer::join(Machine::start(&ergo, "alpha").await, Some("cc-a")).await;
+    let watch = alpha.watch().await;
+    takes_the_emulator(&alpha).await;
+    sees_lease(&alpha, "alpha's own, before").await;
+    drop(watch);
+
+    let Peer { machine, clone, .. } = alpha;
+    let machine = machine.restart_after(async { ergo.restart() }).await;
+    let alpha = Peer {
+        machine,
+        clone,
+        session: Some("cc-a"),
+    };
+    let _alpha_watch = alpha.watch().await;
+
+    let delta = Peer::join(Machine::start(&ergo, "delta").await, Some("cc-d")).await;
+    sees_lease(&delta, "delta, new, after alpha's zircd restarted").await;
+    sees_lease(&alpha, "alpha's own, after").await;
+}
+
+#[tokio::test]
+async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again() {
+    // History on disk, as every tenant's server keeps it: #leases's survives the restart.
+    let Some(mut ergo) = Ergo::start_with(zirc_test_ergo::HISTORY) else {
+        return;
+    };
+    let alpha = Peer::join(Machine::start(&ergo, "alpha").await, Some("cc-a")).await;
+    let beta = Peer::join(Machine::start(&ergo, "beta").await, Some("cc-b")).await;
+    let _alpha_watch = alpha.watch().await;
+    takes_the_emulator(&alpha).await;
     alpha.edits("src/login.rs", "fn login() {}\n");
     sees_auto_intent(&beta, "beta, before").await;
     sees_lease(&beta, "beta, before").await;

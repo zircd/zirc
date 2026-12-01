@@ -915,6 +915,46 @@ mod tests {
         );
     }
 
+    /// What a machine said in #leases is read back from the history a real Ergo keeps, with
+    /// whose account said it: what a server's coworkers know its desks from after the
+    /// sidecar restarts, the machines saying nothing again.
+    #[tokio::test]
+    async fn a_machines_lease_is_read_back_from_a_real_ergos_history() {
+        let Some(ergo) = zirc_test_ergo::Ergo::start_with(crate::environment::HISTORY) else {
+            return;
+        };
+        let channel = zirc_proto::LEASES_CHANNEL;
+        let (machine, mut hears) = zirc_test_irc::integration(&ergo, "m3-mac").await;
+        zirc_test_irc::joins(&machine, &mut hears, channel).await;
+        let event = zirc_proto::Event::Custom {
+            kind: zirc_proto::LEASE_KIND.into(),
+            data: serde_json::json!({}),
+            text: "cc-1 wants lease role:fixer".into(),
+        };
+        let lease = zirc_proto::Message::new("cc-1", event);
+        machine
+            .privmsg(channel, &zirc_proto::encode(&lease).unwrap())
+            .unwrap();
+
+        let history = ergo.history();
+        let read = zirc_test_irc::eventually("lease read back", || async {
+            said_since(&history, channel, 0)
+                .ok()
+                .filter(|read| !read.is_empty())
+        })
+        .await;
+
+        let [(said, message)] = read.as_slice() else {
+            panic!("{} read back", read.len());
+        };
+        assert_eq!(said.account().as_deref(), Some("m3-mac"));
+        assert_eq!(said.nick, "m3-mac");
+        assert_eq!(message, &lease);
+        // Nothing from before the time asked for.
+        let later = crate::now_ms() + 60_000;
+        assert!(said_since(&history, channel, later).unwrap().is_empty());
+    }
+
     /// What the exporter gives Google says nothing about any conversation: no label names a
     /// channel, and no channel's name appears anywhere in it.
     #[tokio::test]

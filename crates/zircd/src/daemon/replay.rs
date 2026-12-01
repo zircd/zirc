@@ -411,6 +411,7 @@ impl Daemon {
             .send(after_line(channel, &format!("timestamp={after}")))
             .is_ok()
         {
+            self.leases.read_back.clear();
             self.replay.asked.push(Asked {
                 channel: channel.to_owned(),
                 batch: None,
@@ -552,8 +553,13 @@ impl Daemon {
             .map(|client| client.nick().to_owned())
             .unwrap_or_default();
         if take == Take::Leases {
-            self.leases_read_back(&channel, &lines);
-            self.ask_page_after(channel, take, direct, full.then_some(last).flatten());
+            self.leases_read_back(&channel, &lines, &me);
+            let more = full.then_some(last).flatten();
+            // The last page: what this machine holds that none of them had is said again.
+            if more.is_none() {
+                self.say_unread();
+            }
+            self.ask_page_after(channel, take, direct, more);
             return;
         }
         let mut told = 0;
@@ -631,7 +637,7 @@ impl Daemon {
 
     /// Takes in the lease events among `lines`, a page of #leases's history, as each
     /// machine said them ([`Daemon::ask_leases`]).
-    fn leases_read_back(&mut self, channel: &str, lines: &[Line]) {
+    fn leases_read_back(&mut self, channel: &str, lines: &[Line], me: &str) {
         let mut read = 0;
         for line in lines.iter().filter(|line| line.command == "PRIVMSG") {
             let from = line
@@ -641,6 +647,9 @@ impl Daemon {
                 .unwrap_or_default();
             if let Some((delivery, true)) = heard(channel, line) {
                 read += 1;
+                if let Some(id) = own_request(&delivery.message.event, from, me) {
+                    self.leases.read_back.insert(id);
+                }
                 self.lease_heard(channel, from, &delivery.message.event);
             }
         }
@@ -664,6 +673,20 @@ impl Daemon {
                 direct,
             });
         }
+    }
+}
+
+/// The id of the lease request `event` is, when `from`, who said it, is `me`, this machine.
+fn own_request(event: &zirc_proto::Event, from: &str, me: &str) -> Option<String> {
+    let zirc_proto::Event::Custom { kind, data, .. } = event else {
+        return None;
+    };
+    if from != me || kind != zirc_core::leases::LEASE_KIND {
+        return None;
+    }
+    match serde_json::from_value(data.clone()).ok()? {
+        zirc_core::leases::LeaseEvent::Want(want) => Some(want.id),
+        _ => None,
     }
 }
 
