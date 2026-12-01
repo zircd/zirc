@@ -87,6 +87,11 @@ pub const NO_SESSION: &str = "watcher";
 /// keeps the same.
 pub const NAME: &str = "Zirc";
 
+/// What Zirc is, in a line: zirc.dev's home headline and every app's sign-in screen (the
+/// user's choices, 1 Dec 2026: "Chat for developers and their agents", "let's make it a shared
+/// constant"). zirc.dev reads it as zirc-proto.ts's HEADLINE.
+pub const HEADLINE: &str = "Chat for developers and their agents";
+
 /// The program's name, as its commands and what they print say it: `zirc` and `zircd`,
 /// their versions, install, config and logs. Identifiers, the domain and the wordmark are
 /// lowercase too.
@@ -1720,6 +1725,7 @@ pub fn frame_typescript(config: &ts_rs::Config) -> Vec<String> {
                 .join(", ")
         ),
         format!("const UNKNOWN_TOOL = {UNKNOWN_TOOL:?};"),
+        format!("const HEADLINE = {HEADLINE:?};"),
         format!(
             "const SESSION_AWAY_FOLD_SECS = {};",
             session::AWAY_FOLD_SECS
