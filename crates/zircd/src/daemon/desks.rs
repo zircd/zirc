@@ -85,20 +85,13 @@ impl Daemon {
             );
         }
         let Some((definition, seat)) = standing.role(role) else {
-            let names: Vec<&str> = standing
+            let names: Vec<String> = standing
                 .listing
                 .roles
                 .iter()
-                .map(|role| role.name.as_str())
+                .map(|role| role.name.clone())
                 .collect();
-            bail!(
-                "there's no coworker {role}: {}",
-                if names.is_empty() {
-                    "your office adds coworkers on zirc.dev".to_owned()
-                } else {
-                    format!("its coworkers are {}", names.join(", "))
-                }
-            );
+            bail!("{}", zirc_proto::coworkers::no_agent(role, &names));
         };
         // A coworker nobody has sat at yet has no repository: this session's checkout sets it,
         // once it's known the desk is free.
@@ -558,7 +551,7 @@ mod tests {
         }
         assert_eq!(
             desk_named(&standing, "noor").unwrap_err().to_string(),
-            "there's no coworker noor: they're John · Fixer, Grace · On-call"
+            "there's no agent noor: they're John · Fixer, Grace · On-call"
         );
         // A server older than staff names roles by nick alone.
         let old = zirc_proto::roles::Standing::default();

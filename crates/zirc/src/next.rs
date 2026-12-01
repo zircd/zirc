@@ -153,7 +153,8 @@ mod tests {
         let said = zirc_proto::onboarding::words(seat.next_line, None);
         assert_eq!(out, format!("\nNext: {said}\n"));
         assert!(
-            said.contains("your coworker") && !said.contains(zirc_proto::onboarding::SENTENCE),
+            said.contains(zirc_proto::onboarding::SOME_COWORKER)
+                && !said.contains(zirc_proto::onboarding::SENTENCE),
             "{said}"
         );
         assert!(

@@ -911,17 +911,18 @@ impl Staff {
 
 /// Why there's no coworker `said`: what [`Staff::meant`] refuses, naming who there is.
 fn no_coworker(said: &str, coworkers: &[Coworker]) -> String {
-    if coworkers.is_empty() {
+    let titles: Vec<String> = coworkers.iter().map(Coworker::title).collect();
+    no_agent(said, &titles)
+}
+
+/// Why there's no agent `said`, naming who there is by `names` (`John · Fixer`): what the
+/// CLI, zircd and zirc.dev say alike.
+#[must_use]
+pub fn no_agent(said: &str, names: &[String]) -> String {
+    if names.is_empty() {
         return format!("there's no agent {said}: your office adds agents on zirc.dev");
     }
-    format!(
-        "there's no agent {said}: they're {}",
-        coworkers
-            .iter()
-            .map(Coworker::title)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    format!("there's no agent {said}: they're {}", names.join(", "))
 }
 
 /// Whether `said` names job `job`, by its name or as people call a ready-made one (`On-call`).
