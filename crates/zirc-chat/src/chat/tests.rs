@@ -20,6 +20,7 @@ mod perf;
 mod plain_words;
 mod room_directory;
 mod room_tabs;
+mod row_lines;
 mod runs;
 mod scene;
 mod sidebar;

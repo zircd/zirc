@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use zirc_proto::Event;
 
 use super::conversation::{Entry, EntryKind, agent, is_channel};
@@ -57,19 +57,57 @@ impl Chat {
                 format!("{who}: {what}")
             }
         };
+        // What someone did, as the conversation says it after their name: `is taking …`.
+        let acted = |what: String| {
+            if theirs {
+                what
+            } else {
+                format!("{who} {what}")
+            }
+        };
         let text = match &entry.kind {
             EntryKind::Message(text) | EntryKind::Notice(text) => named(line(text)),
             EntryKind::Action(text) => format!("{who} {}", line(text)),
             EntryKind::Zirc(message) => match &message.event {
                 Event::File(_) => named(files(&entries[..=at])),
-                Event::Text { body } => named(line(body)),
+                // As the conversation draws it ([`super::view::event_parts`]): a status line
+                // by what it does, `is taking Rotate the certificates`, never its wire words,
+                // `taking: …`; any other post by its words.
+                Event::Text { body } => {
+                    let parts = self.with_names(|names| {
+                        super::view::event_parts(
+                            &entry.from,
+                            entry.owner.as_deref(),
+                            message,
+                            entry.time,
+                            names,
+                        )
+                    });
+                    if parts.verb.is_empty() {
+                        named(line(body))
+                    } else {
+                        acted(format!("{} {}", parts.verb, line(&parts.details)))
+                    }
+                }
                 // A vacant role's answer by its card's heading, whatever its plain words.
                 event if let Some(vacant) = zirc_proto::desk::Vacant::of(event) => {
                     named(vacant.title())
                 }
-                // A request by its words, its person named as they show, as its card does.
+                // A request that waits on the person as its line in the conversation says it
+                // ([`Chat::line_question`]) and Activity names it: `asked you: Revoke …?`;
+                // once it doesn't, by its words, its person named as they show, as its card does.
                 event if let Some(request) = zirc_proto::request::Request::of(event) => {
-                    named(line(&self.request_named(request).text()))
+                    let utc = FixedOffset::east_opt(0).unwrap_or_else(|| unreachable!());
+                    let question = self.line_question(&request, entry.time, utc);
+                    if question.asked.is_some() {
+                        acted(format!(
+                            "{}: {}",
+                            super::activity::asked(),
+                            line(&question.question)
+                        ))
+                    } else {
+                        named(line(&self.request_named(request).text()))
+                    }
                 }
                 event => named(super::describe::describe(event).headline),
             },

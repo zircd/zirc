@@ -1822,12 +1822,17 @@ impl super::Chat {
         conversation: &'a Conversation,
         day: impl Fn(DateTime<Utc>) -> NaiveDate,
     ) -> Vec<Item<'a>> {
-        let names = Names {
+        self.with_names(|names| items(conversation, day, names, &|nick| self.is_role(nick)))
+    }
+
+    /// `f` given how this chat names who said what ([`Names`]): what a conversation's lines
+    /// and a list's preview of them both read, so a row says what its conversation does.
+    pub(crate) fn with_names<R>(&self, f: impl FnOnce(Names<'_>) -> R) -> R {
+        f(Names {
             owner: &|owner| self.owner_name(owner),
             session: &|session| self.session_label(session),
             tool: &|nick, session| self.presence.tool_of(nick, session),
-        };
-        items(conversation, day, names, &|nick| self.is_role(nick))
+        })
     }
 }
 
