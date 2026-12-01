@@ -783,6 +783,35 @@ pub struct CoworkerPage {
     pub work_empty: Option<String>,
 }
 
+/// What a screen reader says of a hot desk's row: its name and what it is, whose it is unless
+/// its name says so (`named_whose`), then line two, each part once.
+fn hot_desk_label(
+    badge: &zirc_proto::hot_desks::Badge,
+    named_whose: bool,
+    row: &super::OfficeRow,
+) -> String {
+    desk_label(
+        &format!("{}, {}", badge.name, zirc_proto::hot_desks::LABEL),
+        (!named_whose).then_some(badge.whose.as_str()),
+        row,
+    )
+}
+
+/// What a screen reader says of a coworker's or a hot desk's row: `head`, then `whose` unless
+/// line two says it already, then line two whole (its time and words), each part once.
+fn desk_label(head: &str, whose: Option<&str>, row: &super::OfficeRow) -> String {
+    let mut parts: Vec<&str> = vec![head];
+    for part in [whose.filter(|w| *w != row.words), Some(row.line.as_str())]
+        .into_iter()
+        .flatten()
+    {
+        if !part.is_empty() && !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    parts.join(", ")
+}
+
 /// The sheet an empty desk opens ([`Chat::empty_desk`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1207,12 +1236,6 @@ impl Chat {
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        let label = [Some(name.clone()), job.clone(), Some(state.clone())]
-            .into_iter()
-            .flatten()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ");
         let row = if unheard {
             super::OfficeRow::unheard()
         } else {
@@ -1248,6 +1271,17 @@ impl Chat {
             bold: self.is_unread(nick),
             ..row
         };
+        // What a screen reader says: its name, its job, then line two whole, which an app
+        // reads no more of (the iPhone's review, 1 Dec 2026: line two was read twice).
+        let label = desk_label(
+            &[Some(name.clone()), job.clone()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", "),
+            None,
+            &row,
+        );
         CoworkerCard {
             row,
             // Every heard coworker has its menu, an empty desk's too: Message, Edit, Remove.
@@ -1363,6 +1397,7 @@ impl Chat {
                         ..row
                     };
                     Some(HotDesk {
+                        label: hot_desk_label(&badge, desk.named_whose, &row),
                         row,
                         question,
                         said: desk.said.clone(),
@@ -1375,7 +1410,6 @@ impl Chat {
                         name: badge.name,
                         whose: badge.whose,
                         doing: badge.doing,
-                        label: badge.label,
                         online: badge.online,
                     })
                 })

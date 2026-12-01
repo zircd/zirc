@@ -774,9 +774,11 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     // title again.
     assert_eq!(desk.said, None);
     assert_eq!(desk.doing, None);
+    // A screen reader hears line two whole, its time too, and whose it is once (the iPhone's
+    // review, 1 Dec 2026).
     assert_eq!(
         desk.label,
-        "Changing the payment form, a session at a hot desk, Henrik's · Claude Code"
+        "Changing the payment form, a session at a hot desk, now · Henrik's · Claude Code"
     );
     // Whose it is is that line, not the owner's small face on its picture (the user, 28 Nov
     // 2026: "the owner picture in the bottom right corner doesn't look good").

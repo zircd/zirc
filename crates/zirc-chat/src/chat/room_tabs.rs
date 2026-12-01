@@ -45,6 +45,9 @@ pub struct RoomTabs {
     pub fold: super::SectionFold,
 }
 
+/// What a room's row is, in its label after its name: `web, room, …`.
+pub const ROOM: &str = "room";
+
 /// A room among the Office's tabs, or under [`RoomTabs::all`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +70,10 @@ pub struct RoomTab {
     /// user's choice, 30 Nov 2026, one row shape for the sidebar): `4m · Raj: master is red`
     /// ([`super::line_two`]).
     pub line: String,
+    /// What a screen reader says of the row: its name without the `#`, which one says
+    /// "number", that it's a room, then line two, `web, room, 4m · Raj: master is red` (the
+    /// iPhone's review, 1 Dec 2026).
+    pub label: String,
 }
 
 impl Chat {
@@ -89,12 +96,19 @@ impl Chat {
                 .as_ref()
                 .map(|latest| super::ago_short(latest.at, now));
             let words = latest.map(|latest| latest.text).unwrap_or_default();
+            let line = super::line_two(when.as_deref(), &words);
+            let label = [row.name.trim_start_matches('#'), ROOM, &line]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
             RoomTab {
+                label,
                 name: row.name.clone(),
                 title: format!("# {}", row.name.trim_start_matches('#')),
                 unread: row.unread,
                 shown: fold(&row.name) == shown,
-                line: super::line_two(when.as_deref(), &words),
+                line,
                 when,
                 words,
             }

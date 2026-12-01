@@ -149,3 +149,21 @@ fn a_taking_lines_brief_reads_on_from_its_verb_without_a_colon() {
         "{brief}"
     );
 }
+
+#[test]
+fn a_rooms_row_is_read_as_its_name_a_room_and_its_line_never_number() {
+    let mut scene = in_agents();
+    scene.hears(&[":henrik!u@h PRIVMSG #agents :morning, all"]);
+    let tabs = scene.room_tabs();
+    let tab = tabs
+        .tabs
+        .iter()
+        .chain(&tabs.rest)
+        .find(|tab| tab.name == "#agents")
+        .expect("the room's row");
+    assert_eq!(
+        tab.label,
+        format!("agents, {}, {}", super::super::room_tabs::ROOM, tab.line)
+    );
+    assert!(!tab.label.contains('#'), "{}", tab.label);
+}

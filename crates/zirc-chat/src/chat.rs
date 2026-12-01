@@ -134,7 +134,7 @@ pub use wide::{
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod room_tabs;
-pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, RoomTab, RoomTabs};
+pub use room_tabs::{ALL_ROOMS, FIRST_ROOMS, ROOM, RoomTab, RoomTabs};
 mod woke;
 mod you_page;
 pub use you_page::{CopyLine, SeatRow, YouPage, YourMachine};
