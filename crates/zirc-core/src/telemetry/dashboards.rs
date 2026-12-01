@@ -187,13 +187,15 @@ fn commands_by(who: Caller) -> Insight {
         ),
     };
     let who = who.name();
+    // The inner count has a name of its own: named as the sum is, PostHog reads the WHERE
+    // as filtering on the sum and refuses the query (found applying it, 1 Dec 2026).
     let sql = format!(
-        "SELECT command, sum(runs) AS runs, uniq(install) AS installs \
+        "SELECT command, sum(times) AS runs, uniq(install) AS installs \
          FROM (SELECT distinct_id AS install, \
              arrayJoin(JSONExtractKeysAndValuesRaw(toString(properties.commands))) AS counted, \
-             counted.1 AS command, JSONExtractInt(counted.2, '{who}') AS runs \
+             counted.1 AS command, JSONExtractInt(counted.2, '{who}') AS times \
            FROM events WHERE event = 'commands_daily' AND {{filters}}) \
-         WHERE runs > 0 GROUP BY command ORDER BY runs DESC"
+         WHERE times > 0 GROUP BY command ORDER BY runs DESC"
     );
     table(name, description, &["commands_daily"], &sql)
 }
