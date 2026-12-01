@@ -173,3 +173,24 @@ fn a_rooms_row_is_read_as_its_name_a_room_and_its_line_never_number() {
     assert!(!tab.label.contains('·'), "{}", tab.label);
     assert!(!tab.label.contains('#'), "{}", tab.label);
 }
+
+#[test]
+fn a_sessions_own_conversation_doesnt_say_its_id_after_its_lines() {
+    let mut scene = in_agents();
+    said(&mut scene, "#agents", "taking: Rotate the certificates");
+    // The same said to the person alone: its own conversation's.
+    said(&mut scene, "me", "taking: Rotate the certificates");
+    let session = |name: &str| {
+        scene
+            .lines(name, chrono::FixedOffset::east_opt(0).unwrap(), false)
+            .last()
+            .and_then(|line| line.system.as_ref())
+            .map(|system| system.session.is_some())
+    };
+    // In a room it's said whose line it is; in its own conversation the title says so.
+    assert_eq!(session("#agents"), Some(true));
+    assert_eq!(
+        session(&super::super::agent_channel("henrik-mbp", "cc-1")),
+        Some(false)
+    );
+}

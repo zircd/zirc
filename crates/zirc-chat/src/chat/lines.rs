@@ -1359,7 +1359,14 @@ impl<'a> Layout<'a> {
         if seat {
             line.style = WordStyle::Muted;
         }
-        let mut system = self.system(&parts, parts.session.clone(), line.id.as_deref());
+        // Its session goes unsaid in that session's own conversation, whose title names it
+        // already (the design review, 1 Dec 2026: `Rotating the TLS certificates  cc-t1s0rt`).
+        let own = agent(&self.conversation.name).map(|(_, session)| fold(session));
+        let session = parts
+            .session
+            .clone()
+            .filter(|session| own.as_deref() != Some(fold(session).as_str()));
+        let mut system = self.system(&parts, session, line.id.as_deref());
         // A post's words read as a message's: drawn, and cut when long, as one is, after whom
         // it's to.
         if parts.icon == Icon::Post && !parts.details.is_empty() {
