@@ -421,7 +421,7 @@ impl Trigger {
         let mut words = template
             .replace(
                 "{state}",
-                crate::ci::state_shown(self.state.as_deref().unwrap_or_default()),
+                &crate::ci::state_in_sentence(self.state.as_deref().unwrap_or_default()),
             )
             .replace("{level}", self.level.map_or("", Level::word))
             .replace("{said}", self.said.as_deref().unwrap_or_default())
@@ -562,6 +562,17 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_default_branch_reads_as_one_phrase_wherever_it_wakes_a_role() {
+        // A trigger's words and a fixer's own (crate::coworkers::DEFAULT_BRANCH_BREAKING) are
+        // one phrase, as both show on a job's page (the design review, 1 Dec 2026).
+        let broken = trigger(
+            serde_json::json!({"state": crate::ci::DEFAULT_BRANCH_STATE, "level": "broken"}),
+        );
+        assert_eq!(broken.words(), crate::coworkers::DEFAULT_BRANCH_BREAKING);
+    }
+
     use super::*;
 
     fn trigger(toml_like: serde_json::Value) -> Trigger {
@@ -597,7 +608,7 @@ mod tests {
         let words = |json| trigger(json).words();
         assert_eq!(
             words(serde_json::json!({"state": "master", "level": "broken"})),
-            "default branch is broken"
+            "the default branch is broken"
         );
         assert_eq!(
             words(serde_json::json!({"every": "1d", "at": "09:00"})),

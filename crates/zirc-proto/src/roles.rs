@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(role.check(), Ok(()));
         assert_eq!(
             role.wakes_on(),
-            ["default branch is broken", "a direct message"]
+            ["the default branch is broken", "a direct message"]
         );
         let listing = Listing {
             roles: vec![role.clone(), role],
@@ -671,7 +671,7 @@ mod tests {
                 "last": {"machine": "mattias-mbp", "since": 1, "session": "cc-1",
                          "title": "Fix master"},
                 "waiting": 2,
-                "wakes_on": ["default branch is broken", "a direct message"],
+                "wakes_on": ["the default branch is broken", "a direct message"],
                 "woke_today": 3,
                 "picture": "fixer",
                 "hue": 210,
@@ -742,7 +742,7 @@ mod tests {
         );
         assert_eq!(
             fixer.wakes_on(),
-            ["default branch is broken", WAKES_ON_MESSAGE]
+            ["the default branch is broken", WAKES_ON_MESSAGE]
         );
         assert_eq!(
             standing.listing.addresses[0]
@@ -754,7 +754,7 @@ mod tests {
         // What it wakes on is the server's words, which name what this reader can't.
         assert_eq!(
             seat.unwrap().wakes_on,
-            ["default branch is broken", "a direct message"]
+            ["the default branch is broken", "a direct message"]
         );
         assert_eq!(
             seat.unwrap().holder.as_ref().unwrap().session.session,

@@ -865,7 +865,7 @@ fn same_name(a: &str, b: &str) -> bool {
 
 /// What wakes a fixer that no report is: its repository's default branch breaking, never
 /// `master`, which is one repository's name for it (the design review, 1 Dec 2026).
-pub const DEFAULT_BRANCH_BREAKING: &str = "the default branch breaking";
+pub const DEFAULT_BRANCH_BREAKING: &str = "the default branch is broken";
 
 /// The TypeScript the web app reads coworkers and jobs as.
 #[must_use]
@@ -1059,7 +1059,7 @@ mod tests {
         );
         assert_eq!(
             JobKind::Fixer.wakes(),
-            "the default branch breaking, a flaky test, a new warning"
+            "the default branch is broken, a flaky test, a new warning"
         );
         assert_eq!(JobKind::Triage.tools(), [Tool::Github, Tool::Linear]);
         assert_eq!(

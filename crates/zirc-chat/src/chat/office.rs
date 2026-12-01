@@ -741,7 +741,7 @@ pub struct CoworkerPage {
     /// Its job in one line: `Fixer · owns a broken default branch and failures nobody else owns.`, or
     /// [`NO_JOB`].
     pub job_line: String,
-    /// What wakes it in one line, as its server says each: `the default branch breaking · a flaky test`.
+    /// What wakes it in one line, as its server says each: `the default branch is broken · a flaky test`.
     /// `None` before its server says.
     pub wakes_on_line: Option<String>,
     /// What heads its desk: [`DESK`].

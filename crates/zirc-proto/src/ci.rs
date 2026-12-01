@@ -194,14 +194,26 @@ pub const DEFAULT_BRANCH_STATE: &str = "master";
 pub const DEFAULT_BRANCH_SHOWN: &str = "default branch";
 
 /// A state's name as people read it, `name` as its key says it: the default branch's as
-/// [`DEFAULT_BRANCH_SHOWN`], any other as it is. Every chip, line and row naming a state
-/// reads this.
+/// [`DEFAULT_BRANCH_SHOWN`], any other as it is. What a chip or a label says; in a sentence,
+/// [`state_in_sentence`]. web/src/lib/trigger-words.ts mirrors this rule, as zirc.dev can't run
+/// zirc-proto: change both.
 #[must_use]
 pub fn state_shown(name: &str) -> &str {
     if name == DEFAULT_BRANCH_STATE {
         DEFAULT_BRANCH_SHOWN
     } else {
         name
+    }
+}
+
+/// A state's name as a sentence says it: `the default branch`, any other as it is
+/// (the design review, 1 Dec 2026). web/src/lib/trigger-words.ts mirrors this too.
+#[must_use]
+pub fn state_in_sentence(name: &str) -> String {
+    if name == DEFAULT_BRANCH_STATE {
+        format!("the {DEFAULT_BRANCH_SHOWN}")
+    } else {
+        name.to_owned()
     }
 }
 

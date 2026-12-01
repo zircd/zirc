@@ -582,7 +582,11 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         .collect();
     assert_eq!(about[0].0, "Job");
     assert!(about[0].1.starts_with("Owns a broken default branch"));
-    assert!(about[0].1.contains(" Wakes on the default branch breaking"));
+    assert!(
+        about[0]
+            .1
+            .contains(" Wakes on the default branch is broken")
+    );
     assert_eq!(
         about[1],
         ("Desk", "Claude Code on henrik's mbp · since 08:02")

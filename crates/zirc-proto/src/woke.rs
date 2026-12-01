@@ -456,10 +456,8 @@ impl Woke {
             What::State => {
                 // The default branch's key as people read it (crate::ci::state_shown), in a
                 // sentence: `the default branch is broken`, as when no branch is known.
-                let name = match branch.map(crate::ci::state_shown) {
-                    None | Some(crate::ci::DEFAULT_BRANCH_SHOWN) => "the default branch",
-                    Some(name) => name,
-                };
+                let name =
+                    crate::ci::state_in_sentence(branch.unwrap_or(crate::ci::DEFAULT_BRANCH_STATE));
                 match self.level {
                     Some(Level::Broken) => format!("{name} is broken"),
                     Some(Level::Ok) => format!("{name} is fine again"),
