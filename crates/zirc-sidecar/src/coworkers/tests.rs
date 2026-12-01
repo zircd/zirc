@@ -170,8 +170,11 @@ fn a_trigger_wakes_the_holder_and_its_words_say_the_role() {
     );
     assert_eq!(outs.len(), 1);
     let (wake, text) = wake_of(&outs[0]);
-    assert_eq!(text, "the default branch is broken");
-    assert_eq!(wake.woke.words(None), "the default branch is broken");
+    assert_eq!(text, zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING);
+    assert_eq!(
+        wake.woke.words(None),
+        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
+    );
     assert_eq!(wake.woke.heading("main-fix"), "main-fix woke as fixer:");
 }
 
@@ -928,7 +931,10 @@ fn a_break_that_names_sessions_wakes_the_fixer_once_each_has_said_its_not_theirs
     // cc-b too: nobody is named, and the fixer is woken.
     let outs = master_stands(&mut brain, None, Some("cc-b"), at + 3);
     assert_eq!(outs.len(), 1);
-    assert_eq!(wake_of(&outs[0]).1, "the default branch is broken");
+    assert_eq!(
+        wake_of(&outs[0]).1,
+        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
+    );
     // Nothing is left to come round later.
     assert!(brain.tick(at + 3 + ANSWER_WITHIN).is_empty());
 }
@@ -943,7 +949,10 @@ fn a_break_nobody_it_names_answers_wakes_the_fixer_after_a_quarter_of_an_hour() 
     assert!(brain.next_due(at + ANSWER_WITHIN - 1) <= at + ANSWER_WITHIN);
     let outs = brain.tick(at + ANSWER_WITHIN);
     assert_eq!(outs.len(), 1);
-    assert_eq!(wake_of(&outs[0]).1, "the default branch is broken");
+    assert_eq!(
+        wake_of(&outs[0]).1,
+        zirc_proto::coworkers::DEFAULT_BRANCH_BREAKING
+    );
     assert!(brain.tick(at + 2 * ANSWER_WITHIN).is_empty());
     // And a sidecar started again meanwhile still knows: it's kept.
     let (mut brain, at) = fixer_seated();

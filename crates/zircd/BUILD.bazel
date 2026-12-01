@@ -13,3 +13,11 @@ zirc_rust_binary(
     # 250 ms (build 11916).
     alone_tests = ["perf"],
 )
+
+# Its tests, which the words guard reads (//crates/zirc-app:zirc-app_words_guard_test): a
+# test that types a phrase the core owns fails there in a minute, not in a landing's tests.
+filegroup(
+    name = "shell_sources",
+    srcs = glob(["tests/**/*.rs"]),
+    visibility = ["//crates/zirc-app:__pkg__"],
+)

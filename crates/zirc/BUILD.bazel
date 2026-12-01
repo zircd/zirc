@@ -32,3 +32,11 @@ exports_files(
     ],
     visibility = ["//web:__pkg__"],
 )
+
+# Its tests, which the words guard reads (//crates/zirc-app:zirc-app_words_guard_test): a
+# test that types a phrase the core owns fails there in a minute, not in a landing's tests.
+filegroup(
+    name = "shell_sources",
+    srcs = glob(["tests/**/*.rs"]),
+    visibility = ["//crates/zirc-app:__pkg__"],
+)

@@ -8,3 +8,12 @@ zirc_rust_binary(
     # What tools post to a role's address, recorded with made-up data (src/inbound/senders.rs).
     compile_data = glob(["src/inbound/testdata/*.json"]),
 )
+
+# Its tests, which the words guard reads (//crates/zirc-app:zirc-app_words_guard_test): a
+# test that types a phrase the core owns fails there in a minute, not in a landing's tests.
+# Its unit tests are files of their own under src (tests.rs).
+filegroup(
+    name = "shell_sources",
+    srcs = glob(["src/**/tests.rs", "tests/**/*.rs"]),
+    visibility = ["//crates/zirc-app:__pkg__"],
+)
