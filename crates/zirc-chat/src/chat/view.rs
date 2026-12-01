@@ -495,8 +495,11 @@ impl Parts {
             .map(str::trim)
             .find(|line| !line.is_empty())
         {
+            // A task reads on from its verb, `is taking Fixing build 431`, as the opened line and
+            // a row's line two say it (the design review, 1 Dec 2026); anything else after a
+            // colon, `pushed main: Fix the build`.
             if !brief.is_empty() {
-                brief.push_str(": ");
+                brief.push_str(if self.icon == Icon::Taking { " " } else { ": " });
             }
             brief.push_str(first);
         }

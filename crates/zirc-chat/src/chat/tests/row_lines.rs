@@ -132,3 +132,20 @@ fn a_request_that_waits_on_you_reads_on_its_row_as_asked_you_and_its_question() 
     );
     assert!(!row.contains("me: Revoke"), "{row}");
 }
+
+#[test]
+fn a_taking_lines_brief_reads_on_from_its_verb_without_a_colon() {
+    let mut scene = in_agents();
+    said(&mut scene, "#agents", "taking: Rotate the certificates");
+    let lines = scene.lines("#agents", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    let brief = lines
+        .last()
+        .and_then(|line| line.system.as_ref())
+        .and_then(|system| system.brief.clone())
+        .expect("a taking line is brief");
+    // As its opened line and a row's line two say it (the design review, 1 Dec 2026).
+    assert!(
+        brief.ends_with("is taking Rotate the certificates"),
+        "{brief}"
+    );
+}

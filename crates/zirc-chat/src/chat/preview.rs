@@ -89,6 +89,12 @@ impl Chat {
                         acted(format!("{} {}", parts.verb, line(&parts.details)))
                     }
                 }
+                // A desk taken or left as the conversation says it ([`Chat::seat_words`]), never
+                // its wire words with a session's id and the coworker's nick (the design review, 1
+                // Dec 2026: `cc-cd8470 sat at oncall's desk in …`).
+                event if let Some(change) = zirc_proto::desk::SeatChange::of(event) => {
+                    self.seat_words(&change, name)
+                }
                 // A vacant role's answer by its card's heading, whatever its plain words.
                 event if let Some(vacant) = zirc_proto::desk::Vacant::of(event) => {
                     named(vacant.title())

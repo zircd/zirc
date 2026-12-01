@@ -189,25 +189,40 @@ impl Chat {
         Some(format!("{stands} · {}", desk::PRIVATE_AFTER))
     }
 
-    /// A seat taken or left as the conversation called `name` says it: of one of our
-    /// sessions, in our own conversation with the role, `your main-fix sat at the desk`, and in
-    /// a room, `your main-fix sat at fixer's desk in monorepo`; of anyone else's, whose the
-    /// session is, `main-fix (Henrik's) sat at fixer's desk in monorepo`.
+    /// A seat taken or left as the conversation called `name` says it, the coworker by the
+    /// name it's shown by and an untitled session by its tool, never an id or a nick (the
+    /// design review, 1 Dec 2026): of one of our sessions, in our own conversation with the
+    /// coworker, `your main-fix sat at the desk`, and in a room, `your Claude Code sat at
+    /// John's desk in monorepo`; of anyone else's, whose the session is, `main-fix (Henrik's)
+    /// sat at John's desk in monorepo`, or untitled, `Henrik's Claude Code sat at John's desk`.
     #[must_use]
     pub fn seat_words(&self, change: &SeatChange, name: &str) -> String {
         let owner = self.whose(&change.holder.machine).map(|(owner, _)| owner);
         let ours = owner
             .as_deref()
             .is_some_and(|owner| owner.eq_ignore_ascii_case(self.me()));
+        let mut said = change.clone();
+        said.role = self.coworker_name(&change.role);
+        let tool = said.holder.session.tool.clone();
+        let untitled = said.holder.session.name.is_none();
         if ours {
+            if untitled {
+                said.holder.session.name = Some(zirc_proto::tool_said(tool.as_deref()));
+            }
             return if self.is_role(name) {
-                change.words_yours()
+                said.words_yours()
             } else {
-                change.words_ours()
+                said.words_ours()
             };
         }
-        let whose = owner.map(|owner| super::possessive(&self.owner_name(&owner)));
-        change.words_with(whose.as_deref())
+        let owner = owner.map(|owner| self.owner_name(&owner));
+        match owner {
+            Some(owner) if untitled => {
+                said.holder.session.name = Some(super::whose_tool(&owner, tool.as_deref()));
+                said.words_with(None)
+            }
+            owner => said.words_with(owner.map(|owner| super::possessive(&owner)).as_deref()),
+        }
     }
 
     /// The roles in the conversation called `name`, by name: the people list's Roles part,
@@ -390,6 +405,33 @@ mod tests {
         let time = entry.time;
         // Put in by hand, as the event is longer than a fed line: taken in as heard.
         chat.learn_seat("fixer", time, event);
+    }
+
+    #[test]
+    fn an_untitled_session_at_a_desk_is_said_by_its_tool_never_its_id() {
+        let mut chat = with_fixer();
+        let untitled = SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: Holder {
+                session: SessionCard {
+                    name: None,
+                    ..holder().session
+                },
+                ..holder()
+            },
+            took: true,
+        };
+        // Henrik's machine, by its host, so whose the session is is known.
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        let said = chat.seat_words(&untitled, "#api");
+        assert!(!said.contains("cc-1"), "{said}");
+        assert!(said.ends_with("sat at fixer's desk in monorepo"), "{said}");
+        assert!(
+            said.contains(&zirc_proto::tool_said(Some(zirc_proto::CLAUDE_CODE))),
+            "{said}"
+        );
     }
 
     #[test]
