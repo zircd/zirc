@@ -326,6 +326,10 @@ pub struct SectionFold {
     /// As beside the heading while it's open: `3 of 4 at a desk`, `2 here`, `5 working`; for
     /// the rooms, how many have something unread, `2 unread`. `None` with nothing to count.
     pub count: Option<String>,
+    /// [`SectionFold::count`] short, for where it doesn't fit beside the heading: `3 of 4`
+    /// for `3 of 4 at a desk`; the same where it has no shorter form (`2 here`). An app shows
+    /// the long one where it fits and this where it doesn't, never one cut mid-word.
+    pub short: Option<String>,
     /// `1 asked you`, while a row in it waits on the person's answer. `None` while none does.
     pub asked: Option<String>,
     /// What its heading opens; `None` for a heading that opens nothing. An app that can't
@@ -375,6 +379,7 @@ impl SectionFold {
             .collect::<Vec<_>>()
             .join(", ");
         Self {
+            short: count.clone(),
             count,
             asked,
             opens,
@@ -1681,8 +1686,9 @@ impl Chat {
         let here = people.iter().filter(|person| person.here).count();
         let people_count = (here > 0).then(|| format!("{here} here"));
         // Who's at a desk only once the server has said: before, its count is unknown.
-        let count = (!coworkers.is_empty() && !self.staff_unheard())
-            .then(|| format!("{seated} of {} at a desk", coworkers.len()));
+        let seated_of = (!coworkers.is_empty() && !self.staff_unheard())
+            .then(|| format!("{seated} of {}", coworkers.len()));
+        let count = seated_of.as_ref().map(|of| format!("{of} at a desk"));
         let hot_desks_count = working(online_desks);
         // A sidebar's few: the first of them, and whoever asked, wherever it stands.
         let (mut hot_desks_shown, mut held) = (Vec::new(), Vec::new());
@@ -1697,7 +1703,7 @@ impl Chat {
             .into_iter()
             .chain(hot_desks_folded.iter().cloned())
             .collect();
-        let folds = OfficeFolds::of(
+        let mut folds = OfficeFolds::of(
             [count.clone(), people_count.clone(), hot_desks_count.clone()],
             coworkers.iter().filter(|c| c.question.is_some()).count(),
             hot_desks
@@ -1706,6 +1712,9 @@ impl Chat {
                 .filter(|d| d.question.is_some())
                 .count(),
         );
+        // Where `3 of 4 at a desk` doesn't fit beside the heading, `3 of 4` (the design review,
+        // 1 Dec 2026: the Mac's narrow sidebar cut it mid-word).
+        folds.coworkers.short = seated_of;
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
         let hot_desks_more = more_count(hot_desks_hidden.len(), None);

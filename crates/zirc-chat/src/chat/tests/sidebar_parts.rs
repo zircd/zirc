@@ -92,6 +92,11 @@ fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
 fn a_folded_parts_count_is_what_its_heading_says_open() {
     let office = peopled().office(utc());
     assert_eq!(office.folds.coworkers.count, office.count);
+    // Its short form leaves the words that say what the count is out.
+    if let Some(count) = &office.count {
+        let short = office.folds.coworkers.short.clone().expect("a short form");
+        assert!(count.starts_with(&short) && count.len() > short.len());
+    }
     // Others here: the person themself is in the foot, not counted.
     assert_eq!(office.folds.people.count.as_deref(), Some("1 here"));
     assert_eq!(office.folds.people.asked, None);
@@ -116,6 +121,8 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
         )
     );
     assert_eq!(folds.people.label, format!("{PEOPLE}, 1 here"));
+    // A count with no shorter form is its own short one.
+    assert_eq!(folds.people.short, folds.people.count);
     assert_eq!(
         folds.people.hint.as_deref(),
         Some(HeadingOpens::People.hint())
