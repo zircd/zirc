@@ -315,9 +315,10 @@ pub struct Office {
     pub folds: OfficeFolds,
 }
 
-/// What a folded part of a sidebar still says beside its heading (the user's choice, 30 Nov
-/// 2026): its count, and that something in it asked the person, which an app draws in the
-/// warning colour.
+/// What a part of a sidebar's heading says and does (the user's choices, 30 Nov and 1 Dec
+/// 2026): its count, that something in it asked the person, which an app draws in the
+/// warning colour, both still said while it's folded; and what its heading opens, which
+/// takes its whole row's tap, with a `›` after its name, in every app.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -327,6 +328,60 @@ pub struct SectionFold {
     pub count: Option<String>,
     /// `1 asked you`, while a row in it waits on the person's answer. `None` while none does.
     pub asked: Option<String>,
+    /// What its heading opens; `None` for a heading that opens nothing. An app that can't
+    /// open it (People, signed out of zirc.dev) draws the heading plain.
+    pub opens: Option<HeadingOpens>,
+    /// What a screen reader says of the heading, its button: `Coworkers, 3 of 4 at a desk`.
+    pub label: String,
+    /// What a screen reader hints it does: `Opens the board`. `None` when it opens nothing.
+    pub hint: Option<String>,
+}
+
+/// What a sidebar part's heading opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum HeadingOpens {
+    /// The badge board: Coworkers' and Hot desks'.
+    Board,
+    /// The office's people: People's, zirc.dev's People page.
+    People,
+    /// Every room: Rooms'.
+    Rooms,
+}
+
+impl HeadingOpens {
+    /// What a screen reader hints a heading that opens it does: `Opens the board`.
+    #[must_use]
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Board => "Opens the board",
+            Self::People => "Opens the people",
+            Self::Rooms => "Opens the rooms",
+        }
+    }
+}
+
+impl SectionFold {
+    /// The heading `heading`, saying `count` and `asked`, that opens `opens`.
+    #[must_use]
+    pub fn of(
+        heading: &str,
+        opens: Option<HeadingOpens>,
+        count: Option<String>,
+        asked: Option<String>,
+    ) -> Self {
+        let label = [Some(heading), count.as_deref(), asked.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(", ");
+        Self {
+            count,
+            asked,
+            opens,
+            label,
+            hint: opens.map(|opens| opens.hint().to_owned()),
+        }
+    }
 }
 
 /// The Office's parts' summaries while folded; the rooms' is [`super::RoomTabs::fold`].
@@ -340,6 +395,29 @@ pub struct OfficeFolds {
     pub people: SectionFold,
     /// The hot desks'.
     pub hot_desks: SectionFold,
+}
+
+impl OfficeFolds {
+    /// Each part's heading, saying `counts` (the coworkers', the people's, the hot desks'),
+    /// with how many coworkers and hot desks asked the person.
+    fn of(counts: [Option<String>; 3], coworkers_asked: usize, desks_asked: usize) -> Self {
+        let [coworkers, people, hot_desks] = counts;
+        Self {
+            coworkers: SectionFold::of(
+                COWORKERS,
+                Some(HeadingOpens::Board),
+                coworkers,
+                asked_you_count(coworkers_asked),
+            ),
+            people: SectionFold::of(PEOPLE, Some(HeadingOpens::People), people, None),
+            hot_desks: SectionFold::of(
+                HOT_DESKS,
+                Some(HeadingOpens::Board),
+                hot_desks,
+                asked_you_count(desks_asked),
+            ),
+        }
+    }
 }
 
 /// `n asked you`, a folded part's words while rows in it wait on the person; none for none.
@@ -1619,26 +1697,15 @@ impl Chat {
             .into_iter()
             .chain(hot_desks_folded.iter().cloned())
             .collect();
-        let folds = OfficeFolds {
-            coworkers: SectionFold {
-                count: count.clone(),
-                asked: asked_you_count(coworkers.iter().filter(|c| c.question.is_some()).count()),
-            },
-            people: SectionFold {
-                count: people_count.clone(),
-                asked: None,
-            },
-            hot_desks: SectionFold {
-                count: hot_desks_count.clone(),
-                asked: asked_you_count(
-                    hot_desks
-                        .iter()
-                        .chain(&hot_desks_folded)
-                        .filter(|d| d.question.is_some())
-                        .count(),
-                ),
-            },
-        };
+        let folds = OfficeFolds::of(
+            [count.clone(), people_count.clone(), hot_desks_count.clone()],
+            coworkers.iter().filter(|c| c.question.is_some()).count(),
+            hot_desks
+                .iter()
+                .chain(&hot_desks_folded)
+                .filter(|d| d.question.is_some())
+                .count(),
+        );
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
         let hot_desks_more = more_count(hot_desks_hidden.len(), None);

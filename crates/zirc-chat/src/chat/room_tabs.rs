@@ -146,10 +146,12 @@ impl Chat {
             more: super::office::more_count(hidden.len(), Some(MORE_ROOMS)),
             none: (tabs.is_empty() && rest.is_empty()).then(|| super::words::NONE_YET.to_owned()),
             hidden,
-            fold: super::SectionFold {
-                count: (unread > 0).then(|| format!("{unread} unread")),
-                asked: None,
-            },
+            fold: super::SectionFold::of(
+                SidebarSection::Channels.label(),
+                Some(super::HeadingOpens::Rooms),
+                (unread > 0).then(|| format!("{unread} unread")),
+                None,
+            ),
             tabs,
             all: ALL_ROOMS.to_owned(),
             rest,

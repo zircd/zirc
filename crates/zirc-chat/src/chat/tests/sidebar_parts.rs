@@ -97,6 +97,39 @@ fn a_folded_parts_count_is_what_its_heading_says_open() {
     assert_eq!(office.folds.people.asked, None);
 }
 
+/// Each part's heading says what it opens, its whole row's tap, and how a screen reader
+/// names and hints it, the same in every app (the design review, 1 Dec 2026).
+#[test]
+fn each_heading_says_what_it_opens_and_how_its_read() {
+    let office = peopled().office(utc());
+    let folds = &office.folds;
+    assert_eq!(
+        (
+            folds.coworkers.opens,
+            folds.people.opens,
+            folds.hot_desks.opens
+        ),
+        (
+            Some(HeadingOpens::Board),
+            Some(HeadingOpens::People),
+            Some(HeadingOpens::Board)
+        )
+    );
+    assert_eq!(folds.people.label, format!("{PEOPLE}, 1 here"));
+    assert_eq!(
+        folds.people.hint.as_deref(),
+        Some(HeadingOpens::People.hint())
+    );
+    let asked = SectionFold::of(
+        "Hot desks",
+        None,
+        Some("2 working".into()),
+        Some("1 asked you".into()),
+    );
+    assert_eq!(asked.label, "Hot desks, 2 working, 1 asked you");
+    assert_eq!(asked.hint, None);
+}
+
 /// In #api, #agents, #ops, #web and #zebra.
 fn roomy() -> Scene {
     let mut scene = Scene::in_api();
@@ -118,7 +151,9 @@ fn a_sidebar_lists_the_rooms_that_matter_then_how_many_more() {
     assert_eq!(names(&rooms.shown), ["#agents", "#ops"]);
     assert_eq!(names(&rooms.hidden), ["#api", "#web", "#zebra"]);
     assert_eq!(rooms.more.as_deref(), Some("3 more rooms"));
-    assert_eq!(rooms.fold, SectionFold::default());
+    assert_eq!((rooms.fold.count, rooms.fold.asked), (None, None));
+    assert_eq!(rooms.fold.opens, Some(HeadingOpens::Rooms));
+    assert_eq!(rooms.fold.label, rooms.heading);
 }
 
 #[test]
