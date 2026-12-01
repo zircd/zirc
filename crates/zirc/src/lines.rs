@@ -146,6 +146,22 @@ pub(crate) fn describe(worktree: &Worktree) -> String {
     }
 }
 
+/// What woke a role, then what was said, where that adds to it: a state's own line,
+/// `#shop's default branch is broken`, says what its wake's words do and more, so it's
+/// said alone, never `the default branch is broken: #shop's default branch is broken`
+/// (the journeys' read of a desk's wake, 1 Dec 2026).
+fn woke_said(words: &str, text: &str) -> String {
+    let text = text.trim();
+    let core = words.strip_prefix("the ").unwrap_or(words).to_lowercase();
+    if text.is_empty() {
+        words.to_owned()
+    } else if text.to_lowercase().contains(&core) {
+        text.to_owned()
+    } else {
+        format!("{words}: {text}")
+    }
+}
+
 /// One delivery as a line for people and agents to read: where, who, what.
 /// A message to this machine's nick, as one readable line: `dm from mattias: hi`, with the
 /// sending session and the session here it's for when there are. A query reads
@@ -160,7 +176,10 @@ pub(crate) fn direct_line(direct: &Direct) -> String {
     if let Some(role) = &direct.role {
         let id = id_of(direct.id.as_deref());
         let line = match &direct.woke {
-            Some(woke) => format!("{role} woke: {}: {}{id}", woke.words(None), direct.text),
+            Some(woke) => format!(
+                "{role} woke: {}{id}",
+                woke_said(&woke.words(None), &direct.text)
+            ),
             None => format!("{role}: message from {from}{id}: {}", direct.text),
         };
         return channel_in(&line, direct.org.as_deref());
@@ -585,6 +604,45 @@ pub(crate) mod tests {
             ..delivery(Event::Text { body: "hi".into() })
         };
         assert!(line(&said).starts_with("globex #"), "{}", line(&said));
+    }
+
+    #[test]
+    fn a_roles_wake_says_what_woke_it_once() {
+        let woke = |text: &str| {
+            direct_line(&Direct {
+                from: "zirc-ci".into(),
+                from_session: None,
+                session: Some("cc-1".into()),
+                text: text.into(),
+                query: None,
+                answer: None,
+                note: false,
+                colleague: false,
+                why: None,
+                id: None,
+                org: None,
+                role: Some("john".into()),
+                woke: Some(zirc_proto::woke::Woke {
+                    level: Some(zirc_proto::state::Level::Broken),
+                    branch: Some(zirc_proto::ci::DEFAULT_BRANCH_STATE.into()),
+                    ..zirc_proto::woke::Woke::new(
+                        zirc_proto::woke::What::State,
+                        zirc_proto::woke::By::Ci,
+                    )
+                }),
+                pause: None,
+            })
+        };
+        // A state's own line says the words and which repository: it alone.
+        assert_eq!(
+            woke("#shop's default branch is broken"),
+            "john woke: #shop's default branch is broken"
+        );
+        // Words that add to it are said after it.
+        assert_eq!(
+            woke("build 612 failed"),
+            "john woke: the default branch is broken: build 612 failed"
+        );
     }
 
     #[test]
