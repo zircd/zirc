@@ -74,6 +74,24 @@ impl RowPresence {
     pub fn ring(self) -> bool {
         self == Self::Away
     }
+
+    /// Whether the face beside its mark is dimmed: offline.
+    #[must_use]
+    pub fn dimmed(self) -> bool {
+        self == Self::Offline
+    }
+
+    /// How a person stands, by the same rule as a session (the user's, 30 Nov 2026): gone
+    /// from the server (no `connected` machine or app of theirs) offline, said away (`away`)
+    /// a ring, else here. A person asks nothing that waits, so never [`RowPresence::Asked`].
+    #[must_use]
+    pub fn of_person(connected: bool, away: bool) -> Self {
+        match (connected, away) {
+            (false, _) => Self::Offline,
+            (true, true) => Self::Away,
+            (true, false) => Self::Here,
+        }
+    }
 }
 
 /// A row for a coworker or a hot desk's session, past its face and name: how it stands and
@@ -139,7 +157,7 @@ impl OfficeRow {
         Self {
             tone: presence.tone().to_owned(),
             ring: presence.ring(),
-            dimmed: presence == RowPresence::Offline,
+            dimmed: presence.dimmed(),
             asked: presence == RowPresence::Asked,
             presence,
             when,

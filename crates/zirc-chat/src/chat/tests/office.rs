@@ -1379,6 +1379,45 @@ fn the_offices_people_are_the_others_the_person_themself_in_its_foot() {
 }
 
 #[test]
+fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
+    let mut scene = office();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":henrik!u@h JOIN #agents",
+        ":andre!u@h JOIN #agents",
+        ":andre!u@h AWAY :lunch",
+        // Raj's machine is here, Raj himself not: gone from the server.
+        ":raj-mbp!u@machine/raj JOIN #agents",
+    ]);
+    let office = scene.office(utc());
+    let marks: Vec<(&str, RowPresence, &str, bool, bool)> = office
+        .people
+        .iter()
+        .map(|p| {
+            (
+                p.nick.as_str(),
+                p.presence,
+                p.tone.as_str(),
+                p.ring,
+                p.dimmed,
+            )
+        })
+        .collect();
+    // Here a green dot, away a grey ring, gone a solid grey dot with the face dimmed (the
+    // user's rule, 30 Nov 2026), as a session's row says them.
+    assert_eq!(
+        marks,
+        [
+            ("henrik", RowPresence::Here, "presence-here", false, false),
+            ("andre", RowPresence::Away, "presence-away", true, false),
+            ("raj", RowPresence::Offline, "presence-gone", false, true),
+        ]
+    );
+    let me = office.me.as_ref().unwrap();
+    assert_eq!(me.presence, RowPresence::Here);
+}
+
+#[test]
 fn a_coworkers_page_says_its_day_and_what_wakes_it() {
     let mut standing = standing();
     standing.seats[0].wakes_on = vec!["A message to John".into(), "master breaking".into()];

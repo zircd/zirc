@@ -26,7 +26,7 @@ use super::face::Face;
 use super::office_overlap::OfficeOverlap;
 use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
-use super::{Chat, conversation::fold, profile};
+use super::{Chat, RowPresence, conversation::fold, profile};
 
 /// The Office tab's name, in the tab bar.
 pub const OFFICE: &str = "Office";
@@ -350,6 +350,10 @@ pub fn more_count(n: usize, what: Option<(&str, &str)>) -> Option<String> {
 /// A person's row on the Office: their face, their name, and whether they're here with how
 /// many sessions they have at work. A tap opens a conversation with them; the person's own
 /// row opens nothing.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is a style of its own: here, a ring, a dimmed face, a bold name"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -362,9 +366,17 @@ pub struct OfficePerson {
     pub you: Option<String>,
     /// Their face.
     pub face: Face,
-    /// Whether they're here themselves, not only their machines: their face is dimmed
-    /// while they aren't.
+    /// Whether they're here themselves, not only their machines, and not said away.
     pub here: bool,
+    /// How they stand, their mark ([`RowPresence::of_person`]): here, away or offline, by
+    /// the rule a session's row stands by.
+    pub presence: RowPresence,
+    /// Their mark's colour, by zirc-theme's name: [`RowPresence::tone`].
+    pub tone: String,
+    /// Whether their mark is a ring, not a filled dot: away ([`RowPresence::ring`]).
+    pub ring: bool,
+    /// Whether their face is dimmed: offline ([`RowPresence::dimmed`]).
+    pub dimmed: bool,
     /// Under their name: `Here · 2 sessions`, `Away: lunch · 1 session`, `Away`.
     pub line: String,
     /// How they stand alone, without their sessions: `Here`, `Away: lunch`, `Away`; what
@@ -1735,7 +1747,12 @@ impl Chat {
                     format!("{standing} · {}", super::list::sessions(at_work))
                 };
                 let here = row.here && person.away.is_none();
+                let presence = RowPresence::of_person(row.here, person.away.is_some());
                 OfficePerson {
+                    presence,
+                    tone: presence.tone().to_owned(),
+                    ring: presence.ring(),
+                    dimmed: presence.dimmed(),
                     line,
                     standing,
                     state: if at_work > 0 {
