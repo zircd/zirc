@@ -503,7 +503,16 @@ impl Coworker {
     /// The name it's shown by: `John`, or its nick for one with none.
     #[must_use]
     pub fn shown(&self) -> &str {
-        self.shown_name.as_deref().unwrap_or(&self.name)
+        self.own_name().unwrap_or(&self.name)
+    }
+
+    /// Its shown name, where it has one that says something: a blank one, as an old record
+    /// or a test's staff may hold, is none (the design review, 1 Dec 2026: an unheard
+    /// coworker's row read only ", Fixer").
+    fn own_name(&self) -> Option<&str> {
+        self.shown_name
+            .as_deref()
+            .filter(|shown| !shown.trim().is_empty())
     }
 
     /// Its first job as people read it: a ready-made job's label (`Fixer`), any other by its
@@ -522,7 +531,7 @@ impl Coworker {
     /// no Rust: change the two together.
     #[must_use]
     pub fn named(&self) -> bool {
-        self.shown_name.as_deref().is_some_and(|shown| {
+        self.own_name().is_some_and(|shown| {
             self.job_title()
                 .is_none_or(|title| !same_name(shown, &title))
         })

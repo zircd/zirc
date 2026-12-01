@@ -458,6 +458,29 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
 }
 
 #[test]
+fn an_unheard_coworker_with_a_blank_shown_name_is_named_by_its_job_never_blank() {
+    let mut scene = Scene::in_api();
+    scene.learn_host_staff(Staff {
+        coworkers: vec![Coworker {
+            name: "john".into(),
+            shown_name: Some(String::new()),
+            jobs: vec!["fixer".into()],
+            repository: None,
+            picture: None,
+            hue: None,
+            added_by: None,
+            hired: Some(1_761_523_200),
+        }],
+        jobs: Vec::new(),
+    });
+    // A blank shown name is none: the badge is named by its job, said once.
+    let office = scene.office(utc());
+    let john = &office.coworkers[0];
+    assert_eq!(john.name, "Fixer", "{john:?}");
+    assert!(!john.label.starts_with(','), "{}", john.label);
+}
+
+#[test]
 fn a_host_that_knows_no_coworkers_says_so_before_the_server_does() {
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff::default());
