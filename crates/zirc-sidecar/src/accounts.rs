@@ -404,6 +404,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
             port: options.irc.port(),
             server_password: options.gate_password.clone().filter(|p| !p.is_empty()),
             password: options.oper_password.clone(),
+            founder: crate::ergo::FounderTurn::default(),
         },
         token: options.accounts_token.clone(),
         controller_token: options.controller_token.clone().filter(|t| !t.is_empty()),

@@ -391,6 +391,7 @@ pub async fn run_until(
         port: options.inside.oper_listen.port(),
         server_password: Some(secrets.gate.password.clone()),
         password: secrets.oper.password.clone(),
+        founder: zirc_sidecar::ergo::FounderTurn::default(),
     };
     let renewing = (options.tls == Tls::Acme).then(|| {
         let (host, data) = (options.host.clone(), data.clone());

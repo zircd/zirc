@@ -172,7 +172,7 @@ pub async fn reconcile(
     } else {
         channels(api).await?
     };
-    let (client, mut incoming, existing) = log_in(api, operator).await?;
+    let (client, mut incoming, existing, _turn) = log_in(api, operator).await?;
     let mut session = Session {
         client,
         incoming: &mut incoming,
@@ -232,7 +232,7 @@ pub async fn sweep(
     if new.is_empty() {
         return Ok(Outcome::new());
     }
-    let (client, mut incoming, existing) = log_in(api, operator).await?;
+    let (client, mut incoming, existing, _turn) = log_in(api, operator).await?;
     let mut session = Session {
         client,
         incoming: &mut incoming,
@@ -273,11 +273,28 @@ pub(crate) async fn channels(api: &Api) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// Logs in to Ergo as the founder, also its operator, with the accounts there are.
+/// Ergo's answer to `OPER` from a client that's its operator already (`ERR_UNKNOWNERROR`,
+/// "You're already opered-up!", irc/handlers.go's operHandler in the release `MODULE.bazel`
+/// pins): every connection logged in as the founder is one client to Ergo, so this one is
+/// the operator when another still is.
+const ALREADY_OPERATOR: &str = "400";
+
+/// The founder's turn on the server ([`crate::ergo::FounderTurn`]), held until it's dropped.
+pub(crate) type Turn = tokio::sync::OwnedMutexGuard<()>;
+
+/// Logs in to Ergo as the founder, also its operator, with the accounts there are, once
+/// no other login of this server's is the founder: keep the turn until the connection's quit.
+///
+/// A login that fails quits, never leaving its connection behind. On 1 Dec 2026 one whose
+/// `OPER` Ergo answered after the ten seconds, as the server started, stayed connected and
+/// became the operator; every login after it was that same client, was told it was the
+/// operator already, waited ten seconds for the 381 that never came and stayed behind in its
+/// turn, so no teams were set in two offices for hours.
 pub(crate) async fn log_in(
     api: &Api,
     operator: &Operator,
-) -> Result<(zirc_irc::Client, Incoming, Vec<String>), String> {
+) -> Result<(zirc_irc::Client, Incoming, Vec<String>, Turn), String> {
+    let turn = std::sync::Arc::clone(&operator.founder).lock_owned().await;
     // The founder account, with the operator's password, which only the sidecar knows.
     let founder = json!({"accountName": FOUNDER, "passphrase": operator.password});
     let made: Value = api
@@ -314,15 +331,26 @@ pub(crate) async fn log_in(
         client,
         incoming: &mut incoming,
     };
-    session.send(Line::new("OPER", ["admin", operator.password.as_str()]))?;
-    session
-        .until(
-            |l| l.command == "381",
-            |l| matches!(l.command.as_str(), "464" | "491"),
-        )
-        .await?;
+    let operator = async {
+        session.send(Line::new("OPER", ["admin", operator.password.as_str()]))?;
+        session
+            .until(
+                |l| l.command == "381" || already_operator(l),
+                |l| matches!(l.command.as_str(), "464" | "491"),
+            )
+            .await
+    };
+    if let Err(why) = operator.await {
+        let _ = session.client.quit("done");
+        return Err(why);
+    }
     let Session { client, .. } = session;
-    Ok((client, incoming, existing))
+    Ok((client, incoming, existing, turn))
+}
+
+/// Whether `line` is Ergo saying this client is its operator already ([`ALREADY_OPERATOR`]).
+fn already_operator(line: &Line) -> bool {
+    line.command == ALREADY_OPERATOR && line.params.get(1).is_some_and(|what| what == "OPER")
 }
 
 /// An IRC connection to Ergo as the founder and operator ([`log_in`]).

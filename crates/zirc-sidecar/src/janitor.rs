@@ -180,7 +180,7 @@ pub async fn facts(api: &Api, operator: &Operator) -> Result<BTreeMap<String, Fa
     if threads.is_empty() {
         return Ok(facts);
     }
-    let (client, mut incoming, _) = teams::log_in(api, operator).await?;
+    let (client, mut incoming, _, _turn) = teams::log_in(api, operator).await?;
     let mut session = Session {
         client,
         incoming: &mut incoming,
@@ -215,7 +215,7 @@ pub async fn clean(
     if channels.is_empty() {
         return Ok(outcome);
     }
-    let (client, mut incoming, _) = teams::log_in(api, operator).await?;
+    let (client, mut incoming, _, _turn) = teams::log_in(api, operator).await?;
     let mut session = Session {
         client,
         incoming: &mut incoming,

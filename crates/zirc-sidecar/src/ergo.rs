@@ -65,7 +65,14 @@ pub struct Operator {
     pub server_password: Option<String>,
     /// The operator's password.
     pub password: String,
+    /// Whose turn it is to be on the server as the founder ([`crate::teams::log_in`]): one
+    /// login at a time, shared by every copy of this.
+    pub founder: FounderTurn,
 }
+
+/// The turn to be on the server as the founder, which every login as it shares one client
+/// with: two at once would each hear the other's joins and leaves as its own.
+pub type FounderTurn = std::sync::Arc<tokio::sync::Mutex<()>>;
 
 #[derive(Debug, thiserror::Error)]
 /// Why an operator's login or command failed.
