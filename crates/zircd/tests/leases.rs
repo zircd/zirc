@@ -12,7 +12,7 @@ use zirc_test_ergo::{Ergo, require_ergo};
 mod common;
 use common::{Machine, WAIT};
 
-/// A machine that watches a clone, which puts it in `#general`.
+/// A machine that watches a clone, which puts it in `#general` and `#leases`.
 struct Member {
     machine: Machine,
     clone: TempDir,
@@ -32,8 +32,13 @@ impl Member {
         machine.add_repo(None, clone.path()).await.unwrap();
         machine
             .eventually(
-                |status| status.channels.iter().any(|it| it == "#general"),
-                "joining #general",
+                |status| {
+                    status
+                        .channels
+                        .iter()
+                        .any(|it| it == zirc_proto::LEASES_CHANNEL)
+                },
+                "joining #leases",
             )
             .await;
         Self { machine, clone }
@@ -225,29 +230,28 @@ async fn two_sessions_hold_a_build_at_once_and_a_third_waits() {
 }
 
 #[tokio::test]
-async fn lease_events_stay_out_of_history_and_reach_a_machine_that_joins_later() {
+async fn lease_events_are_kept_in_leases_and_read_back_by_a_machine_that_joins_later() {
     let ergo = require_ergo!();
     let (ada, mut heard) = zirc_test_irc::person(&ergo, "ada").await;
-    ada.join("#general").unwrap();
+    ada.join(zirc_proto::LEASES_CHANNEL).unwrap();
     let alpha = Member::start(&ergo, "alpha").await;
     alpha.lease("emulator", "cc-1", 600).await;
-    // A person in the channel gets it as a TAGMSG, which no history keeps. Other events come
-    // as TAGMSGs too (the sessions zircd says are live), in no set order: wait for the lease's.
+    // One in #leases gets it as a PRIVMSG, which its history keeps.
     let line = zirc_test_irc::next_matching(&mut heard, |line| {
-        line.tag(zirc_proto::EVENT_TAG)
-            .and_then(|payload| zirc_proto::from_payload(payload).ok())
-            .is_some_and(|message| {
+        line.command == "PRIVMSG"
+            && zirc_proto::decode(&line.params[1]).ok().flatten().is_some_and(|message| {
                 matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_core::leases::LEASE_KIND)
             })
     })
     .await;
-    assert_eq!(line.command, "TAGMSG", "{line:?}");
+    assert_eq!(line.params[0], zirc_proto::LEASES_CHANNEL, "{line:?}");
     alpha
         .sees("emulator", "alpha holding it", |lease| {
             whose(lease).0.as_deref() == Some("alpha/cc-1")
         })
         .await;
-    // A machine that joins afterwards hears it said again, and agrees who holds it.
+    // A machine that joins afterwards reads it back from the history, alpha saying nothing
+    // more, and agrees who holds it.
     let beta = Member::start(&ergo, "beta").await;
     beta.sees("emulator", "beta seeing alpha hold it", |lease| {
         whose(lease).0.as_deref() == Some("alpha/cc-1")

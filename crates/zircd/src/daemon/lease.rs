@@ -1,7 +1,8 @@
 //! The daemon's part in leases ([`zirc_core::leases`]): it says what this machine's
-//! sessions want, release and extend as [`LEASE_KIND`] events in the organisation's channel,
-//! takes in other machines' alike, tells a session's watch when a lease is theirs, and gives
-//! back a session's leases once its watch has been gone a while.
+//! sessions want, release and extend as [`LEASE_KIND`] events in [`LEASES_CHANNEL`], takes
+//! in other machines' alike, live and, on joining it, from its history (`super::replay`),
+//! tells a session's watch when a lease is theirs, and gives back a session's leases once
+//! its watch has been gone a while.
 
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ use zirc_core::ipc::{Delivery, Response};
 use zirc_core::leases::{self, LEASE_KIND, LeaseEvent, Leases, Want};
 use zirc_core::paths;
 use zirc_core::project::ORG_CHANNEL;
+use zirc_proto::LEASES_CHANNEL;
 use zirc_proto::{Event, Message};
 
 use super::{Daemon, WATCHER_SESSION, read_saved};
@@ -20,10 +22,6 @@ use crate::{config, room};
 /// How long a session's watch may be gone before its leases are given back, for one that
 /// watched: as long as a watch takes to be started again, and then some.
 pub(super) const WATCH_GONE: Duration = Duration::from_mins(3);
-
-/// How often, at most, this machine says its lease events again for those joining the
-/// organisation's channel.
-pub(super) const SAY_AGAIN_EVERY: Duration = Duration::from_mins(1);
 
 /// How often, at most, a session without a watch is looked at for building ([`Procs::read`]
 /// runs `ps`).
@@ -57,6 +55,8 @@ pub(super) struct LeaseState {
     pub(super) leases: Leases,
     /// The requests whose session has been told the lease is theirs.
     told: std::collections::BTreeSet<String>,
+    /// The requests said again as their turn started after waiting ([`leases::READ_BACK`]).
+    started: std::collections::BTreeSet<String>,
     /// The requests made when their lease was free, held and waited for by nobody: `zirc
     /// lease` says they're the session's, so its watch needn't.
     free_when_asked: std::collections::BTreeSet<String>,
@@ -79,10 +79,6 @@ pub(super) struct LeaseState {
     room_checked: Option<Instant>,
     /// When the waiting commands were last looked at for having ended.
     waiters_checked: Option<Instant>,
-    /// When this machine's lease events were last said again, for one who joined.
-    said_again: Option<Instant>,
-    /// Whether one joined too soon after that to be told, and is told once it's time.
-    say_owed: bool,
     /// Who ran each session's last `zirc lease`, by process id: its agent, say.
     runners: std::collections::BTreeMap<String, u32>,
     /// Whether a session without a watch was building, and when that was last looked at.
@@ -104,6 +100,7 @@ impl LeaseState {
         let ids: std::collections::BTreeSet<&str> =
             mine.iter().map(|turn| turn.want.id.as_str()).collect();
         self.told.retain(|id| ids.contains(id.as_str()));
+        self.started.retain(|id| ids.contains(id.as_str()));
         self.free_when_asked.retain(|id| ids.contains(id.as_str()));
         self.renewals.retain(|id, _| ids.contains(id.as_str()));
         let sessions: std::collections::BTreeSet<&str> = mine
@@ -188,22 +185,22 @@ impl Daemon {
         let Some(client) = &self.client else {
             bail!("not connected to the server: leases are agreed there");
         };
-        if !self.joined.contains(ORG_CHANNEL) {
+        if !self.joined.contains(LEASES_CHANNEL) {
             bail!(
-                "this machine isn't in {ORG_CHANNEL}, where leases are agreed: it's there while \
-                 it watches a repository (zirc repo add)"
+                "this machine isn't in {LEASES_CHANNEL}, where leases are agreed: it's there \
+                 while it watches a repository (zirc repo add)"
             );
         }
         Ok(client.nick().to_owned())
     }
 
-    /// Says `event` in the organisation's channel, as `session`, and takes it in.
+    /// Says `event` in [`LEASES_CHANNEL`], as `session`, and takes it in.
     pub(super) fn say_lease(&mut self, session: &str, event: LeaseEvent, text: String) {
         let data = serde_json::to_value(&event).expect("a lease event serializes");
         self.leases.leases.apply(event);
         self.save_leases();
         self.publish(
-            ORG_CHANNEL,
+            LEASES_CHANNEL,
             session,
             Event::Custom {
                 kind: LEASE_KIND.to_owned(),
@@ -211,58 +208,6 @@ impl Daemon {
                 text,
             },
         );
-    }
-
-    /// Says again, as they were, the lease events of this machine's that still bear on a
-    /// lease ([`zirc_core::leases::Leases::events_of`]), for one joining the organisation's
-    /// channel: they go out of its history, and taking one in twice changes nothing. Not
-    /// every one remembered: a day of builds left about 970, which the server took 46
-    /// seconds to let through, and a desk taken meanwhile waited behind them (1 Dec 2026).
-    ///
-    /// Only while this machine has a request that still counts, holding or waiting, and at
-    /// most once every [`SAY_AGAIN_EVERY`]: apps join and leave the channel all the time,
-    /// and saying every remembered event to each of them flooded it (5 Nov 2026). One who
-    /// joins sooner is told once that much time has passed (`lease_tick`), not
-    /// never: a machine joining just after another was told never heard of a lease
-    /// (`zircd_restarts_test`, build 3366).
-    pub(super) fn say_leases_again(&mut self) {
-        let Some(client) = &self.client else { return };
-        let me = client.nick().to_owned();
-        if !self.leases.leases.has_current(&me, now_ms()) {
-            self.leases.say_owed = false;
-            return;
-        }
-        if self
-            .leases
-            .said_again
-            .is_some_and(|at| self.clock.now().duration_since(at) < SAY_AGAIN_EVERY)
-        {
-            self.leases.say_owed = true;
-            return;
-        }
-        self.leases.said_again = Some(self.clock.now());
-        self.leases.say_owed = false;
-        for event in self.leases.leases.events_of(&me, now_ms()) {
-            let session = match &event {
-                LeaseEvent::Want(want) => want.session.clone(),
-                _ => WATCHER_SESSION.to_owned(),
-            };
-            let data = serde_json::to_value(&event).expect("a lease event serializes");
-            // Signed as everything this machine sends, with the session's name.
-            let message = self.signed(
-                &session,
-                Event::Custom {
-                    kind: LEASE_KIND.to_owned(),
-                    data,
-                    text: String::new(),
-                },
-            );
-            if let Some(line) = zirc_core::presence::working_line(ORG_CHANNEL, &message)
-                && let Err(err) = client.send(line)
-            {
-                tracing::warn!("couldn't say the leases again: {err}");
-            }
-        }
     }
 
     /// [`zirc_core::ipc::Request::Lease`].
@@ -346,6 +291,11 @@ impl Daemon {
             if others { ", others waiting" } else { "" },
         );
         if until > turn.end {
+            // The request again too: a machine joining reads back [`leases::READ_BACK`] of
+            // #leases's history, and a desk held for days was asked for long before that.
+            // Said again, it's within the last renewal; heard twice, it changes nothing.
+            let text = format!("{session} still holds lease {name}");
+            self.say_lease(session, LeaseEvent::Want(turn.want.clone()), text);
             let event = LeaseEvent::Extend {
                 id: turn.want.id.clone(),
                 until,
@@ -666,7 +616,7 @@ impl Daemon {
         let Event::Custom { kind, data, .. } = event else {
             return;
         };
-        if channel != ORG_CHANNEL || kind != LEASE_KIND {
+        if channel != LEASES_CHANNEL || kind != LEASE_KIND {
             return;
         }
         let Ok(event) = serde_json::from_value::<LeaseEvent>(data.clone()) else {
@@ -714,9 +664,6 @@ impl Daemon {
         let Some(me) = self.client.as_ref().map(|client| client.nick().to_owned()) else {
             return;
         };
-        if self.leases.say_owed {
-            self.say_leases_again();
-        }
         let now = now_ms();
         let mine = self.leases.leases.mine(&me, now);
         let watching: std::collections::BTreeSet<String> = self
@@ -767,6 +714,19 @@ impl Daemon {
                 );
                 self.tell_session(text, Some(&turn.want.id));
             }
+        }
+        // A request that waited is said again as its turn starts: a machine joining reads
+        // back [`leases::READ_BACK`] of #leases, which a wait and then a turn can outlast.
+        let waited: Vec<leases::Turn> = mine
+            .iter()
+            .filter(|turn| turn.start <= now && turn.start > turn.want.at + leases::SETTLE)
+            .filter(|turn| self.leases.started.insert(turn.want.id.clone()))
+            .cloned()
+            .collect();
+        for turn in waited {
+            let session = turn.want.session.clone();
+            let text = format!("{session} holds lease {} now", turn.want.name);
+            self.say_lease(&session, LeaseEvent::Want(turn.want), text);
         }
         for turn in gone {
             let session = turn.want.session.clone();

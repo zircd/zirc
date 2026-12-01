@@ -13,7 +13,7 @@ use zirc_test_ergo::Ergo;
 use zirc_test_irc::register;
 
 mod common;
-use common::{Machine, WAIT};
+use common::{JOINED, Machine, WAIT};
 
 /// The first organisation's name: its server's host, as a server not on zirc.dev is named.
 const ZIRC: &str = "127.0.0.1";
@@ -60,10 +60,7 @@ async fn observer(ergo: &Ergo, nick: &str) -> (Machine, [TempDir; 2], Watching) 
         observer.add_repo(None, clone.path()).await.unwrap();
     }
     observer
-        .eventually(
-            |status| status.channels == ["#agents", "#decisions", "#general", "#gotchas", "#ops"],
-            "joining",
-        )
+        .eventually(|status| status.channels == JOINED, "joining")
         .await;
     let watching = observer.watch(None).await;
     (observer, clones, watching)
@@ -108,7 +105,7 @@ async fn bind(machine: &Machine, rockets: &TempDir, magnets: &TempDir) -> TempDi
     machine
         .eventually(
             |status| {
-                let joined = ["#agents", "#decisions", "#general", "#gotchas", "#ops"];
+                let joined = JOINED;
                 status.orgs.iter().all(|org| org.channels == joined)
             },
             "joining each organisation's channels",

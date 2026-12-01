@@ -274,6 +274,8 @@ pub async fn channels(api: &Api, history: PathBuf) -> Result<Vec<ChannelFigures>
 fn figures(listed: Vec<ListedChannel>, sent: &BTreeMap<String, u64>) -> Vec<ChannelFigures> {
     let mut channels: Vec<_> = listed
         .into_iter()
+        // The machines' leases are their bookkeeping, no room of anyone's.
+        .filter(|channel| zirc_proto::listed(&channel.name))
         .map(|channel| {
             let name = channel.name.to_lowercase();
             ChannelFigures {
@@ -578,6 +580,39 @@ pub(crate) fn messages_after(
         });
     }
     Ok(after)
+}
+
+/// The zirc messages said in `channel` since `since` (unix milliseconds), oldest first, each
+/// with what Ergo kept of its sender: what the server's coworkers read back of
+/// [`zirc_proto::LEASES_CHANNEL`] as a nick joins it.
+///
+/// # Errors
+///
+/// When the history can't be read, or has a schema this doesn't know.
+pub(crate) fn said_since(
+    path: &std::path::Path,
+    channel: &str,
+    since: u64,
+) -> rusqlite::Result<Vec<(Said, zirc_proto::Message)>> {
+    let connection = crate::trim::open(path)?;
+    let mut statement = connection.prepare(
+        "SELECT h.data FROM sequence s JOIN history h ON h.id = s.history_id \
+         WHERE s.target = lower(?1) AND s.nanotime >= ?2 ORDER BY s.nanotime",
+    )?;
+    let since = i64::try_from(u128::from(since) * 1_000_000).unwrap_or(i64::MAX);
+    let rows = statement.query_map(rusqlite::params![channel, since], |row| {
+        row.get::<_, Vec<u8>>(0)
+    })?;
+    let mut found = Vec::new();
+    for data in rows {
+        let Some(said) = said(&data?).filter(|said| said.kind == PRIVMSG) else {
+            continue;
+        };
+        if let Ok(Some(message)) = zirc_proto::decode(&said.text) {
+            found.push((said, message));
+        }
+    }
+    Ok(found)
 }
 
 /// A history item's message, or `None` when it isn't one this reads.

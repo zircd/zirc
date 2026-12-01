@@ -248,9 +248,9 @@ type Place = (Option<String>, (Option<String>, Option<String>), i64);
 
 impl Item {
     fn place(&self) -> Option<Place> {
+        // Not the machines' leases, which are nobody's to search (`zirc_proto::listed`).
         if let (Some(channel), Some(time)) = (&self.channel, self.channel_time) {
-            return channel
-                .starts_with('#')
+            return (channel.starts_with('#') && zirc_proto::listed(channel))
                 .then(|| (Some(channel.clone()), (None, None), time));
         }
         let (a, b, time) = (

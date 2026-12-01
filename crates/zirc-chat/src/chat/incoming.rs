@@ -127,8 +127,8 @@ impl Chat {
             // RPL_UNAWAY and RPL_NOWAWAY: we're back, or away.
             "305" => self.away_reply(false),
             "306" => self.away_reply(true),
-            // RPL_LIST
-            "322" => {
+            // RPL_LIST, but for the machines' own channel (`zirc_proto::listed`).
+            "322" if zirc_proto::listed(param(1)) => {
                 let users = param(2).parse().unwrap_or(0);
                 self.listing.push((param(1).to_owned(), users));
             }
@@ -255,6 +255,23 @@ impl Chat {
         self.receipts.get(&super::fold(name))
     }
 
+    /// Whether `message`, `entry` in conversation `name`, is no row there. A lease's event is
+    /// the machines' bookkeeping, kept in #leases, which no app lists (`zirc_proto::listed`):
+    /// never a row, wherever it comes. Nor is anything else only true now, such as a card's
+    /// step, which a machine says live: never history, and no row unless the person asked to
+    /// see everything in this conversation. A card's live update is the exception: it folds
+    /// into its card.
+    fn no_row(&self, name: &str, entry: &Entry, message: &Message) -> bool {
+        if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::LEASE_KIND) {
+            return true;
+        }
+        message.is_live()
+            && entry.live_card().is_none()
+            && self
+                .conversation(name)
+                .is_none_or(|conversation| conversation.threshold > Level::Debug)
+    }
+
     pub(super) fn message(&mut self, line: &Line, history: bool) -> Vec<Line> {
         // A working set comes only as a TAGMSG now: one in a plain PRIVMSG, as history holds
         // from before, says nothing about what anyone is changing.
@@ -343,16 +360,7 @@ impl Chat {
                     self.say_both_changing(&name, entry.time);
                 }
             }
-            // Nor is anything else only true now, such as what a session wants of a lease,
-            // which zircd says again live when an app joins: never history, and no row
-            // unless the person asked to see everything in this conversation.
-            // A card's live update is the exception: it folds into its card.
-            if message.is_live()
-                && entry.live_card().is_none()
-                && self
-                    .conversation(&name)
-                    .is_none_or(|conversation| conversation.threshold > Level::Debug)
-            {
+            if self.no_row(&name, &entry, message) {
                 return asked;
             }
         }

@@ -22,6 +22,9 @@
 //! this machine's open requests ([`Daemon::ask_answers_missed`]): a 👍 given from a phone
 //! while a laptop slept went nowhere, its request left open and nobody told (a user's
 //! review, 22 Nov 2026).
+//!
+//! #leases is read apart, on every join, gap or none: the leases still counting, taken in
+//! and told to nobody ([`Daemon::ask_leases`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -115,11 +118,22 @@ struct Asked {
     /// The server's name for the batch it comes in, once it starts.
     batch: Option<String>,
     lines: Vec<Line>,
-    /// Whether only the answers to this machine's open requests are taken from it, after a
-    /// gap too long to tell the rest of.
-    answers_only: bool,
+    /// What's taken from it.
+    take: Take,
     /// Whether it's a direct conversation with this machine, `channel` the nick it's with.
     direct: bool,
+}
+
+/// What's taken from a channel's history asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Take {
+    /// Everything said, told as it would have been, live.
+    All,
+    /// Only the answers to this machine's open requests, after a gap too long to tell the
+    /// rest of.
+    Answers,
+    /// The lease events in #leases, taken in and told to nobody ([`Daemon::ask_leases`]).
+    Leases,
 }
 
 /// What to do on connecting after zircd was away from the server for `away` seconds, or
@@ -285,6 +299,10 @@ impl Daemon {
     /// connected.
     pub(super) fn replay_joined(&mut self, channel: &str) {
         let at = self.clock.now();
+        if channel.eq_ignore_ascii_case(zirc_proto::LEASES_CHANNEL) {
+            self.ask_leases();
+            return;
+        }
         if channel.eq_ignore_ascii_case(zirc_proto::request::CHANNEL) {
             self.ask_answers_missed();
         }
@@ -337,7 +355,7 @@ impl Daemon {
                 channel: channel.to_owned(),
                 batch: None,
                 lines: Vec::new(),
-                answers_only: false,
+                take: Take::All,
                 direct: false,
             });
         }
@@ -369,10 +387,37 @@ impl Daemon {
                     channel: nick,
                     batch: None,
                     lines: Vec::new(),
-                    answers_only: false,
+                    take: Take::All,
                     direct: true,
                 });
             }
+        }
+    }
+
+    /// Asks #leases for its last [`zirc_core::leases::READ_BACK`], each time this machine
+    /// joins it, whatever it heard there before: every lease still counting was asked for
+    /// or renewed in it since then (`super::lease`), and what was heard already changes
+    /// nothing heard again. Its lines are taken in as leases and told to nobody.
+    fn ask_leases(&mut self) {
+        let Some(client) = &self.client else { return };
+        if !client.has_cap("draft/chathistory") || !client.has_cap("batch") {
+            tracing::warn!("the server keeps no history to read leases back from");
+            return;
+        }
+        let channel = zirc_proto::LEASES_CHANNEL;
+        let since = now().saturating_sub(zirc_core::leases::READ_BACK / 1000);
+        let after = zirc_core::time::tag(since);
+        if client
+            .send(after_line(channel, &format!("timestamp={after}")))
+            .is_ok()
+        {
+            self.replay.asked.push(Asked {
+                channel: channel.to_owned(),
+                batch: None,
+                lines: Vec::new(),
+                take: Take::Leases,
+                direct: false,
+            });
         }
     }
 
@@ -408,7 +453,7 @@ impl Daemon {
                 channel: channel.to_owned(),
                 batch: None,
                 lines: Vec::new(),
-                answers_only: true,
+                take: Take::Answers,
                 direct: false,
             });
         }
@@ -492,7 +537,7 @@ impl Daemon {
         let Asked {
             channel,
             lines,
-            answers_only,
+            take,
             direct,
             ..
         } = asked;
@@ -506,6 +551,11 @@ impl Daemon {
             .as_ref()
             .map(|client| client.nick().to_owned())
             .unwrap_or_default();
+        if take == Take::Leases {
+            self.leases_read_back(&channel, &lines);
+            self.ask_page_after(channel, take, direct, full.then_some(last).flatten());
+            return;
+        }
         let mut told = 0;
         for line in &lines {
             // A working set (a TAGMSG) is how things stood: said anew as machines rejoin.
@@ -552,7 +602,7 @@ impl Daemon {
                 continue;
             }
             self.heard_in(&channel, line);
-            if answers_only {
+            if take == Take::Answers {
                 if reacted && let Some(reaction) = reaction(&channel, from, line) {
                     self.request_reacted(&reaction);
                 }
@@ -576,18 +626,41 @@ impl Daemon {
         if told > 0 {
             tracing::info!("{told} said or reacted in {channel} while away");
         }
-        if full
-            && let Some(last) = last
-            && let Some(client) = &self.client
-            && client
-                .send(after_line(&channel, &format!("msgid={last}")))
-                .is_ok()
+        self.ask_page_after(channel, take, direct, full.then_some(last).flatten());
+    }
+
+    /// Takes in the lease events among `lines`, a page of #leases's history, as each
+    /// machine said them ([`Daemon::ask_leases`]).
+    fn leases_read_back(&mut self, channel: &str, lines: &[Line]) {
+        let mut read = 0;
+        for line in lines.iter().filter(|line| line.command == "PRIVMSG") {
+            let from = line
+                .source
+                .as_deref()
+                .and_then(|source| source.split('!').next())
+                .unwrap_or_default();
+            if let Some((delivery, true)) = heard(channel, line) {
+                read += 1;
+                self.lease_heard(channel, from, &delivery.message.event);
+            }
+        }
+        tracing::info!("read {read} of {channel}'s lines back");
+    }
+
+    /// Asks for `channel`'s page of history after the message `last`, if a full page ended
+    /// there, to be taken as `take` says.
+    fn ask_page_after(&mut self, channel: String, take: Take, direct: bool, last: Option<String>) {
+        let Some(last) = last else { return };
+        let Some(client) = &self.client else { return };
+        if client
+            .send(after_line(&channel, &format!("msgid={last}")))
+            .is_ok()
         {
             self.replay.asked.push(Asked {
                 channel,
                 batch: None,
                 lines: Vec::new(),
-                answers_only,
+                take,
                 direct,
             });
         }

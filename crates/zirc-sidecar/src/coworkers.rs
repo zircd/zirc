@@ -51,9 +51,9 @@ use zirc_proto::{Event, Message};
 /// The file beside Ergo's history what's kept of roles is in.
 pub const KEPT: &str = "zirc-roles.json";
 
-/// How long after the sidecar starts, and after a role's nick last asked the machines what
-/// they hold ([`Input::Asked`]), it only listens, in milliseconds: the machines say their
-/// lease events again when asked, at most a minute apart, so until then a seat that seems
+/// How long after the sidecar starts, and after a role's nick last joined #leases
+/// ([`Input::Asked`]), it only listens, in milliseconds, unless it has read the leases back
+/// from #leases's history by then ([`Input::LeasesRead`]): until it has, a seat that seems
 /// vacant may not be, and no seat is said taken or left. Counted from the start alone, a
 /// nick that joined late heard the machines too late: a restart said its held seat left, and
 /// it came back ten minutes on (25 Nov 2026).
@@ -161,7 +161,8 @@ pub enum Sender {
 /// Something heard, that may concern a role.
 #[derive(Debug, Clone)]
 pub enum Input {
-    /// A machine, `from`, said a lease event in the organisation's channel.
+    /// A machine, `from`, said a lease event in #leases ([`zirc_proto::LEASES_CHANNEL`]),
+    /// live or as its history keeps it.
     Lease {
         /// The machine.
         from: String,
@@ -170,9 +171,11 @@ pub enum Input {
         /// What it said.
         event: LeaseEvent,
     },
-    /// A role's nick joined the organisation's channel and asked its machines what they hold,
-    /// which they answer by saying their lease events again.
+    /// A role's nick joined #leases, whose history is read back next ([`Input::LeasesRead`]).
     Asked,
+    /// What #leases's history keeps was read back, each event as an [`Input::Lease`]: the
+    /// seats are known, and said from now on.
+    LeasesRead,
     /// A machine said what one of its sessions is called.
     Card {
         /// The machine.
@@ -247,9 +250,11 @@ pub struct Brain {
     owners: BTreeMap<String, String>,
     /// What each machine said its sessions are called, by machine and session.
     cards: BTreeMap<(String, String), SessionCard>,
-    /// When it started, or a nick last asked the machines what they hold, in unix
-    /// milliseconds: until [`LISTEN_FIRST`] after, seats are learnt, never said.
+    /// When it started, or a nick last joined #leases, in unix milliseconds: until
+    /// [`LISTEN_FIRST`] after, seats are learnt, never said, unless `read` says otherwise.
     listens_from: u64,
+    /// Whether #leases's history was read back since `listens_from`.
+    read: bool,
     /// When each thing reported last woke its job's holder, or was left waiting for one, by
     /// its id, in unix seconds: what [`Brain::reported`] wakes once for. Not kept: the
     /// wakes are in the organisation's history, which [`crate::reports`] reads it from on
@@ -490,7 +495,12 @@ impl Brain {
             }
             Input::Asked => {
                 self.listens_from = self.listens_from.max(now);
+                self.read = false;
                 Vec::new()
+            }
+            Input::LeasesRead => {
+                self.read = true;
+                self.seats_moved(now)
             }
             Input::Card { machine, card } => {
                 self.cards.insert((machine, card.session.clone()), card);
@@ -952,7 +962,7 @@ impl Brain {
     /// Each seat taken or left since last said, said: in the agents' room, and to whoever's
     /// messages waited; and what waited, to the new holder.
     fn seats_moved(&mut self, now: u64) -> Vec<Out> {
-        if now < self.listens_from + LISTEN_FIRST {
+        if !self.read && now < self.listens_from + LISTEN_FIRST {
             return Vec::new();
         }
         let mut outs = Vec::new();
@@ -1593,8 +1603,9 @@ impl Coworkers {
 
 /// The channels a role's nick is in: the organisation's, where seats are agreed; the agents'
 /// room, where seats are said and CI lands; and `#ops`, where states are said.
-const CHANNELS: [&str; 3] = [
+const CHANNELS: [&str; 4] = [
     zirc_proto::ORG_CHANNEL,
+    zirc_proto::LEASES_CHANNEL,
     zirc_proto::AGENTS_CHANNEL,
     zirc_proto::state::CHANNEL,
 ];
@@ -1660,8 +1671,12 @@ impl Host {
             tokio::select! {
                 changed = names.changed() => if changed.is_err() { return },
                 Some(heard) = heard.recv() => {
+                    let asked = matches!(heard, connection::Heard::Asked);
                     if let Some(input) = self.input(heard, &links) {
                         self.roles.heard(input);
+                    }
+                    if asked {
+                        self.read_leases().await;
                     }
                 }
                 Some(outs) = said.recv() => {
@@ -1675,6 +1690,45 @@ impl Host {
                 () = tokio::time::sleep(RETRY), if short => {}
             }
         }
+    }
+
+    /// Takes in what #leases's history keeps of the last [`zirc_proto::leases::READ_BACK`], as
+    /// a nick heard it live, then that it's read ([`Input::LeasesRead`]): every lease still
+    /// counting was asked for or renewed since. A history that can't be read leaves the seats
+    /// to [`LISTEN_FIRST`].
+    async fn read_leases(&self) {
+        let history = self.roles.history.clone();
+        let since = crate::now_ms().saturating_sub(zirc_proto::leases::READ_BACK);
+        let read = tokio::task::spawn_blocking(move || {
+            crate::exporter::said_since(&history, zirc_proto::LEASES_CHANNEL, since)
+        })
+        .await;
+        let said = match read {
+            Ok(Ok(said)) => said,
+            Ok(Err(error)) => return warn!(%error, "couldn't read #leases's history"),
+            Err(error) => return warn!(%error, "reading #leases's history didn't finish"),
+        };
+        for (said, message) in said {
+            let account = said.account().unwrap_or_default();
+            if let Some(input) = self.lease(said.nick.to_lowercase(), &account, &message) {
+                self.roles.heard(input);
+            }
+        }
+        self.roles.heard(Input::LeasesRead);
+    }
+
+    /// What a machine's lease event, `message` from `from` with `account`, is to the roles;
+    /// `None` for anything else, or anyone else's.
+    fn lease(&self, from: String, account: &str, message: &Message) -> Option<Input> {
+        let Event::Custom { kind, data, .. } = &message.event else {
+            return None;
+        };
+        if kind != zirc_proto::LEASE_KIND || self.sender(account) != Sender::Machine {
+            return None;
+        }
+        let event = serde_json::from_value(data.clone()).ok()?;
+        let owner = self.machines.owner(account);
+        Some(Input::Lease { from, owner, event })
     }
 
     /// Connects role `name`'s nick in [`CHANNELS`], passing on what it hears to `hear`.
@@ -1757,13 +1811,9 @@ impl Host {
         if links.keys().next() != Some(&nick) || !target.starts_with('#') {
             return None;
         }
-        if let Some(Event::Custom { kind, data, .. }) = message.as_ref().map(|m| &m.event)
-            && kind == zirc_proto::LEASE_KIND
-        {
-            let event = serde_json::from_value(data.clone()).ok()?;
-            let owner = self.machines.owner(&account);
-            return (sender == Sender::Machine && target == zirc_proto::ORG_CHANNEL)
-                .then_some(Input::Lease { from, owner, event });
+        // #leases is the machines' bookkeeping: only their lease events there are anyone's.
+        if target == zirc_proto::LEASES_CHANNEL {
+            return self.lease(from, &account, message.as_ref()?);
         }
         if let Some(card) = message.as_ref().and_then(|m| SessionCard::of(&m.event)) {
             return (sender == Sender::Machine).then_some(Input::Card {

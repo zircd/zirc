@@ -1,9 +1,9 @@
-//! zircd's server going away and coming back: a daemon whose Ergo restarts reconnects and
-//! says again what its sessions hold.
+//! zircd's server going away and coming back: a daemon whose Ergo restarts reconnects,
+//! says again what its sessions are working on, and reads its leases back from #leases.
 
 use zirc_core::ipc::{Request, Response};
 use zirc_core::leases::Lease;
-use zirc_test_ergo::require_ergo;
+use zirc_test_ergo::Ergo;
 
 mod common;
 use common::*;
@@ -81,13 +81,11 @@ async fn in_api_again(ergo: &zirc_test_ergo::Ergo, nicks: &[&str]) {
 
 #[tokio::test]
 async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again() {
-    let mut ergo = require_ergo!();
-    let clock = zircd::Clock::default();
-    let hooks = zircd::Hooks {
-        clock: clock.clone(),
-        ..zircd::Hooks::default()
+    // History on disk, as every tenant's server keeps it: #leases's survives the restart.
+    let Some(mut ergo) = Ergo::start_with(zirc_test_ergo::HISTORY) else {
+        return;
     };
-    let alpha = Peer::join(Machine::hooked(&ergo, "alpha", hooks).await, Some("cc-a")).await;
+    let alpha = Peer::join(Machine::start(&ergo, "alpha").await, Some("cc-a")).await;
     let beta = Peer::join(Machine::start(&ergo, "beta").await, Some("cc-b")).await;
     let _alpha_watch = alpha.watch().await;
     alpha
@@ -105,8 +103,9 @@ async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again()
     sees_lease(&beta, "beta, before").await;
 
     // The server goes away and comes back with nobody in its channels, as for an upgrade.
-    // A machine forgets what it heard when its connection drops, so beta knows both again
-    // only once alpha, reconnected, has said them anew.
+    // A machine forgets what it heard when its connection drops, so beta knows the intent
+    // again once alpha, reconnected, has said it anew, and the lease once it has read #leases
+    // back.
     ergo.restart();
     // Both are in #api on the new server, which only a new connection can be: so each has
     // dropped its old one, and what it heard over it, by now.
@@ -114,16 +113,12 @@ async fn after_ergo_restarts_a_held_lease_and_an_intent_are_known_to_all_again()
     sees_auto_intent(&beta, "beta, after").await;
     sees_lease(&beta, "beta, after").await;
     sees_lease(&alpha, "alpha's own, after").await;
-    // And machines new to the server learn both, delta when it joins (or a minute after
-    // beta's rejoin, had alpha just told it).
-    let minute = std::time::Duration::from_mins(1);
+    // And machines new to the server learn both as they join, one just after the other: a
+    // machine joining just after another once heard of no lease (build 3366), when they were
+    // said again to one who joined at most once a minute.
     let delta = Peer::join(Machine::start(&ergo, "delta").await, Some("cc-d")).await;
-    clock.advance(minute);
-    sees_lease(&delta, "delta, new").await;
-    // gamma, joining within the minute alpha was last told for, once the minute is up: it
-    // was never told (build 3366).
     let gamma = Peer::join(Machine::start(&ergo, "gamma").await, Some("cc-g")).await;
+    sees_lease(&delta, "delta, new").await;
     sees_auto_intent(&gamma, "gamma, new").await;
-    clock.advance(minute);
     sees_lease(&gamma, "gamma, new").await;
 }

@@ -135,6 +135,22 @@ pub const VERSION: u32 = 1;
 /// The organisation-wide channel, which every member and machine is in.
 pub const ORG_CHANNEL: &str = "#general";
 
+/// The organisation's channel for its machines' leases ([`LEASE_KIND`], zirc-core's
+/// `leases`): what each session wants, releases and extends, kept in its history, which each
+/// machine and the server's coworkers read back on joining it. Only machines and coworkers'
+/// nicks are in it: no app lists it ([`listed`]). Until 1 Dec 2026 leases went in
+/// [`ORG_CHANNEL`] out of its history, and each machine said everything it remembered again
+/// to whoever joined, apps too: a day of builds' 970 events held up what the machine said
+/// next by 46 seconds (the user's choice that day: "#leases with history").
+pub const LEASES_CHANNEL: &str = "#leases";
+
+/// Whether apps list `channel` for people to browse and join: every channel but
+/// [`LEASES_CHANNEL`], which is the machines'.
+#[must_use]
+pub fn listed(channel: &str) -> bool {
+    !channel.eq_ignore_ascii_case(LEASES_CHANNEL)
+}
+
 /// The organisation's one channel for its agents' work, whatever repository it's in: what
 /// sessions take on and finish, their intents, working sets, commits and pushes, and CI's
 /// landings, deploys and checks. Each line says its repository ([`Message::repo`]). There are
@@ -903,7 +919,7 @@ impl Message {
 
 impl Event {
     /// The level this kind of event has when its sender says none: what's only true now
-    /// ([`live`]: a machine's working set, leases, an intent's renewal) is debug; records of
+    /// ([`live`]: a machine's working set, an intent's renewal) is debug; records of
     /// what happened, which machines read back from history (commits, pushes, intents),
     /// and posts, questions, answers, notes and files are info. zircd's own intents say
     /// debug. A report to a role ([`job_report::KIND`]) is its kind's level, whoever sends it
@@ -1755,7 +1771,8 @@ pub fn short_id(id: &str) -> &str {
     id.get(..SHORT_ID).unwrap_or(id)
 }
 
-/// The custom event kind leases are agreed through (zirc-core's `leases`).
+/// The custom event kind leases are agreed through (zirc-core's `leases`), in
+/// [`LEASES_CHANNEL`], kept in its history.
 pub const LEASE_KIND: &str = "x-zirc/lease";
 
 /// The custom event kind a machine says a branch gone from origin unlanded with, when
@@ -1798,17 +1815,16 @@ pub fn renewed(event: &Event) -> Option<Event> {
 }
 
 /// Whether `event` says only what's true now, and so goes as a `TAGMSG` with
-/// [`EVENT_TAG`], out of every channel's history: a machine's working set, what its
-/// sessions want, release or extend of a lease, an intent's [`renewal`], which of its
-/// sessions are live ([`session::Live`]), and a first the server just kept
-/// ([`onboarding::FIRST_KIND`]).
+/// [`EVENT_TAG`], out of every channel's history: a machine's working set, an intent's
+/// [`renewal`], which of its sessions are live ([`session::Live`]), and a first the server
+/// just kept ([`onboarding::FIRST_KIND`]). Not a lease's event ([`LEASE_KIND`]), which
+/// machines read back from [`LEASES_CHANNEL`]'s history.
 #[must_use]
 pub fn live(event: &Event) -> bool {
     match event {
         Event::Working { .. } => true,
         Event::Custom { kind, .. } => {
-            kind == LEASE_KIND
-                || kind == RENEWAL_KIND
+            kind == RENEWAL_KIND
                 || kind == lines::KIND
                 || kind == session::LIVE_KIND
                 || kind == onboarding::FIRST_KIND
@@ -2070,13 +2086,22 @@ mod tests {
     }
 
     #[test]
+    fn apps_list_every_channel_but_the_machines_leases() {
+        assert!(listed(ORG_CHANNEL));
+        assert!(listed("#design"));
+        assert!(!listed(LEASES_CHANNEL));
+        assert!(!listed("#Leases"));
+    }
+
+    #[test]
     fn only_what_is_true_now_is_live() {
         let custom = |kind: &str| Event::Custom {
             kind: kind.into(),
             data: serde_json::Value::Null,
             text: String::new(),
         };
-        assert!(live(&custom(LEASE_KIND)));
+        // A lease's event is kept in #leases's history, for machines to read back.
+        assert!(!live(&custom(LEASE_KIND)));
         assert!(live(&Event::Working {
             paths: Vec::new(),
             continued: false,
@@ -2142,7 +2167,7 @@ mod tests {
         };
         assert_eq!(Message::new("cc-1", commit).level(), Some(Level::Info));
         assert_eq!(
-            Message::new("cc-1", custom(LEASE_KIND)).level(),
+            Message::new("cc-1", custom(RENEWAL_KIND)).level(),
             Some(Level::Debug)
         );
         // Debug is exactly what's only true now: it goes live, and nothing else does.

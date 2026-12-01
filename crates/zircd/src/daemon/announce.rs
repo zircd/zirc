@@ -7,7 +7,6 @@ use std::time::Instant;
 use zirc_core::clashes::Meets;
 use zirc_core::ipc::{ChannelPresence, Member, Response, Worktree};
 use zirc_core::presence::{LocalOverlap, Overlap};
-use zirc_core::project::ORG_CHANNEL;
 use zirc_irc::Line;
 use zirc_proto::telemetry as usage;
 use zirc_proto::telemetry::Event as Usage;
@@ -117,7 +116,7 @@ impl Daemon {
     ///
     /// When `who` is one of zirc's integrations, only which sessions are live is said again
     /// (the roles' nicks read it): they post or read history and go, and
-    /// never read working sets, intents or leases. CI joins for each line it says, and saying
+    /// never read working sets or intents. CI joins for each line it says, and saying
     /// all of it again for each, some 370 lines here every 8 seconds, was more than Ergo lets
     /// a connection send: it held every line this machine sent back by minutes (24 Nov 2026).
     pub(super) fn someone_joined(&mut self, channel: &str, who: &str, ours: bool) {
@@ -133,12 +132,9 @@ impl Daemon {
             {
                 let _ = client.send(Line::new("INVITE", [owner.as_str(), channel]));
             }
-            // Back after a gap: what was said meanwhile.
+            // Back after a gap: what was said meanwhile; in #leases, every lease still counting.
             self.replay_joined(channel);
             self.keep_ops(channel);
-        } else if channel == ORG_CHANNEL {
-            // Lease events are out of history: one joining hears this machine's again.
-            self.say_leases_again();
         }
         if channel != AGENTS_CHANNEL {
             return;

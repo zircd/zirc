@@ -2,7 +2,7 @@
 //! says what it's told and passes on what it hears as it happens, so nothing reads Ergo's
 //! history on a timer. What came while it was away it doesn't catch up on: the role acted on
 //! it, or kept it, when it was said. What it needs to know of now, the seats the machines
-//! hold, it asks for on joining the organisation's channel ([`Heard::Asked`]).
+//! hold, is read back from #leases's history as it joins it ([`Heard::Asked`]).
 
 use tokio::sync::mpsc;
 use tracing::warn;
@@ -23,10 +23,8 @@ pub enum Do {
 pub enum Heard {
     /// `nick` heard `line`, live and whole.
     Live { nick: String, line: Line },
-    /// The nick joined the organisation's channel and asked its machines what they hold
-    /// ([`zirc_rules::ask::ask`]), which they answer by saying their lease events again.
-    /// Its joining alone may not tell them: a nick back on the server after a restart, its
-    /// old connection not yet gone, joins nothing anew (25 Nov 2026).
+    /// The nick joined #leases ([`zirc_proto::LEASES_CHANNEL`]): what its history keeps is
+    /// read back next, and what's said there from now on is heard live.
     Asked,
 }
 
@@ -81,11 +79,15 @@ pub async fn run(
                         },
                         line = incoming.recv() => {
                             let Some(line) = line else { break };
-                            if joined_org(&line, &nick) {
-                                let ask = zirc_rules::ask::ask(zirc_proto::ORG_CHANNEL);
-                                if client.send(ask).is_ok() {
-                                    let _ = heard.send(Heard::Asked);
-                                }
+                            // The machines say again which of their sessions are live when
+                            // asked: its joining alone may not tell them, as a nick back on the
+                            // server after a restart, its old connection not yet gone, joins
+                            // nothing anew (25 Nov 2026).
+                            if joined(&line, &nick, zirc_proto::ORG_CHANNEL) {
+                                let _ = client.send(zirc_rules::ask::ask(zirc_proto::ORG_CHANNEL));
+                            }
+                            if joined(&line, &nick, zirc_proto::LEASES_CHANNEL) {
+                                let _ = heard.send(Heard::Asked);
                             }
                             // Nothing yet while it's part of a multiline message still open.
                             if let Some(line) = batches.feed(line) {
@@ -107,13 +109,13 @@ pub async fn run(
     }
 }
 
-/// Whether `line` says the nick `nick` (lower case) joined the organisation's channel.
-fn joined_org(line: &Line, nick: &str) -> bool {
+/// Whether `line` says the nick `nick` (lower case) joined `channel`.
+fn joined(line: &Line, nick: &str, channel: &str) -> bool {
     line.command == "JOIN"
         && line
             .params
             .first()
-            .is_some_and(|channel| channel.eq_ignore_ascii_case(zirc_proto::ORG_CHANNEL))
+            .is_some_and(|joined| joined.eq_ignore_ascii_case(channel))
         && line
             .source
             .as_deref()
@@ -173,21 +175,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn joining_the_organisations_channel_asks_its_machines_what_they_hold() {
+    async fn joining_asks_the_machines_whats_live_and_reads_leases_back() {
         let ergo = zirc_test_ergo::require_ergo!();
         let config = bot_on(&ergo).await;
-        let channel = zirc_proto::ORG_CHANNEL;
+        let org = zirc_proto::ORG_CHANNEL;
         let (machine, mut machine_hears) = zirc_test_irc::person(&ergo, "m3-mac").await;
-        zirc_test_irc::joins(&machine, &mut machine_hears, channel).await;
+        zirc_test_irc::joins(&machine, &mut machine_hears, org).await;
         let (todo, doing) = mpsc::unbounded_channel();
         let (hear, mut heard) = mpsc::unbounded_channel();
-        let running = tokio::spawn(run(config, vec![channel.to_owned()], doing, hear));
-        // The machines hear the ask, as zircd takes it ("TAGMSG" with the presence ask)…
+        let channels = vec![org.to_owned(), zirc_proto::LEASES_CHANNEL.to_owned()];
+        let running = tokio::spawn(run(config, channels, doing, hear));
+        // The machines hear the ask in the organisation's channel, as zircd takes it…
         let asked = |l: &Line| {
             zirc_rules::ask::asks(l) && l.source.as_deref().is_some_and(|s| s.starts_with("bot!"))
         };
         zirc_test_irc::next_matching(&mut machine_hears, asked).await;
-        // …and the roles hear that it asked.
+        // …and the roles hear it joined #leases, to read its history back.
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
             while !matches!(
                 heard.recv().await.expect("the connection went on"),

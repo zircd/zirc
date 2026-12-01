@@ -381,6 +381,27 @@ fn a_restarted_sidecar_says_a_seat_left_once_asked_machines_say_nothing_of_it() 
     assert!(brain.tick(asked + LISTEN_FIRST + 2000).is_empty());
 }
 
+/// Read back from #leases's history as its nick joins, the seats are known at once: no
+/// waiting [`LISTEN_FIRST`] for machines to say them again.
+#[test]
+fn a_restarted_sidecar_knows_the_seats_once_it_reads_leases_back() {
+    let restart = LATER + 3_600_000;
+    let asked = restart + 1000;
+    // The history keeps cc-1's request: the seat never moved, and nothing's said.
+    let mut kept = restarted(restart, asked);
+    take(&mut kept, "henrik-mbp", "cc-1", LATER);
+    assert!(kept.heard(Input::LeasesRead, asked + 50).is_empty());
+    let seat = &kept.standing(asked + 50).seats[0];
+    assert_eq!(seat.holder.as_ref().unwrap().session.session, "cc-1");
+    // The history keeps nothing of it: it's said left there and then.
+    let mut gone = restarted(restart, asked);
+    let outs = gone.heard(Input::LeasesRead, asked + 50);
+    assert_eq!(
+        SeatChange::of(&outs[0].message.event).unwrap().words(),
+        "cc-1 left fixer's desk"
+    );
+}
+
 #[test]
 fn leaving_says_so_and_keeps_the_last_holder() {
     let mut brain = brain();

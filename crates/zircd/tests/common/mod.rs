@@ -289,7 +289,14 @@ pub async fn next_local_overlap(watching: &mut Watching) -> LocalOverlap {
 
 /// Every channel a machine watching a clone of the test repository joins, sorted, as its
 /// status says them once it's settled: the organisation's.
-pub const JOINED: [&str; 5] = ["#agents", "#decisions", "#general", "#gotchas", "#ops"];
+pub const JOINED: [&str; 6] = [
+    "#agents",
+    "#decisions",
+    "#general",
+    "#gotchas",
+    "#leases",
+    "#ops",
+];
 
 pub async fn two_machines(ergo: &Ergo) -> [(Machine, TempDir); 2] {
     let mut machines = Vec::new();

@@ -238,13 +238,18 @@ impl Daemon {
                 let Some((mut delivery, zirc)) = heard(channel, line) else {
                     return;
                 };
+                // #leases is the machines' bookkeeping: what it says is taken in, and no
+                // session's watch is told it.
+                if channel.eq_ignore_ascii_case(zirc_proto::LEASES_CHANNEL) {
+                    self.lease_heard(channel, from, &delivery.message.event);
+                    return;
+                }
                 vouch(&mut delivery, self.zirc_dev);
                 self.remember(&delivery);
                 if !zirc {
                     self.tell_watchers(&Response::Delivery(delivery));
                     return;
                 }
-                self.lease_heard(channel, from, &delivery.message.event);
                 // A line in `#agents` counts as its repository's.
                 let channel = delivery.scope();
                 let default = self.default_branch(&channel);

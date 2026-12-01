@@ -3,9 +3,10 @@
 //! queued in order, each lease ending by itself.
 //!
 //! There's no server to decide who holds what. Each machine's zircd says what its sessions
-//! want, release and extend as [`LEASE_KIND`] events in the organisation's channel, and
-//! every zircd works out the same holders from the same events: [`Leases::state`] depends
-//! on the set of events and the time, never on the order they arrived in. Requests are
+//! want, release and extend as [`LEASE_KIND`] events in [`crate::LEASES_CHANNEL`], whose
+//! history keeps them for a machine joining to read back, and every zircd works out the same
+//! holders from the same events: [`Leases::state`] depends on the set of events and the
+//! time, never on the order they arrived in, nor on hearing one twice. Requests are
 //! queued by when their machine made them, and one becomes the holder only [`SETTLE`]
 //! after it was made, so a request made at the same moment elsewhere has reached every
 //! machine before either is told the lease is theirs.
@@ -15,8 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The kind of the events leases are agreed through, in the organisation's channel: sent
-/// out of its history ([`crate::live`]), as they say only how things stand.
+/// The kind of the events leases are agreed through, in [`crate::LEASES_CHANNEL`].
 pub const LEASE_KIND: &str = crate::LEASE_KIND;
 
 /// How long after it's made a request can become the holder, in milliseconds: long enough
@@ -26,12 +26,27 @@ pub const SETTLE: u64 = 2_000;
 /// How long a lease lasts when nobody says, in seconds.
 pub const DEFAULT_SECONDS: u64 = 20 * 60;
 
-/// The longest a lease may last at once, in seconds: extending it is how to hold it longer.
-pub const MAX_SECONDS: u64 = 4 * 3600;
+/// The longest a lease may last at once, in seconds: extending it is how to hold it longer,
+/// as a desk's session does every hour (zircd's `desks`). Two hours, not four: on 1 Dec 2026
+/// this Mac's builds held theirs 27 minutes at most and its simulator runs 88 (the user's
+/// choice that day), and it bounds how much of #leases a machine joining reads ([`READ_BACK`]).
+pub const MAX_SECONDS: u64 = 2 * 3600;
 
 /// How long a queued request waits for its turn before it's dropped, in milliseconds, so a
-/// machine that went away doesn't hold up the queue forever.
-pub const WAIT_LIMIT: u64 = 8 * 3600 * 1000;
+/// machine that went away doesn't hold up the queue forever. Two hours, not eight, as
+/// [`MAX_SECONDS`].
+pub const WAIT_LIMIT: u64 = 2 * 3600 * 1000;
+
+/// How much of [`crate::LEASES_CHANNEL`]'s history a machine reads back as it joins, in
+/// milliseconds: no event older bears on a lease. A request waits at most [`WAIT_LIMIT`], a
+/// turn runs at most [`MAX_SECONDS`] without being extended, and its machine says the request
+/// again as its turn starts after waiting and as it's extended, so every request still
+/// counting was said within the longer of the two.
+pub const READ_BACK: u64 = if WAIT_LIMIT > MAX_SECONDS * 1000 {
+    WAIT_LIMIT
+} else {
+    MAX_SECONDS * 1000
+};
 
 /// How many sessions may hold the lease `name` at once: two builds, and one of anything
 /// else, such as an emulator. Every machine must agree, so it's said here, once, and not in
@@ -188,71 +203,6 @@ impl Leases {
         }
     }
 
-    /// What the machine `nick` said that still bears on a lease at `now`, in milliseconds:
-    /// each of its requests whose turn hasn't ended, and each whose turn a later one's could
-    /// have waited on, with their releases and extensions. Taking them in again changes
-    /// nothing, so they can be said again to a machine that missed them, and one that hears
-    /// only these works out the same turns from them as from everything.
-    ///
-    /// Not everything remembered: a request is kept [`WAIT_LIMIT`] after it's made, and with
-    /// a build lease asked for by every Bazel run, a day's work left about 970 events. zircd
-    /// says them again to everyone who joins the organisation's channel, and the server
-    /// takes 20 lines a second from a machine after its first 50, so what it said next
-    /// waited behind them for 46 seconds: a session's desk on 1 Dec 2026, its `zirc desk
-    /// take` said at once, was seen taken 45 seconds later.
-    #[must_use]
-    pub fn events_of(&self, nick: &str, now: u64) -> Vec<LeaseEvent> {
-        let mut bearing: HashSet<String> = HashSet::new();
-        for name in self.names() {
-            let turns = self.turns(name);
-            // Turns that ended before the earliest request still counting was made can't
-            // have kept it waiting: its start is the latest of when it was made, when a slot
-            // came free and when its session's other turn ended. Those that ended later
-            // might have, and so might what they waited on in turn.
-            let Some(mut since) = turns
-                .iter()
-                .filter(|turn| turn.end > now)
-                .map(|turn| turn.want.at)
-                .min()
-            else {
-                continue;
-            };
-            while let Some(earlier) = turns
-                .iter()
-                .filter(|turn| turn.end > since)
-                .map(|turn| turn.want.at)
-                .min()
-                .filter(|&at| at < since)
-            {
-                since = earlier;
-            }
-            bearing.extend(
-                turns
-                    .into_iter()
-                    .filter(|turn| turn.end > since)
-                    .map(|turn| turn.want.id),
-            );
-        }
-        let mut events = Vec::new();
-        let wants = self.wants.values();
-        for want in wants.filter(|want| want.nick == nick && bearing.contains(&want.id)) {
-            events.push(LeaseEvent::Want(want.clone()));
-            if let Some(&at) = self.released.get(&want.id) {
-                events.push(LeaseEvent::Release {
-                    id: want.id.clone(),
-                    at,
-                });
-            }
-            if let Some(&until) = self.extended.get(&want.id) {
-                events.push(LeaseEvent::Extend {
-                    id: want.id.clone(),
-                    until,
-                });
-            }
-        }
-        events
-    }
-
     /// Each request's turn at the lease `name`, in order, leaving out those released before
     /// their turn came or that waited too long.
     fn turns(&self, name: &str) -> Vec<Turn> {
@@ -299,26 +249,6 @@ impl Leases {
             });
         }
         turns
-    }
-
-    /// Whether the machine `nick` has a request that still counts at `now`, in milliseconds:
-    /// one holding a lease or waiting for its turn. Only then is it worth saying its events
-    /// again to one who missed them.
-    #[must_use]
-    pub fn has_current(&self, nick: &str, now: u64) -> bool {
-        let mut names: Vec<&str> = self
-            .wants
-            .values()
-            .filter(|want| want.nick == nick)
-            .map(|want| want.name.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names.into_iter().any(|name| {
-            self.turns(name)
-                .iter()
-                .any(|turn| turn.want.nick == nick && turn.end > now)
-        })
     }
 
     /// Every lease as it is at `now`, in milliseconds since the Unix epoch, by name, with
@@ -496,112 +426,36 @@ mod tests {
         assert!(leases.mine("alpha", now).is_empty());
     }
 
-    #[test]
-    fn a_machine_has_current_requests_while_one_holds_or_waits() {
-        let mut leases = Leases::default();
-        assert!(!leases.has_current("alpha", 0));
-        leases.apply(want("a1", "emulator", "alpha", "cc-1", 0, 10));
-        leases.apply(want("b1", "emulator", "beta", "cc-2", 1, 10));
-        // Alpha holds it, beta waits: both count.
-        assert!(leases.has_current("alpha", 5_000));
-        assert!(leases.has_current("beta", 5_000));
-        // Alpha gives it back: only beta's counts.
-        leases.apply(LeaseEvent::Release {
-            id: "a1".into(),
-            at: 60_000,
-        });
-        assert!(!leases.has_current("alpha", 60_001));
-        assert!(leases.has_current("beta", 60_001));
-        // Beta's turn ends by itself.
-        assert!(!leases.has_current("beta", 60_000 + 10 * 60_000 + 1));
-    }
-
     fn holder(leases: &Leases, now: u64) -> Option<String> {
         let lease = leases.lease("emulator", now, "alpha");
         lease.holder.map(|it| format!("{}/{}", it.nick, it.session))
     }
 
+    /// A machine reads its leases' events live and again from #leases's history when it
+    /// joins: an event taken in twice, in any order, changes nothing.
     #[test]
-    fn a_machines_events_said_again_change_nothing() {
-        let mut leases = Leases::default();
-        leases.apply(want("a1", "emulator", "alpha", "cc-1", 1_000, 20));
-        leases.apply(want("b1", "emulator", "beta", "cc-2", 2_000, 20));
-        leases.apply(LeaseEvent::Extend {
-            id: "a1".into(),
-            until: 9_000_000,
-        });
-        leases.apply(LeaseEvent::Release {
-            id: "a1".into(),
-            at: 50_000,
-        });
-        // Beta's turn waited on alpha's, which ended at its release: both still bear on it.
-        let alphas = leases.events_of("alpha", 60_000);
-        assert_eq!(alphas.len(), 3, "{alphas:?}");
-        // Another machine that heard only beta's hears alpha's again: the same state.
-        let mut other = Leases::default();
-        other.apply(want("b1", "emulator", "beta", "cc-2", 2_000, 20));
-        for event in alphas.clone() {
-            other.apply(event);
+    fn events_heard_again_change_nothing() {
+        let events = [
+            want("a1", "emulator", "alpha", "cc-1", 1_000, 20),
+            want("b1", "emulator", "beta", "cc-2", 2_000, 20),
+            LeaseEvent::Extend {
+                id: "a1".into(),
+                until: 9_000_000,
+            },
+            LeaseEvent::Release {
+                id: "a1".into(),
+                at: 50_000,
+            },
+        ];
+        let mut once = Leases::default();
+        for event in events.clone() {
+            once.apply(event);
         }
-        assert_eq!(other, leases);
-        // Twice is the same as once.
-        for event in alphas {
-            other.apply(event);
+        let mut twice = Leases::default();
+        for event in events.iter().rev().chain(&events).cloned() {
+            twice.apply(event);
         }
-        assert_eq!(other, leases);
-    }
-
-    /// A day of builds leaves hundreds of requests long over, which a machine joining needs
-    /// none of: said again, they held up everything said after them for 46 seconds (1 Dec
-    /// 2026). What still bears on a lease is said, and works out the same turns.
-    #[test]
-    fn what_is_said_again_is_only_what_still_bears_on_a_lease() {
-        let mut leases = Leases::default();
-        // A morning of builds, each released after a minute, two slots apart.
-        for n in 0..200 {
-            let id = format!("alpha-{n}");
-            leases.apply(want(&id, "build", "alpha", "cc-1", n * 3 * MIN, 20));
-            leases.apply(LeaseEvent::Release {
-                id,
-                at: n * 3 * MIN + MIN,
-            });
-        }
-        // Then three sessions build at once on two slots, each waiting on the one before it.
-        let busy = 600 * MIN;
-        for (n, session) in ["cc-1", "cc-2", "cc-3"].into_iter().enumerate() {
-            let at = busy + n as u64 * 1_000;
-            leases.apply(want(
-                &format!("alpha-busy-{n}"),
-                "build",
-                "alpha",
-                session,
-                at,
-                20,
-            ));
-        }
-        // The first two built; the third has the slot the first freed.
-        leases.apply(LeaseEvent::Release {
-            id: "alpha-busy-0".into(),
-            at: busy + 5 * MIN,
-        });
-        let now = busy + 6 * MIN;
-        let mut joined = Leases::default();
-        for event in leases.events_of("alpha", now) {
-            joined.apply(event);
-        }
-        // The two building, and the one whose release let the third start: no more.
-        let ids: Vec<&str> = joined.wants.keys().map(String::as_str).collect();
-        assert_eq!(ids, ["alpha-busy-0", "alpha-busy-1", "alpha-busy-2"]);
-        // One who hears only these sees the lease as the machine that said them does.
-        for at in [now, now + 10 * MIN, now + 20 * MIN, now + 40 * MIN] {
-            assert_eq!(
-                joined.lease("build", at, "x"),
-                leases.lease("build", at, "x"),
-                "{at}"
-            );
-        }
-        // Once nothing counts, nothing's said.
-        assert!(leases.events_of("alpha", now + 60 * MIN).is_empty());
+        assert_eq!(twice, once);
     }
 
     #[test]

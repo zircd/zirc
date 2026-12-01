@@ -921,7 +921,7 @@ fn two_sessions_on_one_machine_are_both_changing_a_file() {
 }
 
 #[test]
-fn a_lease_said_live_is_no_row() {
+fn a_lease_is_never_a_row() {
     let mut chat = Scene::in_api();
     for text in ["", "cc-x wants lease simulator"] {
         let lease = Message::new(

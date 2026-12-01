@@ -33,7 +33,7 @@
         "output": "nick henrik-mbp"
       },
       {
-        "output": "rooms #agents #decisions #general #gotchas #ops"
+        "output": "rooms #agents #decisions #general #gotchas #leases #ops"
       },
       {
         "output": "zircd <version>"
@@ -59,7 +59,7 @@
         "output": "nick henrik-mbp"
       },
       {
-        "output": "rooms #agents #decisions #general #gotchas #ops"
+        "output": "rooms #agents #decisions #general #gotchas #leases #ops"
       },
       {
         "output": "zircd <version>"

@@ -729,6 +729,11 @@ impl Daemon {
             .collect();
         zirc_core::send::send_tagged(client, channel, &message, &tags)
             .with_context(|| format!("couldn't send to {channel}"))?;
+        // #leases is the machines' bookkeeping, taken in as it's said (`say_lease`): no
+        // session's watch is told it, nor is it anyone's presence.
+        if scope.eq_ignore_ascii_case(zirc_proto::LEASES_CHANNEL) {
+            return Ok(());
+        }
         // This machine's own working sets are its worktrees', kept apart.
         if !matches!(message.event, Event::Working { .. }) {
             let default = self.default_branch(scope);

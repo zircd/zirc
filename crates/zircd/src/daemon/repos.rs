@@ -284,8 +284,8 @@ impl Daemon {
         }
     }
 
-    /// The channels to be in: the organisation's, its `#agents` and gotchas room with a
-    /// repository watched, its `#ops`, where decisions are, and the topics joined.
+    /// The channels to be in: the organisation's, its `#leases`, `#agents` and gotchas room
+    /// with a repository watched, its `#ops`, where decisions are, and the topics joined.
     pub(super) fn desired_channels(&self) -> BTreeSet<String> {
         let mut desired: BTreeSet<String> = self.topics.keys().cloned().collect();
         // Only while this machine's asked its owner something, to hear their answer.
@@ -294,6 +294,8 @@ impl Daemon {
         }
         if !self.repos.is_empty() {
             desired.insert(ORG_CHANNEL.to_owned());
+            // Where this machine's leases are agreed with the others' (`super::lease`).
+            desired.insert(zirc_proto::LEASES_CHANNEL.to_owned());
             desired.insert(AGENTS_CHANNEL.to_owned());
             desired.insert(zirc_core::gotchas::CHANNEL.to_owned());
             // Decisions people made concern every session here, wherever they're working,
