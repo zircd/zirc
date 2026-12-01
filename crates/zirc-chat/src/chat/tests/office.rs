@@ -644,11 +644,46 @@ fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
     let julien = julien_waits().coworker_page("julien", utc()).unwrap();
     assert_eq!(julien.pause, None);
     assert_eq!(julien.desk_line, "Desk empty · 1 waiting");
-    // Its mark is its row's and its badge's, wherever its desk is said: a muted ring while
-    // nobody sits there, a dot in its desk's colour once one does.
+    // Its mark is its badge's, wherever its desk is said: a muted ring while nobody sits
+    // there, a dot in its desk's colour once one does.
     assert_eq!((julien.tone.as_str(), julien.ring), ("muted", true));
     let john = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!((john.tone.as_str(), john.ring), (john.desk.tone(), false));
+}
+
+/// A badge's mark is its row's presence, as the sidebar's row draws it, never worked out
+/// from its desk's state (the user's word, 1 Dec 2026: "grey for someone at their desk and
+/// listening, instead of green"): green while the session at its desk listens, whatever it's
+/// doing; as its row says while no watch of its is open; grey with nobody there.
+#[test]
+fn a_badges_mark_is_its_rows_presence() {
+    let mut scene = office();
+    // Seated, with no watch heard: as its row says, and not green.
+    let john = scene.office(utc()).coworkers.remove(0);
+    assert_eq!(
+        (john.mark.as_str(), john.mark_ring),
+        (john.row.tone.as_str(), john.row.ring)
+    );
+    assert_ne!(john.row.presence, RowPresence::Here);
+    // Seated and listening, idle: green, as its row.
+    scene.hears(&[&live_away("henrik-mbp", &["cc-1"], &[])]);
+    let office = scene.office(utc());
+    let john = &office.coworkers[0];
+    assert_eq!(john.desk, DeskState::Idle);
+    assert_eq!(john.row.presence, RowPresence::Here);
+    // Its strip keeps its desk's colour: idle is muted.
+    assert_eq!(john.tone, DeskState::Idle.tone());
+    assert_eq!(
+        (john.mark.as_str(), john.mark_ring),
+        (RowPresence::Here.tone(), false)
+    );
+    // Nobody at the desk: grey, as its row.
+    let julien = &office.coworkers[1];
+    assert_eq!(julien.desk, DeskState::Empty);
+    assert_eq!(
+        (julien.mark.as_str(), julien.mark_ring),
+        (julien.row.tone.as_str(), false)
+    );
 }
 
 #[test]

@@ -477,6 +477,12 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
             DeskState::Asked
         )
     );
+    // Its badge's mark is its row's: amber, the one thing that asks for attention.
+    assert_eq!(
+        (john.mark.as_str(), john.mark_ring),
+        (john.row.tone.as_str(), false)
+    );
+    assert_eq!(john.row.presence, crate::chat::RowPresence::Asked);
     // The item a tap on the card opens is the one Messages' card has.
     let card = scene.waiting_card(None, utc()).unwrap();
     let question = john.question.as_ref().unwrap();

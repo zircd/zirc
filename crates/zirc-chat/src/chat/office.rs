@@ -591,9 +591,17 @@ pub struct CoworkerCard {
     pub state: String,
     /// How its desk stands.
     pub desk: DeskState,
-    /// Its strip's and dot's colour, by zirc-theme's name ([`DeskState::tone`]).
+    /// Its strip's colour, by zirc-theme's name ([`DeskState::tone`]): green while it works,
+    /// amber while it asked, muted else.
     pub tone: String,
-    /// Whether its mark is a ring, not a dot ([`DeskState::ring`]).
+    /// Its dot's colour, by zirc-theme's name: its row's presence, as the sidebar's row draws
+    /// it ([`super::RowPresence::tone`]), never worked out from its desk's state (the user's
+    /// word, 1 Dec 2026: "grey for someone at their desk and listening, instead of green");
+    /// `muted` while unheard.
+    pub mark: String,
+    /// Whether its dot is a ring, not filled: away ([`super::RowPresence::ring`]).
+    pub mark_ring: bool,
+    /// Whether its edge is drawn as an empty desk's ([`DeskState::ring`]): nobody sits there.
     pub ring: bool,
     /// Whether it's drawn from what the app's host knows of the office's staff, before the
     /// office's server has said who's there (the user's choice, 30 Nov 2026: "Badges from
@@ -1390,6 +1398,13 @@ impl Chat {
             None,
             &row,
         );
+        let mark = if unheard {
+            "muted"
+        } else {
+            row.presence.tone()
+        }
+        .to_owned();
+        let mark_ring = row.presence.ring() && !unheard;
         CoworkerCard {
             row,
             // Every heard coworker has its menu, an empty desk's too: Message, Edit, Remove.
@@ -1403,6 +1418,11 @@ impl Chat {
             face: self.role_face(nick),
             state,
             tone: if unheard { "muted" } else { desk.tone() }.to_owned(),
+            // Its dot is its row's presence (the user's rule, 30 Nov 2026): green while a
+            // session there listens or was just active, a grey ring away, solid grey with
+            // nobody there, amber while it asked.
+            mark,
+            mark_ring,
             ring: desk.ring() && !unheard,
             unheard,
             desk,
