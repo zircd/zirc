@@ -826,7 +826,12 @@ async fn a_watch_wakes_when_a_state_it_waits_on_changes() {
     }
     set_master(beta.path(), beta_clone.path(), Level::Broken).await;
     // alpha reads it broken, and waits on it changing.
-    until_printed(alpha.path(), &["state", "master"], "master is broken").await;
+    until_printed(
+        alpha.path(),
+        &["state", "master"],
+        "default branch is broken",
+    )
+    .await;
     // Under it, how to be woken when it changes, for the session asking.
     let shown = zirc(alpha.path(), &["state", "master"]).await.unwrap();
     let lines: Vec<&str> = shown.lines().collect();
@@ -865,7 +870,7 @@ async fn a_watch_wakes_when_a_state_it_waits_on_changes() {
         .unwrap();
     let lines: Vec<&str> = printed.lines().collect();
     assert_eq!(lines.len(), 2, "{printed}");
-    assert!(lines[0].contains("master is ok"), "{printed}");
+    assert!(lines[0].contains("default branch is ok"), "{printed}");
     assert!(
         lines[1].starts_with("  \u{21b3} hint (default): It's fine again"),
         "{printed}"
@@ -1017,7 +1022,12 @@ async fn a_wait_ends_when_ci_says_it_happened_or_failed() {
     let waited = zirc(alpha.path(), &fine).await.unwrap();
     assert_eq!(waited.trim(), "nothing says otherwise: it's fine");
     set_master(beta.path(), beta_clone.path(), Level::Broken).await;
-    until_printed(alpha.path(), &["state", "master"], "master is broken").await;
+    until_printed(
+        alpha.path(),
+        &["state", "master"],
+        "default branch is broken",
+    )
+    .await;
     let alpha_home = alpha.path().to_owned();
     let repo = here.clone();
     let waiting = tokio::spawn(async move {
@@ -1034,7 +1044,7 @@ async fn a_wait_ends_when_ci_says_it_happened_or_failed() {
         .unwrap()
         .unwrap()
         .unwrap();
-    assert!(waited.contains("master is ok"), "{waited}");
+    assert!(waited.contains("default branch is ok"), "{waited}");
 }
 
 /// A wait for a branch landed again after it failed waits for that landing: the earlier

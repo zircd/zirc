@@ -303,7 +303,7 @@ async fn landings_and_a_broken_state_are_said_with_a_sessions_next_wake() {
         )
     );
     assert!(
-        texts[2].contains("master") && texts[2].contains("broken"),
+        texts[2].contains("default branch") && texts[2].contains("broken"),
         "{texts:?}"
     );
     assert_eq!((said[2].1, said.len()), (Why::StateChanged, 4));
