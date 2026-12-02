@@ -643,8 +643,8 @@ enum Command {
     /// List your office's desks: who sits at each, and what wakes it.
     ///
     /// A desk is one your office set up on zirc.dev, with a name, such as Fixer, and what
-    /// it's for; the session that sits at it is its agent. Other sessions sit at hot
-    /// desks.
+    /// it's for; the session that sits at it is its agent. A session at no desk is an
+    /// unnamed agent.
     #[command(after_long_help = examples("desks", ""))]
     Desks,
     /// List your office's desks: `zirc desks`.
@@ -857,8 +857,8 @@ enum Command {
     /// session at a time, which sits there only by this command, in a checkout of the
     /// desk's repository: you're then its agent, and its nick is yours to answer for. What
     /// wakes the desk, a direct message to it among them, wakes your watch; you stay while
-    /// your watch runs. `zirc desks` says who sits where. Other sessions sit at hot desks:
-    /// they need no command.
+    /// your watch runs. `zirc desks` says who sits where. A session at no desk is an
+    /// unnamed agent: it needs no command.
     // Inside zirc a desk is still a role's seat (Request::RoleTake, the
     // role:<name> lease).
     #[command(subcommand)]

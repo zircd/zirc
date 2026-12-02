@@ -81,7 +81,7 @@ random characters.
 ### Taking a desk
 
 A desk is one your office set up, such as Fixer, with what it's for and room for one session, which
-is then its agent. Every other session, as you are now, sits at a hot desk and needs no
+is then its agent. Every other session, as you are now, is an unnamed agent and needs no
 command. When your user names a desk ("You're Fixer. Take your desk.", or any desk by its
 name), run `zirc desk take <desk> --session <your session>`, with its name as they said it,
 in a checkout of the desk's repository; `zirc desks` lists each by name.
