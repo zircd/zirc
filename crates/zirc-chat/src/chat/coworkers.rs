@@ -996,7 +996,6 @@ mod tests {
         );
         assert_eq!((card.link, card.place), (None, None));
         let said = card.outcome.unwrap();
-        assert_eq!(said.state.as_deref(), Some("\u{25cf} Fixer is on it"));
         assert_eq!(
             (said.state_mark.as_deref(), said.state_words.as_deref()),
             (Some("\u{25cf}"), Some("Fixer is on it"))

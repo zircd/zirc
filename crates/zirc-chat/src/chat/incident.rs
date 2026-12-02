@@ -65,16 +65,14 @@ pub struct IncidentOutcome {
     pub speaker: Option<LineSpeaker>,
     /// What it said.
     pub text: String,
-    /// How it stands, the line's first word, before [`IncidentOutcome::text`]: `✓ Fixed`
-    /// once its coworker said it's done, else `● Grace is on it` (the user's choice, 1 Dec
-    /// 2026: state first, no Done pill). `None` for a wake's answered line.
-    pub state: Option<String>,
-    /// [`IncidentOutcome::state`]'s colour, by zirc-theme's name: `ok`, `warning`.
+    /// How it stands, the line's first words, before [`IncidentOutcome::text`], in this
+    /// colour, by zirc-theme's name: `ok`, `warning` (the user's choice, 1 Dec 2026: state
+    /// first, no Done pill). `None` for a wake's answered line.
     pub state_tone: Option<String>,
-    /// [`IncidentOutcome::state`]'s mark alone, `✓` or `●`, which an app draws at the line's
-    /// size (the iPhone, 2 Dec 2026); its words follow, [`IncidentOutcome::state_words`].
+    /// The state's mark alone, `✓` once its coworker said it's done, else `●`, which an app
+    /// draws at the line's size (the iPhone, 2 Dec 2026); its words follow.
     pub state_mark: Option<String>,
-    /// [`IncidentOutcome::state`]'s words after its mark: `Fixed`, `Grace is on it`.
+    /// The state's words after its mark: `Fixed`, `Grace is on it`.
     pub state_words: Option<String>,
 }
 
@@ -93,7 +91,6 @@ impl IncidentCard {
         let answered = incident.answered.map(|at| IncidentOutcome {
             speaker: None,
             text: format!("{ANSWERED} {}", clock(at)),
-            state: None,
             state_tone: None,
             state_mark: None,
             state_words: None,
@@ -110,9 +107,6 @@ impl IncidentCard {
                 .map(|(_, text)| IncidentOutcome {
                     speaker,
                     text: text.clone(),
-                    state: state
-                        .as_ref()
-                        .map(|(mark, words, _)| format!("{mark} {words}")),
                     state_tone: state.as_ref().map(|(.., tone)| tone.role().to_owned()),
                     state_mark: state.as_ref().map(|(mark, ..)| (*mark).to_owned()),
                     state_words: state.as_ref().map(|(_, words, _)| words.clone()),
@@ -137,9 +131,11 @@ impl IncidentCard {
             self.place.clone(),
             self.wakes_line.clone(),
             self.detail.clone(),
-            self.outcome.as_ref().map(|outcome| match &outcome.state {
-                Some(state) => format!("{state}: {}", outcome.text),
-                None => outcome.text.clone(),
+            self.outcome.as_ref().map(|outcome| {
+                match (&outcome.state_mark, &outcome.state_words) {
+                    (Some(mark), Some(words)) => format!("{mark} {words}: {}", outcome.text),
+                    _ => outcome.text.clone(),
+                }
             }),
         ]
         .into_iter()
