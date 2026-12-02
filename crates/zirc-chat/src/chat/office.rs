@@ -1108,7 +1108,7 @@ pub struct RoleBrief {
     /// What [`Chat::toggle_more`] takes to fold or unfold it.
     pub key: String,
     /// What shows: its paragraphs, numbered steps as a list, commands and Bazel targets in
-    /// mono; its first [`BRIEF_LINES`] lines while folded.
+    /// mono; its first block or two while folded ([`brief_folded`]).
     pub blocks: Vec<super::RichBlock>,
     /// Under them, what unfolds the rest, [`SHOW_ALL`], or folds it again,
     /// [`super::SHOW_LESS`]; `None` for one that fits.
@@ -1117,29 +1117,55 @@ pub struct RoleBrief {
     pub open: bool,
 }
 
-/// How many lines of a role's brief show before the rest folds away.
-pub const BRIEF_LINES: usize = 3;
-
 /// What unfolds the rest of a role's brief.
 pub const SHOW_ALL: &str = "Show all";
 
 /// `brief` with its Bazel targets marked as code, `//web:journeys`, so they draw in mono as
 /// the commands in backticks do.
 fn brief_marked(brief: &str) -> String {
+    // Inside a code span already, a target is left as it is (the design review, 2 Dec 2026:
+    // `bazel run //ops:journeys` lost its mono around the target).
+    let mut in_code = false;
     brief
         .split_inclusive(char::is_whitespace)
         .map(|word| {
             let bare = word.trim_end();
             let core = bare.trim_end_matches([',', '.', ';', ')']);
-            if core.starts_with("//") && core.len() > 2 && !bare.contains('`') {
-                let tail = &word[core.len()..];
-                format!("`{core}`{tail}")
-            } else {
-                word.to_owned()
+            let marked =
+                if !in_code && core.starts_with("//") && core.len() > 2 && !bare.contains('`') {
+                    let tail = &word[core.len()..];
+                    format!("`{core}`{tail}")
+                } else {
+                    word.to_owned()
+                };
+            if word.matches('`').count() % 2 == 1 {
+                in_code = !in_code;
             }
+            marked
         })
         .collect()
 }
+
+/// A role's brief folded: its first block, and the next too while the first is a short
+/// line, `Each day, on the default branch:`, so it says what the role is for in a few lines
+/// on a phone as on a computer (the design review, 2 Dec 2026: three source lines were six
+/// on a phone). `None` when that's all of it.
+fn brief_folded(blocks: &[super::rich::Block]) -> Option<Vec<super::rich::Block>> {
+    let short = |block: &super::rich::Block| {
+        matches!(block, super::rich::Block::Paragraph(spans)
+            if spans.iter().map(|span| span.text.chars().count()).sum::<usize>() < BRIEF_SHORT)
+    };
+    let shown = if blocks.first().is_some_and(short) {
+        2
+    } else {
+        1
+    };
+    (blocks.len() > shown).then(|| blocks[..shown].to_vec())
+}
+
+/// How many characters a brief's first block may have and still be followed by the next
+/// while folded: a heading line, not a paragraph.
+const BRIEF_SHORT: usize = 60;
 
 impl Chat {
     /// Coworker `nick`'s role's brief, folded as the person left it ([`RoleBrief`]): `None`
@@ -1150,12 +1176,11 @@ impl Chat {
         };
         let key = format!("brief:{}", fold(nick));
         let blocks = super::rich::rich(&brief_marked(brief));
-        let cut = super::more::cut_at(&blocks, BRIEF_LINES);
         let open = self.opened(&key);
-        let (shown, more) = match cut {
+        let (shown, more) = match brief_folded(&blocks) {
             None => (blocks, None),
             Some(_) if open => (blocks, Some(super::SHOW_LESS.to_owned())),
-            Some((start, ..)) => (start, Some(SHOW_ALL.to_owned())),
+            Some(start) => (start, Some(SHOW_ALL.to_owned())),
         };
         Some(RoleBrief {
             key,

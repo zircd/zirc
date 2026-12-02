@@ -1965,7 +1965,7 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
         1. Run the runners: //web:journeys and //oss/web:journeys.\n\
         2. Build the grid and the board.\n\
         3. Compare with the grid before.\n\
-        4. Read the sign-offs.";
+        4. Read the sign-offs: `bazel run //ops:journeys -- --all`.";
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
         coworkers: vec![Coworker {
@@ -1980,6 +1980,8 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
     let page = scene.coworker_page("tess", utc()).unwrap();
     let folded = page.brief.expect("its brief");
     assert_eq!(folded.more.as_deref(), Some(SHOW_ALL));
+    // Short on a phone too: its first paragraph, or a short line and the next.
+    assert!(folded.blocks.len() <= 2, "{:#?}", folded.blocks);
     scene.toggle_more(&folded.key, folded.open);
     let open = scene.coworker_page("tess", utc()).unwrap().brief.unwrap();
     assert_eq!(open.more.as_deref(), Some(SHOW_LESS));
@@ -1990,4 +1992,6 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
             .any(|block| matches!(block, RichBlock::Items { .. }))
     );
     assert!(format!("{:?}", open.blocks).contains("//web:journeys"));
+    // A target inside a command in backticks stays in the command's one code span.
+    assert!(format!("{:?}", open.blocks).contains("\"bazel run //ops:journeys -- --all\""));
 }

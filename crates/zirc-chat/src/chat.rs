@@ -86,11 +86,11 @@ mod notify;
 mod office;
 mod office_row;
 pub use office::{
-    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, BRIEF_LINES, CameRow, CoworkerCard,
-    CoworkerPage, DeskState, EmptyDesk, FlightRow, HeadingOpens, HotDesk, IN_FLIGHT, NoCoworkers,
-    OFFICE_PARTS, Office, OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan,
-    PEOPLE, PartAdd, REMOVE, Reaching, ReachingState, RoleBrief, SHOW_ALL, SectionFold, TodayCount,
-    UNNAMED, UnnamedRow, coworker_web_page, hire_page, more_count,
+    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, CoworkerCard, CoworkerPage,
+    DeskState, EmptyDesk, FlightRow, HeadingOpens, HotDesk, IN_FLIGHT, NoCoworkers, OFFICE_PARTS,
+    Office, OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, PartAdd,
+    REMOVE, Reaching, ReachingState, RoleBrief, SHOW_ALL, SectionFold, TodayCount, UNNAMED,
+    UnnamedRow, coworker_web_page, hire_page, more_count,
 };
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;
