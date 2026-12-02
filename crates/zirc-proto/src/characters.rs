@@ -243,7 +243,7 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "bac359ef2d";
+pub const CAST_VERSION: &str = "0863786fb2";
 
 /// Which of a character's two pictures: its head and shoulders, filling a tile, or all of it,
 /// for a badge and the gallery. zirc-characters draws each at two widths ([`Kind::sizes`]).
