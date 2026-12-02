@@ -44,6 +44,27 @@ pub struct IncidentCard {
     /// What its link at the end opens, in a coworker's own conversation: the line that woke
     /// it, or the build ([`super::WakeOpens`]). `None` for a report's, whose tool has it.
     pub opens: Option<super::WakeOpens>,
+    /// Its tool's page, at its head's end after the time: `Sentry ↗` (the user's choice, 1
+    /// Dec 2026: cards are messages, the source opens from the head, no tag). `None` where
+    /// the report gave no page.
+    pub link: Option<IncidentLink>,
+    /// Where and how often it happened, muted, after its title and detail: `Web · 3 times
+    /// since 19:31 · in 0.1.75`. `None` where its tool said none of it.
+    pub place: Option<String>,
+    /// Its wakes in one muted line where there was more than one: `Woke Grace 3 times ·
+    /// 19:31 · 19:38 · 19:44`; always shown, in place of [`IncidentCard::show`]'s button.
+    pub wakes_line: Option<String>,
+}
+
+/// An incident card's link to its tool's page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct IncidentLink {
+    /// What it says: `Sentry ↗`.
+    pub label: String,
+    /// Where it goes.
+    pub url: String,
 }
 
 /// The coworker's line on an incident.
@@ -57,6 +78,12 @@ pub struct IncidentOutcome {
     pub text: String,
     /// In a pill after the words, `Done` once the coworker said so; none before.
     pub pill: Option<String>,
+    /// How it stands, the line's first word, before [`IncidentOutcome::text`]: `✓ Fixed`
+    /// once its coworker said it's done, else `● Grace is on it` (the user's choice, 1 Dec
+    /// 2026: state first, no Done pill). `None` for a wake's answered line.
+    pub state: Option<String>,
+    /// [`IncidentOutcome::state`]'s colour, by zirc-theme's name: `ok`, `warning`.
+    pub state_tone: Option<String>,
 }
 
 /// One wake of an incident, as its card shows it opened.
@@ -86,7 +113,10 @@ impl IncidentCard {
             speaker: None,
             text: format!("{ANSWERED} {}", clock(at)),
             pill: None,
+            state: None,
+            state_tone: None,
         });
+        let state = incident.state(who);
         Self {
             source: incident.head.source.clone(),
             tone: incident.head.tone.role().to_owned(),
@@ -101,6 +131,8 @@ impl IncidentCard {
                     speaker,
                     text: text.clone(),
                     pill: incident.pill(),
+                    state: state.as_ref().map(|(word, _)| word.clone()),
+                    state_tone: state.as_ref().map(|(_, tone)| tone.role().to_owned()),
                 })
                 .or(answered),
             wakes: incident
@@ -115,6 +147,11 @@ impl IncidentCard {
             hide: incident::HIDE.to_owned(),
             open: !incident.done && incident.answered.is_none(),
             opens,
+            link: incident
+                .link()
+                .map(|(label, url)| IncidentLink { label, url }),
+            place: incident.place(&clock),
+            wakes_line: incident.wakes_line(who, &clock),
         }
     }
 

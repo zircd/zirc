@@ -358,6 +358,7 @@ impl Chat {
             detail: detail
                 .map(|detail| zirc_proto::clip(&detail, zirc_proto::incident::DETAIL_MAX)),
             reference: None,
+            facts: zirc_proto::incident::Facts::default(),
         };
         (head, opens)
     }

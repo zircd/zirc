@@ -991,6 +991,23 @@ mod tests {
         assert_eq!(said.pill, None);
     }
 
+    /// The card's lines as the user chose them (1 Dec 2026): its wakes in one muted line,
+    /// and the coworker's line led by how it stands. Alerts gave no page and no counts.
+    #[test]
+    fn an_incidents_card_says_its_wakes_in_a_line_and_its_state_first() {
+        let chat = fixer_on_a_pod();
+        let lines = chat.lines("fixer", utc(), false);
+        let card = lines.iter().find_map(|line| line.incident.clone()).unwrap();
+        assert_eq!(
+            card.wakes_line.as_deref(),
+            Some("Woke Fixer 4 times \u{b7} 08:33 \u{b7} 08:35 \u{b7} 08:38 \u{b7} 08:41")
+        );
+        assert_eq!((card.link, card.place), (None, None));
+        let said = card.outcome.unwrap();
+        assert_eq!(said.state.as_deref(), Some("\u{25cf} Fixer is on it"));
+        assert_eq!(said.state_tone.as_deref(), Some("warning"));
+    }
+
     /// In a coworker's own conversation every wake is a card about its thing, its kind in its
     /// chip and no `<Name> woke:`; a build's wakes fold into one until the coworker next
     /// speaks, which its card ends in, and what it opens is the build (the user's choice, 1

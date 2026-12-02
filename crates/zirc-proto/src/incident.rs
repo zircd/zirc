@@ -104,7 +104,39 @@ pub struct Head {
     pub detail: Option<String>,
     /// What names it, short, in monospace: `web-7ff4…`, `#412`.
     pub reference: Option<String>,
+    /// What its tool's report says of where it is and how often, for the card's lines.
+    pub facts: Facts,
 }
+
+/// What a tool's report says of an incident beyond its words, each only where it says it:
+/// where to open it, and where and how often it happened ([`crate::job_report::JobReport`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Facts {
+    /// The tool, as people name it: `Sentry`, or who found it: `CI`.
+    pub tool: Option<String>,
+    /// Its page there.
+    pub link: Option<String>,
+    /// Where it happened, as the tool names it: `web`.
+    pub app: Option<String>,
+    /// How many times it has happened, where the tool counts.
+    pub count: Option<u64>,
+    /// When it first happened, in unix seconds.
+    pub first_seen: Option<u64>,
+    /// The release it happened in: `0.1.75`.
+    pub release: Option<String>,
+}
+
+/// What follows the tool's name in a link to its page: `Sentry ↗`.
+pub const OPENS: &str = "\u{2197}";
+
+/// How many of an incident's wake times its wakes line says, the latest.
+pub const WAKES_SAID: usize = 5;
+
+/// The state an incident's last line starts with once its coworker said it's done.
+pub const FIXED: &str = "\u{2713} Fixed";
+
+/// The mark before the coworker's name while it's on it: `● Grace is on it`.
+pub const ON_IT: &str = "\u{25cf}";
 
 /// What a card heads `woke`'s incident with, `None` for a wake that's no incident ([`key`]).
 #[must_use]
@@ -116,6 +148,19 @@ pub fn head(woke: &Woke) -> Option<Head> {
         .tool
         .map_or_else(|| report.kind.found_by(), |tool| tool.name())
         .to_uppercase();
+    let facts = Facts {
+        tool: Some(
+            report
+                .tool
+                .map_or_else(|| report.kind.found_by(), |tool| tool.name())
+                .to_owned(),
+        ),
+        link: report.link.clone(),
+        app: report.app.clone(),
+        count: report.count,
+        first_seen: report.first_seen,
+        release: report.release.clone(),
+    };
     let summary = gist(&report.summary);
     let details = report.details.as_deref().map(gist);
     let (title, detail, reference) = match report.kind {
@@ -166,6 +211,7 @@ pub fn head(woke: &Woke) -> Option<Head> {
             .filter(|detail| !detail.is_empty())
             .map(|detail| crate::clip(&crate::capitalised(&detail), DETAIL_MAX)),
         reference,
+        facts,
     })
 }
 
@@ -317,6 +363,89 @@ impl Incident {
             1 => "Show the wake".to_owned(),
             n => format!("Show the {n} wakes"),
         }
+    }
+
+    /// Its card's link to the tool's page, its words and address: `Sentry ↗` (the user's
+    /// choice, 1 Dec 2026: the source opens from the head, and names the tool, so no tag).
+    #[must_use]
+    pub fn link(&self) -> Option<(String, String)> {
+        let facts = &self.head.facts;
+        Some((
+            format!("{} {OPENS}", facts.tool.as_deref()?),
+            facts.link.clone()?,
+        ))
+    }
+
+    /// Where and how often it happened, in a person's words, `clock` saying a time: `Web ·
+    /// 3 times since 19:31 · in 0.1.75`; `None` where its tool said none of it.
+    #[must_use]
+    pub fn place(&self, clock: impl Fn(i64) -> String) -> Option<String> {
+        let facts = &self.head.facts;
+        let since = facts.first_seen.and_then(|at| {
+            i64::try_from(at)
+                .ok()
+                .map(|at| clock(at.saturating_mul(1000)))
+        });
+        let often = match (facts.count, since) {
+            (Some(n), Some(since)) => Some(format!(
+                "{} since {since}",
+                crate::times(u32::try_from(n).unwrap_or(u32::MAX))
+            )),
+            (Some(n), None) => Some(crate::times(u32::try_from(n).unwrap_or(u32::MAX))),
+            (None, Some(since)) => Some(format!("since {since}")),
+            (None, None) => None,
+        };
+        let parts: Vec<String> = [
+            facts.app.as_deref().map(crate::capitalised),
+            often,
+            facts
+                .release
+                .as_ref()
+                .map(|release| format!("in {release}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+    }
+
+    /// Its wakes in one muted line where there was more than one, `who` its coworker:
+    /// `Woke Grace 3 times · 19:31 · 19:38 · 19:44` (the user's choice, 1 Dec 2026: always
+    /// shown, none extra for one); the last [`WAKES_SAID`] times where there were more.
+    #[must_use]
+    pub fn wakes_line(&self, who: &str, clock: impl Fn(i64) -> String) -> Option<String> {
+        (self.seen.len() > 1).then(|| {
+            let n = u32::try_from(self.seen.len()).unwrap_or(u32::MAX);
+            let skip = self.seen.len().saturating_sub(WAKES_SAID);
+            let times: Vec<String> = self
+                .seen
+                .iter()
+                .skip(skip)
+                .map(|seen| clock(seen.at_ms))
+                .collect();
+            format!(
+                "Woke {} {} \u{b7} {}",
+                crate::capitalised(who),
+                crate::times(n),
+                times.join(" \u{b7} ")
+            )
+        })
+    }
+
+    /// The word its last line starts with, by how it stands, and its tone, `who` its
+    /// coworker: `✓ Fixed` once it said it's done, `● Grace is on it` once it said
+    /// anything else (the user's choice, 1 Dec 2026: state first); `None` before.
+    #[must_use]
+    pub fn state(&self, who: &str) -> Option<(String, crate::woke::Tone)> {
+        self.outcome.as_ref()?;
+        Some(if self.done {
+            (FIXED.to_owned(), crate::woke::Tone::Passed)
+        } else {
+            (
+                format!("{ON_IT} {} is on it", crate::capitalised(who)),
+                crate::woke::Tone::Person,
+            )
+        })
     }
 
     /// What the coworker's line on it says after it, in a pill: `Done`, once it said so.
@@ -505,6 +634,7 @@ mod tests {
             title: "master fails".into(),
             detail: None,
             reference: None,
+            facts: Facts::default(),
         };
         let mut incidents = Incidents::default();
         incidents.woke_as(1, "build:master".into(), head(), "one", true);
@@ -618,5 +748,60 @@ mod tests {
         };
         assert_eq!(key(&build), None);
         assert_eq!(key(&Woke::new(What::Wrote, By::Person)), None);
+    }
+
+    /// A Sentry error's card's lines, as the user chose them (1 Dec 2026): the tool's page
+    /// from the head, where and how often in a person's words, the wakes in one line, and
+    /// the state first.
+    fn sentry_incident() -> Incident {
+        let head = Head {
+            source: "SENTRY".into(),
+            tone: Tone::Failed,
+            title: "Unreachable code".into(),
+            detail: None,
+            reference: None,
+            facts: Facts {
+                tool: Some("Sentry".into()),
+                link: Some("https://sentry.io/i/1".into()),
+                app: Some("web chat".into()),
+                count: Some(3),
+                first_seen: Some(60),
+                release: Some("0.1.75".into()),
+            },
+        };
+        let mut incidents = Incidents::default();
+        for at in [60_000, 120_000, 180_000] {
+            incidents.woke_as(at, "sentry:1".into(), head.clone(), "woke", false);
+        }
+        incidents.all.remove(0)
+    }
+
+    #[test]
+    fn a_sentry_cards_lines_say_where_how_often_and_how_it_stands() {
+        let clock = |ms: i64| format!("t{}", ms / 1000);
+        let mut incident = sentry_incident();
+        assert_eq!(
+            incident.link(),
+            Some(("Sentry \u{2197}".into(), "https://sentry.io/i/1".into()))
+        );
+        assert_eq!(
+            incident.place(clock).as_deref(),
+            Some("Web chat \u{b7} 3 times since t60 \u{b7} in 0.1.75")
+        );
+        assert_eq!(
+            incident.wakes_line("Grace", clock).as_deref(),
+            Some("Woke Grace 3 times \u{b7} t60 \u{b7} t120 \u{b7} t180")
+        );
+        assert_eq!(incident.state("grace"), None);
+        incident.outcome = Some((200_000, "Looking".into()));
+        assert_eq!(
+            incident.state("grace"),
+            Some(("\u{25cf} Grace is on it".into(), Tone::Person))
+        );
+        incident.done = true;
+        assert_eq!(
+            incident.state("grace").map(|(word, _)| word).as_deref(),
+            Some(FIXED)
+        );
     }
 }
