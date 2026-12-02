@@ -314,15 +314,26 @@ impl Chat {
     /// choice, 26 Nov 2026: a vacant role's was a blank disc).
     #[must_use]
     pub fn role_face(&self, nick: &str) -> Face {
+        self.role_face_in(nick, self.role_pose(nick))
+    }
+
+    /// [`Chat::role_face`] in `pose`, for whoever knows how its desk stands already, or wants
+    /// it at rest.
+    #[must_use]
+    pub fn role_face_in(&self, nick: &str, pose: zirc_proto::characters::Pose) -> Face {
         let picked = self
             .role_looks
             .get(&fold(nick))
             .cloned()
             .unwrap_or_default();
         let hue = coworker_hue(&fold(nick), &picked);
-        let character = Some(self.coworker_character(nick).to_owned());
+        let character = self.coworker_character(nick);
+        let still = Some(zirc_proto::characters::still(character, pose));
+        let character = Some(character.to_owned());
         let holder = self.role_seat(nick).and_then(|seat| seat.holder);
         Face::Agent {
+            still,
+            initials: Some(self.avatar_initials(nick)),
             tool: holder.and_then(|holder| holder.session.tool),
             hue,
             owner: String::new(),
@@ -659,7 +670,11 @@ mod tests {
         );
         // No tag: its job follows its name, here none, as the server hasn't said its staff.
         assert_eq!(speaker.tag, None);
-        assert_eq!(speaker.face, chat.role_face("fixer"));
+        // Beside a message it's at rest, whatever its desk.
+        assert_eq!(
+            speaker.face,
+            chat.role_face_in("fixer", zirc_proto::characters::Pose::Idle)
+        );
         // The session's row is the coworker too, before any line of the desk's is heard.
         assert_eq!(chat.desk_of("me-mbp", "cc-1").as_deref(), Some("fixer"));
         // Left the desk: its next line is the plain session's, the one before still the

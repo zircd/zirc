@@ -6,8 +6,26 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use zirc_proto::characters::Pose;
+
 use super::conversation::Entry;
 use super::{Avatar, Chat, nick_degrees};
+
+impl Face {
+    /// This face in `pose`: one drawn as a character, from that pose's still.
+    #[must_use]
+    pub fn posed(mut self, pose: Pose) -> Self {
+        if let Self::Agent {
+            character: Some(character),
+            still,
+            ..
+        } = &mut self
+        {
+            *still = Some(zirc_proto::characters::still(character, pose));
+        }
+        self
+    }
+}
 
 /// What an avatar shows, ready to draw: [`Avatar`] with its initials, colours and photos.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -60,6 +78,19 @@ pub enum Face {
         /// zirc-theme's character ground (lighter, dimmed in dark mode), or on the muted one
         /// for none. `None` for the machine itself, drawn with its tool's icon.
         character: Option<String>,
+        /// The still its character is drawn from, by what its files' names start with
+        /// ([`zirc_proto::characters::still`]): `char-07`, or, where the face says how its desk
+        /// stands, `char-07-working`, `-asked`, `-paused` or, nobody at the desk, `-empty`
+        /// (the user's choices, 1 Dec 2026). A coworker's face says so everywhere but beside
+        /// its messages, which are at rest ([`Chat::face_at_rest`]); a session at a hot desk's,
+        /// in the Office. Every app draws `<still>-bust-…` and `<still>-full-…`, never working
+        /// a name out from `character`. `None` with no character.
+        still: Option<String>,
+        /// A coworker's initials, `J` for John, which every app draws on its colour while its
+        /// still is fetched or can't be (the user's choice, 1 Dec 2026: no app bundles a
+        /// character, and a coworker shows its colour and initials until its picture comes).
+        /// `None` for a session, which shows its tool's icon meanwhile.
+        initials: Option<String>,
     },
     /// One of zirc's apps, CI or Alerts, or a machine's thread: a square with a glyph, never
     /// initials.
@@ -197,6 +228,8 @@ impl Chat {
                 // ground of a hot desk's card.
                 let badge = character.is_none();
                 Face::Agent {
+                    still: character.clone(),
+                    initials: None,
                     tool: tool.clone(),
                     hue: *hue,
                     owner: if badge { owner.clone() } else { String::new() },
@@ -215,6 +248,17 @@ impl Chat {
             Avatar::App { glyph, .. } => Face::App {
                 glyph: glyph.clone(),
             },
+        }
+    }
+
+    /// `avatar` as every app draws it where how a desk stands isn't the point, beside a message
+    /// and in a quote: a coworker at rest, whatever its desk (the user's choice, 1 Dec 2026: "the
+    /// picture beside each message keeps the idle face").
+    #[must_use]
+    pub fn face_at_rest(&self, avatar: &Avatar) -> Face {
+        match avatar {
+            Avatar::Person { nick } if self.is_role(nick) => self.role_face_in(nick, Pose::Idle),
+            avatar => self.face(avatar),
         }
     }
 
@@ -248,7 +292,7 @@ impl Chat {
             None => (speaker.detail, speaker.label),
         };
         LineSpeaker {
-            face: self.face(&speaker.avatar),
+            face: self.face_at_rest(&speaker.avatar),
             name: speaker.name,
             detail,
             label,
@@ -349,6 +393,9 @@ mod tests {
                 // At a hot desk: dealt a character, drawn on no colour.
                 ground: None,
                 character: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
+                // At rest: only the Office says how a hot desk stands.
+                still: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
+                initials: None,
             }
         );
         // A session that goes by a coworker's character is drawn as it.
@@ -394,6 +441,8 @@ mod tests {
             session: None,
             ground: None,
             character: None,
+            still: None,
+            initials: None,
         };
         let json = serde_json::to_value(&agent).unwrap();
         assert_eq!(json["kind"], "agent");

@@ -2006,7 +2006,7 @@ impl Chat {
     /// What `entry` answers in `conversation`, as a [`LineQuote`].
     fn line_quote(&self, conversation: &Conversation, entry: &Entry) -> Option<LineQuote> {
         self.quote(conversation, entry).map(|quote| LineQuote {
-            face: Some(self.face(&quote.avatar)),
+            face: Some(self.face_at_rest(&quote.avatar)),
             id: quote.id,
             from: quote.name,
             text: quote.text,

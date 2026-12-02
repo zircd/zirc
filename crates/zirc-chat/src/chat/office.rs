@@ -28,6 +28,7 @@ use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::words::NONE_YET;
 use super::{Chat, RowPresence, conversation::fold, profile};
+use zirc_proto::characters::Pose;
 
 /// The Office tab's name, in the tab bar.
 pub const OFFICE: &str = "Office";
@@ -219,6 +220,18 @@ impl DeskState {
             Self::Working => "ok",
             Self::Asked => "warning",
             Self::Idle | Self::Paused | Self::Empty => "muted",
+        }
+    }
+
+    /// The pose its character is drawn in ([`zirc_proto::characters::Pose`]): a still for each.
+    #[must_use]
+    pub const fn pose(self) -> Pose {
+        match self {
+            Self::Working => Pose::Working,
+            Self::Asked => Pose::Asked,
+            Self::Idle => Pose::Idle,
+            Self::Empty => Pose::Empty,
+            Self::Paused => Pose::Paused,
         }
     }
 
@@ -1382,6 +1395,16 @@ impl Chat {
         self.paused_words(&holder.machine, &holder.session.session)
     }
 
+    /// The pose coworker `nick`'s face is drawn in: how its desk stands now, and at rest before
+    /// the server has said who's there, as its card says nothing of its desk then.
+    pub(super) fn role_pose(&self, nick: &str) -> Pose {
+        if self.staff_unheard() {
+            return Pose::Idle;
+        }
+        let asked = self.waiting_asked(chrono::Offset::fix(&Utc));
+        self.desk_state(nick, &asked, (self.clock)()).0.pose()
+    }
+
     /// How coworker `nick`'s desk stands at `now`, its state line, and what of `asked` its
     /// session asked the person.
     fn desk_state<'a>(
@@ -1536,7 +1559,7 @@ impl Chat {
             job,
             handle: self.badge_handle(nick, offset, now),
             give_a_name,
-            face: self.role_face(nick),
+            face: self.role_face_in(nick, if unheard { Pose::Idle } else { desk.pose() }),
             state,
             tone: if unheard { "muted" } else { desk.tone() }.to_owned(),
             // Its dot is its row's presence (the user's rule, 30 Nov 2026): green while a
@@ -1737,8 +1760,19 @@ impl Chat {
             active.and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0)),
             (self.clock)(),
         );
+        // Its face says how it stands, as a coworker's (the user's choice, 1 Dec 2026): asking,
+        // paused, on something, or at rest. Never asleep: a hot desk is never empty.
+        let pose = if asking.is_some() {
+            Pose::Asked
+        } else if self.paused(nick, session) {
+            Pose::Paused
+        } else if self.doing_words(nick, session, (self.clock)()).is_some() {
+            Pose::Working
+        } else {
+            Pose::Idle
+        };
         let desk = DeskRead {
-            face: self.face(&avatar),
+            face: self.face(&avatar).posed(pose),
             asking,
             said: said.map(|(_, words)| words),
             mono,

@@ -160,6 +160,28 @@ impl Client {
         Ok(self.download(account, &url).await?.bytes())
     }
 
+    /// `still`, a coworker's character in a pose, as `kind`, at least `pixels` wide where it's
+    /// drawn that wide ([`zirc_proto::characters::still_path`]): drawn by zirc.dev's renderer
+    /// the first time anyone asks, which may take a few seconds, and served from then on.
+    /// `None` for a still there's none of.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::download`]: zirc.dev busy or unreachable among them.
+    pub async fn character(
+        &self,
+        account: &Account,
+        still: &str,
+        kind: zirc_proto::characters::Kind,
+        pixels: u32,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let path = zirc_proto::characters::still_path(still, kind, kind.size_for(pixels));
+        Ok(self
+            .download(account, &format!("{}{path}", self.web))
+            .await?
+            .bytes())
+    }
+
     /// Sends the bytes to the signed URL storage gave.
     async fn put(&self, started: &UploadStarted, bytes: Vec<u8>) -> Result<(), Error> {
         let mut put = self.http.put(&started.url).timeout(UPLOAD_TIMEOUT);

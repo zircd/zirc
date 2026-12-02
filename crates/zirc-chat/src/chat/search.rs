@@ -272,7 +272,7 @@ impl Chat {
             name: speaker,
             parts,
             loaded: hit.loaded,
-            face: self.face(&self.sender_avatar(&hit.from)),
+            face: self.face_at_rest(&self.sender_avatar(&hit.from)),
             aside,
             when,
         }

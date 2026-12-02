@@ -215,6 +215,52 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     );
 }
 
+/// The character and the still of the face on the Office's `at`th coworker's card.
+fn drawn(office: &Office, at: usize) -> (String, String) {
+    match &office.coworkers[at].face {
+        Face::Agent {
+            character, still, ..
+        } => (character.clone().unwrap(), still.clone().unwrap()),
+        _ => panic!("a coworker is drawn as its character"),
+    }
+}
+
+#[test]
+fn a_coworker_is_drawn_as_its_desk_stands_and_at_rest_beside_what_it_says() {
+    // John at rest, by his character's own still; Julien, whose desk is empty, asleep (the
+    // user's choices, 1 Dec 2026).
+    let mut scene = office();
+    let (john, johns) = drawn(&scene.office(utc()), 0);
+    assert_eq!(johns, john);
+    assert_eq!(drawn(&scene.office(utc()), 1).1, "char-10-empty");
+
+    // The session at John's desk takes something on: he's drawn at work, on his card and
+    // wherever the core is asked for his face.
+    let taking = Message::new(
+        "cc-1",
+        Event::Text {
+            body: "taking: Fixing build 431".into(),
+        },
+    );
+    scene.hears(&[
+        &live("henrik-mbp", &["cc-1"], &[]),
+        &zirc("henrik-mbp", &taking),
+    ]);
+    assert_eq!(drawn(&scene.office(utc()), 0).1, format!("{john}-working"));
+    assert_eq!(
+        scene.role_face("john"),
+        scene.office(utc()).coworkers[0].face
+    );
+    // Beside what he says he stays at rest ("the picture beside each message keeps the idle
+    // face").
+    assert_eq!(
+        scene.face_at_rest(&crate::chat::Avatar::Person {
+            nick: "john".into()
+        }),
+        scene.role_face_in("john", zirc_proto::characters::Pose::Idle)
+    );
+}
+
 #[test]
 fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     let mut scene = office();

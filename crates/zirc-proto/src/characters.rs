@@ -1,8 +1,8 @@
 //! The characters a coworker is drawn as: thirteen people in zirc's ink style, big heads on
 //! small bodies, picked from a gallery when a coworker is hired (the user's choice, 27 Nov
-//! 2026). Each app bundles each one's still twice, a bust that fills its rounded square and a
-//! full figure for the office's cards and the gallery, made once by zirc-theme-art
-//! (`crates/zirc-theme-art/characters`). People keep their own photo; agent sessions that
+//! 2026). Each is drawn twice, a bust that fills its rounded square and a full figure for the
+//! office's cards and the gallery, in every pose, by zirc.dev's renderer (zirc-characters) the
+//! first time anyone asks ([`still_path`]): no app bundles one. People keep their own photo; agent sessions that
 //! aren't a coworker keep [`crate::AGENT_AVATARS`]' bots.
 
 /// Each character by id, with its colour until someone picks another, a hue in degrees, one
@@ -243,15 +243,63 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "5ded20638f";
+pub const CAST_VERSION: &str = "bac359ef2d";
 
-/// [`STILLS_PATH`]'s picture of `still` (a character in a pose, [`still`]; a character's id is
-/// its still at rest), its bust or its whole figure, `size` pixels across, as TypeScript for
-/// both web apps' generated files: `characterStill`.
+/// Which of a character's two pictures: its head and shoulders, filling a tile, or all of it,
+/// for a badge and the gallery. zirc-characters draws each at two widths ([`Kind::sizes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Square.
+    Bust,
+    /// Four wide by five high.
+    Full,
+}
+
+impl Kind {
+    /// Its name in a picture's file.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bust => "bust",
+            Self::Full => "full",
+        }
+    }
+
+    /// The widths it's drawn at, in pixels, the smaller first: zirc-characters' too.
+    #[must_use]
+    pub const fn sizes(self) -> [u32; 2] {
+        match self {
+            Self::Bust => [128, 256],
+            Self::Full => [256, 512],
+        }
+    }
+
+    /// The width to fetch for one drawn `pixels` wide: the smaller while it's enough.
+    #[must_use]
+    pub const fn size_for(self, pixels: u32) -> u32 {
+        let [small, large] = self.sizes();
+        if pixels <= small { small } else { large }
+    }
+}
+
+/// Where zirc.dev serves `still` (a character in a pose, [`still`]) as `kind`, `size` pixels
+/// wide, from its address: `/characters/v<version>/char-07-working-bust-256.png`, drawn by
+/// zirc-characters when it's first asked for and kept for ever after, as the address changes
+/// with [`CAST_VERSION`]. Every app loads it from there: the web apps by
+/// [`still_typescript`], the others through zirc-app's media.
+#[must_use]
+pub fn still_path(still: &str, kind: Kind, size: u32) -> String {
+    format!(
+        "{STILLS_PATH}/v{CAST_VERSION}/{still}-{}-{size}.png",
+        kind.name()
+    )
+}
+
+/// [`still_path`] as TypeScript, for both web apps' generated files: `characterStill`.
 #[must_use]
 pub fn still_typescript() -> String {
     format!(
-        "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/${{still}}-${{kind}}-${{size}}.png`; }}"
+        "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/v{CAST_VERSION}/${{still}}-${{kind}}-${{size}}.png`; }}"
     )
 }
 
@@ -308,8 +356,17 @@ mod tests {
     }
 
     #[test]
-    fn a_still_is_at_a_name_zirc_dev_serves() {
-        assert!(still_typescript().contains("`/characters/${still}-${kind}-${size}.png`"));
+    fn a_still_is_at_an_address_of_the_casts_version() {
+        let typescript =
+            format!("`/characters/v{CAST_VERSION}/${{still}}-${{kind}}-${{size}}.png`");
+        assert!(still_typescript().contains(&typescript));
+        assert_eq!(
+            still_path("char-07-working", Kind::Bust, 256),
+            format!("/characters/v{CAST_VERSION}/char-07-working-bust-256.png")
+        );
+        assert_eq!(Kind::Bust.size_for(96), 128);
+        assert_eq!(Kind::Bust.size_for(200), 256);
+        assert_eq!(Kind::Full.size_for(600), 512);
     }
 
     #[test]

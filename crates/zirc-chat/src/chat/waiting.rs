@@ -455,7 +455,11 @@ impl Chat {
         WaitingItem {
             key: asked.id.clone(),
             kind: WaitingKind::Request,
-            face: self.face(&row.avatar),
+            // Whoever asks is drawn asking, here as on its desk; worked out here, as a
+            // coworker's pose is read from this very list ([`Chat::role_pose`]).
+            face: self
+                .face_at_rest(&row.avatar)
+                .posed(zirc_proto::characters::Pose::Asked),
             agent,
             question: asked.question.clone(),
             does: does_of(asked),
@@ -493,7 +497,9 @@ impl Chat {
                 let item = WaitingItem {
                     key: conversation.name.clone(),
                     kind: WaitingKind::Question,
-                    face: self.face(&row.avatar),
+                    face: self
+                        .face_at_rest(&row.avatar)
+                        .posed(zirc_proto::characters::Pose::Asked),
                     agent: row.label,
                     question,
                     does: Vec::new(),
