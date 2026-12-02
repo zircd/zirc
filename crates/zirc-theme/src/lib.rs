@@ -911,6 +911,9 @@ pub struct Design {
     pub section_label_case: String,
     /// How tags are written: `uppercase`, "APP".
     pub tag_case: String,
+    /// The letter spacing of tags, in ems: the Alpha pill's (the design review, 2 Dec 2026:
+    /// typed on zirc.dev and Android till then).
+    pub tag_tracking_em: f32,
     /// Spacing, `space-1` to `space-7`, in points.
     pub space: [u16; 7],
     /// A web page's width.
@@ -1646,8 +1649,9 @@ pub fn css() -> String {
     );
     let _ = write!(
         css,
-        "\n.zirc-section-label {{\n  text-transform: {};\n}}\n\n.zirc-tag {{\n  text-transform: {};\n}}\n",
-        design.section_label_case, design.tag_case,
+        "\n.zirc-section-label {{\n  text-transform: {};\n}}\n\n.zirc-tag {{\n  text-transform: {};\n  \
+         letter-spacing: {}em;\n}}\n",
+        design.section_label_case, design.tag_case, design.tag_tracking_em,
     );
     let _ = write!(
         css,
