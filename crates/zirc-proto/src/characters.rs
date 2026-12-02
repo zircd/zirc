@@ -377,6 +377,9 @@ pub fn typescript() -> Vec<String> {
                 .join(", ")
         ),
         still_typescript(),
+        // What a character's token is made from, with its record, once it's been saved
+        // (zirc.dev's lib/characters.ts); a character nobody saved is drawn at this version.
+        format!("const CAST_VERSION = {CAST_VERSION:?};"),
     ]
 }
 
