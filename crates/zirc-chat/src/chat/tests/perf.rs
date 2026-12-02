@@ -407,7 +407,11 @@ const COWORKERS: usize = 20;
 /// there, 7.8 ms on a Mac, 1.6 ms optimised. 25 ms, set from the Mac's, failed on CI. Beside
 /// them it still took 93 ms once (build 11870), so these tests run alone
 /// (`//crates/zirc-chat:zirc-chat_timed_test`, the user's choice, 30 Nov 2026).
-const OFFICE: f64 = 75.0;
+/// Alone, CI took 75.8–82 ms by 2 Dec (builds 12983, 12985, 12986, 13096), with no
+/// regression to find: on one Mac, run in turn, 985d056 (where 75 was set) took 15.9 ms and
+/// 8f5767c 16.5, both twice the 7.8 above, so the machines are what got slower. Twice CI's
+/// slowest again.
+const OFFICE: f64 = 160.0;
 
 #[test]
 fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
