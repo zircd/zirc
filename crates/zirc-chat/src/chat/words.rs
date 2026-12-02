@@ -593,6 +593,13 @@ pub struct Words {
     pub apps: String,
     /// The heading over a conversation's coworkers: `Coworkers`.
     pub roles: String,
+    /// The pill beside Zirc's wordmark, which an app draws in capitals as its tags: `Alpha`,
+    /// and none once Zirc leaves alpha ([`zirc_proto::STAGE`]). On the sign-in screen and
+    /// About's version line; never beside an office's name.
+    pub stage: Option<String>,
+    /// What a screen reader says for the wordmark and its pill together: `Zirc, alpha`
+    /// ([`zirc_proto::spoken_name`]). The pill itself is hidden from it.
+    pub spoken_name: String,
     /// The pill on an agent's name: `AGENT`.
     pub agent_tag: String,
     /// The pill on an app's name: `APP`.
@@ -944,6 +951,8 @@ pub fn words() -> Words {
         rooms: super::SidebarSection::Channels.label().to_owned(),
         apps: plain::APPS_SECTION.to_owned(),
         roles: super::office::COWORKERS.to_owned(),
+        stage: zirc_proto::STAGE.map(str::to_owned),
+        spoken_name: zirc_proto::spoken_name(),
         agent_tag: speaker::AGENT_TAG.to_owned(),
         app_tag: speaker::APP_TAG.to_owned(),
         searching: search::SEARCHING_OLDER.to_owned(),

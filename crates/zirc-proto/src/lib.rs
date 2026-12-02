@@ -93,6 +93,23 @@ pub const NAME: &str = "Zirc";
 /// developers and their agents". zirc.dev reads it as zirc-proto.ts's HEADLINE.
 pub const HEADLINE: &str = "Give your agents an office";
 
+/// How far along Zirc is, in the one word the pill beside its wordmark says in capitals: on
+/// zirc.dev's header, and on each app's sign-in screen and About line (the user's choice, 2 Dec
+/// 2026: "Pill only, but let's make sure it looks nice"). `None` once Zirc leaves alpha, which
+/// is the one change: every pill goes with it. zirc.dev reads it as zirc-proto.ts's STAGE, the
+/// apps as their words' `stage`.
+pub const STAGE: Option<&str> = Some("Alpha");
+
+/// Zirc's name as a screen reader says it where the wordmark and its pill are drawn: `Zirc,
+/// alpha`, and `Zirc` alone once there's no [`STAGE`].
+#[must_use]
+pub fn spoken_name() -> String {
+    STAGE.map_or_else(
+        || NAME.to_owned(),
+        |stage| format!("{NAME}, {}", stage.to_lowercase()),
+    )
+}
+
 /// The program's name, as its commands and what they print say it: `zirc` and `zircd`,
 /// their versions, install, config and logs. Identifiers, the domain and the wordmark are
 /// lowercase too.
@@ -1745,6 +1762,11 @@ pub fn frame_typescript(config: &ts_rs::Config) -> Vec<String> {
         ),
         format!("const UNKNOWN_TOOL = {UNKNOWN_TOOL:?};"),
         format!("const HEADLINE = {HEADLINE:?};"),
+        format!(
+            "const STAGE: string | null = {};",
+            STAGE.map_or_else(|| "null".to_owned(), |stage| format!("{stage:?}"))
+        ),
+        format!("const SPOKEN_NAME = {:?};", spoken_name()),
         format!(
             "const SESSION_AWAY_FOLD_SECS = {};",
             session::AWAY_FOLD_SECS
