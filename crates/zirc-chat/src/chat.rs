@@ -137,8 +137,8 @@ mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod repo_tree;
 pub use repo_tree::{
-    RepoTree, TITLE as REPO_TREE_TITLE, TreeCard, TreeFact, TreeKey, TreeLine, TreeLink, TreeMark,
-    TreeRow,
+    RepoTree, TITLE as REPO_TREE_TITLE, TreeCard, TreeFact, TreeLine, TreeLink, TreeMark, TreeRow,
+    TreeStatus,
 };
 mod office_menu;
 pub use office_menu::{MenuOffice, OfficeMenu, OfficeMenuGroup, OfficeMenuItem, office_menu};

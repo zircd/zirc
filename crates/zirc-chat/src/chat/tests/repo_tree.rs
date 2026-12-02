@@ -96,7 +96,8 @@ fn pushed(time: &str, branch: &str, subjects: &[&str], on: Option<&str>) -> Stri
     )
 }
 
-/// Each row as its column, its indent, its mark and its words.
+/// Each row as its column, its indent, its mark and its words: its status in brackets, what
+/// it is, and what's known beside.
 fn drawn(tree: &RepoTree) -> Vec<(u32, u32, TreeMark, String)> {
     tree.rows
         .iter()
@@ -106,7 +107,16 @@ fn drawn(tree: &RepoTree) -> Vec<(u32, u32, TreeMark, String)> {
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(" | ");
-            (row.column, row.indent, row.mark, words)
+            let words = match &row.status {
+                Some(status) => format!("[{}] {words}", status.words),
+                None => words,
+            };
+            (
+                row.column,
+                row.indent,
+                row.mark,
+                words.trim_end().to_owned(),
+            )
         })
         .collect()
 }
@@ -203,7 +213,7 @@ fn a_branch_forks_from_the_commit_its_built_on_and_no_words_cross_its_line() {
                 1,
                 1,
                 TreeMark::Face,
-                "Rotate the TLS certificates | 2 files, 1 behind".to_owned()
+                "[pushed] Rotate the TLS certificates | 2 files · 1 behind".to_owned()
             ),
             // The head, which the branch's line passes on its way to what it forks from.
             (0, 1, TreeMark::Face, "The third change | 30m".to_owned()),
@@ -250,23 +260,26 @@ fn a_branch_says_how_ci_stands_with_it_until_its_committed_to_again() {
         &ci("11:41", "110", "tls", "running", None),
     ]);
     let row = scene.repo_tree().rows.remove(0);
-    assert_eq!(
-        (row.state.as_str(), row.ring.as_deref()),
-        ("in CI", Some("signal"))
-    );
+    let chip = |row: &TreeRow| {
+        let status = row.status.clone().unwrap();
+        (status.words, status.tone, status.filled)
+    };
+    assert_eq!(chip(&row), ("in CI".into(), "signal".into(), true));
+    assert_eq!(row.state, "build 110");
     scene.hears(&[&ci("11:50", "110", "tls", "failed", None)]);
     let tree = scene.repo_tree();
-    assert_eq!(
-        (tree.rows[0].state.as_str(), tree.rows[0].ring.as_deref()),
-        ("build 110 failed", Some("error"))
-    );
+    assert_eq!(chip(&tree.rows[0]), ("failed".into(), "error".into(), true));
+    assert_eq!(tree.rows[0].state, "build 110");
     assert_eq!(tree.rows[0].what, "Rotate the TLS certificates");
     assert_eq!(tree.line.as_deref(), Some("1 branch"));
     // Committed to since: the failure is behind it.
     scene.hears(&[&pushed("11:55", "tls", &["Rotate them once"], None)]);
     let row = scene.repo_tree().rows.remove(0);
-    assert_eq!((row.state.as_str(), row.ring), ("1 file", None));
-    assert_eq!(row.what, "Rotate them once");
+    assert_eq!(chip(&row), ("pushed".into(), "text".into(), true));
+    assert_eq!(
+        (row.state.as_str(), row.what.as_str()),
+        ("1 file", "Rotate them once")
+    );
     // Landed: it's the trunk's head now, and no branch.
     scene.hears(&[&ci("11:58", "111", "tls", "passed", Some(&commit("ddd")))]);
     let tree = scene.repo_tree();
@@ -280,10 +293,12 @@ fn a_branch_with_nothing_committed_is_dashed_and_says_so() {
     scene.hears(&[&working("wip", "ccc000000000", 0, &["a.rs", "b.rs"])]);
     let tree = scene.repo_tree();
     let row = &tree.rows[0];
+    let status = row.status.as_ref().unwrap();
     assert_eq!(
-        (row.what.as_str(), row.state.as_str()),
-        ("wip", "uncommitted")
+        (row.what.as_str(), status.words.as_str(), status.filled),
+        ("wip", "uncommitted", false)
     );
+    assert_eq!(row.state, "2 files");
     assert!(row.dashed && tree.lines[0].dashed);
     assert_eq!(
         row.card.as_ref().unwrap().facts[0].value,
@@ -313,13 +328,13 @@ fn a_branch_stacked_on_another_sits_above_it_in_its_column() {
                 1,
                 1,
                 TreeMark::Face,
-                "Wakes carry files | 2 files, 1 behind".to_owned()
+                "[pushed] Wakes carry files | 2 files · 1 behind".to_owned()
             ),
             (
                 1,
                 1,
                 TreeMark::Face,
-                "Wakes are cards | 1 file, 1 behind".to_owned()
+                "[pushed] Wakes are cards | 1 file · 1 behind".to_owned()
             ),
         ]
     );
@@ -355,9 +370,9 @@ fn a_commit_a_branch_still_holds_that_landed_is_a_row_of_its_own() {
                 1,
                 1,
                 TreeMark::Face,
-                "Row words | 2 files, 1 behind".to_owned()
+                "[pushed] Row words | 2 files · 1 behind".to_owned()
             ),
-            (1, 1, TreeMark::Copy, "already landed as ccc0000".to_owned()),
+            (1, 1, TreeMark::Copy, "[landed] as ccc0000".to_owned()),
         ]
     );
     let card = tree.rows[1].card.as_ref().unwrap();
@@ -380,7 +395,7 @@ fn a_task_taken_on_with_nothing_changed_is_planned_off_the_head() {
     let tree = scene.repo_tree();
     assert_eq!(
         drawn(&tree)[0],
-        (1, 1, TreeMark::Face, "the office menu | planned".to_owned())
+        (1, 1, TreeMark::Face, "[planned] the office menu".to_owned())
     );
     assert!(tree.rows[0].dashed);
     assert_eq!(tree.lines[0].to, 1);
@@ -446,8 +461,13 @@ fn branches_take_a_column_each_the_one_forking_from_the_newest_commit_innermost(
     assert_eq!(
         drawn(&tree),
         [
-            (1, 1, TreeMark::Face, "new | 1 file".to_owned()),
-            (2, 2, TreeMark::Face, "old | 1 file, 2 behind".to_owned()),
+            (1, 1, TreeMark::Face, "[committed] new | 1 file".to_owned()),
+            (
+                2,
+                2,
+                TreeMark::Face,
+                "[committed] old | 1 file · 2 behind".to_owned()
+            ),
             (0, 2, TreeMark::Face, "The third change | 30m".to_owned()),
             (0, 2, TreeMark::Face, "The second change | 40m".to_owned()),
             (0, 2, TreeMark::Face, "The first change | 50m".to_owned()),
@@ -489,7 +509,12 @@ fn a_branch_that_forks_deep_sits_above_its_commit_with_the_trunk_folded_between(
             (0, 0, TreeMark::Face, "The b2 change | 40m".to_owned()),
             (0, 0, TreeMark::Face, "The b1 change | 41m".to_owned()),
             (0, 0, TreeMark::Fold, "7 more commits".to_owned()),
-            (1, 1, TreeMark::Face, "stale | 1 file, 10 behind".to_owned()),
+            (
+                1,
+                1,
+                TreeMark::Face,
+                "[committed] stale | 1 file · 10 behind".to_owned()
+            ),
             // Where it forks from, its words clear of the line that joins the trunk here.
             (0, 1, TreeMark::Face, "The a2 change | 49m".to_owned()),
             (0, 0, TreeMark::Fold, "1 more commit".to_owned()),
@@ -517,7 +542,7 @@ fn a_branch_built_on_a_commit_nobody_heard_land_is_listed_under_the_tree() {
     let row = &tree.behind[0];
     assert_eq!(
         (row.what.as_str(), row.state.as_str(), row.line),
-        ("ancient", "1 file, over 3 behind", None)
+        ("ancient", "1 file · over 3 behind", None)
     );
     assert!(row.card.is_some());
     assert_eq!(tree.line.as_deref(), Some("1 branch"));
@@ -543,7 +568,12 @@ fn the_trunk_folds_between_its_newest_commits_and_where_a_branch_forks() {
     assert_eq!(
         drawn(&tree),
         [
-            (1, 1, TreeMark::Face, "tls | 1 file, 5 behind".to_owned()),
+            (
+                1,
+                1,
+                TreeMark::Face,
+                "[committed] tls | 1 file · 5 behind".to_owned()
+            ),
             (0, 1, TreeMark::Face, "The a8 change | 43m".to_owned()),
             (0, 1, TreeMark::Face, "The a7 change | 44m".to_owned()),
             (0, 1, TreeMark::Face, "The a6 change | 45m".to_owned()),
@@ -563,17 +593,33 @@ fn the_trunk_folds_between_its_newest_commits_and_where_a_branch_forks() {
 }
 
 #[test]
-fn the_legend_lists_only_the_marks_the_tree_draws() {
+fn a_rows_status_says_how_far_its_work_has_got_hollow_until_it_leaves_its_machine() {
     let mut scene = landed();
-    let words = |tree: &RepoTree| -> Vec<String> {
-        tree.legend.iter().map(|key| key.words.clone()).collect()
+    let chip = |scene: &Scene| {
+        let row = scene.repo_tree().rows.remove(0);
+        let status = row.status.unwrap();
+        (status.words, status.filled, row.state)
     };
-    assert_eq!(words(&scene.repo_tree()), ["a session's commit"]);
-    scene.hears(&[&working("wip", "ccc000000000", 0, &["a.rs"])]);
+    // Changed, nothing committed.
+    scene.hears(&[&working("tls", "ccc000000000", 0, &["a.rs"])]);
+    assert_eq!(chip(&scene), ("uncommitted".into(), false, "1 file".into()));
+    // A commit of its own, and something still uncommitted beside it: on its machine alone.
+    scene.hears(&[&working("tls", "ccc000000000", 1, &["a.rs"])]);
     assert_eq!(
-        words(&scene.repo_tree()),
-        ["a session's commit", "uncommitted or planned"]
+        chip(&scene),
+        ("committed".into(), false, "2 files · 1 uncommitted".into())
     );
+    // Pushed: others can see it now.
+    scene.hears(&[&pushed(
+        "11:40",
+        "tls",
+        &["Rotate the TLS certificates"],
+        None,
+    )]);
+    assert_eq!(chip(&scene).0, "pushed");
+    assert!(chip(&scene).1);
+    // A commit of the trunk has landed: it has no chip.
+    assert_eq!(scene.repo_tree().rows[1].status, None);
 }
 
 #[test]

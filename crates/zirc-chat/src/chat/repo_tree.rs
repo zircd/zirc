@@ -46,7 +46,15 @@ pub const UNCOMMITTED: &str = "uncommitted";
 /// A branch CI is building.
 pub const IN_CI: &str = "in CI";
 /// A branch CI is building, a test of which has failed already.
-pub const IN_CI_FAILING: &str = "in CI, a test failed";
+pub const FAILING: &str = "failing in CI";
+/// A branch whose last build failed, with nothing committed to it since.
+pub const FAILED: &str = "failed";
+/// A branch with commits of its own that its machine hasn't pushed.
+pub const COMMITTED: &str = "committed";
+/// A branch its machine pushed, which CI isn't building.
+pub const PUSHED: &str = "pushed";
+/// A commit a branch still holds that's on the trunk already.
+pub const LANDED: &str = "landed";
 /// What opens a session's conversation, on its card.
 pub const CONVERSATION: &str = "Conversation";
 /// What opens a branch's page at its forge.
@@ -59,7 +67,7 @@ const TRUNK_LEAST: usize = 3;
 /// How far down the trunk a branch may fork and still sit above its head: one that forks
 /// deeper sits just above the commit it forks from, the commits between folded.
 const FRESH: usize = 8;
-/// How many landings behind a branch is far behind, its ring the warning's.
+/// How many landings behind a branch is far behind, its line the warning's colour.
 const FAR: usize = 30;
 /// How far back the rooms are read for the trunk before the tree stops asking for more.
 const SPAN_HOURS: i64 = 3;
@@ -89,8 +97,6 @@ pub struct RepoTree {
     /// The branches built on a commit older than any the tree has heard land, under the
     /// tree: each a row with its card and no line, as there's no commit to fork it from.
     pub behind: Vec<TreeRow>,
-    /// What each mark shown means, under the tree: only those it draws now.
-    pub legend: Vec<TreeKey>,
     /// Whether the rooms' older history is worth reading for it ([`Chat::older`]): the trunk
     /// is short of what its branches fork from, and the rooms have more. Never while a page of
     /// it is on its way, so an app asks for one page at a time.
@@ -128,15 +134,17 @@ pub struct TreeRow {
     pub mark: TreeMark,
     /// Its session's face, for [`TreeMark::Face`].
     pub face: Option<Face>,
-    /// The ring round its node, by zirc-theme's name for its colour: `signal` in CI, `error`
-    /// where a build or one of its tests failed, `warning` far behind. `None` for no ring.
-    pub ring: Option<String>,
+    /// How far along it is, a word in a chip before its words (the user's word, 2 Dec 2026: "I
+    /// struggle to tell the status of each commit, if in CI, if pushed, or e.g. uncommitted
+    /// local work"). `None` for a commit of the trunk, which landed, and for a fold.
+    pub status: Option<TreeStatus>,
     /// Whether its node's outline is dashed: nothing of it is committed yet.
     pub dashed: bool,
-    /// What the change is, in a few words: `Every wake is a card`. Empty where the state says
-    /// it all.
+    /// What the change is, in a few words: `Every wake is a card`. Empty where the status and
+    /// the state say it all.
     pub what: String,
-    /// How it stands, muted after that: `in CI`, `16 files, 2 behind`, `5m`.
+    /// What's known beside that, muted after its words: `12 files · 2 behind`, `build 12567`,
+    /// `5m`.
     pub state: String,
     /// Whether it's the trunk's head, its words drawn stronger.
     pub head: bool,
@@ -205,19 +213,21 @@ pub struct TreeLink {
     pub opens: Option<String>,
 }
 
-/// One entry of the legend: a mark and what it means.
+/// How far along a row's work is, as its chip says it: `planned` and `uncommitted` and
+/// `committed` while it's on one machine alone, hollow; `pushed`, `in CI`, `failing in CI`,
+/// `failed` and `landed` once others can see it, filled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct TreeKey {
-    /// The node it shows.
-    pub mark: TreeMark,
-    /// Its ring, as [`TreeRow::ring`].
-    pub ring: Option<String>,
-    /// Whether it's dashed, as [`TreeRow::dashed`].
-    pub dashed: bool,
-    /// What it means.
+pub struct TreeStatus {
+    /// The word: [`PLANNED`], [`UNCOMMITTED`], [`COMMITTED`], [`PUSHED`], [`IN_CI`],
+    /// [`FAILING`], [`FAILED`], [`LANDED`].
     pub words: String,
+    /// Its colour, by zirc-theme's name: `faint` planned, `muted` uncommitted, `text`
+    /// committed or pushed, `signal` in CI, `error` failing or failed, `ok` landed.
+    pub tone: String,
+    /// Whether its chip is filled: the work has left its machine. Hollow while it's local.
+    pub filled: bool,
 }
 
 /// A landing CI said passed: a commit of the trunk.
@@ -388,7 +398,7 @@ fn fold_row(key: String, words: String) -> TreeRow {
         indent: 0,
         mark: TreeMark::Fold,
         face: None,
-        ring: None,
+        status: None,
         dashed: false,
         what: String::new(),
         label: words.clone(),
@@ -399,33 +409,13 @@ fn fold_row(key: String, words: String) -> TreeRow {
     }
 }
 
-/// What each mark means, of those among `rows`.
-fn legend(rows: &[&TreeRow]) -> Vec<TreeKey> {
-    let key = |mark, ring: Option<&str>, dashed, words: &str| TreeKey {
-        mark,
-        ring: ring.map(str::to_owned),
-        dashed,
+/// A status: its word, its colour and whether its chip is filled.
+fn status(words: &str, tone: &str, filled: bool) -> TreeStatus {
+    TreeStatus {
         words: words.to_owned(),
-    };
-    vec![
-        key(TreeMark::Face, None, false, "a session's commit"),
-        key(TreeMark::Face, Some("signal"), false, IN_CI),
-        key(
-            TreeMark::Face,
-            Some("error"),
-            false,
-            "a build or test failed",
-        ),
-        key(TreeMark::Face, None, true, "uncommitted or planned"),
-        key(TreeMark::Face, Some("warning"), false, "far behind"),
-        key(TreeMark::Copy, None, false, "already landed"),
-    ]
-    .into_iter()
-    .filter(|key| {
-        rows.iter()
-            .any(|row| row.mark == key.mark && row.ring == key.ring && row.dashed == key.dashed)
-    })
-    .collect()
+        tone: tone.to_owned(),
+        filled,
+    }
 }
 
 impl Heard {
@@ -560,27 +550,30 @@ impl<'a> Stands<'a> {
         self.said.is_some_and(|said| said.pushed)
     }
 
-    /// Its row's state, `in CI`, `16 files, 2 behind`, and its ring's colour.
-    fn state(&self, branch: &Branch) -> (String, Option<&'static str>) {
+    /// Its row's status, and what's known beside it: its build while CI has one, else how
+    /// many files it changes, then what of them is uncommitted on a branch with commits, and
+    /// how far behind it is. `build 12567 · 2 behind`, `12 files · 3 uncommitted · 2 behind`.
+    fn state(&self, branch: &Branch) -> (TreeStatus, String) {
+        let chip = match self.build {
+            Some(_) if self.failing => status(FAILING, "error", true),
+            Some(build) if build.under_way => status(IN_CI, "signal", true),
+            Some(_) => status(FAILED, "error", true),
+            None if !self.committed => status(UNCOMMITTED, "muted", false),
+            None if self.pushed() => status(PUSHED, "text", true),
+            None => status(COMMITTED, "text", false),
+        };
         let lead = match self.build {
-            Some(_) if self.failing => IN_CI_FAILING.to_owned(),
-            Some(build) if build.under_way => IN_CI.to_owned(),
-            Some(build) => format!("build {} failed", build.number),
-            None if !self.committed => UNCOMMITTED.to_owned(),
+            Some(build) => format!("build {}", build.number),
             None => super::describe::files(branch.changed),
         };
-        let ring = match self.build {
-            Some(build) if self.failing || !build.under_way => Some("error"),
-            Some(_) => Some("signal"),
-            None if self.far => Some("warning"),
-            None => None,
-        };
-        let state = [Some(lead), self.behind.clone()]
+        let loose = (self.committed && self.build.is_none() && branch.uncommitted > 0)
+            .then(|| format!("{} uncommitted", branch.uncommitted));
+        let state = [Some(lead), loose, self.behind.clone()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
-            .join(", ");
-        (state, ring)
+            .join(" · ");
+        (chip, state)
     }
 
     /// What its card says of it: `on` the branch it's stacked on, `carries` those on it.
@@ -677,7 +670,7 @@ impl<'a> Stands<'a> {
             .iter()
             .filter_map(|subject| Some((subject, heard.landed_as(subject)?)))
             .map(|(subject, landed)| {
-                let state = format!("already landed as {}", short(&landed.commit));
+                let state = format!("as {}", short(&landed.commit));
                 let mut links = Vec::new();
                 if let Some(repo) = &landed.repo {
                     links.push(page(
@@ -694,10 +687,10 @@ impl<'a> Stands<'a> {
                     indent: 0,
                     mark: TreeMark::Copy,
                     face: None,
-                    ring: None,
+                    status: Some(status(LANDED, "ok", true)),
                     dashed: false,
                     what: String::new(),
-                    label: state.clone(),
+                    label: format!("{LANDED} {state}"),
                     state,
                     head: false,
                     line: None,
@@ -733,7 +726,11 @@ impl Chat {
         let building = groups
             .iter()
             .flat_map(|group| &group.rows)
-            .filter(|row| row.state.starts_with(IN_CI))
+            .filter(|row| {
+                row.status
+                    .as_ref()
+                    .is_some_and(|status| status.words == IN_CI || status.words == FAILING)
+            })
             .count();
         let line: Vec<String> = [
             (branches > 0).then(|| counted(branches, "branch", "branches")),
@@ -747,17 +744,10 @@ impl Chat {
         let coming = self.tree_rooms().any(|room| self.history_coming(room));
         let unplaced = groups.iter().any(|group| group.fork.is_none());
         // What's built on a commit older than any heard to land has nothing to fork from: its
-        // rows are listed under the tree, without their rings, which their heading says.
+        // rows are listed under the tree.
         let (apart, groups): (Vec<Group>, Vec<Group>) =
             groups.into_iter().partition(|group| group.apart);
-        let behind: Vec<TreeRow> = apart
-            .into_iter()
-            .flat_map(|group| group.rows)
-            .map(|row| TreeRow {
-                ring: row.ring.filter(|ring| ring != "warning"),
-                ..row
-            })
-            .collect();
+        let behind: Vec<TreeRow> = apart.into_iter().flat_map(|group| group.rows).collect();
         let (rows, lines) = self.tree_laid_out(&heard.trunk, groups, older, now);
         let since = self
             .tree_entries()
@@ -769,7 +759,6 @@ impl Chat {
             line: (!line.is_empty()).then(|| line.join(" · ")),
             empty: rows.is_empty().then(|| NOTHING_HEARD.to_owned()),
             columns: lines.iter().map(|line| line.column).max().unwrap_or(0),
-            legend: legend(&rows.iter().chain(&behind).collect::<Vec<_>>()),
             behind_heading: (!behind.is_empty())
                 .then(|| format!("{FAR_BEHIND} · {}", behind.len())),
             behind,
@@ -987,6 +976,8 @@ impl Chat {
                     .position(|landed| landed.commit.starts_with(base))
             });
             let mut rows = Vec::new();
+            // Whether any of the stack is far behind the trunk's head: its line says so.
+            let mut far = false;
             for &i in &stack {
                 let on = parent[i].map(|p| branches[p].name.as_str());
                 let carries: Vec<&str> = parent
@@ -995,11 +986,11 @@ impl Chat {
                     .filter(|(_, p)| **p == Some(i))
                     .map(|(child, _)| branches[child].name.as_str())
                     .collect();
-                rows.extend(self.tree_branch_rows(&branches[i], heard, fork, on, &carries, now));
+                let (branch, behind) =
+                    self.tree_branch_rows(&branches[i], heard, fork, on, &carries, now);
+                rows.extend(branch);
+                far |= behind;
             }
-            let far = rows
-                .iter()
-                .any(|row| row.ring.as_deref() == Some("warning"));
             groups.push(Group {
                 fork,
                 order: (
@@ -1035,7 +1026,8 @@ impl Chat {
         out.push(branch);
     }
 
-    /// A branch's row, then a row for each commit it still holds that has landed. `fork` is
+    /// A branch's row, then a row for each commit it still holds that has landed, and whether
+    /// it's far behind the trunk's head. `fork` is
     /// where its stack forks from the trunk, `on` the branch it's stacked on and `carries`
     /// those stacked on it.
     fn tree_branch_rows(
@@ -1046,7 +1038,7 @@ impl Chat {
         on: Option<&str>,
         carries: &[&str],
         now: DateTime<Utc>,
-    ) -> Vec<TreeRow> {
+    ) -> (Vec<TreeRow>, bool) {
         let key = format!("{}/{}", fold(&branch.nick), branch.name);
         let stands = Stands::of(branch, heard, fork);
         let session = branch.session.as_deref();
@@ -1058,7 +1050,7 @@ impl Chat {
             .map(|subject| (*subject).clone())
             .or(doing)
             .unwrap_or_else(|| branch.name.clone());
-        let (state, ring) = stands.state(branch);
+        let (chip, state) = stands.state(branch);
         let what = shown(&title);
         let sub: Vec<&str> = who
             .iter()
@@ -1078,9 +1070,9 @@ impl Chat {
                 TreeMark::Dot
             },
             face: who.as_ref().map(|(_, face, _)| face.clone()),
-            ring: ring.map(str::to_owned),
+            label: format!("{what}, {}, {state}", chip.words),
+            status: Some(chip),
             dashed: !stands.committed,
-            label: format!("{what}, {state}"),
             what,
             state,
             head: false,
@@ -1093,7 +1085,7 @@ impl Chat {
             }),
         }];
         rows.extend(stands.copies(&key, branch, heard, now));
-        rows
+        (rows, stands.far)
     }
 
     /// What sessions said they're taking on or about to change, with no branch changed for
@@ -1169,11 +1161,11 @@ impl Chat {
                         indent: 0,
                         mark: TreeMark::Face,
                         face: Some(face),
-                        ring: None,
+                        status: Some(status(PLANNED, "faint", false)),
                         dashed: true,
                         label: format!("{what}, {PLANNED}"),
                         what,
-                        state: PLANNED.to_owned(),
+                        state: String::new(),
                         head: false,
                         line: None,
                         card: Some(TreeCard {
@@ -1232,7 +1224,7 @@ impl Chat {
                 TreeMark::Dot
             },
             face: who.as_ref().map(|(_, face, _)| face.clone()),
-            ring: None,
+            status: None,
             dashed: false,
             label: format!("{what}, landed {ago}"),
             what,
