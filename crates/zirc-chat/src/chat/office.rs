@@ -702,7 +702,8 @@ pub struct CoworkerCard {
     /// The name it's shown by: `John`, or its job's, `Fixer`, while it has none of its own
     /// ([`Coworker::badge_name`]).
     pub name: String,
-    /// Its job, as people read it: `Fixer`. `None` with none, or while it's the name.
+    /// Its job beside its name: `None` since the user's choice of 2 Dec 2026, "Name only in
+    /// rows"; its page says it ([`CoworkerPage::job`]). Goes once no app reads it.
     pub job: Option<String>,
     /// Under the job, in mono: `@john · joined 27 Nov` ([`zirc_proto::coworkers::badge_handle`]).
     pub handle: String,
@@ -1463,8 +1464,8 @@ impl Chat {
     ) -> CoworkerCard {
         let coworker = self.coworker_of(nick);
         let name = self.badge_name_of(nick);
-        // One name on screen (the user's choice, 1 Dec 2026): no role under it; the profile
-        // says what the desk does.
+        // Its name alone on rows, badges and menus (the user's choice, 2 Dec 2026: "Name only
+        // in rows"); its page says its role ([`Chat::coworker_page`]).
         let job: Option<String> = None;
         let give_a_name = coworker
             .filter(|c| !c.named())
@@ -2298,9 +2299,13 @@ impl Chat {
             .unwrap_or_default();
         let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
         let (work, work_empty) = self.coworker_work(nick);
+        // Its role, which rows leave out (the user's choice, 2 Dec 2026: "Name only in rows"),
+        // under its name on its page, where there's room to say what it does; never its name
+        // again, as a desk named by its role ([`Coworker::badge_job`]).
+        let role = self.coworker_of(nick).and_then(Coworker::badge_job);
         Some(CoworkerPage {
             about_label: format!("About {}", card.name),
-            title_line: card.job.as_ref().map_or_else(
+            title_line: role.as_ref().map_or_else(
                 || card.handle.clone(),
                 |job| format!("{job} · {}", card.handle),
             ),
@@ -2318,7 +2323,7 @@ impl Chat {
             handle: card.handle,
             message: format!("Message {}", card.name),
             name: card.name,
-            job: card.job,
+            job: role,
             give_a_name: card.give_a_name,
             face: card.face,
             desk: card.desk,

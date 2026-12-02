@@ -609,7 +609,7 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
             page.handle.as_str(),
             page.job.as_deref()
         ),
-        ("John", "@john · joined 27 Oct", None)
+        ("John", "@john · joined 27 Oct", Some("Fixer"))
     );
     // Its page is headed as its badge is.
     assert_eq!(
@@ -656,7 +656,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
 fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     let page = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
-    assert_eq!(page.title_line, "@john · joined 27 Oct");
+    assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
     assert_eq!(page.job_heading, "Job");
     assert!(
         page.job_line
