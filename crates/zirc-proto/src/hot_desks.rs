@@ -230,6 +230,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Facts::decl(config),
         Badge::decl(config),
         HotDesks::decl(config),
+        format!("const UNNAMED_AGENTS = {HEADING:?};"),
     ]
 }
 

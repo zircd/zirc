@@ -241,3 +241,23 @@ fn an_unnamed_session_asking_turns_its_row_to_the_question() {
         row.label
     );
 }
+
+/// Each part's heading ends in a "+" the core names and says what opens (the user's choice,
+/// 2 Dec 2026, said by Lisa): Add a desk for the agents, as Rooms has New room.
+#[test]
+fn each_parts_heading_has_a_plus_saying_what_it_adds() {
+    let office = peopled().office(utc());
+    let adds: Vec<_> = office
+        .adds
+        .iter()
+        .map(|add| (add.part, add.label.as_str(), add.opens))
+        .collect();
+    assert_eq!(
+        adds,
+        [
+            (OfficePart::Agents, "Add a desk", AddOpens::AddDesk),
+            (OfficePart::People, "Invite someone", AddOpens::Invite),
+            (OfficePart::Rooms, "New room", AddOpens::NewRoom),
+        ]
+    );
+}

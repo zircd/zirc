@@ -330,6 +330,8 @@ pub struct Office {
     /// The sidebar's parts, top to bottom ([`OFFICE_PARTS`]): the agents, the people, the
     /// rooms. Hot desks are none of them: their sessions are on the board.
     pub parts: Vec<OfficePart>,
+    /// The "+" at the end of each part's heading ([`PartAdd::all`]).
+    pub adds: Vec<PartAdd>,
     /// What heads the agents: [`AGENTS`]. Beside it, [`Office::count`], the named ones only.
     pub agents_heading: String,
     /// Under the named agents, the row for the sessions with no name of their own; `None`
@@ -470,6 +472,52 @@ pub enum OfficePart {
     People,
     /// The rooms ([`super::RoomTabs`]).
     Rooms,
+}
+
+/// What a part's heading's "+" opens: each app its own sheet or page for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum AddOpens {
+    /// Add a desk: the app's Add sheet, or zirc.dev's add page.
+    AddDesk,
+    /// Invite someone into the office, where the app can: a self-hosted server has no invite
+    /// page, so an app that can't open one draws no "+" there.
+    Invite,
+    /// A new room.
+    NewRoom,
+}
+
+/// The "+" at the end of a part's heading, which every app draws from here (the user's choice,
+/// 2 Dec 2026, said by Lisa: the Desks heading has one, as Rooms and the phones' headings do).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PartAdd {
+    /// The part whose heading has it.
+    pub part: OfficePart,
+    /// What a screen reader and a tooltip call it: `Add a desk`.
+    pub label: String,
+    /// What it opens.
+    pub opens: AddOpens,
+}
+
+impl PartAdd {
+    /// Each part's "+", in [`OFFICE_PARTS`]' order: Add a desk, Invite someone and New room.
+    #[must_use]
+    pub fn all() -> Vec<Self> {
+        OFFICE_PARTS
+            .iter()
+            .map(|&part| {
+                let (label, opens) = match part {
+                    OfficePart::Agents => (zirc_proto::home::ADD_FIRST, AddOpens::AddDesk),
+                    OfficePart::People => (super::words::INVITE_SOMEONE, AddOpens::Invite),
+                    OfficePart::Rooms => (super::words::NEW_CHANNEL, AddOpens::NewRoom),
+                };
+                Self {
+                    part,
+                    label: label.to_owned(),
+                    opens,
+                }
+            })
+            .collect()
+    }
 }
 
 /// The sidebar's parts, top to bottom (the user's choice, 1 Dec 2026): the agents first, then
@@ -1934,6 +1982,7 @@ impl Chat {
             coworkers,
             hot_desks_heading: UNNAMED.to_owned(),
             parts: OFFICE_PARTS.to_vec(),
+            adds: PartAdd::all(),
             agents_heading: AGENTS.to_owned(),
             unnamed: UnnamedRow::of(&[hot_desks.as_slice(), &hot_desks_folded].concat()),
             hot_desks,
