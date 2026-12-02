@@ -254,6 +254,11 @@
   --zirc-menu-item: 32px;
   --zirc-menu-item-phone: 44px;
   --zirc-menu-picture: 24px;
+  --zirc-selected-row-outline: 0.75;
+  --zirc-selected-row-outline-width: 1px;
+  --zirc-selected-row-bar: 3px;
+  --zirc-selected-row-bar-inset: 8px;
+  --zirc-selected-row-bar-radius: 3px;
   --zirc-callout-tint: 0.1;
   --zirc-callout-border: 0.35;
   --zirc-callout-edge: 3px;

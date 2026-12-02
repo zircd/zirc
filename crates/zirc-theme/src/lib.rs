@@ -933,6 +933,8 @@ pub struct Design {
     pub icon: IconSizes,
     /// A row's menu: its padding, an item's height and its header's picture ([`MenuSpace`]).
     pub menu: MenuSpace,
+    /// The selected row of a wide sidebar: its outline, and the bar beside it ([`SelectedRow`]).
+    pub selected_row: SelectedRow,
     /// A wake's line, a settled overlap's box and a one-time note (zirc-chat's `Callout`),
     /// their corners the card's radius: how strongly its tone tints a box and edges it, and
     /// how wide a wake's edge is.
@@ -1157,6 +1159,43 @@ impl IconSizes {
             ("more-dot-gap", self.more_dot_gap),
             ("more-badge", self.more_badge),
             ("menu", self.menu),
+        ]
+    }
+}
+
+/// The selected row of a wide sidebar, one look in every app that has one (the user, 2 Dec
+/// 2026: "It blends with the rest, just a shadow underneath"; look A, the design review's pick):
+/// the row sits on the raised surface (`surface-raised`) with the small lift (`elevation.e1`),
+/// a thin outline in `rule-strong` at `outline` of its strength, `outline-width` wide, and a
+/// bar in the accent (`signal`) at the sidebar's edge beside it, `bar` wide, inset `bar-inset`
+/// from the row's top and bottom, its inner corners rounded by `bar-radius`. A lit heading
+/// takes the card without the bar. Names keep their weight: bold is for unread alone. Phones
+/// show no selection in their list.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct SelectedRow {
+    /// How strongly `rule-strong` draws its outline: 0.75.
+    pub outline: f32,
+    /// How wide its outline is.
+    pub outline_width: f32,
+    /// How wide the accent bar beside it is.
+    pub bar: f32,
+    /// How far the bar stops short of the row's top and bottom.
+    pub bar_inset: f32,
+    /// The bar's inner corners.
+    pub bar_radius: f32,
+}
+
+impl SelectedRow {
+    /// Every value, by its name in `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, f32); 5] {
+        [
+            ("outline", self.outline),
+            ("outline-width", self.outline_width),
+            ("bar", self.bar),
+            ("bar-inset", self.bar_inset),
+            ("bar-radius", self.bar_radius),
         ]
     }
 }
@@ -1706,6 +1745,11 @@ fn scales(design: &Design) -> String {
     }
     for (name, space) in design.menu.all() {
         let _ = writeln!(out, "  --zirc-menu-{name}: {space}px;");
+    }
+    for (name, value) in design.selected_row.all() {
+        // Its outline's strength is a share, a number alone: every other is a length.
+        let unit = if name == "outline" { "" } else { "px" };
+        let _ = writeln!(out, "  --zirc-selected-row-{name}: {value}{unit};");
     }
     let callout = design.callout;
     let _ = writeln!(out, "  --zirc-callout-tint: {};", callout.tint);
