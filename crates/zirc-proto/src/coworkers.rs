@@ -492,11 +492,11 @@ pub fn badge_handle(nick: &str, hired: Option<&str>) -> String {
 
 /// What the badge of a coworker with no name of its own offers, opening its page on zirc.dev,
 /// where its name is set ([`Coworker::named`]; the user's choice, 28 Nov 2026).
-pub const GIVE_A_NAME: &str = "Give them a name";
+pub const GIVE_A_NAME: &str = "Give it a name";
 
 /// What a desk with no role offers where it says what the desk does: a link to its page on
 /// zirc.dev, where it's given one.
-pub const GIVE_A_ROLE: &str = "Give them a role";
+pub const GIVE_A_ROLE: &str = "Give it a role";
 
 /// Where [`GIVE_A_NAME`] opens, under zirc.dev's address: coworker `{name}`'s page in the
 /// organisation `{org}`, at its form for its name (`#name`). Under [`crate::profile::OFFICE_PAGE_PATH`],

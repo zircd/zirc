@@ -1097,6 +1097,6 @@ pub fn words() -> Words {
         after_setup: AFTER_SETUP.to_owned(),
         invite_someone: INVITE_SOMEONE.to_owned(),
         setting_up: SETTING_UP.to_owned(),
-        hot_desks: super::office::UNNAMED.to_owned(),
+        hot_desks: super::office::AGENTS_AT_NO_DESK.to_owned(),
     }
 }

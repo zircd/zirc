@@ -9,9 +9,10 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What heads the sessions at no desk, on every board and zirc.dev's (the user's choices, 1 Dec
-/// 2026: hot desks are gone, a session sits at a desk or among the unnamed agents).
-pub const HEADING: &str = "Unnamed agents";
+/// What heads the sessions at no desk, the sidebar's section of its own and the board's part,
+/// on every app and zirc.dev (the user's choices, 1 and 2 Dec 2026: hot desks are gone; a
+/// session sits at a desk, or is an agent of its own).
+pub const HEADING: &str = "Agents";
 
 /// Whose a hot desk's session is when it's the person's own.
 pub const YOURS: &str = "Yours";
@@ -230,7 +231,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Facts::decl(config),
         Badge::decl(config),
         HotDesks::decl(config),
-        format!("const UNNAMED_AGENTS = {HEADING:?};"),
+        format!("const AGENTS_HEADING = {HEADING:?};"),
     ]
 }
 
@@ -274,7 +275,7 @@ mod tests {
             now,
         });
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
-        assert_eq!(desks.heading, "Unnamed agents");
+        assert_eq!(desks.heading, "Agents");
         assert_eq!(names(&desks.shown), ["gamma", "beta"]);
         assert_eq!(names(&desks.folded), ["zeta", "alpha", "delta"]);
         assert_eq!(desks.away.as_deref(), Some("3 away"));

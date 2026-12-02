@@ -191,7 +191,12 @@ fn the_sidebar_leads_with_the_agents_and_has_no_hot_desks_part() {
     let office = peopled().office(utc());
     assert_eq!(
         office.parts,
-        [OfficePart::Agents, OfficePart::People, OfficePart::Rooms]
+        [
+            OfficePart::Desks,
+            OfficePart::Agents,
+            OfficePart::People,
+            OfficePart::Rooms
+        ]
     );
     assert_eq!(office.agents_heading, AGENTS);
     assert_eq!(
@@ -255,7 +260,7 @@ fn each_parts_heading_has_a_plus_saying_what_it_adds() {
     assert_eq!(
         adds,
         [
-            (OfficePart::Agents, "Add a desk", AddOpens::AddDesk),
+            (OfficePart::Desks, "Add a desk", AddOpens::AddDesk),
             (OfficePart::People, "Invite someone", AddOpens::Invite),
             (OfficePart::Rooms, "New room", AddOpens::NewRoom),
         ]

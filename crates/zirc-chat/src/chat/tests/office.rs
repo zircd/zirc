@@ -290,7 +290,10 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     );
     let office = scene.office(utc());
     // The board heads them Unnamed, under the badges (the user's word, 1 Dec 2026).
-    assert_eq!(office.hot_desks_heading, super::super::office::UNNAMED);
+    assert_eq!(
+        office.hot_desks_heading,
+        super::super::office::AGENTS_AT_NO_DESK
+    );
     // Each is dealt a character, drawn on no colour.
     let Face::Agent {
         character, ground, ..
@@ -870,7 +873,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     let office = scene.office(utc());
     let fixer = &office.coworkers[0];
     assert_eq!((fixer.name.as_str(), fixer.job.as_deref()), ("Fixer", None));
-    assert_eq!(fixer.give_a_name.as_deref(), Some("Give them a name"));
+    assert_eq!(fixer.give_a_name.as_deref(), Some("Give it a name"));
     assert!(fixer.label.starts_with("Fixer, "), "{}", fixer.label);
     // Named, the badge says the name and the job, and offers nothing.
     let julien = &office.coworkers[1];
@@ -881,7 +884,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     assert_eq!(julien.give_a_name, None);
     let page = scene.coworker_page("fixer", utc()).unwrap();
     assert_eq!((page.name.as_str(), page.job.as_deref()), ("Fixer", None));
-    assert_eq!(page.give_a_name.as_deref(), Some("Give them a name"));
+    assert_eq!(page.give_a_name.as_deref(), Some("Give it a name"));
     assert_eq!(
         coworker_web_page("https://zirc.dev/", "acme", "Fixer"),
         "https://zirc.dev/office/acme/coworkers/fixer#name"

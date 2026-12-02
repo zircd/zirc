@@ -441,7 +441,7 @@ impl OfficeFolds {
             ),
             people: SectionFold::of(PEOPLE, Some(HeadingOpens::People), people, None),
             hot_desks: SectionFold::of(
-                UNNAMED,
+                AGENTS_AT_NO_DESK,
                 Some(HeadingOpens::Board),
                 hot_desks,
                 asked_you_count(desks_asked),
@@ -455,7 +455,11 @@ impl OfficeFolds {
 pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 
 /// What the row for the sessions with no name of their own says, under the named agents.
-pub const UNNAMED: &str = zirc_proto::hot_desks::HEADING;
+pub const UNNAMED: &str = "Unnamed agents";
+
+/// What heads the agent sessions at no desk, the sidebar's AGENTS and the board's part
+/// ([`zirc_proto::hot_desks::HEADING`]).
+pub const AGENTS_AT_NO_DESK: &str = zirc_proto::hot_desks::HEADING;
 
 /// What a screen reader calls those sessions on that row: [`UNNAMED`], as it reads.
 pub const UNNAMED_AGENTS: &str = UNNAMED;
@@ -466,7 +470,10 @@ pub const OPENS_THE_LIST: &str = "Opens the list";
 /// A part of the office's sidebar, in the order [`Office::parts`] gives every app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum OfficePart {
-    /// The agents: the named ones, then the Unnamed row ([`Office::unnamed`]).
+    /// The desks: each named one ([`Office::coworkers`]).
+    Desks,
+    /// The agent sessions at no desk, a row each with its own face: the busiest few, any that
+    /// asked the person first, then how many more ([`Office::hot_desks_shown`]).
     Agents,
     /// The people.
     People,
@@ -517,31 +524,38 @@ pub struct PartAdd {
 }
 
 impl PartAdd {
-    /// Each part's "+", in [`OFFICE_PARTS`]' order: Add a desk, Invite someone and New room.
+    /// Each part's "+", in [`OFFICE_PARTS`]' order: Add a desk, Invite someone and New room;
+    /// none for the agents, who come as their sessions start.
     #[must_use]
     pub fn all() -> Vec<Self> {
         OFFICE_PARTS
             .iter()
-            .map(|&part| {
+            .filter_map(|&part| {
                 let (label, opens) = match part {
-                    OfficePart::Agents => (zirc_proto::home::ADD_FIRST, AddOpens::AddDesk),
+                    OfficePart::Desks => (zirc_proto::home::ADD_FIRST, AddOpens::AddDesk),
+                    // An agent comes when a session starts: nothing to add here.
+                    OfficePart::Agents => return None,
                     OfficePart::People => (super::words::INVITE_SOMEONE, AddOpens::Invite),
                     OfficePart::Rooms => (super::words::NEW_CHANNEL, AddOpens::NewRoom),
                 };
-                Self {
+                Some(Self {
                     part,
                     label: label.to_owned(),
                     opens,
-                }
+                })
             })
             .collect()
     }
 }
 
-/// The sidebar's parts, top to bottom (the user's choice, 1 Dec 2026): the agents first, then
-/// the people and the rooms; the hot desks are no part of it, their sessions on the board.
-pub const OFFICE_PARTS: [OfficePart; 3] =
-    [OfficePart::Agents, OfficePart::People, OfficePart::Rooms];
+/// The sidebar's parts, top to bottom (the user's choices, 1 and 2 Dec 2026): the desks, the
+/// agents at none, then the people and the rooms.
+pub const OFFICE_PARTS: [OfficePart; 4] = [
+    OfficePart::Desks,
+    OfficePart::Agents,
+    OfficePart::People,
+    OfficePart::Rooms,
+];
 
 /// The row under the named agents for the sessions with no name of their own (the user's
 /// choice, 1 Dec 2026): a stack mark, no face; `3 working · <the busiest's title>`, or, while
@@ -2006,7 +2020,7 @@ impl Chat {
             no_coworkers,
             reaching,
             coworkers,
-            hot_desks_heading: UNNAMED.to_owned(),
+            hot_desks_heading: AGENTS_AT_NO_DESK.to_owned(),
             parts: OFFICE_PARTS.to_vec(),
             adds: PartAdd::all(),
             agents_heading: AGENTS.to_owned(),

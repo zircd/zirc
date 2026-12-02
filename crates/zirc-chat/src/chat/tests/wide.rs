@@ -94,7 +94,7 @@ fn the_wide_sidebar_lists_four_hot_desks_and_folds_the_rest() {
     let office = scene.office(utc());
     let wide = scene.wide_sidebar(&office);
     // cc-1 sits at John's desk: six hot desks online, four listed.
-    assert_eq!(wide.hot_desks_heading, "Unnamed agents · 6 working");
+    assert_eq!(wide.hot_desks_heading, "Agents · 6 working");
     assert_eq!(wide.hot_desks.len(), SIDEBAR_HOT_DESKS);
     assert_eq!(wide.hot_desks_more.as_deref(), Some("+ 2 more · 1 away"));
     assert_eq!(wide.hot_desks_rest.len(), 3);
