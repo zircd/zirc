@@ -435,6 +435,42 @@ impl Brain {
     }
 
     /// Who holds `role` at `now` (unix milliseconds), as the lease events say.
+    /// The tool a machine's session says it runs in, from any of its messages, kept on its
+    /// card: a seat says whose session sits there and in which tool, `Henrik's Claude Code`
+    /// (`RoleSeatShown::sitting`), though a session may never send a card of its own.
+    /// Only for a session that has a card already or sits at a desk now, so the cards don't
+    /// grow with every session that ever speaks.
+    fn learn_tool(&mut self, machine: &str, message: Option<&zirc_proto::Message>, now: u64) {
+        let Some(message) = message else { return };
+        let Some(tool) = message.tool.as_ref() else {
+            return;
+        };
+        let key = (machine.to_owned(), message.session.clone());
+        if !self.cards.contains_key(&key) && !self.sits_at_a_desk(machine, &message.session, now) {
+            return;
+        }
+        let card = self.cards.entry(key).or_insert_with(|| SessionCard {
+            session: message.session.clone(),
+            name: message.name.clone(),
+            title: None,
+            tool: None,
+        });
+        if card.tool.is_none() {
+            card.tool = Some(tool.clone());
+        }
+    }
+
+    /// Whether `machine`'s session `session` holds a desk at `now`.
+    fn sits_at_a_desk(&self, machine: &str, session: &str, now: u64) -> bool {
+        self.roles.iter().any(|role| {
+            self.leases
+                .lease(&desk::lease(&role.name), now, "")
+                .holders
+                .iter()
+                .any(|held| held.nick == machine && held.session == session)
+        })
+    }
+
     fn holder(&self, role: &str, now: u64) -> Option<Holder> {
         let name = desk::lease(role);
         let lease = self.leases.lease(&name, now, "");
@@ -545,7 +581,12 @@ impl Brain {
                 id,
                 message,
                 text,
-            } => self.said(&channel, &from, sender, id, message.as_ref(), &text, now),
+            } => {
+                if sender == Sender::Machine {
+                    self.learn_tool(&from, message.as_ref(), now);
+                }
+                self.said(&channel, &from, sender, id, message.as_ref(), &text, now)
+            }
             Input::Reacted {
                 channel,
                 from,

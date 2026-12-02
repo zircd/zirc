@@ -1057,3 +1057,40 @@ fn a_break_one_of_its_sessions_takes_or_that_is_mended_wakes_no_fixer() {
     assert!(outs.is_empty());
     assert!(brain.tick(at + ANSWER_WITHIN).is_empty());
 }
+
+/// A seated session's tool is kept from what it says, so its seat reads `Henrik's Claude
+/// Code` though it never sent a card of its own (zirc.dev's Desks card read "…'s session").
+#[test]
+fn a_seated_sessions_tool_is_learnt_from_what_it_says() {
+    let (mut brain, at) = fixer_seated();
+    let mut message = Message::new(
+        "cc-1",
+        Event::Text {
+            body: "on it".into(),
+        },
+    );
+    message.tool = Some("Claude Code".into());
+    brain.heard(
+        Input::Said {
+            channel: zirc_proto::AGENTS_CHANNEL.into(),
+            from: "henrik-mbp".into(),
+            sender: Sender::Machine,
+            id: Some("t1".into()),
+            message: Some(message),
+            text: "on it".into(),
+        },
+        at,
+    );
+    let standing = brain.standing(at);
+    let seat = standing
+        .seats
+        .iter()
+        .find(|seat| seat.role == "fixer")
+        .unwrap();
+    assert_eq!(
+        seat.holder
+            .as_ref()
+            .and_then(|holder| holder.session.tool.as_deref()),
+        Some("Claude Code")
+    );
+}
