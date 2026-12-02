@@ -112,13 +112,14 @@ pub fn asks(text: &str) -> bool {
     text.trim_end().ends_with(['?', '？'])
 }
 
-/// How many times something happened, as every count of them is said: `once`, `3 times`.
+/// How many times something happened, as every count of them is said: `once`, `twice`,
+/// `3 times`.
 #[must_use]
 pub fn times(n: u32) -> String {
-    if n == 1 {
-        "once".to_owned()
-    } else {
-        format!("{n} times")
+    match n {
+        1 => "once".to_owned(),
+        2 => "twice".to_owned(),
+        n => format!("{n} times"),
     }
 }
 

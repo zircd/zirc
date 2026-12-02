@@ -113,7 +113,7 @@ fn counted(n: u32, one: &str, many: &str) -> TodayCount {
 }
 
 /// A coworker's page's row for its job.
-pub const JOB: &str = "Job";
+pub const JOB: &str = "Role";
 
 /// A coworker's page's row for its desk.
 pub const DESK: &str = "Desk";
@@ -2469,7 +2469,7 @@ impl Chat {
             .into_iter()
             .filter(|entry| {
                 entry.time.with_timezone(&offset).date_naive() == today
-                    && since.is_none_or(|since| entry.time > since)
+                    && since.is_none_or(|since| entry.time >= since)
             })
             .filter_map(|entry| {
                 let woke = super::woke::woke_of(entry)?;

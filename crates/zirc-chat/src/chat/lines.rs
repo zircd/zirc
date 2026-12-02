@@ -1371,10 +1371,7 @@ impl<'a> Layout<'a> {
                 // A tool's report, a build or a webhook, is a thing to handle: its card stays
                 // (the user's choice, 1 Dec 2026). A question, news, an overlap or a landing is
                 // a chip on the coworker's reply, or a muted line.
-                let reported = matches!(
-                    wake.woke.what,
-                    zirc_proto::woke::What::Webhook | zirc_proto::woke::What::Reported
-                ) || wake.woke.cause() == zirc_proto::woke::Cause::Ci;
+                let reported = wake.woke.to_handle();
                 let key = incidents
                     .woke(wake.time_ms, &wake.woke, &wake.words)
                     .or_else(|| {
@@ -1459,7 +1456,7 @@ impl<'a> Layout<'a> {
             let (_, opens) = self.chat.wake_head(&wake.woke, here);
             WakeChip {
                 mark: WAKE_MARK.to_owned(),
-                spoken: format!("{WOKE} for {words}"),
+                spoken: format!("{WOKE}: {words}"),
                 words,
                 opens,
             }

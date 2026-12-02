@@ -536,6 +536,16 @@ impl Woke {
         }
     }
 
+    /// Whether it's a thing to handle, which keeps its card in a coworker's own conversation:
+    /// a tool's report, a webhook, a failed build or the default branch broken (the user's
+    /// choice, 1 Dec 2026). A landing, a passed build, a warning or a flake is a chip on the
+    /// reply, or a muted line, as a question is.
+    #[must_use]
+    pub fn to_handle(&self) -> bool {
+        matches!(self.what, What::Webhook | What::Reported)
+            || (self.cause() == Cause::Ci && self.tone() == Tone::Failed)
+    }
+
     /// Which of the causes a profile and a folded run of wakes count it under
     /// ([`Woke::kind_label`]'s, in words).
     #[must_use]

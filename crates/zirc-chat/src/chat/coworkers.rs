@@ -1076,7 +1076,7 @@ mod tests {
         let chip = replied.woke.clone().expect("its chip");
         assert_eq!(chip.mark, crate::chat::WAKE_MARK);
         assert!(chip.words.starts_with("asked by "), "{}", chip.words);
-        assert_eq!(chip.spoken, format!("Woke for {}", chip.words));
+        assert_eq!(chip.spoken, format!("Woke: {}", chip.words));
         // The three with no reply, one line that opens.
         let woke: Vec<_> = lines
             .iter()
@@ -1093,6 +1093,40 @@ mod tests {
             .filter(|line| line.text.starts_with("Woke ·"))
             .count();
         assert_eq!(shown, 3, "{opened:#?}");
+    }
+
+    /// A build that isn't a thing to handle, such as its own branch landing, is a chip on the
+    /// coworker's reply, never a card; a failed build keeps its card (the design review, 2 Dec
+    /// 2026, of John's "BUILD · CI landed its branch …" card).
+    #[test]
+    fn a_landing_is_a_chip_and_a_failed_build_a_card() {
+        use zirc_proto::card::State;
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        cc1_takes_the_fixer(&mut chat, "08:00:00");
+        let build = |state: State| Woke {
+            build: Some("12972".into()),
+            branch: Some("fixer-office-board-back".into()),
+            state: Some(state),
+            ..Woke::new(What::Build, By::Ci)
+        };
+        from_cc1(&mut chat, "#api", "09:00:00", build(State::Passed).event());
+        let reply = zirc_proto::Event::Text {
+            body: "Landed, moving on.".into(),
+        };
+        from_fixer(&mut chat, "me", "09:01:00", &reply);
+        from_cc1(&mut chat, "#api", "10:00:00", build(State::Failed).event());
+        let lines = chat.lines("fixer", utc(), false);
+        let chip = lines
+            .iter()
+            .find(|line| line.text.contains("moving on"))
+            .and_then(|line| line.woke.clone())
+            .expect("the reply's chip");
+        assert!(chip.words.starts_with("CI · "), "{}", chip.words);
+        let cards = lines.iter().filter(|line| line.incident.is_some()).count();
+        assert_eq!(cards, 1, "{lines:#?}");
     }
 
     /// An overlap the coworker hasn't answered is one muted line, not a card (the user's

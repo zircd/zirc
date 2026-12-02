@@ -645,7 +645,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         .iter()
         .map(|row| (row.label.as_str(), row.text.as_str()))
         .collect();
-    assert_eq!(about[0].0, "Job");
+    assert_eq!(about[0].0, "Role");
     assert!(about[0].1.starts_with("Owns a broken default branch"));
     assert!(
         about[0]
@@ -664,7 +664,7 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     let page = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
     assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
-    assert_eq!(page.job_heading, "Job");
+    assert_eq!(page.job_heading, "Role");
     assert!(
         page.job_line
             .starts_with("Fixer · owns a broken default branch")
