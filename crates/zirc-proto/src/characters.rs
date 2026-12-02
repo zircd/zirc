@@ -282,15 +282,55 @@ impl Kind {
     }
 }
 
+/// Where zirc.dev says each character's token, by id, as [`Tokens`]: what its pictures are
+/// addressed by now, the cast's version until zirc's admins save it in the character maker and
+/// one of its own from then on (zirc.dev's lib/characters.ts). Every app asks it when it loads
+/// an office (the user's choice, 2 Dec 2026: "Apps ask zirc.dev"), so a saved character shows
+/// at once; anyone may ask, as anyone may fetch a picture.
+pub const TOKENS_PATH: &str = "/characters/tokens";
+
+/// How long an app keeps what [`TOKENS_PATH`] said before asking again, in seconds: zirc.dev
+/// answers it kept for as long.
+pub const TOKENS_KEPT_SECONDS: u64 = 30;
+
+/// How long a character's id is, `char-07`: what a still's name starts with ([`still`]).
+const ID_LENGTH: usize = "char-00".len();
+
+/// Each character's token, by id, as [`TOKENS_PATH`] answers: `{"tokens": {"char-07": …}}`.
+/// One it doesn't name is drawn at [`CAST_VERSION`], as before anyone saved it, and so is every
+/// one while it hasn't been asked.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct Tokens {
+    /// Each character's token, by id.
+    #[serde(default)]
+    pub tokens: std::collections::BTreeMap<String, String>,
+}
+
+impl Tokens {
+    /// The token `still`'s pictures are addressed by: its character's, or the cast's version.
+    #[must_use]
+    pub fn of(&self, still: &str) -> &str {
+        still
+            .get(..ID_LENGTH)
+            .and_then(|id| self.tokens.get(id))
+            .filter(|token| {
+                token.len() == CAST_VERSION.len() && token.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .map_or(CAST_VERSION, String::as_str)
+    }
+}
+
 /// Where zirc.dev serves `still` (a character in a pose, [`still`]) as `kind`, `size` pixels
-/// wide, from its address: `/characters/v<version>/char-07-working-bust-256.png`, drawn by
-/// zirc-characters when it's first asked for and kept for ever after, as the address changes
-/// with [`CAST_VERSION`]. Every app loads it from there: the web apps by
-/// [`still_typescript`], the others through zirc-app's media.
+/// wide, from its address: `/characters/v<token>/char-07-working-bust-256.png`, its
+/// character's token from `tokens` ([`Tokens::of`]), drawn by zirc-characters when it's first
+/// asked for and kept for ever after, as the address changes with the character. Every app
+/// loads it from there: the web apps by [`still_typescript`], the others through zirc-app's
+/// media.
 #[must_use]
-pub fn still_path(still: &str, kind: Kind, size: u32) -> String {
+pub fn still_path(still: &str, kind: Kind, size: u32, tokens: &Tokens) -> String {
     format!(
-        "{STILLS_PATH}/v{CAST_VERSION}/{still}-{}-{size}.png",
+        "{STILLS_PATH}/v{}/{still}-{}-{size}.png",
+        tokens.of(still),
         kind.name()
     )
 }
@@ -357,12 +397,22 @@ pub fn packed(mut pack: &[u8]) -> Vec<(&str, &[u8])> {
     pictures
 }
 
-/// [`still_path`] as TypeScript, for both web apps' generated files: `characterStill`.
+/// [`still_path`] as TypeScript, for both web apps' generated files: `characterStill`, at the
+/// tokens `setCharacterTokens` was last given, which a page asks [`TOKENS_PATH`] for when it
+/// loads an office (`CHARACTER_TOKENS_PATH`, kept `CHARACTER_TOKENS_KEPT_SECONDS`); before
+/// then, the cast's version.
 #[must_use]
-pub fn still_typescript() -> String {
-    format!(
-        "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ return `{STILLS_PATH}/v{CAST_VERSION}/${{still}}-${{kind}}-${{size}}.png`; }}"
-    )
+pub fn still_typescript() -> Vec<String> {
+    vec![
+        format!("const CHARACTER_TOKENS_PATH = {TOKENS_PATH:?};"),
+        format!("const CHARACTER_TOKENS_KEPT_SECONDS = {TOKENS_KEPT_SECONDS};"),
+        "let characterTokens: Readonly<Record<string, string>> = {};".to_owned(),
+        "function setCharacterTokens(tokens: Readonly<Record<string, string>>): void { characterTokens = tokens; }".to_owned(),
+        format!(
+            "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.png`; }}",
+            len = CAST_VERSION.len()
+        ),
+    ]
 }
 
 /// The characters as TypeScript, for the web apps' generated files: `COWORKER_CHARACTERS`,
@@ -376,11 +426,15 @@ pub fn typescript() -> Vec<String> {
                 .map(|(id, hue, shows)| format!("{{ id: {id:?}, hue: {hue}, shows: {shows:?} }}"))
                 .join(", ")
         ),
-        still_typescript(),
+    ]
+    .into_iter()
+    .chain(still_typescript())
+    .chain([
         // What a character's token is made from, with its record, once it's been saved
         // (zirc.dev's lib/characters.ts); a character nobody saved is drawn at this version.
         format!("const CAST_VERSION = {CAST_VERSION:?};"),
-    ]
+    ])
+    .collect()
 }
 
 #[cfg(test)]
@@ -421,14 +475,32 @@ mod tests {
     }
 
     #[test]
-    fn a_still_is_at_an_address_of_the_casts_version() {
-        let typescript =
-            format!("`/characters/v{CAST_VERSION}/${{still}}-${{kind}}-${{size}}.png`");
-        assert!(still_typescript().contains(&typescript));
+    fn a_still_is_at_its_characters_token_or_the_casts_version() {
+        let none = Tokens::default();
         assert_eq!(
-            still_path("char-07-working", Kind::Bust, 256),
+            still_path("char-07-working", Kind::Bust, 256, &none),
             format!("/characters/v{CAST_VERSION}/char-07-working-bust-256.png")
         );
+        let tokens: Tokens =
+            serde_json::from_str(r#"{"tokens": {"char-07": "0123456789", "char-08": "../x"}}"#)
+                .unwrap();
+        assert_eq!(
+            still_path("char-07-working", Kind::Full, 512, &tokens),
+            "/characters/v0123456789/char-07-working-full-512.png"
+        );
+        assert_eq!(tokens.of("char-07"), "0123456789");
+        assert_eq!(tokens.of("char-08-asked"), CAST_VERSION);
+        assert_eq!(tokens.of("char-12"), CAST_VERSION);
+        let typescript = still_typescript().join("\n");
+        assert!(typescript.contains(&format!("still.slice(0, {ID_LENGTH})")));
+        assert!(typescript.contains(&format!(
+            "{CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.png"
+        )));
+        assert!(typescript.contains(TOKENS_PATH));
+    }
+
+    #[test]
+    fn a_still_is_fetched_at_the_smallest_width_enough() {
         assert_eq!(Kind::Bust.size_for(96), 128);
         assert_eq!(Kind::Bust.size_for(200), 256);
         assert_eq!(Kind::Full.size_for(600), 512);

@@ -160,10 +160,30 @@ impl Client {
         Ok(self.download(account, &url).await?.bytes())
     }
 
+    /// Each character's token, which its pictures are addressed by now
+    /// ([`zirc_proto::characters::TOKENS_PATH`]): asked when an app loads an office, so a
+    /// character zirc's admins saved shows at once. `None` where zirc.dev says none, as an
+    /// older one, or answers something that isn't them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::download`]: zirc.dev busy or unreachable among them.
+    pub async fn character_tokens(
+        &self,
+        account: &Account,
+    ) -> Result<Option<zirc_proto::characters::Tokens>, Error> {
+        let url = format!("{}{}", self.web, zirc_proto::characters::TOKENS_PATH);
+        let Some(bytes) = self.download(account, &url).await?.bytes() else {
+            return Ok(None);
+        };
+        Ok(serde_json::from_slice(&bytes).ok())
+    }
+
     /// `still`, a coworker's character in a pose, as `kind`, at least `pixels` wide where it's
-    /// drawn that wide ([`zirc_proto::characters::still_path`]): drawn by zirc.dev's renderer
-    /// the first time anyone asks, which may take a few seconds, and served from then on.
-    /// `None` for a still there's none of.
+    /// drawn that wide, at its character's token in `tokens`
+    /// ([`zirc_proto::characters::still_path`]): drawn by zirc.dev's renderer the first time
+    /// anyone asks, which may take a few seconds, and served from then on. `None` for a still
+    /// there's none of.
     ///
     /// # Errors
     ///
@@ -174,8 +194,9 @@ impl Client {
         still: &str,
         kind: zirc_proto::characters::Kind,
         pixels: u32,
+        tokens: &zirc_proto::characters::Tokens,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let path = zirc_proto::characters::still_path(still, kind, kind.size_for(pixels));
+        let path = zirc_proto::characters::still_path(still, kind, kind.size_for(pixels), tokens);
         Ok(self
             .download(account, &format!("{}{path}", self.web))
             .await?
