@@ -194,10 +194,13 @@ impl Ergo {
         // on it in about half the published tree's runs.
         let rate = zirc_proto::desired::RateLimit::USUAL;
         let (burst, per_second) = (rate.burst.to_string(), rate.per_second.to_string());
+        let (cooldown, sendq) = (rate.cooldown(), rate.sendq());
         // Later ones win: the overrides.
         let env: Vec<(String, String)> = [
             ("ERGO__FAKELAG__BURST_LIMIT", burst.as_str()),
             ("ERGO__FAKELAG__MESSAGES_PER_WINDOW", per_second.as_str()),
+            ("ERGO__FAKELAG__COOLDOWN", cooldown.as_str()),
+            ("ERGO__SERVER__MAX_SENDQ", sendq.as_str()),
             ("ERGO__LANGUAGES__ENABLED", "false"),
             ("ERGO__OPERS__ADMIN__PASSWORD", OPER_PASSWORD_HASH),
             ("ERGO__NETWORK__NAME", "zirc-test"),

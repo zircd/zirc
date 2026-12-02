@@ -235,6 +235,8 @@ pub fn file(default_yaml: &str, settings: &Settings, held: &Held) -> String {
             &["fakelag", "messages-per-window"],
             rate.per_second.to_string(),
         ),
+        (&["fakelag", "cooldown"], rate.cooldown()),
+        (&["server", "max-sendq"], rate.sendq()),
     ]
     .into_iter()
     .chain(
@@ -428,6 +430,15 @@ history:
                 per_second: 20,
             },
         }
+    }
+
+    #[test]
+    fn the_burst_comes_back_after_as_long_as_it_takes_at_its_rate() {
+        let config: Value =
+            serde_norway::from_str(&file(DEFAULT, &Settings::default(), &held())).unwrap();
+        // 50 at 20 a second, and never a smaller queue than Ergo's own.
+        assert_eq!(config["fakelag"]["cooldown"], "3s");
+        assert_eq!(config["server"]["max-sendq"], "96k");
     }
 
     #[test]

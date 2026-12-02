@@ -309,7 +309,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiline: Option<Multiline>,
 
-    /// How fast each connection may send once past its burst (Ergo's fakelag): 50 lines,
+    /// How fast each connection may send once past its burst (Ergo's fakelag): 2000 lines,
     /// then 20 a second, unless set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limit: Option<RateLimit>,
@@ -378,13 +378,33 @@ pub struct RateLimit {
 }
 
 impl RateLimit {
-    /// What a server gets unless its settings say otherwise: 50 lines at once, then 20 a
-    /// second. Ergo's own default, 5 and then 2, is for strangers on a public network: a
-    /// catch-up alone is some 16 lines.
+    /// What a server gets unless its settings say otherwise: 2000 lines at once, then 20 a
+    /// second (the user's choice, 2 Dec 2026: "in bursts we should allow something high, like
+    /// 2000 messages, but limit it to 20/s over some longer period"). Ergo's own default, 5
+    /// and then 2, is for strangers on a public network: a catch-up alone is some 16 lines,
+    /// and a machine saying its working sets on connecting some hundreds.
     pub const USUAL: Self = Self {
-        burst: 50,
+        burst: 2000,
         per_second: 20,
     };
+
+    /// How long a connection must be quiet before its whole burst is back (Ergo's
+    /// `fakelag.cooldown`), as Ergo writes it: as long as the burst takes at its rate, so a
+    /// connection that keeps sending gets its rate over the longer period, not a fresh burst
+    /// after Ergo's 2 s pause. `100s` for the usual 2000 at 20 a second.
+    #[must_use]
+    pub fn cooldown(&self) -> String {
+        format!("{}s", self.burst.div_ceil(self.per_second.max(1)))
+    }
+
+    /// How much Ergo may queue for one connection to read (`server.max-sendq`), as Ergo
+    /// writes it: a whole burst of usual 512-byte lines, so another connection's burst into
+    /// a channel doesn't drop a slow phone (`SendQ exceeded`), and never less than Ergo's own
+    /// `96k`. `1000k` (about 1 MB) for the usual burst of 2000.
+    #[must_use]
+    pub fn sendq(&self) -> String {
+        format!("{}k", (self.burst * 512 / 1024).max(96))
+    }
 }
 
 /// Who may read which conversations (`DesiredState::visibility`).

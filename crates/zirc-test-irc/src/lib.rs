@@ -229,8 +229,8 @@ pub async fn register(ergo: &Ergo, name: &str, passphrase: &str) {
     tokio::time::sleep(Duration::from_millis(300)).await;
 }
 
-/// `count` lines said in `channel`, the last `last`, by people of their own, 45 each: a test
-/// server lets one connection say 50 at once, and a history wants them all now, not 20 a
+/// `count` lines said in `channel`, the last `last`, by people of their own, 45 each: each
+/// connection's lines all within its burst, as a history wants them all now, not 20 a
 /// second. Each stays in the channel, as an empty channel goes, and its history with it.
 ///
 /// # Panics

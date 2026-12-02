@@ -1,5 +1,5 @@
 //! How soon connecting shows an office's history, at zirc's servers' limits: Ergo's fakelag
-//! as a hosted server's sidecar sets it (a burst of 50 lines, then 20 a second), its default
+//! as a hosted server's sidecar sets it (a burst of 2000 lines, then 20 a second), its
 //! `max-sendq`, history in SQLite as every server keeps it, and the person a phone's distance
 //! away. An office shaped like zirc's own is seeded by its operator, whom fakelag doesn't hold
 //! back; then the person connects with the chat core every app runs, and the test times each
