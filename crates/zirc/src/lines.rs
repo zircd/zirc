@@ -407,6 +407,7 @@ pub(crate) mod tests {
             sha: "a1b2".into(),
             subject: "Add login".into(),
             repo: None,
+            body: None,
         });
         assert_eq!(
             line(&commit),

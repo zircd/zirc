@@ -291,6 +291,12 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         repo: Option<String>,
+        /// Its message after the subject's blank line, as written: the bullets a card shows
+        /// two of (the user's choice, 2 Dec 2026: "subject + bullets, folded"). Left out of one
+        /// with none, and by an older zircd.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        body: Option<String>,
     },
     /// A push to the remote.
     Push {
@@ -2231,6 +2237,7 @@ mod tests {
             subject: "Fix".into(),
             paths: Vec::new(),
             repo: None,
+            body: None,
         };
         assert_eq!(Message::new("cc-1", commit).level(), Some(Level::Info));
         assert_eq!(
@@ -2337,6 +2344,7 @@ mod tests {
                 subject: "Fix".into(),
                 paths: Vec::new(),
                 repo: None,
+                body: None,
             },
         );
         let body = encode(&commit).unwrap();
@@ -2358,6 +2366,7 @@ mod tests {
             subject: "Fix".into(),
             paths: Vec::new(),
             repo: None,
+            body: None,
         };
         let working = Event::Working {
             paths: Vec::new(),
@@ -2523,6 +2532,7 @@ mod tests {
                 sha: "a1b2c3d4".into(),
                 subject: "Refresh tokens before they expire".into(),
                 repo: None,
+                body: None,
             },
         )
     }

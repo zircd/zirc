@@ -794,6 +794,7 @@ fn reads_zirc_events_and_keeps_working_sets_out() {
             sha: "abc".into(),
             subject: "Fix".into(),
             repo: None,
+            body: None,
         },
     );
     let mut chat = Scene::in_api();
@@ -1394,6 +1395,7 @@ fn shows_a_channel_as_every_app_does() {
             sha: "abc1234".into(),
             subject: "Fix".into(),
             repo: None,
+            body: None,
         },
     );
     let post = Message::new(
@@ -5249,6 +5251,7 @@ fn talk_among_system_rows() -> Chat {
                 sha: sha.into(),
                 subject: "Fix".into(),
                 repo: None,
+                body: None,
             },
         )
     };
@@ -5502,6 +5505,7 @@ fn comings_and_goings_never_end_a_run_but_events_do() {
             sha: "def5678".into(),
             subject: "Fix".into(),
             repo: None,
+            body: None,
         },
     );
     feed(
@@ -5633,6 +5637,7 @@ fn a_commit_and_its_push_are_one_row() {
                 sha: sha.into(),
                 subject: "Fix".into(),
                 repo: None,
+                body: None,
             },
         )
     };
@@ -6865,6 +6870,7 @@ fn a_commits_branch_and_commit_link_into_its_repository() {
             sha: "abc1234def".into(),
             subject: "Fix".into(),
             repo: Some("https://github.com/zirc/api".into()),
+            body: None,
         },
     );
     let mut chat = chat();

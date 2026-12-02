@@ -67,6 +67,7 @@ async fn carries_zirc_messages_between_clients() {
             sha: "abc123".into(),
             subject: "Fix login".into(),
             repo: None,
+            body: None,
         },
     );
     alice

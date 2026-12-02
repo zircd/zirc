@@ -1385,6 +1385,13 @@
                 "null"
               ],
               "description": "The repository's web address, such as `https://github.com/zircapp/monorepo`, so\napps can link the commit, its branch and its files. Left out where it has none."
+            },
+            "body": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its message after the subject's blank line, as written: the bullets a card shows\ntwo of (the user's choice, 2 Dec 2026: \"subject + bullets, folded\"). Left out of one\nwith none, and by an older zircd."
             }
           },
           "required": [

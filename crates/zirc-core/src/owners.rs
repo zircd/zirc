@@ -194,6 +194,7 @@ mod tests {
                         subject: "a change".into(),
                         paths: paths.iter().map(|&path| path.to_owned()).collect(),
                         repo: None,
+                        body: None,
                     },
                 )
             },

@@ -46,18 +46,48 @@ pub struct CommitCard {
     /// Under the subject, muted, for a push of several commits: `and 2 more commits · 9
     /// files`, the files left out when the push didn't say them.
     pub more: Option<String>,
+    /// Its message under the subject, as Markdown drawn: its first [`BULLETS_SHOWN`] bullets
+    /// while folded, all of it while open (the user's choice, 2 Dec 2026: "subject + bullets,
+    /// folded"); a subject of several sentences with no body keeps its first, the rest here.
+    pub body: Vec<super::RichBlock>,
+    /// Under the body, what opens the rest, [`super::SHOW_ALL`], or folds it again,
+    /// [`super::SHOW_LESS`]; [`super::Chat::toggle_more`] with its line's key. `None` for one
+    /// that shows whole.
+    pub body_more: Option<String>,
+}
+
+/// How many of a commit message's bullets its card shows folded.
+pub const BULLETS_SHOWN: usize = 2;
+
+/// `subject` and `body` as a card says them: a body as written; with none, a subject of
+/// several sentences is its first, its others the body, the user's one-paragraph commits.
+fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::RichBlock>) {
+    let subject = super::strip_formatting(subject);
+    let (subject, rest) = match body {
+        Some(body) => (subject, body.to_owned()),
+        None => match subject.find(". ").filter(|at| *at + 2 < subject.len()) {
+            Some(at) => (subject[..=at].to_owned(), subject[at + 2..].to_owned()),
+            None => (subject, String::new()),
+        },
+    };
+    let blocks = super::rich::rich(&rest)
+        .into_iter()
+        .map(super::RichBlock::from)
+        .collect();
+    (subject, blocks)
 }
 
 impl CommitCard {
     /// The card for `event`, when it's a commit or a push.
     #[must_use]
     pub fn of(event: &Event) -> Option<Self> {
-        let (branch, sha, forced, subjects, paths, repo) = match event {
+        let (branch, sha, forced, subjects, paths, repo, body) = match event {
             Event::Commit {
                 branch,
                 sha,
                 subject,
                 repo,
+                body,
                 ..
             } => (
                 branch,
@@ -66,6 +96,7 @@ impl CommitCard {
                 std::slice::from_ref(subject),
                 &[][..],
                 repo,
+                body.as_deref(),
             ),
             Event::Push {
                 branch,
@@ -82,10 +113,15 @@ impl CommitCard {
                 subjects.as_slice(),
                 paths.as_slice(),
                 repo,
+                None,
             ),
             _ => return None,
         };
         let branch = super::strip_formatting(branch);
+        let (subject, body) = subjects.last().map_or((None, Vec::new()), |subject| {
+            let (subject, body) = subject_and_body(subject, body);
+            (Some(subject), body)
+        });
         Some(Self {
             glyph: GLYPH.to_owned(),
             lead: if forced {
@@ -99,13 +135,45 @@ impl CommitCard {
                 .map(|repo| super::branch_link(repo, &branch)),
             sha_link: repo.as_deref().map(|repo| super::commit_link(repo, sha)),
             sha: super::describe::short(sha).to_owned(),
-            subject: subjects
-                .last()
-                .map(|subject| super::strip_formatting(subject))
-                .filter(|subject| !subject.is_empty()),
+            subject: subject.filter(|subject| !subject.is_empty()),
             more: more(subjects.len().saturating_sub(1), paths.len()),
             branch,
+            body,
+            body_more: None,
         })
+    }
+
+    /// The card folded, or `open`: its body cut to its first [`BULLETS_SHOWN`] bullets and
+    /// what's before them, with [`CommitCard::body_more`] to show the rest.
+    pub(super) fn fold(&mut self, open: bool) {
+        // What's before its first list and that list's first bullets; with no list, nothing:
+        // a one-paragraph message's rest is folded whole, its subject its first sentence.
+        let shown: Vec<super::RichBlock> = match self
+            .body
+            .iter()
+            .position(|block| matches!(block, super::RichBlock::Items { .. }))
+        {
+            Some(at) => {
+                let mut shown = self.body[..at].to_vec();
+                if let super::RichBlock::Items { start, items } = &self.body[at] {
+                    shown.push(super::RichBlock::Items {
+                        start: *start,
+                        items: items.iter().take(BULLETS_SHOWN).cloned().collect(),
+                    });
+                }
+                shown
+            }
+            None => Vec::new(),
+        };
+        if shown == self.body {
+            return;
+        }
+        if open {
+            self.body_more = Some(super::SHOW_LESS.to_owned());
+        } else {
+            self.body = shown;
+            self.body_more = Some(super::SHOW_ALL.to_owned());
+        }
     }
 
     /// A push's card that named no commits (an older zircd's), completed from the `subjects`
@@ -146,6 +214,7 @@ fn more(others: usize, files: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::RichBlock;
 
     fn push(subjects: &[&str], paths: usize, forced: bool) -> Event {
         Event::Push {
@@ -169,6 +238,7 @@ mod tests {
             subject: "WIP: office-board test".into(),
             paths: vec!["a.ts".into()],
             repo: None,
+            body: None,
         })
         .unwrap();
         assert_eq!(card.glyph, GLYPH);
@@ -215,5 +285,52 @@ mod tests {
         assert_eq!(card.lead, FORCE_PUSHED_TO);
         assert_eq!((card.subject, card.more), (None, None));
         assert_eq!(CommitCard::of(&Event::custom("x", "y")), None);
+    }
+
+    fn commit(subject: &str, body: Option<&str>) -> CommitCard {
+        CommitCard::of(&Event::Commit {
+            branch: "dry-x".into(),
+            sha: "abc1234def".into(),
+            subject: subject.into(),
+            paths: Vec::new(),
+            repo: None,
+            body: body.map(str::to_owned),
+        })
+        .unwrap()
+    }
+
+    /// A subject, then its first two bullets drawn, then Show all (the user's choice, 2 Dec
+    /// 2026: "subject + bullets, folded").
+    #[test]
+    fn a_commits_card_shows_its_first_two_bullets_then_show_all() {
+        let body = "- Why: it was long\n- What: `office` split\n- Tested: `//ops:unit`";
+        let mut card = commit("The sidebar's pick is its own", Some(body));
+        card.fold(false);
+        assert_eq!(
+            card.subject.as_deref(),
+            Some("The sidebar's pick is its own")
+        );
+        assert!(matches!(&card.body[..], [RichBlock::Items { items, .. }] if items.len() == 2));
+        assert_eq!(card.body_more.as_deref(), Some(crate::chat::SHOW_ALL));
+        let mut open = commit("The sidebar's pick is its own", Some(body));
+        open.fold(true);
+        assert!(matches!(&open.body[..], [RichBlock::Items { items, .. }] if items.len() == 3));
+        assert_eq!(open.body_more.as_deref(), Some(crate::chat::SHOW_LESS));
+    }
+
+    /// A one-paragraph message: its first sentence the subject, the rest folded.
+    #[test]
+    fn a_one_paragraph_commit_keeps_its_first_sentence_and_folds_the_rest() {
+        let mut card = commit(
+            "Idle desks are green. The badge's dot matched nothing.",
+            None,
+        );
+        card.fold(false);
+        assert_eq!(card.subject.as_deref(), Some("Idle desks are green."));
+        assert!(card.body.is_empty());
+        assert_eq!(card.body_more.as_deref(), Some(crate::chat::SHOW_ALL));
+        let mut short = commit("Fix the login", None);
+        short.fold(false);
+        assert_eq!((short.body.len(), short.body_more), (0, None));
     }
 }

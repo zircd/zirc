@@ -1649,6 +1649,9 @@ impl<'a> Layout<'a> {
         }
         line.system = Some(system);
         line.commit = parts.commit.map(|card| *card);
+        if let Some(card) = &mut line.commit {
+            card.fold(self.chat.opened(&line.key));
+        }
         line.question = self.question(entry);
         line
     }
@@ -2718,6 +2721,7 @@ pub(in crate::chat) mod tests {
                 subject: "Fix login".into(),
                 paths: Vec::new(),
                 repo: None,
+                body: None,
             },
         );
         feed(
@@ -2750,6 +2754,7 @@ pub(in crate::chat) mod tests {
                 subject: subject.into(),
                 paths: Vec::new(),
                 repo: None,
+                body: None,
             },
         )
     }
@@ -2856,6 +2861,7 @@ pub(in crate::chat) mod tests {
                 subject: "Fix login".into(),
                 paths: vec!["web/src/login.ts".into()],
                 repo: Some(repo.into()),
+                body: None,
             },
         );
         let push = named(

@@ -1769,12 +1769,14 @@ async fn events(root: &Path, change: Change, web: Option<&str>, default: &str) -
             let mut commits = Vec::new();
             for (sha, subject) in git::new_commits(root, from.as_deref()).await {
                 let paths = git::changed_paths(root, &format!("{sha}^"), &sha).await;
+                let body = git::commit_body(root, &sha).await;
                 commits.push(Event::Commit {
                     branch: branch.clone(),
                     sha,
                     subject,
                     paths,
                     repo: repo.clone(),
+                    body,
                 });
             }
             commits

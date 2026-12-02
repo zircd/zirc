@@ -65,6 +65,7 @@ fn commit(subject: &str) -> Event {
         subject: subject.into(),
         paths: vec!["web/src".into()],
         repo: None,
+        body: None,
     }
 }
 

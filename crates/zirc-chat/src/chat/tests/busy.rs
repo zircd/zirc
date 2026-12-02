@@ -129,6 +129,7 @@ fn agent_says(a: usize, m: usize) -> Message {
             subject: format!("Fix the login page's focus {m}"),
             paths: vec!["web/src".into()],
             repo: None,
+            body: None,
         },
         _ => Event::Text {
             body: format!("taking: the docs for {m}"),

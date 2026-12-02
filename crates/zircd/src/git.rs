@@ -605,6 +605,18 @@ fn recent_commits(log: &str, now: u64) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The most of a commit's body an event carries: a card shows two bullets of it, and the rest
+/// opens; a body longer than this is cut, as a message is.
+const BODY_MOST: usize = 2_000;
+
+/// Commit `sha`'s message after its subject's blank line, trimmed and cut to [`BODY_MOST`]:
+/// `None` for one with none.
+pub async fn commit_body(root: &Path, sha: &str) -> Option<String> {
+    let body = git(root, &["log", "-1", "--format=%b", sha]).await.ok()?;
+    let body = body.trim();
+    (!body.is_empty()).then(|| zirc_proto::clip(body, BODY_MOST))
+}
+
 /// The subjects of the commits a push from `old` to `head` added, oldest first; for a new
 /// branch, just `head`'s.
 pub async fn pushed_subjects(root: &Path, old: Option<&str>, head: &str) -> Vec<String> {

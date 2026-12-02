@@ -320,6 +320,7 @@ mod tests {
                 sha: "abcdef12345".into(),
                 subject: "Fix".into(),
                 repo: None,
+                body: None,
             },
         );
         assert_eq!(

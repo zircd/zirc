@@ -321,19 +321,24 @@ fn smaller(sender: &Message, event: Event) -> Smaller {
             smaller_answer(query, to, &text)
         }
         push @ Event::Push { .. } => smaller_push(push),
-        // A commit's paths go first, as a push's do, then its subject is shortened.
+        // A commit's body goes first, halved till it's gone (a card shows its bullets, and its
+        // subject says it without them); then its paths, as a push's do; then its subject is
+        // shortened.
         Event::Commit {
             branch,
             sha,
             subject,
             paths,
             repo,
-        } if !paths.is_empty() => Smaller::Shorter(Event::Commit {
+            body: Some(body),
+        } => Smaller::Shorter(Event::Commit {
             branch,
             sha,
             subject,
-            paths: Vec::new(),
+            paths,
             repo,
+            body: (body.chars().count() > SHORTEST)
+                .then(|| zirc_proto::clip(&body, body.chars().count() / 2)),
         }),
         Event::Commit {
             branch,
@@ -341,12 +346,29 @@ fn smaller(sender: &Message, event: Event) -> Smaller {
             subject,
             paths,
             repo,
+            body: None,
+        } if !paths.is_empty() => Smaller::Shorter(Event::Commit {
+            branch,
+            sha,
+            subject,
+            paths: Vec::new(),
+            repo,
+            body: None,
+        }),
+        Event::Commit {
+            branch,
+            sha,
+            subject,
+            paths,
+            repo,
+            body: None,
         } if subject.chars().count() > SHORTEST => Smaller::Shorter(Event::Commit {
             branch,
             sha,
             subject: shortened(&subject),
             paths,
             repo,
+            body: None,
         }),
         // The link last: without it, apps still show the commit.
         Event::Commit {
@@ -355,12 +377,14 @@ fn smaller(sender: &Message, event: Event) -> Smaller {
             subject,
             paths,
             repo: Some(_),
+            body: None,
         } => Smaller::Shorter(Event::Commit {
             branch,
             sha,
             subject,
             paths,
             repo: None,
+            body: None,
         }),
         Event::File(file) => smaller_file(file),
         custom @ Event::Custom { .. } => smaller_custom(sender, custom),
@@ -889,6 +913,7 @@ mod tests {
             sha: "f".repeat(40),
             subject: long,
             repo: None,
+            body: None,
         };
         let events = decoded(&encode("watcher", commit));
         assert!(matches!(&events[..], [Event::Commit { subject, .. }] if subject.ends_with('…')));

@@ -265,6 +265,7 @@ fn learns_each_repositorys_forge_from_what_is_said() {
         sha: "3f2a1c0aa".into(),
         subject: "x".into(),
         repo: Some(repo.into()),
+        body: None,
     };
     let github = commit("https://github.com/zirc/api");
     chat.learn_forge("#api/agents", "ada-mbp", &github);

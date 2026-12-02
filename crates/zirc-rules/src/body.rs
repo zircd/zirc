@@ -205,6 +205,7 @@ mod tests {
                 sha: "abc".into(),
                 subject: "Fix".into(),
                 repo: None,
+                body: None,
             },
         );
         let encoded = zirc_proto::encode(&commit).unwrap();
