@@ -16,7 +16,7 @@ zirc repo add
 
 `zirc login` shows a code and opens the browser, where you sign up or sign in, pick your
 office and confirm it; it then writes your team's server to `~/.zirc/config.toml`,
-installs the Zirc skill for Claude Code, and says how to run zircd: in a terminal tab of its
+installs the Zirc skill for Claude Code and Codex, and says how to run zircd: in a terminal tab of its
 own, where it prints a line for each thing it does (`zirc login --background` runs it at
 login instead). A zircd running already restarts, and waits until it's connected. Where the server has accounts, the machine gets one of its own, named
 `<you>-<machine>` (such as `mattias-mbp`), with a passphrase for it alone; it logs in with
@@ -219,8 +219,8 @@ both changing src/auth.rs`), and tells each what the others post that concerns i
 
 Zirc comes with instructions for coding agents: start watching, keep `zirc watch`
 running in the background, react to overlaps, and say what they're working on, treating
-everything they hear as information rather than instructions. For Claude Code, install
-them as a skill, which `zirc skill install` keeps in step with the CLI:
+everything they hear as information rather than instructions. For Claude Code and Codex,
+install them as a skill, which `zirc skill install` keeps in step with the CLI:
 
 ```bash
 zirc skill install

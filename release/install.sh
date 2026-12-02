@@ -16,7 +16,7 @@
 #   ZIRC_APP          yes or no: whether to install the zirc app on a Mac without asking.
 #
 # It checks each download against its published SHA-256, replaces older binaries, installs
-# the zirc skill for Claude Code, and restarts zircd if it's running. It
+# the zirc skill for Claude Code and Codex, and restarts zircd if it's running. It
 # leaves .zirc-install.toml beside the binaries, naming where they came from, so they update
 # themselves from there: zircd about once a day, and `zirc update` when asked, which also check
 # each release's signature (crates/zirc-core/src/update.rs). This script doesn't: it comes

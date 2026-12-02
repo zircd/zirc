@@ -1,4 +1,5 @@
-//! The zirc skill for Claude Code, and the guides `zirc agent-guide` and `zirc reference` print.
+//! The zirc skill for Claude Code and Codex, and the guides `zirc agent-guide` and `zirc
+//! reference` print.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,18 +16,46 @@ pub(crate) const REFERENCE: &str = include_str!("reference.md");
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum SkillCommand {
-    /// Write the zirc skill to ~/.claude/skills/zirc, replacing an older one.
+    /// Write the zirc skill where Claude Code and Codex load it, replacing older ones.
+    ///
+    /// Claude Code loads it from ~/.claude/skills/zirc. Codex loads it from
+    /// ~/.agents/skills/zirc, which is written only once Codex is set up here (its config
+    /// directory, ~/.codex unless moved, exists): run this again after installing Codex. Each
+    /// zirc update keeps both up to date.
     Install {
-        /// Claude Code's skills directory. ~/.claude/skills unless set.
+        /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
         #[arg(long, hide = true)]
         skills: Option<PathBuf>,
+        /// Codex's skills directory, and none for Claude Code. ~/.agents/skills unless set.
+        #[arg(long, hide = true)]
+        codex_skills: Option<PathBuf>,
     },
-    /// Remove the zirc skill.
+    /// Remove the zirc skill from Claude Code and Codex.
     Uninstall {
-        /// Claude Code's skills directory. ~/.claude/skills unless set.
+        /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
         #[arg(long, hide = true)]
         skills: Option<PathBuf>,
+        /// Codex's skills directory, and none for Claude Code. ~/.agents/skills unless set.
+        #[arg(long, hide = true)]
+        codex_skills: Option<PathBuf>,
     },
+}
+
+/// A coding tool that loads zirc's skill, each from a directory of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tool {
+    ClaudeCode,
+    Codex,
+}
+
+impl Tool {
+    /// What people call it.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
 }
 
 /// The agent guide as a Claude Code skill: the same text, under a header that says when to
@@ -81,58 +110,130 @@ pub(crate) fn refresh_skill(skills: &Path) -> bool {
     older && std::fs::write(&path, skill()).is_ok()
 }
 
-/// Claude Code's skills directory: the one asked for, or `skills` in its config directory,
-/// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
-pub(crate) fn skills_dir(asked: Option<PathBuf>) -> Result<PathBuf> {
-    if let Some(dir) = asked {
-        return Ok(dir);
-    }
-    Ok(claude_config_dir()?.join("skills"))
-}
-
 /// Claude Code's config directory: `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
 pub(crate) fn claude_config_dir() -> Result<PathBuf> {
-    std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(
-        || -> Result<PathBuf> {
-            let home = std::env::var_os("HOME").context("HOME isn't set")?;
-            Ok(PathBuf::from(home).join(".claude"))
-        },
-        |dir| Ok(PathBuf::from(dir)),
-    )
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map_or_else(|| Ok(home()?.join(".claude")), |dir| Ok(PathBuf::from(dir)))
 }
 
-/// Writes the zirc skill to Claude Code's skills directory, replacing an older one, and
-/// answers where.
-pub(crate) fn install_skill(skills: Option<PathBuf>) -> Result<PathBuf> {
-    let dir = skills_dir(skills)?.join("zirc");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("SKILL.md");
-    std::fs::write(&path, skill())?;
-    Ok(path)
+fn home() -> Result<PathBuf> {
+    Ok(PathBuf::from(
+        std::env::var_os("HOME").context("HOME isn't set")?,
+    ))
+}
+
+/// The skills directory of each tool zirc's skill is for: the ones asked for, when either
+/// is; otherwise as [`default_skill_dirs`] finds them here.
+fn skill_dirs(
+    claude: Option<PathBuf>,
+    codex: Option<PathBuf>,
+    always_codex: bool,
+) -> Result<Vec<(Tool, PathBuf)>> {
+    if claude.is_some() || codex.is_some() {
+        return Ok(claude
+            .map(|dir| (Tool::ClaudeCode, dir))
+            .into_iter()
+            .chain(codex.map(|dir| (Tool::Codex, dir)))
+            .collect());
+    }
+    Ok(default_skill_dirs(
+        &home()?,
+        &claude_config_dir()?,
+        std::env::var_os("CODEX_HOME").map(PathBuf::from),
+        always_codex,
+    ))
+}
+
+/// Claude Code's skills directory, in its config directory `claude_config`; and Codex's when
+/// Codex is set up in `home` (its config directory, `codex_home` or `~/.codex`, exists), or
+/// `always_codex`, to remove or refresh a skill, which installs none.
+///
+/// Codex loads a person's own skills from `~/.agents/skills` since 0.95, which other tools
+/// share; its older `$CODEX_HOME/skills` still loads but is deprecated
+/// (openai/codex's codex-rs/ext/skills/src/host_roots.rs). Claude Code reads only its own.
+fn default_skill_dirs(
+    home: &Path,
+    claude_config: &Path,
+    codex_home: Option<PathBuf>,
+    always_codex: bool,
+) -> Vec<(Tool, PathBuf)> {
+    let mut dirs = vec![(Tool::ClaudeCode, claude_config.join("skills"))];
+    let codex_home = codex_home.unwrap_or_else(|| home.join(".codex"));
+    if always_codex || codex_home.is_dir() {
+        dirs.push((Tool::Codex, home.join(".agents").join("skills")));
+    }
+    dirs
+}
+
+/// Rewrites every installed zirc skill that describes an older zirc: whether any was.
+pub(crate) fn refresh_skills() -> bool {
+    skill_dirs(None, None, true).is_ok_and(|dirs| refresh_in(&dirs))
+}
+
+fn refresh_in(dirs: &[(Tool, PathBuf)]) -> bool {
+    dirs.iter()
+        .fold(false, |any, (_, dir)| refresh_skill(dir) || any)
+}
+
+/// Writes the zirc skill to each tool's skills directory (see [`skill_dirs`]), replacing
+/// older ones, and answers where.
+pub(crate) fn install_skills(
+    claude: Option<PathBuf>,
+    codex: Option<PathBuf>,
+) -> Result<Vec<(Tool, PathBuf)>> {
+    install_in(skill_dirs(claude, codex, false)?)
+}
+
+fn install_in(dirs: Vec<(Tool, PathBuf)>) -> Result<Vec<(Tool, PathBuf)>> {
+    dirs.into_iter()
+        .map(|(tool, skills)| {
+            let dir = skills.join(PROGRAM);
+            std::fs::create_dir_all(&dir)?;
+            let path = dir.join("SKILL.md");
+            std::fs::write(&path, skill())?;
+            Ok((tool, path))
+        })
+        .collect()
+}
+
+/// Removes the zirc skill from each of `dirs`, saying what it removed.
+fn remove_from(dirs: &[(Tool, PathBuf)], out: &mut impl Write) -> Result<()> {
+    let mut removed = false;
+    for (_, skills) in dirs {
+        let dir = skills.join(PROGRAM);
+        if dir.join("SKILL.md").exists() {
+            std::fs::remove_dir_all(&dir)?;
+            writeln!(out, "removed {}", shown(&dir))?;
+            removed = true;
+        }
+    }
+    if !removed {
+        writeln!(out, "the {PROGRAM} skill isn't installed")?;
+    }
+    Ok(())
 }
 
 /// `zirc skill`.
 pub(crate) fn install_or_remove(command: SkillCommand, out: &mut impl Write) -> Result<()> {
     match command {
-        SkillCommand::Install { skills } => {
-            let path = install_skill(skills)?;
-            writeln!(
-                out,
-                "installed the {PROGRAM} skill for Claude Code: {}",
-                shown(&path)
-            )?;
-            Ok(())
-        }
-        SkillCommand::Uninstall { skills } => {
-            let dir = skills_dir(skills)?.join("zirc");
-            if dir.join("SKILL.md").exists() {
-                std::fs::remove_dir_all(&dir)?;
-                writeln!(out, "removed {}", shown(&dir))?;
-            } else {
-                writeln!(out, "the {PROGRAM} skill isn't installed")?;
+        SkillCommand::Install {
+            skills,
+            codex_skills,
+        } => {
+            for (tool, path) in install_skills(skills, codex_skills)? {
+                let tool = tool.name();
+                writeln!(
+                    out,
+                    "installed the {PROGRAM} skill for {tool}: {}",
+                    shown(&path)
+                )?;
             }
             Ok(())
         }
+        SkillCommand::Uninstall {
+            skills,
+            codex_skills,
+        } => remove_from(&skill_dirs(skills, codex_skills, true)?, out),
     }
 }
 
@@ -240,28 +341,132 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn installs_and_removes_the_skill() {
-        let skills = tempfile::tempdir().unwrap();
-        let run = |action: &'static str| {
-            let dir = skills.path().to_str().unwrap().to_owned();
-            async move {
-                let cli = Cli::try_parse_from(["zirc", "skill", action, "--skills", &dir]).unwrap();
-                let mut out = Vec::new();
-                run(cli, &mut out).await.unwrap();
-                String::from_utf8(out).unwrap()
-            }
-        };
-        assert!(run("install").await.starts_with("installed "));
-        let installed = std::fs::read_to_string(skills.path().join("zirc/SKILL.md")).unwrap();
-        // Claude Code reads the name and description from the header; the body is the guide.
-        assert!(installed.starts_with("---\nname: zirc\nversion: "));
-        assert!(installed.contains("\ndescription: \"Coordinate with"));
-        assert!(installed.ends_with(AGENT_GUIDE));
+    /// Runs `zirc skill <action>` with each of `dirs` as its flag says, such as
+    /// `--codex-skills`, and answers what it printed.
+    async fn skill_command(action: &str, dirs: &[(&str, &Path)]) -> String {
+        let mut args = vec!["zirc".to_owned(), "skill".to_owned(), action.to_owned()];
+        for (flag, dir) in dirs {
+            args.extend([(*flag).to_owned(), dir.to_str().unwrap().to_owned()]);
+        }
+        let mut out = Vec::new();
+        run(Cli::try_parse_from(args).unwrap(), &mut out)
+            .await
+            .unwrap();
+        String::from_utf8(out).unwrap()
+    }
 
-        assert!(run("uninstall").await.starts_with("removed "));
-        assert!(!skills.path().join("zirc").exists());
-        assert_eq!(run("uninstall").await, "the zirc skill isn't installed\n");
+    #[tokio::test]
+    async fn installs_the_skill_for_claude_code_and_codex() {
+        let claude = tempfile::tempdir().unwrap();
+        let codex = tempfile::tempdir().unwrap();
+        let both = [
+            ("--skills", claude.path()),
+            ("--codex-skills", codex.path()),
+        ];
+        let printed = skill_command("install", &both).await;
+        assert!(
+            printed.starts_with("installed the zirc skill for Claude Code: "),
+            "{printed}"
+        );
+        assert!(
+            printed.contains("\ninstalled the zirc skill for Codex: "),
+            "{printed}"
+        );
+        for dir in [&claude, &codex] {
+            let installed = std::fs::read_to_string(dir.path().join("zirc/SKILL.md")).unwrap();
+            // Claude Code and Codex read the name and description from the header, and
+            // ignore the version; the body is the guide.
+            assert!(installed.starts_with("---\nname: zirc\nversion: "));
+            assert!(installed.contains("\ndescription: \"Coordinate with"));
+            assert!(installed.ends_with(AGENT_GUIDE));
+        }
+    }
+
+    #[tokio::test]
+    async fn removes_the_skill_from_each_tool_asked() {
+        let claude = tempfile::tempdir().unwrap();
+        let codex = tempfile::tempdir().unwrap();
+        let both = [
+            ("--skills", claude.path()),
+            ("--codex-skills", codex.path()),
+        ];
+        skill_command("install", &both).await;
+
+        // Asked for Claude Code's alone, Codex's is left as it is.
+        let removed = skill_command("uninstall", &both[..1]).await;
+        assert!(removed.starts_with("removed "), "{removed}");
+        assert!(!claude.path().join("zirc").exists());
+        assert!(codex.path().join("zirc/SKILL.md").exists());
+        let removed = skill_command("uninstall", &both).await;
+        assert!(removed.starts_with("removed "), "{removed}");
+        assert!(!codex.path().join("zirc").exists());
+        assert_eq!(
+            skill_command("uninstall", &both).await,
+            "the zirc skill isn't installed\n"
+        );
+    }
+
+    #[test]
+    fn installs_for_codex_only_once_codex_is_set_up() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let claude = home.join(".claude");
+        let codex_skill = home.join(".agents/skills/zirc/SKILL.md");
+        let dirs = || default_skill_dirs(home, &claude, None, false);
+
+        // No ~/.codex: Claude Code's alone.
+        assert_eq!(dirs(), [(Tool::ClaudeCode, claude.join("skills"))]);
+        install_in(dirs()).unwrap();
+        assert!(claude.join("skills/zirc/SKILL.md").exists());
+        assert!(!codex_skill.exists());
+
+        // Once Codex is set up, its skill goes in ~/.agents/skills.
+        std::fs::create_dir(home.join(".codex")).unwrap();
+        assert_eq!(
+            install_in(dirs()).unwrap(),
+            [
+                (Tool::ClaudeCode, claude.join("skills/zirc/SKILL.md")),
+                (Tool::Codex, codex_skill.clone()),
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&codex_skill).unwrap(), skill());
+
+        // $CODEX_HOME counts as Codex's config directory instead of ~/.codex.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        let codex_home =
+            |dir: &Path| default_skill_dirs(empty.path(), &claude, Some(dir.into()), false);
+        assert_eq!(codex_home(elsewhere.path()).len(), 2);
+        assert_eq!(codex_home(&empty.path().join("none")).len(), 1);
+    }
+
+    #[test]
+    fn refreshes_and_removes_codexs_skill_and_leaves_other_tools_be() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let codex_skill = home.join(".agents/skills/zirc/SKILL.md");
+        let theirs = home.join(".agents/skills/theirs");
+        std::fs::create_dir_all(&theirs).unwrap();
+        // Refreshing and removing look in Codex's directory whether it's set up or not.
+        let dirs = default_skill_dirs(home, &home.join(".claude"), None, true);
+        std::fs::create_dir_all(codex_skill.parent().unwrap()).unwrap();
+
+        // An update brings an older one up to this zirc.
+        std::fs::write(
+            &codex_skill,
+            "---\nname: zirc\nversion: 0.0.1\n---\n\nold\n",
+        )
+        .unwrap();
+        assert!(refresh_in(&dirs));
+        assert_eq!(std::fs::read_to_string(&codex_skill).unwrap(), skill());
+
+        // Removing it takes zirc's own alone.
+        let mut out = Vec::new();
+        remove_from(&dirs, &mut out).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.starts_with("removed "), "{out}");
+        assert!(!codex_skill.exists());
+        assert!(theirs.exists());
     }
 
     #[test]

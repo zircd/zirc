@@ -18,7 +18,7 @@ use crate::client::{shown, tail};
 use crate::daemon::{foreground, restart, stop, zircd_binary};
 use crate::repo::RepoCommand;
 use crate::service;
-use crate::skill::install_skill;
+use crate::skill::install_skills;
 
 #[derive(Debug, Args)]
 #[expect(
@@ -49,7 +49,7 @@ pub(crate) struct Login {
     /// The zircd to run. Next to this zirc, or on the PATH, unless set.
     #[arg(long, env = "ZIRC_ZIRCD", hide = true)]
     pub(crate) zircd: Option<PathBuf>,
-    /// Claude Code's skills directory. ~/.claude/skills unless set.
+    /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
     #[arg(long, hide = true)]
     pub(crate) skills: Option<PathBuf>,
     #[arg(long, value_name = "CODE", help = format!(
@@ -238,12 +238,14 @@ async fn logged_in_then(
             shown(&path)
         )?;
     }
-    let skill = install_skill(args.skills)?;
-    writeln!(
-        out,
-        "Installed the {PROGRAM} skill for Claude Code: {}",
-        shown(&skill)
-    )?;
+    for (tool, path) in install_skills(args.skills, None)? {
+        let tool = tool.name();
+        writeln!(
+            out,
+            "Installed the {PROGRAM} skill for {tool}: {}",
+            shown(&path)
+        )?;
+    }
     let socket = paths::socket(home);
     // A machine whose zircd runs at login keeps it, with the login's setup.
     if !args.no_daemon && (args.background || service::installed_for(home)) {

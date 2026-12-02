@@ -59,7 +59,7 @@ use crate::queries::AgentsCommand;
 use crate::repo::RepoCommand;
 use crate::sessions::{avatar_named, avatars_text, name_session, tool_here};
 use crate::setup::{Init, Login};
-use crate::skill::{AGENT_GUIDE, REFERENCE, SkillCommand, refresh_skill, skills_dir};
+use crate::skill::{AGENT_GUIDE, REFERENCE, SkillCommand, refresh_skills};
 use crate::status::status;
 use crate::updates::say_update;
 
@@ -967,7 +967,7 @@ enum Command {
     Reference,
     /// Install or remove the agent guide as a skill.
     ///
-    /// Install the agent guide as a Claude Code skill, or remove it.
+    /// Install the agent guide as a skill for Claude Code and Codex, or remove it.
     #[command(subcommand)]
     #[command(after_long_help = examples("skill", ""))]
     Skill(SkillCommand),
@@ -1126,11 +1126,7 @@ fn before(command: &Command, home: &Path, own_home: bool) {
     }
     // After an update, the first run of the new zirc brings an installed skill up to it: the
     // old one, which did the update, only knew its own guide.
-    if own_home
-        && !matches!(command, Command::Skill(_))
-        && let Ok(skills) = skills_dir(None)
-        && refresh_skill(&skills)
-    {
+    if own_home && !matches!(command, Command::Skill(_)) && refresh_skills() {
         eprintln!(
             "{PROGRAM}: updated the {PROGRAM} skill to {}",
             zirc_proto::version::get()

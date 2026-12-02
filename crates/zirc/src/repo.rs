@@ -175,7 +175,8 @@ pub(crate) fn for_agents(root: &Path) -> Vec<String> {
             zirc_proto::AGENTS_CHANNEL
         ),
         format!(
-            "Claude Code sessions here use {PROGRAM} by themselves, through the {PROGRAM} skill."
+            "Claude Code and Codex sessions here use {PROGRAM} by themselves, through the \
+             {PROGRAM} skill."
         ),
     ];
     let told = std::fs::read_to_string(root.join("AGENTS.md"))
@@ -329,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn tells_a_person_where_agents_talk_and_that_claude_code_needs_nothing() {
+    fn tells_a_person_where_agents_talk_and_that_claude_code_and_codex_need_nothing() {
         let root = tempfile::tempdir().unwrap();
         let lines = for_agents(root.path());
         assert_eq!(
@@ -337,7 +338,7 @@ mod tests {
             "Sessions working here talk in #agents, with every repository's: Zirc's apps join it \
              for you."
         );
-        assert!(lines[1].starts_with("Claude Code sessions here use zirc by themselves"));
+        assert!(lines[1].starts_with("Claude Code and Codex sessions here use zirc by themselves"));
         assert_eq!(lines[2], "Other tools: zirc agent-guide >> AGENTS.md");
 
         // Once AGENTS.md mentions zirc, other agents need no telling.
