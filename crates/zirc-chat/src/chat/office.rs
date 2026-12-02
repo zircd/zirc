@@ -1447,6 +1447,14 @@ impl Chat {
         if self.staff_unheard() {
             return Pose::Idle;
         }
+        // An empty desk and a paused one say so without the list of who's asking, which is
+        // made from every request heard: a face is drawn in many rows.
+        let seat = self.role_seat(nick);
+        match seat.as_ref().filter(|seat| seat.holder.is_some()) {
+            None => return DeskState::Empty.pose(),
+            Some(seat) if self.seat_paused(seat).is_some() => return DeskState::Paused.pose(),
+            Some(_) => {}
+        }
         let asked = self.waiting_asked(chrono::Offset::fix(&Utc));
         self.desk_state(nick, &asked, (self.clock)()).0.pose()
     }
@@ -1773,13 +1781,21 @@ impl Chat {
         // Line two's words, the first that holds (the design review's rules, 30 Nov 2026): what
         // it asked, its pause, what it's on now (its intent or what it took on), what it last
         // said. Never its name again: an untitled session is named by its task.
+        // What it's on, worked out once: its row's words and its face's pose both read it.
+        let now_on = self.doing_words(nick, session, (self.clock)());
+        let pose = if asking.is_some() {
+            Pose::Asked
+        } else if self.paused(nick, session) {
+            Pose::Paused
+        } else if now_on.is_some() {
+            Pose::Working
+        } else {
+            Pose::Idle
+        };
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
             .or_else(|| self.paused_words(nick, session))
-            .or_else(|| {
-                self.doing_words(nick, session, (self.clock)())
-                    .filter(|doing| *doing != name)
-            })
+            .or_else(|| now_on.filter(|doing| *doing != name))
             .or_else(|| {
                 said.as_ref().map(|(_, words)| {
                     zirc_proto::short_intent(words).unwrap_or_else(|| words.clone())
@@ -1807,16 +1823,8 @@ impl Chat {
             (self.clock)(),
         );
         // Its face says how it stands, as a coworker's (the user's choice, 1 Dec 2026): asking,
-        // paused, on something, or at rest. Never asleep: a hot desk is never empty.
-        let pose = if asking.is_some() {
-            Pose::Asked
-        } else if self.paused(nick, session) {
-            Pose::Paused
-        } else if self.doing_words(nick, session, (self.clock)()).is_some() {
-            Pose::Working
-        } else {
-            Pose::Idle
-        };
+        // paused, on something, or at rest (`pose`, above). Never asleep: a hot desk is never
+        // empty.
         let desk = DeskRead {
             face: self.face(&avatar).posed(pose),
             asking,
