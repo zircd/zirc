@@ -1050,12 +1050,107 @@ impl<'a> Layout<'a> {
             }
             lines.push(line);
         }
+        self.fold_notes(&mut lines);
         let chips = self.incidents(&mut lines);
         self.wake_chips(&mut lines, chips);
         self.receipt(&mut lines);
         self.role_waiting(&mut lines);
         self.once(&mut lines);
         lines
+    }
+
+    /// Each note one session sent others, as a room says them: one muted line with the wake's
+    /// mark, `design-review sent dry-review a note`, and a run of one sender's, one line that
+    /// opens to them, `dry-review sent a note to 5 sessions` (the user's choice, 2 Dec 2026:
+    /// "notes between sessions fold"). Only in a room: a session's own conversation says its
+    /// wakes as chips.
+    fn fold_notes(&self, lines: &mut Vec<Line>) {
+        if self.conversation.kind != super::Kind::Channel {
+            return;
+        }
+        let noted: HashMap<&str, &Woken> = self
+            .wakes
+            .iter()
+            .filter(|wake| wake.woke.what == zirc_proto::woke::What::Noted)
+            .map(|wake| (wake.key.as_str(), wake))
+            .collect();
+        if noted.is_empty() {
+            return;
+        }
+        let from = |line: &Line| {
+            noted
+                .get(line.key.as_str())
+                .map(|wake| fold(wake.woke.from.as_deref().unwrap_or_default()))
+        };
+        let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+        let mut at = 0;
+        while at < lines.len() {
+            let Some(sender) = from(&lines[at]) else {
+                out.push(lines[at].clone());
+                at += 1;
+                continue;
+            };
+            let end = (at..lines.len())
+                .find(|&i| from(&lines[i]).as_deref() != Some(sender.as_str()))
+                .unwrap_or(lines.len());
+            let run: Vec<Line> = lines[at..end]
+                .iter()
+                .map(|line| self.note_line(line, noted[line.key.as_str()]))
+                .collect();
+            if let [one] = &run[..] {
+                out.push(one.clone());
+            } else {
+                let wake = noted[lines[at].key.as_str()];
+                let key = format!("{}:notes", lines[at].key);
+                let open = self.chat.opened(&key);
+                let mut head = run[0].clone();
+                head.key = key;
+                head.text = zirc_proto::woke::notes_sent(
+                    &self.chat.woke_who(&wake.woke).unwrap_or_default(),
+                    run.len(),
+                );
+                head.more = Some(LineMore {
+                    label: if open {
+                        super::SHOW_LESS.to_owned()
+                    } else {
+                        head.text.clone()
+                    },
+                    spoken: head.text.clone(),
+                    hidden: u32::try_from(run.len()).unwrap_or(u32::MAX),
+                    open,
+                    code_lines: None,
+                });
+                out.push(head);
+                if open {
+                    out.extend(run.into_iter().map(|line| Line {
+                        continues: true,
+                        ..line
+                    }));
+                }
+            }
+            at = end;
+        }
+        *lines = out;
+    }
+
+    /// `line`, a wake for a note `wake`, as one muted line saying who sent whom it.
+    fn note_line(&self, line: &Line, wake: &Woken) -> Line {
+        let to = self.chat.woke_agent(&wake.nick, &wake.session);
+        let text =
+            zirc_proto::woke::note_sent(&self.chat.woke_who(&wake.woke).unwrap_or_default(), &to);
+        Line {
+            shape: RowShape::Quiet,
+            callout: None,
+            woke: Some(WakeChip {
+                mark: WAKE_MARK.to_owned(),
+                spoken: text.clone(),
+                words: text.clone(),
+                opens: None,
+            }),
+            text,
+            continues: false,
+            ..line.clone()
+        }
     }
 
     /// Puts, under our latest message in a conversation with an agent session, what its

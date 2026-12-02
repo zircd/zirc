@@ -1579,4 +1579,61 @@ mod tests {
             "{run:?}"
         );
     }
+
+    /// A run of one session's notes in a room is one line that opens to them, and a single
+    /// one a muted line (the user's choice, 2 Dec 2026: "notes between sessions fold").
+    #[test]
+    fn a_run_of_notes_in_a_room_is_one_line_that_opens() {
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = chat();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        let noted = |from: &str| Woke {
+            from: Some(from.to_owned()),
+            ..Woke::new(What::Noted, By::Agent)
+        };
+        for (n, (session, from)) in [
+            ("cc-1", "dry-review"),
+            ("cc-2", "dry-review"),
+            ("cc-3", "dry-review"),
+            ("cc-1", "design-review"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let message = Message::new(session, noted(from).event());
+            let body = zirc_proto::encode(&message).unwrap();
+            let time = format!("10:0{n}:00");
+            feed(
+                &mut chat,
+                &[&at(
+                    &time,
+                    Some(&format!("n{n}")),
+                    &format!(":henrik-mbp!u@{host} PRIVMSG #api :{body}"),
+                )],
+            );
+        }
+        let note_lines = |chat: &Chat| {
+            chat.lines("#api", utc(), false)
+                .into_iter()
+                .filter(|line| line.text.contains("a note"))
+                .collect::<Vec<_>>()
+        };
+        let lines = note_lines(&chat);
+        assert_eq!(lines.len(), 2, "{lines:#?}");
+        assert!(
+            lines[0].text.ends_with("sent a note to 3 sessions"),
+            "{}",
+            lines[0].text
+        );
+        assert!(lines[0].more.as_ref().is_some_and(|more| !more.open));
+        assert!(
+            lines[1].text.ends_with(" a note") && lines[1].text.contains(" sent "),
+            "{}",
+            lines[1].text
+        );
+        assert_eq!(lines[1].shape, RowShape::Quiet);
+        chat.toggle_more(&lines[0].key, false);
+        assert_eq!(note_lines(&chat).len(), 5);
+    }
 }

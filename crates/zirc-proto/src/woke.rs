@@ -902,6 +902,20 @@ impl Settled {
 /// What the button that puts a one-time note away says.
 pub const GOT_IT: &str = "Got it";
 
+/// One session's note to another, as a room says it in one muted line: `design-review sent
+/// dry-review a note` (the user's choice, 2 Dec 2026: notes between sessions fold).
+#[must_use]
+pub fn note_sent(from: &str, to: &str) -> String {
+    format!("{from} sent {to} a note")
+}
+
+/// A run of one session's notes to `n` others, as a room says it in one line that opens to
+/// their names: `dry-review sent a note to 5 sessions`.
+#[must_use]
+pub fn notes_sent(from: &str, n: usize) -> String {
+    format!("{from} sent a note to {n} sessions")
+}
+
 /// A one-time note's words ([`crate::onboarding::Note`]), shown once to each person under
 /// their first wake or their first settled overlap: its title, set in bold, and what
 /// follows it. For a wake, `agent` is the session it woke as the reader's app names it,
