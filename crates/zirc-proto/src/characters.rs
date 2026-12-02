@@ -295,6 +295,68 @@ pub fn still_path(still: &str, kind: Kind, size: u32) -> String {
     )
 }
 
+/// The file of a still's picture as tests have it, whatever width `file` asks for
+/// (`char-07-working-bust-128.png`): the widest of its kind, `char-07-working-bust-256.png`,
+/// which [`packed_names`] lists and the apps scale as they draw. `None` for a name that's no
+/// picture's.
+#[must_use]
+pub fn packed_name(file: &str) -> Option<String> {
+    let (rest, _) = file.strip_suffix(".png")?.rsplit_once('-')?;
+    let kind = [Kind::Bust, Kind::Full]
+        .into_iter()
+        .find(|kind| rest.ends_with(&format!("-{}", kind.name())))?;
+    Some(format!("{rest}-{}.png", kind.sizes()[1]))
+}
+
+/// Every still's picture tests are given, drawn once when they're built by zirc-characters
+/// (its `--draw`) and never checked in: each character in each pose, as a bust and whole, at
+/// its widest.
+#[must_use]
+pub fn packed_names() -> Vec<String> {
+    let mut names = Vec::new();
+    for (id, ..) in CHARACTERS {
+        for pose in Pose::ALL {
+            for kind in [Kind::Bust, Kind::Full] {
+                let file = format!("{}-{}-0.png", still(id, pose), kind.name());
+                names.extend(packed_name(&file));
+            }
+        }
+    }
+    names
+}
+
+/// Pictures as one file, for a test build to carry: each as its name's length, its name,
+/// its PNG's length and its PNG, the lengths four bytes each, the low byte first.
+#[must_use]
+pub fn pack(pictures: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut packed = Vec::new();
+    for (name, png) in pictures {
+        for part in [name.as_bytes(), png.as_slice()] {
+            packed.extend(u32::try_from(part.len()).unwrap_or(0).to_le_bytes());
+            packed.extend(part);
+        }
+    }
+    packed
+}
+
+/// What [`pack`] packed: each picture's name and PNG, as far as the file holds whole ones.
+#[must_use]
+pub fn packed(mut pack: &[u8]) -> Vec<(&str, &[u8])> {
+    let mut part = || {
+        let (length, rest) = pack.split_first_chunk::<4>()?;
+        let (part, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+        pack = rest;
+        Some(part)
+    };
+    let mut pictures = Vec::new();
+    while let (Some(name), Some(png)) = (part(), part()) {
+        if let Ok(name) = std::str::from_utf8(name) {
+            pictures.push((name, png));
+        }
+    }
+    pictures
+}
+
 /// [`still_path`] as TypeScript, for both web apps' generated files: `characterStill`.
 #[must_use]
 pub fn still_typescript() -> String {
@@ -367,6 +429,28 @@ mod tests {
         assert_eq!(Kind::Bust.size_for(96), 128);
         assert_eq!(Kind::Bust.size_for(200), 256);
         assert_eq!(Kind::Full.size_for(600), 512);
+    }
+
+    #[test]
+    fn pictures_pack_into_one_file_and_out_again() {
+        let pictures = vec![
+            ("a.png".to_owned(), vec![1, 2, 3]),
+            ("b.png".to_owned(), vec![]),
+        ];
+        let file = pack(&pictures);
+        assert_eq!(
+            packed(&file),
+            [("a.png", &[1u8, 2, 3][..]), ("b.png", &[][..])]
+        );
+        // A file cut short gives what's whole.
+        assert_eq!(packed(&file[..file.len() - 3]).len(), 1);
+        assert_eq!(packed_names().len(), CHARACTERS.len() * Pose::ALL.len() * 2);
+        assert_eq!(
+            packed_name("char-07-working-bust-128.png").as_deref(),
+            Some("char-07-working-bust-256.png")
+        );
+        assert!(packed_names().contains(&"char-13-empty-full-512.png".to_owned()));
+        assert_eq!(packed_name("char-07.png"), None);
     }
 
     #[test]
