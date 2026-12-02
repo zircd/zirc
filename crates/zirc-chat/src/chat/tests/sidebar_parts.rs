@@ -300,3 +300,43 @@ fn a_plus_without_a_sheet_opens_zirc_devs_page_for_it() {
     );
     assert_eq!(AddOpens::NewRoom.page(web, "acme"), None);
 }
+
+/// AGENTS › opens every agent at no desk on a page of its own, the sidebar's part unfolded:
+/// the one that asked first, every row there, the count beside its title (the user's choice,
+/// 2 Dec 2026).
+#[test]
+fn the_agents_page_lists_every_agent_the_asking_one_first() {
+    let mut scene = tls_asks();
+    let online = ["cc-2", "cc-3", "cc-4", "cc-5", "cc-6"];
+    scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -180)])]);
+    let office = scene.office(utc());
+    let page = &office.agents_page;
+    assert_eq!(page.title, "Agents");
+    assert_eq!(page.rows[0].conversation, "me-mbp/cc-9");
+    assert_eq!(
+        page.rows.len(),
+        office.hot_desks.len() + office.hot_desks_folded.len()
+    );
+    assert!(
+        page.count
+            .as_deref()
+            .is_some_and(|count| count.ends_with("asked you"))
+    );
+    assert_eq!(page.none, None);
+}
+
+#[test]
+fn an_empty_agents_page_says_how_one_comes() {
+    let office = office().office(utc());
+    let page = &office.agents_page;
+    assert!(page.rows.is_empty());
+    assert_eq!(
+        page.none.as_deref(),
+        Some(zirc_proto::hot_desks::AGENTS_NONE)
+    );
+    assert!(
+        page.none_how
+            .as_deref()
+            .is_some_and(|how| how.contains("`zirc watch`"))
+    );
+}

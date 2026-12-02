@@ -337,6 +337,9 @@ pub struct Office {
     pub adds: Vec<PartAdd>,
     /// What heads the agents: [`AGENTS`]. Beside it, [`Office::count`], the named ones only.
     pub agents_heading: String,
+    /// What the Agents heading's › opens ([`HeadingOpens::Agents`]): every agent at no desk
+    /// on a page of its own (the user's choice, 2 Dec 2026).
+    pub agents_page: AgentsPage,
     /// Under the named agents, the row for the sessions with no name of their own; `None`
     /// while none is working and none asked ([`UnnamedRow::of`]).
     pub unnamed: Option<UnnamedRow>,
@@ -391,6 +394,79 @@ impl HeadingOpens {
             Self::Agents => "Opens the agents",
             Self::People => "Opens the people",
             Self::Rooms => "Opens the rooms",
+        }
+    }
+}
+
+/// The office's hot desks as [`Chat::hot_desks`] draws them: those shown, the line the rest
+/// fold under, the rest, and the Agents page's order.
+type HotDeskLists = (
+    Vec<HotDesk>,
+    Option<String>,
+    Vec<HotDesk>,
+    Vec<zirc_proto::hot_desks::PageRow>,
+);
+
+/// The page of every agent at no desk, as AGENTS › opens it on every app (the user's choice,
+/// 2 Dec 2026, mock a): no badges and no desks, one list in [`zirc_proto::hot_desks::
+/// agents_page`]'s order, which is the sidebar's part unfolded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct AgentsPage {
+    /// Its title: `Agents`.
+    pub title: String,
+    /// Beside the title: `4 working · asked you`; `None yet` with none at all.
+    pub count: Option<String>,
+    /// Every one, asking first, then by recency, those away past the grace period last and
+    /// [`HotDesk::faded`]. Each row is three lines: [`HotDesk::name`] (bold),
+    /// [`HotDesk::doing`] (the question in amber while one waits), then [`HotDesk::whose`]
+    /// muted, [`HotDesk::active`] at the right.
+    pub rows: Vec<HotDesk>,
+    /// With none: [`zirc_proto::hot_desks::AGENTS_NONE`].
+    pub none: Option<String>,
+    /// Under it, muted: how one comes to show, [`zirc_proto::hot_desks::AGENTS_NONE_HOW`],
+    /// its command in backticks.
+    pub none_how: Option<String>,
+}
+
+impl AgentsPage {
+    /// The page of the hot desks `desks`, in `page`'s order, its count as the sidebar's
+    /// part's `fold` says it.
+    fn of<'a>(
+        page: &[zirc_proto::hot_desks::PageRow],
+        desks: impl Iterator<Item = &'a HotDesk>,
+        fold: &SectionFold,
+    ) -> Self {
+        let by_key: HashMap<&str, &HotDesk> = desks
+            .map(|desk| (desk.conversation.as_str(), desk))
+            .collect();
+        let rows: Vec<HotDesk> = page
+            .iter()
+            .filter_map(|row| {
+                let desk = by_key.get(row.key.as_str())?;
+                Some(HotDesk {
+                    faded: row.faded,
+                    ..(*desk).clone()
+                })
+            })
+            .collect();
+        let empty = rows.is_empty();
+        let count = [fold.count.clone(), fold.asked.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" \u{b7} ");
+        Self {
+            title: zirc_proto::hot_desks::HEADING.to_owned(),
+            count: if empty {
+                Some(NONE_YET.to_owned())
+            } else {
+                (!count.is_empty()).then_some(count)
+            },
+            rows,
+            none: empty.then(|| zirc_proto::hot_desks::AGENTS_NONE.to_owned()),
+            none_how: empty.then(|| zirc_proto::hot_desks::AGENTS_NONE_HOW.to_owned()),
         }
     }
 }
@@ -893,6 +969,9 @@ pub struct HotDesk {
     /// `now`, `4m`, `3h`, `2d` ([`super::profile::ago_short`]); at the row's right, before its
     /// dot (the user's choice, 29 Nov 2026). `None` while it has done neither.
     pub active: Option<String>,
+    /// Whether it's drawn faded, away longer than [`zirc_proto::hot_desks::AWAY_GRACE_SECS`]:
+    /// only on [`AgentsPage::rows`], at the list's end; false everywhere else.
+    pub faded: bool,
 }
 
 /// What a hot desk's row takes beside what [`zirc_proto::hot_desks`] reads of it
@@ -1672,7 +1751,7 @@ impl Chat {
     /// Everyone's agent sessions their machines name, online or away, and any other asking
     /// the person, that sit at no coworker's desk, split as [`zirc_proto::hot_desks::hot_desks`] decides: those in the
     /// office, online first, then by name; the line the rest fold under; and the rest.
-    fn hot_desks(&self, asked: &[Asked]) -> (Vec<HotDesk>, Option<String>, Vec<HotDesk>) {
+    fn hot_desks(&self, asked: &[Asked]) -> HotDeskLists {
         let now = (self.clock)();
         // Every session its machine names, and any other asking the person: its question
         // is on its row, so it has one.
@@ -1775,11 +1854,13 @@ impl Chat {
                         whose: badge.whose,
                         doing: badge.doing,
                         online: badge.online,
+                        faded: false,
                     })
                 })
                 .collect()
         };
-        (drawn(desks.shown), desks.away, drawn(desks.folded))
+        let (shown, folded) = (drawn(desks.shown), drawn(desks.folded));
+        (shown, desks.away, folded, desks.page)
     }
 
     /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
@@ -1944,7 +2025,7 @@ impl Chat {
             .iter()
             .map(|nick| self.coworker_card(nick, &asked, &wakes, offset, now))
             .collect();
-        let (hot_desks, hot_desks_away, hot_desks_folded) = self.hot_desks(&asked);
+        let (hot_desks, hot_desks_away, hot_desks_folded, page) = self.hot_desks(&asked);
         let seated = coworkers
             .iter()
             .filter(|c| c.desk != DeskState::Empty)
@@ -2012,6 +2093,11 @@ impl Chat {
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
         let hot_desks_more = more_count(hot_desks_hidden.len(), None);
+        let agents_page = AgentsPage::of(
+            &page,
+            hot_desks.iter().chain(&hot_desks_folded),
+            &folds.hot_desks,
+        );
         Office {
             name: self.office_name(),
             working: working(busy),
@@ -2041,6 +2127,7 @@ impl Chat {
             parts: OFFICE_PARTS.to_vec(),
             adds: PartAdd::all(),
             agents_heading: AGENTS.to_owned(),
+            agents_page,
             unnamed: UnnamedRow::of(&hot_desks, &hot_desks_folded),
             hot_desks,
             hot_desks_away,

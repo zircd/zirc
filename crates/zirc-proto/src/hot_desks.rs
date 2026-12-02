@@ -138,6 +138,60 @@ pub struct HotDesks {
     pub away: Option<String>,
     /// The rest, by name, shown once [`HotDesks::away`] is opened.
     pub folded: Vec<Badge>,
+    /// Every one in the order the Agents page lists them ([`agents_page`]).
+    #[serde(default)]
+    pub page: Vec<PageRow>,
+}
+
+/// One row of the Agents page, in its place ([`agents_page`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "AgentsPageRow")]
+pub struct PageRow {
+    /// [`Seen::key`], as given.
+    pub key: String,
+    /// Whether it's been away longer than [`AWAY_GRACE_SECS`]: drawn faded, at the list's end.
+    pub faded: bool,
+}
+
+/// How long a session away stays in its place on the Agents page, muted, before it moves to
+/// the end of the list, faded, in seconds: 15 minutes (the user, 2 Dec 2026: "Yes, 15
+/// minutes").
+pub const AWAY_GRACE_SECS: u64 = 15 * 60;
+
+/// What the Agents page says with none at work: [`AGENTS_NONE`], then [`AGENTS_NONE_HOW`].
+pub const AGENTS_NONE: &str = "No agents at work without a desk.";
+
+/// How one comes to show on an empty Agents page, under [`AGENTS_NONE`], its command in
+/// backticks for code.
+pub const AGENTS_NONE_HOW: &str = "A session shows here once it runs `zirc watch` in a repository of this office. Give it a desk to name it.";
+
+/// Every session seen in the order the Agents page lists it (the user's choice, 2 Dec 2026,
+/// mock a): those asking the person first; then the rest by how recently each wrote or took
+/// something on, one away less than [`AWAY_GRACE_SECS`] in its place; then those away longer,
+/// faded, by the same order. One list, never grouped by person or machine.
+#[must_use]
+pub fn agents_page(facts: &Facts) -> Vec<PageRow> {
+    let faded = |s: &Seen| {
+        !s.asking
+            && !s.online
+            && s.away_since
+                .is_none_or(|since| facts.now.saturating_sub(since) >= AWAY_GRACE_SECS)
+    };
+    let mut rows: Vec<&Seen> = facts.seen.iter().collect();
+    rows.sort_by(|a, b| {
+        b.asking
+            .cmp(&a.asking)
+            .then_with(|| faded(a).cmp(&faded(b)))
+            .then_with(|| last_active(b, facts.now).cmp(&last_active(a, facts.now)))
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    rows.into_iter()
+        .map(|s| PageRow {
+            key: s.key.clone(),
+            faded: faded(s),
+        })
+        .collect()
 }
 
 /// Whose `seen` is and its tool: `Henrik's · Claude Code`, `Yours · Codex`; with its tool
@@ -220,6 +274,7 @@ pub fn hot_desks(facts: &Facts) -> HotDesks {
         away: (!folded.is_empty()).then(|| away(folded.len())),
         shown: shown.into_iter().map(|s| badge(s, &facts.taken)).collect(),
         folded: folded.into_iter().map(|s| badge(s, &facts.taken)).collect(),
+        page: agents_page(facts),
     }
 }
 
@@ -231,6 +286,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Facts::decl(config),
         Badge::decl(config),
         HotDesks::decl(config),
+        PageRow::decl(config),
         format!("const AGENTS_HEADING = {HEADING:?};"),
     ]
 }
@@ -390,5 +446,45 @@ mod tests {
             ..seen("tls", false, Some(1))
         };
         assert_eq!(super::badge(&yours, &[]).whose, "Yours · Codex");
+    }
+
+    #[test]
+    fn the_agents_page_lists_asking_first_then_by_recency_away_ones_faded_after_grace() {
+        let now = 10_000;
+        let active = |mut s: Seen, at: u64| {
+            s.active = Some(at);
+            s
+        };
+        let asking = Seen {
+            asking: true,
+            ..active(seen("asks", false, Some(now - 3_000)), 1_000)
+        };
+        let facts = Facts {
+            seen: vec![
+                active(seen("old", true, None), 5_000),
+                active(seen("gone", false, Some(now - AWAY_GRACE_SECS)), 9_900),
+                active(seen("new", true, None), 9_000),
+                // Away 10 minutes: in its place, by when it was last active.
+                active(seen("stepped-out", false, Some(now - 600)), 8_000),
+                asking,
+            ],
+            taken: Vec::new(),
+            now,
+        };
+        let page = agents_page(&facts);
+        let order: Vec<(&str, bool)> = page
+            .iter()
+            .map(|row| (row.key.trim_start_matches("m/"), row.faded))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("asks", false),
+                ("new", false),
+                ("stepped-out", false),
+                ("old", false),
+                ("gone", true)
+            ]
+        );
     }
 }
