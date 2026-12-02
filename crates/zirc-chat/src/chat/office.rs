@@ -568,16 +568,19 @@ pub struct UnnamedRow {
 }
 
 impl UnnamedRow {
-    /// The row for `desks`, the office's unnamed sessions as it orders them, the busiest
-    /// first; `None` while none is working and none asked.
+    /// The row for the office's unnamed sessions, `shown` then `folded`, as it orders them,
+    /// the busiest first; `None` while none is working and none asked. It reads them where
+    /// they are, never copying one: the office is made on every change (its speed budget,
+    /// chat/tests/perf.rs).
     #[must_use]
-    pub fn of(desks: &[HotDesk]) -> Option<Self> {
-        let asked = desks.iter().find(|desk| desk.question.is_some());
-        let online: Vec<&HotDesk> = desks.iter().filter(|desk| desk.online).collect();
-        if asked.is_none() && online.is_empty() {
+    pub fn of(shown: &[HotDesk], folded: &[HotDesk]) -> Option<Self> {
+        let desks = || shown.iter().chain(folded);
+        let asked = desks().find(|desk| desk.question.is_some());
+        let busiest = desks().find(|desk| desk.online);
+        if asked.is_none() && busiest.is_none() {
             return None;
         }
-        let bold = desks.iter().any(|desk| desk.row.bold);
+        let bold = desks().any(|desk| desk.row.bold);
         let (line, label) = if let Some(desk) = asked {
             let question = desk
                 .question
@@ -589,15 +592,12 @@ impl UnnamedRow {
                 format!("{UNNAMED_AGENTS}, one asked you: {question}"),
             )
         } else {
-            let working = working(online.len()).unwrap_or_default();
-            let line = [
-                Some(working.clone()),
-                online.first().map(|desk| desk.name.clone()),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+            let working = working(desks().filter(|desk| desk.online).count()).unwrap_or_default();
+            let line = [Some(working.clone()), busiest.map(|desk| desk.name.clone())]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ");
             (line, format!("{UNNAMED_AGENTS}, {working}"))
         };
         Some(Self {
@@ -2010,7 +2010,7 @@ impl Chat {
             parts: OFFICE_PARTS.to_vec(),
             adds: PartAdd::all(),
             agents_heading: AGENTS.to_owned(),
-            unnamed: UnnamedRow::of(&[hot_desks.as_slice(), &hot_desks_folded].concat()),
+            unnamed: UnnamedRow::of(&hot_desks, &hot_desks_folded),
             hot_desks,
             hot_desks_away,
             hot_desks_folded,

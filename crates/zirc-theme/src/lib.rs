@@ -1125,6 +1125,8 @@ pub struct IconSizes {
     pub more_dot: f32,
     /// Between two dots.
     pub more_dot_gap: f32,
+    /// The round ground of a badge's corner ⋯ on the board, a finger's size.
+    pub more_badge: f32,
     /// A menu item's line icon, square.
     pub menu: f32,
 }
@@ -1132,12 +1134,13 @@ pub struct IconSizes {
 impl IconSizes {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, f32); 5] {
+    pub fn all(&self) -> [(&'static str, f32); 6] {
         [
             ("more-column", self.more_column),
             ("more-button", self.more_button),
             ("more-dot", self.more_dot),
             ("more-dot-gap", self.more_dot_gap),
+            ("more-badge", self.more_badge),
             ("menu", self.menu),
         ]
     }
