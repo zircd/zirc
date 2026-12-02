@@ -121,8 +121,13 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
         (
             Some(HeadingOpens::Board),
             Some(HeadingOpens::People),
-            Some(HeadingOpens::Board)
+            Some(HeadingOpens::Agents)
         )
+    );
+    // Agents' opens a page of just them, said so (the iPhone and the Mac, 2 Dec 2026).
+    assert_eq!(
+        folds.hot_desks.hint.as_deref(),
+        Some(HeadingOpens::Agents.hint())
     );
     assert_eq!(folds.people.label, format!("{PEOPLE}, 1 here"));
     // A count with no shorter form is its own short one.

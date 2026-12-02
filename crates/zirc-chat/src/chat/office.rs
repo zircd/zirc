@@ -369,8 +369,10 @@ pub struct SectionFold {
 /// What a sidebar part's heading opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum HeadingOpens {
-    /// The badge board: Coworkers' and Hot desks'.
+    /// The badge board: Desks'.
     Board,
+    /// A page of just the agents at no desk: Agents' (the iPhone and the Mac, 2 Dec 2026).
+    Agents,
     /// The office's people: People's, zirc.dev's People page.
     People,
     /// Every room: Rooms'.
@@ -383,6 +385,7 @@ impl HeadingOpens {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Board => "Opens the board",
+            Self::Agents => "Opens the agents",
             Self::People => "Opens the people",
             Self::Rooms => "Opens the rooms",
         }
@@ -442,7 +445,7 @@ impl OfficeFolds {
             people: SectionFold::of(PEOPLE, Some(HeadingOpens::People), people, None),
             hot_desks: SectionFold::of(
                 AGENTS_AT_NO_DESK,
-                Some(HeadingOpens::Board),
+                Some(HeadingOpens::Agents),
                 hot_desks,
                 asked_you_count(desks_asked),
             ),
