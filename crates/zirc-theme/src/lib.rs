@@ -928,6 +928,10 @@ pub struct Design {
     /// A small caret's glyph, in points: after the office's name, after "N more rooms", one
     /// size in every app (the user's choice, 1 Dec 2026).
     pub chevron: u16,
+    /// Small marks' sizes, in points ([`IconSizes`]): a row's ⋯ and a menu's line icons.
+    pub icon: IconSizes,
+    /// A row's menu: its padding, an item's height and its header's picture ([`MenuSpace`]).
+    pub menu: MenuSpace,
     /// A wake's line, a settled overlap's box and a one-time note (zirc-chat's `Callout`),
     /// their corners the card's radius: how strongly its tone tints a box and edges it, and
     /// how wide a wake's edge is.
@@ -1101,6 +1105,68 @@ impl SidebarSpace {
             ("width", self.width),
             ("inset", self.inset),
             ("beside", self.beside),
+        ]
+    }
+}
+
+/// Small marks' sizes, in points (the user's choices, 2 Dec 2026: row menu A, "make the kebab
+/// menu smaller"): a row keeps a `more-column` for its ⋯ whether or not it shows, so it never
+/// covers text; the ⋯ is a `more-button` square centred in it, with the control radius, drawn
+/// as three dots `more-dot` across and `more-dot-gap` apart in the muted ink, never a glyph;
+/// a menu's line icons are `menu` square.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct IconSizes {
+    /// The column a row keeps at its end for its ⋯.
+    pub more_column: f32,
+    /// The ⋯'s button, square.
+    pub more_button: f32,
+    /// Each of its dots, across.
+    pub more_dot: f32,
+    /// Between two dots.
+    pub more_dot_gap: f32,
+    /// A menu item's line icon, square.
+    pub menu: f32,
+}
+
+impl IconSizes {
+    /// Every value, by its name in `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, f32); 5] {
+        [
+            ("more-column", self.more_column),
+            ("more-button", self.more_button),
+            ("more-dot", self.more_dot),
+            ("more-dot-gap", self.more_dot_gap),
+            ("menu", self.menu),
+        ]
+    }
+}
+
+/// A row's menu (row menu A, the user's choice of 2 Dec 2026): a tight popover, or a short
+/// sheet on a phone, headed by the row's picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct MenuSpace {
+    /// Inside the popover, all round.
+    pub pad: u16,
+    /// An item's height on a computer.
+    pub item: u16,
+    /// An item's height on a phone, a finger's.
+    pub item_phone: u16,
+    /// The header's picture, square.
+    pub picture: u16,
+}
+
+impl MenuSpace {
+    /// Every value, by its name in `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, u16); 4] {
+        [
+            ("pad", self.pad),
+            ("item", self.item),
+            ("item-phone", self.item_phone),
+            ("picture", self.picture),
         ]
     }
 }
@@ -1615,6 +1681,12 @@ fn scales(design: &Design) -> String {
     let _ = writeln!(out, "  --zirc-presence-dot: {};", design.presence_dot);
     let _ = writeln!(out, "  --zirc-presence-ring: {}px;", design.presence_ring);
     let _ = writeln!(out, "  --zirc-chevron: {}px;", design.chevron);
+    for (name, size) in design.icon.all() {
+        let _ = writeln!(out, "  --zirc-icon-{name}: {size}px;");
+    }
+    for (name, space) in design.menu.all() {
+        let _ = writeln!(out, "  --zirc-menu-{name}: {space}px;");
+    }
     let callout = design.callout;
     let _ = writeln!(out, "  --zirc-callout-tint: {};", callout.tint);
     let _ = writeln!(out, "  --zirc-callout-border: {};", callout.border);

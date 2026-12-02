@@ -242,6 +242,15 @@
   --zirc-presence-dot: 0.3;
   --zirc-presence-ring: 2px;
   --zirc-chevron: 11px;
+  --zirc-icon-more-column: 22px;
+  --zirc-icon-more-button: 20px;
+  --zirc-icon-more-dot: 2.5px;
+  --zirc-icon-more-dot-gap: 2px;
+  --zirc-icon-menu: 16px;
+  --zirc-menu-pad: 6px;
+  --zirc-menu-item: 32px;
+  --zirc-menu-item-phone: 44px;
+  --zirc-menu-picture: 24px;
   --zirc-callout-tint: 0.1;
   --zirc-callout-border: 0.35;
   --zirc-callout-edge: 3px;

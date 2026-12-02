@@ -72,10 +72,21 @@ fn our_own_sessions_row_offers_pause_and_its_id_to_copy() {
                 true,
                 None
             ),
-            (DeskAction::Copy, "Copy session id", "cc-9", true, None),
+            (DeskAction::Copy, "Copy session id", "", true, None),
         ]
     );
     assert_eq!(menu.items[1].copies.as_deref(), Some("cc-9"));
+    // Row menu A (the user's choice, 2 Dec 2026): each a line icon; Copy's id at its end, in
+    // mono, rather than under it; no rule, as there's no Edit.
+    let laid: Vec<_> = menu
+        .items
+        .iter()
+        .map(|item| (item.icon.as_str(), item.aside.as_deref(), item.rule_before))
+        .collect();
+    assert_eq!(
+        laid,
+        [("pause", None, false), ("copy", Some("cc-9"), false)]
+    );
 
     // Pause is one line to its machine, which only its owner's zircd takes.
     let lines: Vec<String> = scene
@@ -123,6 +134,16 @@ fn someone_elses_session_offers_no_pause() {
     assert_eq!(
         (john.name.as_str(), john.under.as_str()),
         ("John", "henrik's Claude Code")
+    );
+    // A rule above Edit alone, so Edit and Remove… stand apart from Message.
+    let rules: Vec<_> = john
+        .items
+        .iter()
+        .map(|item| (item.icon.as_str(), item.rule_before))
+        .collect();
+    assert_eq!(
+        rules,
+        [("message", false), ("edit", true), ("remove", false)]
     );
     assert_eq!(
         items(&john)

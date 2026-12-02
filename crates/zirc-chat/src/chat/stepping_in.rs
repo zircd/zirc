@@ -64,6 +64,22 @@ pub enum DeskAction {
     Remove,
 }
 
+impl DeskAction {
+    /// Its line icon's name, which each app draws from its own set as it does an office
+    /// page's (row menu A, the user's choice of 2 Dec 2026: plain line icons, no tiles).
+    #[must_use]
+    pub const fn icon(self) -> &'static str {
+        match self {
+            Self::Message => "message",
+            Self::Pause => "pause",
+            Self::Resume => "play",
+            Self::Copy => "copy",
+            Self::Edit => "edit",
+            Self::Remove => "remove",
+        }
+    }
+}
+
 /// An item of a [`DeskMenu`]: its words, the line under them, and whether it can be pressed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -87,6 +103,13 @@ pub struct DeskMenuItem {
     /// (the user's rule, 30 Nov 2026). Every app reads it, rather than deciding by the action
     /// (the DRY review of 30 Nov 2026).
     pub tone: Option<String>,
+    /// Its line icon's name ([`DeskAction::icon`]).
+    pub icon: String,
+    /// At its end, in mono: what Copy copies, the session's id (row menu A), where the line
+    /// under it would say it again.
+    pub aside: Option<String>,
+    /// Whether a rule goes above it: before Edit, so Edit and Remove… stand apart.
+    pub rule_before: bool,
 }
 
 /// The menu a working row's ⋯ opens ([`Chat::desk_menu`]), as a sheet: the row's face, name
@@ -111,6 +134,23 @@ pub struct DeskMenu {
     pub tone: String,
     /// Message, Pause or Resume (for its own person only), and Open, in that order.
     pub items: Vec<DeskMenuItem>,
+}
+
+impl DeskMenu {
+    /// How its items are drawn (row menu A, the user's choice of 2 Dec 2026), decided here for
+    /// every app: each its line icon, Copy's id at its end in mono rather than under it, and a
+    /// rule above Edit.
+    fn laid_out(mut self) -> Self {
+        for item in &mut self.items {
+            item.action.icon().clone_into(&mut item.icon);
+            item.rule_before = item.action == DeskAction::Edit;
+            if item.action == DeskAction::Copy {
+                item.aside = item.copies.clone();
+                item.under.clear();
+            }
+        }
+        self
+    }
 }
 
 /// The session a row stands for: its machine and id.
@@ -176,6 +216,11 @@ impl Chat {
     /// and Remove, which zirc.dev does.
     #[must_use]
     pub fn desk_menu(&self, key: &str) -> Option<DeskMenu> {
+        self.menu_of(key).map(DeskMenu::laid_out)
+    }
+
+    /// [`Chat::desk_menu`]'s items, before [`DeskMenu::laid_out`].
+    fn menu_of(&self, key: &str) -> Option<DeskMenu> {
         if self.coworker_nicks().contains(&fold(key)) {
             return self.coworker_menu(key);
         }
@@ -209,6 +254,9 @@ impl Chat {
                 opens: None,
                 copies: Some(session.clone()),
                 tone: None,
+                icon: String::new(),
+                aside: None,
+                rule_before: false,
             }])
             .collect();
         Some(DeskMenu {
@@ -247,6 +295,9 @@ impl Chat {
             opens: Some(card.nick.clone()),
             copies: None,
             tone: (action == DeskAction::Remove).then(|| "error".to_owned()),
+            icon: String::new(),
+            aside: None,
+            rule_before: false,
         };
         let items = [DeskMenuItem {
             action: DeskAction::Message,
@@ -256,6 +307,9 @@ impl Chat {
             opens: Some(card.nick.clone()),
             copies: None,
             tone: None,
+            icon: String::new(),
+            aside: None,
+            rule_before: false,
         }]
         .into_iter()
         .chain(
@@ -300,6 +354,9 @@ impl Chat {
                 opens: None,
                 copies: None,
                 tone: None,
+                icon: String::new(),
+                aside: None,
+                rule_before: false,
             }
         } else {
             DeskMenuItem {
@@ -310,6 +367,9 @@ impl Chat {
                 opens: None,
                 copies: None,
                 tone: None,
+                icon: String::new(),
+                aside: None,
+                rule_before: false,
             }
         })
     }
