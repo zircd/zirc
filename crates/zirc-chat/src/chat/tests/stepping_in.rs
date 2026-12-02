@@ -133,7 +133,7 @@ fn someone_elses_session_offers_no_pause() {
     let john = scene.desk_menu("john").unwrap();
     assert_eq!(
         (john.name.as_str(), john.under.as_str()),
-        ("John", "henrik's Claude Code")
+        ("John", "Henrik's Claude Code")
     );
     // A rule above Edit alone, so Edit and Remove… stand apart from Message.
     let rules: Vec<_> = john

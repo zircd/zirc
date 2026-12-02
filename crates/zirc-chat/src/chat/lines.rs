@@ -1537,12 +1537,16 @@ impl<'a> Layout<'a> {
                 .collect();
             let mut head = lines[first].clone();
             head.key = key;
-            head.text = format!(
-                "{WOKE} {} \u{b7} {}",
-                zirc_proto::times(count),
-                said.join(", ")
-            );
-            head.woke = None;
+            let words = format!("{} \u{b7} {}", zirc_proto::times(count), said.join(", "));
+            head.text = format!("{WOKE} {words}");
+            // Its mark as a lone wake's, for the gutter (the design review, 2 Dec 2026); it
+            // opens what its line opens, the run.
+            head.woke = Some(WakeChip {
+                mark: WAKE_MARK.to_owned(),
+                spoken: head.text.clone(),
+                words,
+                opens: None,
+            });
             head.more = Some(LineMore {
                 label: if open {
                     super::SHOW_LESS.to_owned()

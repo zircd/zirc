@@ -1085,6 +1085,11 @@ mod tests {
         assert_eq!(woke.len(), 2, "{lines:#?}");
         let run = woke[1];
         assert_eq!(run.text, "Woke 3 times · question 3 times");
+        // Marked as a lone wake is, for the gutter.
+        assert_eq!(
+            run.woke.as_ref().map(|chip| chip.mark.as_str()),
+            Some(crate::chat::WAKE_MARK)
+        );
         assert!(run.more.as_ref().is_some_and(|more| !more.open));
         chat.toggle_more(&run.key, false);
         let opened = chat.lines("fixer", utc(), false);

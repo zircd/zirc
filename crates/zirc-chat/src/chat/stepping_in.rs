@@ -282,11 +282,15 @@ impl Chat {
         let whose = seated
             .as_ref()
             .map(|s| self.whose_session(&s.machine, &s.session, s.tool.as_deref()));
-        let under = [card.job.clone(), whose]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+        // At the line's start, as a sentence's: `Your Claude Code` where it has no job (the
+        // design review, 2 Dec 2026), as a hot desk's `Yours · Claude Code`.
+        let under = zirc_proto::capitalised(
+            &[card.job.clone(), whose]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · "),
+        );
         let zirc_dev = |action, title: String, under: &str| DeskMenuItem {
             action,
             title,
