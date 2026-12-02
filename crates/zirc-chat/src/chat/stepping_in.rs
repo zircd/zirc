@@ -189,10 +189,14 @@ impl Chat {
             .iter()
             .chain(&office.hot_desks_folded)
             .find(|desk| desk.conversation == conversation)?;
-        let state = match (self.paused(&machine, &session), desk.online) {
-            (true, _) => DeskState::Paused,
-            (false, true) => DeskState::Working,
-            (false, false) => DeskState::Idle,
+        // As its row stands: a question it asked the person makes it amber there, so its menu's
+        // head is too (the design review, 2 Dec 2026: the menu read green beside an amber row);
+        // a pause hides the question from the row, so it does here.
+        let state = match (self.paused(&machine, &session), desk.row.asked, desk.online) {
+            (true, _, _) => DeskState::Paused,
+            (false, true, _) => DeskState::Asked,
+            (false, false, true) => DeskState::Working,
+            (false, false, false) => DeskState::Idle,
         };
         let items = self
             .pause_item(&machine, &session)

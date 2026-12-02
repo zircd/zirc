@@ -195,3 +195,15 @@ fn a_paused_sessions_row_says_who_paused_it_and_offers_resume() {
         )
     );
 }
+
+/// A session that asked the person heads its menu in the asking tone, as its row is drawn,
+/// never green beside an amber row (the design review, 2 Dec 2026).
+#[test]
+fn an_asking_sessions_menu_is_headed_in_the_asking_tone() {
+    let scene = super::office::tls_asks();
+    let menu = scene.desk_menu("me-mbp/cc-9").unwrap();
+    assert_eq!(
+        (menu.desk, menu.tone.as_str()),
+        (DeskState::Asked, "warning")
+    );
+}
