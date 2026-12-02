@@ -1496,6 +1496,9 @@ impl<'a> Layout<'a> {
                 line.shape = RowShape::Quiet;
                 line.callout = None;
                 line.woke = Some(chip);
+                // A row of its own, with a new row's gap; an open run's are tight under its
+                // line ([`Chat::fold_wake_runs`]).
+                line.continues = false;
                 run.push(at);
             } else if !run.is_empty() {
                 runs.push(std::mem::take(&mut run));
@@ -1559,7 +1562,13 @@ impl<'a> Layout<'a> {
                 code_lines: None,
             });
             heads.push((first, head));
-            if !open {
+            if open {
+                // Under the run's line, tight, as a run's lines are (the design review, 2 Dec
+                // 2026: the iPhone couldn't tell them from a lone wake).
+                for &at in &run {
+                    lines[at].continues = true;
+                }
+            } else {
                 folded.extend(run.iter().copied());
             }
         }

@@ -1096,8 +1096,40 @@ mod tests {
         let shown = opened
             .iter()
             .filter(|line| line.text.starts_with("Woke ·"))
-            .count();
-        assert_eq!(shown, 3, "{opened:#?}");
+            .collect::<Vec<_>>();
+        assert_eq!(shown.len(), 3, "{opened:#?}");
+    }
+
+    /// An open run's wakes are tight under its line, which starts a row as a lone wake does
+    /// (the design review, 2 Dec 2026: the iPhone couldn't tell them apart).
+    #[test]
+    fn an_open_run_of_wakes_is_tight_under_its_line() {
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        cc1_takes_the_fixer(&mut chat, "08:00:00");
+        for time in ["10:00:00", "10:05:00", "10:10:00"] {
+            let named = Woke {
+                from: Some("raj".into()),
+                ..Woke::new(What::Mentioned, By::Person)
+            };
+            from_cc1(&mut chat, "#api", time, named.event());
+        }
+        let lines = chat.lines("fixer", utc(), false);
+        let run = lines
+            .iter()
+            .find(|line| line.more.is_some())
+            .expect("the run");
+        chat.toggle_more(&run.key, false);
+        let opened = chat.lines("fixer", utc(), false);
+        let (heads, under): (Vec<_>, Vec<_>) = opened
+            .iter()
+            .filter(|line| line.woke.is_some())
+            .partition(|line| line.more.is_some());
+        assert!(heads.iter().all(|line| !line.continues), "{opened:#?}");
+        assert_eq!(under.len(), 3);
+        assert!(under.iter().all(|line| line.continues), "{opened:#?}");
     }
 
     /// A build that isn't a thing to handle, such as its own branch landing, is a chip on the
