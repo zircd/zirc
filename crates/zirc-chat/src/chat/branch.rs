@@ -148,6 +148,9 @@ pub(super) struct Fact {
     /// The session it's of, when said: two sessions' work on one branch, such as `main`,
     /// are two cards.
     pub session: Option<String>,
+    /// The machine whose session said it, when known: a landing CI names no machine for
+    /// names its session as this one's does.
+    pub machine: Option<String>,
     /// What was said.
     pub said: Said,
 }

@@ -2080,6 +2080,7 @@ impl<'a> Layout<'a> {
             repo: repo.clone(),
             branch: card.branch.clone(),
             session: Some(message.session.clone()),
+            machine: Some(entry.from.clone()),
             said: super::branch::Said::Commits {
                 pushed,
                 commits,
@@ -2115,10 +2116,18 @@ impl<'a> Layout<'a> {
                 .page
                 .clone()
                 .or_else(|| landing.url.map(str::to_owned)),
-            // The name people see for it, as its row says it, where CI says its machine.
-            session: landing.session.map(|id| match &data.machine {
-                Some(machine) => self.chat.agent_label(machine, id),
-                None => self.chat.session_label(id),
+            // The name people see for it, as its row says it: on the machine CI says, else
+            // the one its commits came from, else the one zircd says runs it.
+            session: landing.session.map(|id| {
+                match data
+                    .machine
+                    .clone()
+                    .or_else(|| self.machine_of(branch, id))
+                    .or_else(|| self.chat.session_machine(id, None))
+                {
+                    Some(machine) => self.chat.agent_label(&machine, id),
+                    None => self.chat.session_label(id),
+                }
             }),
             subject: data.subject,
             after: data.stacked_on.into_iter().map(|on| on.branch).collect(),
@@ -2151,8 +2160,18 @@ impl<'a> Layout<'a> {
             repo: landing.repo.map(str::to_owned),
             branch: branch.to_owned(),
             session: landing.session.map(str::to_owned),
+            machine: None,
             said: super::branch::Said::Ci(Box::new(ci)),
         });
+    }
+
+    /// The machine whose session `session` committed or pushed on `branch` in this room.
+    fn machine_of(&self, branch: &str, session: &str) -> Option<String> {
+        self.branches
+            .iter()
+            .rev()
+            .filter(|fact| fact.branch == branch && fact.session.as_deref() == Some(session))
+            .find_map(|fact| fact.machine.clone())
     }
 
     /// Where a landing leaves its branch: landed once it ever passed, however its deploy

@@ -1447,7 +1447,7 @@ fn card_blocks(card: &Card, line: Vec<super::Span>, steps: bool) -> Vec<super::B
     }
     if !card.steps.is_empty() {
         blocks.push(super::Block::Paragraph(if steps {
-            steps_spans(&card.steps)
+            steps_spans(&card.steps, true)
         } else {
             vec![span(steps_summary(&card.steps))]
         }));
@@ -1478,8 +1478,9 @@ fn card_blocks(card: &Card, line: Vec<super::Span>, steps: bool) -> Vec<super::B
 
 /// A card's steps, one a line: its mark, its name, then what it says, its progress and how
 /// long it took, each after a `·`: `✓ Rebase onto master · onto 43cdc6e · 0:15`,
-/// `◐ Build and test · ▰▰▰▰▱▱▱▱▱▱ 81 / 214 · 2:10`. Its name is bold while it runs.
-fn steps_spans(steps: &[zirc_proto::card::Step]) -> Vec<super::Span> {
+/// `◐ Build and test · ▰▰▰▰▱▱▱▱▱▱ 81 / 214 · 2:10`, the bar only with `bars`. Its name is
+/// bold while it runs.
+fn steps_spans(steps: &[zirc_proto::card::Step], bars: bool) -> Vec<super::Span> {
     let mut spans = Vec::new();
     for (i, step) in steps.iter().enumerate() {
         let newline = if i == 0 { "" } else { "\n" };
@@ -1497,7 +1498,11 @@ fn steps_spans(steps: &[zirc_proto::card::Step]) -> Vec<super::Span> {
             said.push(detail.clone());
         }
         if let (Some(done), Some(of)) = (step.done, step.of) {
-            said.push(format!("{} {done} / {of}", progress_bar(done, of)));
+            said.push(if bars {
+                format!("{} {done} / {of}", progress_bar(done, of))
+            } else {
+                format!("{done} / {of}")
+            });
         }
         if let Some(secs) = step.secs {
             said.push(took(secs));
@@ -1512,10 +1517,10 @@ fn steps_spans(steps: &[zirc_proto::card::Step]) -> Vec<super::Span> {
     spans
 }
 
-/// A card's steps as lines of plain text, one a step, as [`steps_spans`] says them: `✓ Build ·
-/// 2:01`.
+/// A card's steps as lines of plain text, one a step, as [`steps_spans`] says them but with no
+/// text bar, as the card draws the real one: `✓ Build · 2:01`, `◐ Test · 81 / 214`.
 pub(super) fn step_lines(steps: &[zirc_proto::card::Step]) -> Vec<String> {
-    let text: String = steps_spans(steps)
+    let text: String = steps_spans(steps, false)
         .into_iter()
         .map(|span| span.text)
         .collect();

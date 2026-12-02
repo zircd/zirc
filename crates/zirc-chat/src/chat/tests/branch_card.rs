@@ -54,7 +54,15 @@ fn landing(build: &str, state: &str, more: serde_json::Value) -> (&'static str, 
 
 /// `#api`'s lines after `said`, each from its nick.
 fn room(said: &[(&str, Message)]) -> Vec<lines::Line> {
+    room_opened(said, &[])
+}
+
+/// [`room`], with the folded parts `opened` open.
+fn room_opened(said: &[(&str, Message)], opened: &[&str]) -> Vec<lines::Line> {
     let mut chat = chat();
+    for key in opened {
+        chat.open_more(key);
+    }
     chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
     feed(&mut chat, &[":me!u@h JOIN #api"]);
     for (nick, message) in said {
@@ -116,11 +124,12 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         {"name": "Test", "state": "running", "done": 81, "of": 214},
         {"name": "Land"},
     ]});
-    let lines = room(&[
+    let said = [
         commit("aaa1111", "Round half-even", Some(BODY)),
         push(&["Round half-even"], "aaa1111"),
         landing("771", "running", steps),
-    ]);
+    ];
+    let lines = room(&said);
     let [(from, card)] = &cards(&lines)[..] else {
         panic!("one card: {lines:#?}");
     };
@@ -133,7 +142,9 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         ),
         (Some("●"), "Landing", "warning")
     );
-    assert_eq!(card.detail, " · build 771 · cc-1");
+    // Its session as people see it, on the machine its commits came from, never its id.
+    let who = chat().agent_label("me-mbp", "cc-1");
+    assert_eq!(card.detail, format!(" · build 771 · {who}"));
     assert_eq!(
         card.link.as_ref().map(|link| link.label.as_str()),
         Some("Log ↗")
@@ -147,6 +158,10 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
     assert_eq!((progress.done, progress.of), (1, 3));
     assert_eq!(progress.line, "Step 2 of 3 · Test · 81 / 214");
     assert!(!progress.open && progress.steps.is_empty());
+    // Opened, a step's line has no text bar: the card draws the real one.
+    let opened = room_opened(&said, &[&progress.key]);
+    let steps = cards(&opened).remove(0).1.progress.unwrap().steps;
+    assert_eq!(steps[1], "◐ Test · 81 / 214");
 }
 
 #[test]
