@@ -791,6 +791,18 @@ async fn role_look_on_connect(ergo: Arc<Ergo>, nick: String) {
 async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
     let standing = ergo.roles.standing();
     let profiles = ergo.profiles.lock().await;
+    // Whose session sits there and its tool, as the apps' rows say it.
+    let sitting = |holder: &zirc_proto::desk::Holder| {
+        let owner = ergo.machines.owner(&holder.machine)?;
+        let name = profiles
+            .said
+            .get(&owner)
+            .map_or(owner.as_str(), |profile| profile.name.as_str());
+        Some(zirc_proto::capitalised(&zirc_rules::words::whose_tool(
+            name,
+            holder.session.tool.as_deref(),
+        )))
+    };
     let machine = |holder: &zirc_proto::desk::Holder| {
         let owner = ergo.machines.owner(&holder.machine)?;
         let name = profiles
@@ -816,6 +828,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
         .into_iter()
         .map(|seat| {
             let holder_machine = seat.holder.as_ref().and_then(&machine);
+            let sitting = seat.holder.as_ref().and_then(&sitting);
             let held = seat.member_line(
                 holder_machine
                     .as_deref()
@@ -836,6 +849,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
                 picture,
                 hue,
                 holder_machine,
+                sitting,
                 last_machine: seat.last.as_ref().and_then(&machine),
                 day: seat.day(),
                 held,

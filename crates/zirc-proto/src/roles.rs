@@ -357,6 +357,11 @@ pub struct SeatShown {
     /// The last holder's machine, the same way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_machine: Option<String>,
+    /// Whose session sits there and its tool, as the apps' Unnamed rows say it: `Henrik's
+    /// Claude Code` (zirc-rules' `whose_tool`, capitalised); none while it's empty or its
+    /// machine's owner isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sitting: Option<String>,
     /// Its day in words ([`Seat::day`]).
     pub day: String,
     /// Who holds it, as a member row's second line says ([`Seat::member_line`]): `main-fix ·

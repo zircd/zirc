@@ -90,7 +90,7 @@ pub fn agent_avatar(entry: &Entry) -> Option<Avatar> {
     })
 }
 
-pub use zirc_rules::words::{YOU, machine_words, possessive};
+pub use zirc_rules::words::{YOU, machine_words, possessive, whose_tool};
 
 /// A session's name line, the one place it's composed, session first (the user's choice): a
 /// session as its name, `analytics`, with whose it is after it, muted, its tool by name
@@ -110,13 +110,6 @@ pub fn agent_name(
         Some(session) => (session.to_owned(), Some(whose)),
         None => (whose, None),
     }
-}
-
-/// Whose session it is and its tool, as people read it after its name: `mattias's Claude Code`,
-/// `your Codex`, `Ada's session`.
-#[must_use]
-pub fn whose_tool(owner: &str, tool: Option<&str>) -> String {
-    format!("{} {}", possessive(owner), zirc_proto::tool_said(tool))
 }
 
 /// What a screen reader says of a session, as [`agent_name`] shows it: `analytics, mattias's
