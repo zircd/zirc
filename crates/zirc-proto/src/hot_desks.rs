@@ -9,8 +9,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What heads the hot desks.
-pub const HEADING: &str = "Hot desks";
+/// What heads the sessions at no desk, on every board and zirc.dev's (the user's choices, 1 Dec
+/// 2026: hot desks are gone, a session sits at a desk or among the unnamed agents).
+pub const HEADING: &str = "Unnamed agents";
 
 /// Whose a hot desk's session is when it's the person's own.
 pub const YOURS: &str = "Yours";
@@ -272,7 +273,7 @@ mod tests {
             now,
         });
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
-        assert_eq!(desks.heading, "Hot desks");
+        assert_eq!(desks.heading, "Unnamed agents");
         assert_eq!(names(&desks.shown), ["gamma", "beta"]);
         assert_eq!(names(&desks.folded), ["zeta", "alpha", "delta"]);
         assert_eq!(desks.away.as_deref(), Some("3 away"));

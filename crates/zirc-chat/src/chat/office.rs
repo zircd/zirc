@@ -36,9 +36,6 @@ pub const OFFICE: &str = "Office";
 /// What heads the coworkers' cards (zirc-proto's, as zirc.dev names its tab so).
 pub const COWORKERS: &str = zirc_proto::coworkers::COWORKERS;
 
-/// What heads everyone's sessions that sit at no coworker's desk.
-pub const HOT_DESKS: &str = zirc_proto::hot_desks::HEADING;
-
 /// A coworker's state while a session sits at its desk with nothing in progress (the user's
 /// choice, 27 Nov 2026).
 pub const AT_DESK_IDLE: &str = "At desk, idle";
@@ -442,7 +439,7 @@ impl OfficeFolds {
             ),
             people: SectionFold::of(PEOPLE, Some(HeadingOpens::People), people, None),
             hot_desks: SectionFold::of(
-                HOT_DESKS,
+                UNNAMED,
                 Some(HeadingOpens::Board),
                 hot_desks,
                 asked_you_count(desks_asked),
@@ -456,7 +453,7 @@ impl OfficeFolds {
 pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 
 /// What the row for the sessions with no name of their own says, under the named agents.
-pub const UNNAMED: &str = "Unnamed agents";
+pub const UNNAMED: &str = zirc_proto::hot_desks::HEADING;
 
 /// What a screen reader calls those sessions on that row: [`UNNAMED`], as it reads.
 pub const UNNAMED_AGENTS: &str = UNNAMED;

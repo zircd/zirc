@@ -915,7 +915,9 @@ pub struct Words {
     /// At the foot of the next step's card while the server is set up, with a spinner:
     /// [`SETTING_UP`].
     pub setting_up: String,
-    /// The hot desks' heading, for a sidebar drawn before the office is ([`super::office::HOT_DESKS`]).
+    /// What heads the sessions at no desk, for a sidebar drawn before the office is
+    /// ([`super::office::UNNAMED`]). Goes once no app's waiting sidebar draws that part, as
+    /// [`super::Office::parts`] has none.
     pub hot_desks: String,
 }
 
@@ -1095,6 +1097,6 @@ pub fn words() -> Words {
         after_setup: AFTER_SETUP.to_owned(),
         invite_someone: INVITE_SOMEONE.to_owned(),
         setting_up: SETTING_UP.to_owned(),
-        hot_desks: super::office::HOT_DESKS.to_owned(),
+        hot_desks: super::office::UNNAMED.to_owned(),
     }
 }

@@ -462,6 +462,10 @@ pub const ADDED_BY: &str = "Added by";
 /// triggers'): `Wakes on master breaking, a flaky test`.
 pub const WAKES_ON: &str = "Wakes on";
 
+/// What wakes a desk with no role, after [`WAKES_ON`]: what it's asked in a direct message,
+/// as [`NO_JOB_BRIEF`] says (`Wakes on a direct message`).
+pub const NO_ROLE_WAKES: &str = "a direct message";
+
 /// What a desk's badge says it is, beside its office's name, `ZIRC … DESK` (the user's choices:
 /// a desk's card is its office badge, clipped on, 27 Nov 2026; Desk, not Staff, 1 Dec 2026).
 pub const DESK: &str = "Desk";
@@ -489,6 +493,10 @@ pub fn badge_handle(nick: &str, hired: Option<&str>) -> String {
 /// What the badge of a coworker with no name of its own offers, opening its page on zirc.dev,
 /// where its name is set ([`Coworker::named`]; the user's choice, 28 Nov 2026).
 pub const GIVE_A_NAME: &str = "Give them a name";
+
+/// What a desk with no role offers where it says what the desk does: a link to its page on
+/// zirc.dev, where it's given one.
+pub const GIVE_A_ROLE: &str = "Give them a role";
 
 /// Where [`GIVE_A_NAME`] opens, under zirc.dev's address: coworker `{name}`'s page in the
 /// organisation `{org}`, at its form for its name (`#name`). Under [`crate::profile::OFFICE_PAGE_PATH`],
@@ -950,6 +958,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
         format!("const GIVE_A_NAME = {GIVE_A_NAME:?};"),
+        format!("const GIVE_A_ROLE = {GIVE_A_ROLE:?};"),
+        format!("const NO_ROLE_WAKES = {NO_ROLE_WAKES:?};"),
         format!("const COWORKER_NAME_PATH = {COWORKER_NAME_PATH:?};"),
         format!(
             "const JOB_KINDS: readonly {{ id: JobKind; label: string; line: string; wakes: string; tools: readonly InboundTool[] }}[] = [{}];",

@@ -68,7 +68,7 @@ pub struct OfficePage {
     pub path: &'static str,
 }
 
-/// The office's pages at its sidebar's foot, in order: Insights, Playbook and Jobs. zirc.dev's
+/// The office's pages at its sidebar's foot, in order: Insights, Playbook and Desks. zirc.dev's
 /// sidebar and every app's list these.
 pub const OFFICE_PAGES: [OfficePage; 3] = [
     OfficePage {
@@ -83,10 +83,13 @@ pub const OFFICE_PAGES: [OfficePage; 3] = [
         icon: "book",
         path: "/playbook",
     },
-    // What coworkers do and what wakes them; owners and admins define them.
+    // The office's desks, each a card saying what it does and what wakes it, where owners and
+    // admins add and change them (the user's choices, 1 Dec 2026: the Coworkers board and the
+    // Jobs page are one page, called as the sidebar's part is). Its id and address stay `jobs`,
+    // as `/desks/<machine>/<session>` is the unnamed sessions' pages.
     OfficePage {
         id: "jobs",
-        title: "Jobs",
+        title: crate::coworkers::COWORKERS,
         icon: "case",
         path: "/jobs",
     },
