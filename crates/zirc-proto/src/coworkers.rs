@@ -503,6 +503,20 @@ pub const GIVE_A_ROLE: &str = "Give them a role";
 /// which a test checks, as a `const` can't be built from another.
 pub const COWORKER_NAME_PATH: &str = "/office/{org}/coworkers/{name}#name";
 
+/// A desk's seats when nothing says: one.
+const fn one_seat() -> u8 {
+    1
+}
+
+/// Whether a desk has the one seat it has when nothing says, which isn't written.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+const fn is_one_seat(seats: &u8) -> bool {
+    *seats == 1
+}
+
 /// A named agent with a desk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(rename = "Coworker")]
@@ -544,6 +558,12 @@ pub struct Coworker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hired: Option<u64>,
+    /// How many sessions may sit at it at once (the user's choice, 1 Dec 2026: one by default;
+    /// a second is refused unless the desk allows more). Its row is one row however many sit
+    /// there, `2 working · <the busiest's line>`.
+    #[serde(default = "one_seat", skip_serializing_if = "is_one_seat")]
+    #[ts(optional, as = "Option<u8>")]
+    pub seats: u8,
 }
 
 impl Coworker {
@@ -658,6 +678,23 @@ pub struct Staff {
 }
 
 impl Staff {
+    /// The picture Add a desk preselects (the user's choice, 1 Dec 2026): the first character
+    /// no desk of the office has, as its badges deal them ([`crate::characters::of_coworkers`]),
+    /// or the first of all where every one is taken.
+    #[must_use]
+    pub fn free_picture(&self) -> &'static str {
+        let taken = crate::characters::of_coworkers(
+            self.coworkers
+                .iter()
+                .map(|c| (c.name.as_str(), c.picture.as_deref())),
+        );
+        crate::characters::CHARACTERS[..crate::characters::DEALT]
+            .iter()
+            .map(|(character, ..)| *character)
+            .find(|character| !taken.iter().any(|(_, held)| held == character))
+            .unwrap_or(crate::characters::CHARACTERS[0].0)
+    }
+
     /// Job `name` as people read it: its own shown name where the staff holds it, else as
     /// [`job_title_of`] its name.
     #[must_use]
@@ -1021,6 +1058,7 @@ mod tests {
             hue: None,
             added_by: None,
             hired: None,
+            seats: 1,
         }
     }
 
@@ -1347,5 +1385,20 @@ mod tests {
         let before: Coworker = serde_json::from_str(r#"{"name": "john"}"#).unwrap();
         assert_eq!(before.hired, None);
         assert!(!serde_json::to_string(&before).unwrap().contains("hired"));
+    }
+
+    /// Add a desk preselects the first picture no desk has, and a desk says one seat unless
+    /// it allows more, never writing the one (the user's choices, 1 Dec 2026).
+    #[test]
+    fn add_a_desk_preselects_a_free_picture_and_a_desk_has_one_seat() {
+        let mut staff = Staff::default();
+        assert_eq!(staff.free_picture(), crate::characters::CHARACTERS[0].0);
+        let mut first = coworker("john", Some("fixer"), None);
+        first.picture = Some(crate::characters::CHARACTERS[0].0.to_owned());
+        staff.coworkers.push(first);
+        assert_eq!(staff.free_picture(), crate::characters::CHARACTERS[1].0);
+        let read: Coworker = serde_json::from_str(r#"{"name":"ada"}"#).unwrap();
+        assert_eq!(read.seats, 1);
+        assert!(!serde_json::to_string(&read).unwrap().contains("seats"));
     }
 }

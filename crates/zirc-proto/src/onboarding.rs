@@ -1491,6 +1491,7 @@ mod tests {
                     hue: None,
                     added_by: None,
                     hired: None,
+                    seats: 1,
                 })
                 .collect(),
             jobs: jobs

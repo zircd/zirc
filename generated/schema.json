@@ -3526,6 +3526,13 @@
           "format": "uint64",
           "minimum": 0,
           "description": "When it was hired, unix seconds, as zirc.dev keeps it: what its badge's `joined 27 Nov`\nsays. None for one zirc.dev hasn't said it of."
+        },
+        "seats": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "How many sessions may sit at it at once (the user's choice, 1 Dec 2026: one by default;\na second is refused unless the desk allows more). Its row is one row however many sit\nthere, `2 working · <the busiest's line>`."
         }
       },
       "required": [

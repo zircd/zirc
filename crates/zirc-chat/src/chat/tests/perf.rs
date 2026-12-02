@@ -499,6 +499,7 @@ fn seated(count: usize) -> zirc_proto::roles::Standing {
                     hue: Some(60),
                     added_by: Some("p00".into()),
                     hired: None,
+                    seats: 1,
                 })
                 .collect(),
             jobs: vec![Job {

@@ -35,6 +35,7 @@ fn coworker(name: &str, shown: &str, job: Option<&str>, picture: &str) -> Cowork
         hue: Some(60),
         added_by: Some("henrik".into()),
         hired: None,
+        seats: 1,
     }
 }
 
@@ -413,6 +414,7 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
             hue: None,
             added_by: None,
             hired: Some(1_761_523_200),
+            seats: 1,
         }],
         jobs: Vec::new(),
     };
@@ -466,6 +468,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
         hue: None,
         added_by: None,
         hired: Some(1_761_523_200),
+        seats: 1,
     };
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
@@ -505,6 +508,7 @@ fn an_unheard_coworker_with_a_blank_shown_name_is_named_by_its_job_never_blank()
             hue: None,
             added_by: None,
             hired: Some(1_761_523_200),
+            seats: 1,
         }],
         jobs: Vec::new(),
     });
