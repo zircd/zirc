@@ -93,11 +93,12 @@ fn the_wide_sidebar_lists_four_hot_desks_and_folds_the_rest() {
     )]);
     let office = scene.office(utc());
     let wide = scene.wide_sidebar(&office);
-    // cc-1 sits at John's desk: six hot desks online, four listed.
+    // cc-1 sits at John's desk: six hot desks working, all listed, as the office picks them.
     assert_eq!(wide.hot_desks_heading, "Agents · 6 working");
-    assert_eq!(wide.hot_desks.len(), SIDEBAR_HOT_DESKS);
-    assert_eq!(wide.hot_desks_more.as_deref(), Some("+ 2 more · 1 away"));
-    assert_eq!(wide.hot_desks_rest.len(), 3);
+    assert_eq!(wide.hot_desks, office.hot_desks_shown);
+    assert!(wide.hot_desks.len() <= SIDEBAR_HOT_DESKS);
+    assert_eq!(wide.hot_desks_more.as_deref(), Some("+ 1 away"));
+    assert_eq!(wide.hot_desks_rest.len(), 1);
     assert_eq!(wide.activity.heading, "Activity");
     assert_eq!(wide.activity.title, "What changed for you");
     assert_eq!(wide.activity.count, None);

@@ -319,7 +319,8 @@ pub struct Office {
     pub people_count: Option<String>,
     /// The hot desks a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
     /// many more): any that asked the person first, which never hides (2 Dec 2026), then the
-    /// others as the office orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all.
+    /// working ones as the office orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all; one
+    /// not working is always among [`Office::hot_desks_hidden`] ("Working, capped at 8").
     pub hot_desks_shown: Vec<HotDesk>,
     /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
     pub hot_desks_more: Option<String>,
@@ -1973,15 +1974,23 @@ impl Chat {
         // A sidebar's few: whoever asked the person first, wherever it stands, then the first
         // of the others, as the office orders them, up to a few (the user's choice, 2 Dec 2026:
         // agents at no desk in their own part, a session that asked first).
+        // Then the working ones, up to a few in all; one not working, idle or away, is always
+        // under `N more`, room or not (the user's choice, 2 Dec 2026: "Working, capped at 8").
         let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
             hot_desks.iter().partition(|desk| desk.question.is_some());
         let room = super::SIDEBAR_HOT_DESKS.saturating_sub(asked.len());
-        let hot_desks_shown: Vec<HotDesk> = asked
-            .into_iter()
-            .chain(others.iter().take(room).copied())
-            .cloned()
+        let at_work: Vec<&HotDesk> = others
+            .iter()
+            .copied()
+            .filter(|desk| desk.online)
+            .take(room)
             .collect();
-        let held: Vec<HotDesk> = others.into_iter().skip(room).cloned().collect();
+        let held: Vec<HotDesk> = others
+            .iter()
+            .filter(|desk| !at_work.iter().any(|w| w.conversation == desk.conversation))
+            .map(|desk| (*desk).clone())
+            .collect();
+        let hot_desks_shown: Vec<HotDesk> = asked.into_iter().chain(at_work).cloned().collect();
         let hot_desks_hidden: Vec<HotDesk> = held
             .into_iter()
             .chain(hot_desks_folded.iter().cloned())

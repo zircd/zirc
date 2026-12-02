@@ -20,9 +20,10 @@ use zirc_proto::state::{self, Level, State};
 use super::conversation::EntryKind;
 use super::{Chat, HotDesk, ListOptions, ListRow, MessagesPage, Office, SidebarSection};
 
-/// How many hot desks the Mac's sidebar lists before folding the rest under
-/// [`WideSidebar::hot_desks_more`] (mock M1, 29 Nov 2026).
-pub const SIDEBAR_HOT_DESKS: usize = 4;
+/// How many agents at no desk a sidebar lists before folding the rest under `N more`: those
+/// that asked the person, then working ones (the user's choice, 2 Dec 2026: "Working, capped
+/// at 8"; it was 4, mock M1).
+pub const SIDEBAR_HOT_DESKS: usize = 8;
 
 /// The heading of the sidebar's last part, over [`super::activity_page::WHAT_CHANGED`].
 pub const ACTIVITY_HEADING: &str = super::words::ACTIVITY;
@@ -171,7 +172,8 @@ pub struct WideSidebar {
     pub health: OfficeHealth,
     /// Over the hot desks: `Hot desks · 7 working`.
     pub hot_desks_heading: String,
-    /// The first [`SIDEBAR_HOT_DESKS`] of the office's hot desks, as it orders them.
+    /// The office's pick of its hot desks ([`Office::hot_desks_shown`]): those asking, then
+    /// working ones, up to [`SIDEBAR_HOT_DESKS`].
     pub hot_desks: Vec<HotDesk>,
     /// Under them, what folds: `+ 3 more · 13 away`, which opens to show
     /// [`WideSidebar::hot_desks_rest`]; `None` when nothing does.
@@ -218,20 +220,10 @@ impl Chat {
             .flatten()
             .collect::<Vec<_>>()
             .join(" · "),
-            hot_desks: office
-                .hot_desks
-                .iter()
-                .take(SIDEBAR_HOT_DESKS)
-                .cloned()
-                .collect(),
+            // The office's own pick, as every sidebar's part ([`Office::hot_desks_shown`]).
+            hot_desks: office.hot_desks_shown.clone(),
             hot_desks_more: hot_desks_more(office),
-            hot_desks_rest: office
-                .hot_desks
-                .iter()
-                .skip(SIDEBAR_HOT_DESKS)
-                .chain(&office.hot_desks_folded)
-                .cloned()
-                .collect(),
+            hot_desks_rest: office.hot_desks_hidden.clone(),
             first_room: super::FIRST_ROOMS[0].to_owned(),
             activity: ActivityLink::of(activity),
         }
@@ -406,7 +398,10 @@ impl Chat {
 
 /// What folds under the sidebar's hot desks: `+ 3 more · 13 away`, `+ 13 away`.
 fn hot_desks_more(office: &Office) -> Option<String> {
-    let more = office.hot_desks.len().saturating_sub(SIDEBAR_HOT_DESKS);
+    let more = office
+        .hot_desks_hidden
+        .len()
+        .saturating_sub(office.hot_desks_folded.len());
     let parts: Vec<String> = super::office::more_count(more, None)
         .into_iter()
         .chain(office.hot_desks_away.clone())

@@ -45,23 +45,30 @@ fn conversations(desks: &[HotDesk]) -> Vec<&str> {
 }
 
 #[test]
-fn a_sidebar_lists_the_first_four_hot_desks_then_how_many_more() {
+fn a_sidebar_lists_the_working_hot_desks_up_to_eight_then_how_many_more() {
     let mut scene = office();
-    let online = ["cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7"];
-    scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -180)])]);
+    let online = [
+        "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c", "cc-d",
+    ];
+    scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -2)])]);
     let office = scene.office(utc());
+    // The first eight working, in the office's order; never the one away, though it's in
+    // the office still (the user's choice, 2 Dec 2026: "Working, capped at 8").
     assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
-    assert_eq!(
-        conversations(&office.hot_desks_shown),
-        conversations(&office.hot_desks[..SIDEBAR_HOT_DESKS])
-    );
-    // The office's other two, then the one away.
+    assert!(office.hot_desks_shown.iter().all(|desk| desk.online));
+    assert!(office.hot_desks.iter().any(|desk| !desk.online));
+    // The other two working and the one away.
     assert_eq!(office.hot_desks_hidden.len(), 3);
-    assert_eq!(
-        office.hot_desks_hidden.last().unwrap().conversation,
-        "henrik-mbp/cc-8"
-    );
     assert_eq!(office.hot_desks_more.as_deref(), Some("3 more"));
+}
+
+#[test]
+fn a_sidebar_with_room_still_holds_back_one_not_working() {
+    let mut scene = office();
+    scene.hears(&[&live_away("henrik-mbp", &["cc-2"], &[("cc-8", -2)])]);
+    let office = scene.office(utc());
+    assert_eq!(conversations(&office.hot_desks_shown), ["henrik-mbp/cc-2"]);
+    assert_eq!(conversations(&office.hot_desks_hidden), ["henrik-mbp/cc-8"]);
 }
 
 #[test]
@@ -77,7 +84,9 @@ fn a_sidebar_with_few_hot_desks_holds_none_back() {
 #[test]
 fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
     let mut scene = tls_asks();
-    let online = ["cc-2", "cc-3", "cc-4", "cc-5", "cc-6"];
+    let online = [
+        "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c",
+    ];
     scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
     let office = scene.office(utc());
     assert!(office.hot_desks.len() > SIDEBAR_HOT_DESKS);
