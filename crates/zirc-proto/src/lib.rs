@@ -87,10 +87,11 @@ pub const NO_SESSION: &str = "watcher";
 /// keeps the same.
 pub const NAME: &str = "Zirc";
 
-/// What Zirc is, in a line: zirc.dev's home headline and every app's sign-in screen (the
-/// user's choices, 1 Dec 2026: "Chat for developers and their agents", "let's make it a shared
-/// constant"). zirc.dev reads it as zirc-proto.ts's HEADLINE.
-pub const HEADLINE: &str = "Chat for developers and their agents";
+/// What Zirc is, in a line: zirc.dev's home headline and every app's sign-in screen, from one
+/// constant (the user's choice, 1 Dec 2026: "let's make it a shared constant"). Since 2 Dec 2026
+/// the user's idea: "give agents an office, and optionally a desk", where it said "Chat for
+/// developers and their agents". zirc.dev reads it as zirc-proto.ts's HEADLINE.
+pub const HEADLINE: &str = "Give your agents an office";
 
 /// The program's name, as its commands and what they print say it: `zirc` and `zircd`,
 /// their versions, install, config and logs. Identifiers, the domain and the wordmark are
