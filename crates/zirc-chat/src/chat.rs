@@ -231,7 +231,7 @@ pub use list::{
     THREAD_ACTIVE_FOR, Thread, Unseen, badge_label, room_label, room_parts,
 };
 pub use members::{MemberMachine, MemberRow, MemberSession};
-pub use more::{CODE_LINES, More, PROSE_LINES, Shown, cut};
+pub use more::{CODE_LINES, More, PROSE_LINES, SHOW_LESS, Shown, cut};
 pub use names::{
     AVATAR_KEY, MENTIONS_OFFERED, Mention, MentionKind, NAME_KEY, PROFILES_PER_ASK,
     complete_mention, mention_query,
@@ -297,7 +297,10 @@ pub use waiting::{
     WAITING_FOR_YOU, WITHDRAWN, WaitingAction, WaitingButton, WaitingCard, WaitingDoes,
     WaitingItem, WaitingKind,
 };
-pub use woke::{Callout, EXCERPT as WOKE_EXCERPT, WakeOpens, outcome_of, settled_of, woke_of};
+pub use woke::{
+    Callout, EXCERPT as WOKE_EXCERPT, WAKE_MARK, WOKE, WakeChip, WakeOpens, outcome_of, settled_of,
+    woke_of,
+};
 pub use words::labels;
 pub use words::{
     ACTIVITY, ACTIVITY_HINT, ADD_REACTION, ADVANCED, ASKING_ZIRC_DEV, ATTACH, BACK,

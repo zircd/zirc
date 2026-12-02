@@ -16,7 +16,7 @@ use super::flat::{RichBlock, RichSpan, is_plain};
 use super::incident::IncidentCard;
 use super::rich::{Block, Span, SpanKind};
 use super::view::{Item, Landing, Parts};
-use super::woke::{Callout, outcome_of, settled_of, woke_of};
+use super::woke::{Callout, WAKE_MARK, WOKE, WakeChip, outcome_of, settled_of, woke_of};
 use super::{Chat, Icon, Presence, Standing, activity_conversation, file, first_link, link_blocks};
 
 /// The largest an image or a video's poster is drawn, in points: wider ones are fitted.
@@ -267,6 +267,9 @@ pub struct Line {
     pub callout: Option<Callout>,
     /// For an incident's card ([`RowShape::Incident`]): what it draws.
     pub incident: Option<IncidentCard>,
+    /// For a coworker's reply in its own conversation, what woke it, as a chip in the line's
+    /// head that opens its source ([`super::WakeChip`]; the user's choice, 1 Dec 2026).
+    pub woke: Option<super::WakeChip>,
     /// For a commit or a push, its card ([`super::CommitCard`]), which a
     /// [`RowShape::System`] row draws in place of its lead and details: a push's commits
     /// fold into it.
@@ -1047,7 +1050,8 @@ impl<'a> Layout<'a> {
             }
             lines.push(line);
         }
-        self.incidents(&mut lines);
+        let chips = self.incidents(&mut lines);
+        self.wake_chips(&mut lines, chips);
         self.receipt(&mut lines);
         self.role_waiting(&mut lines);
         self.once(&mut lines);
@@ -1325,10 +1329,13 @@ impl<'a> Layout<'a> {
     /// ([`zirc_proto::incident`]): its other wakes' lines go, and so does each line its
     /// coworker said about it, whose latest the card shows. A coworker's line about no
     /// incident here stays a message of its own.
-    fn incidents(&mut self, lines: &mut Vec<Line>) {
+    fn incidents(&mut self, lines: &mut Vec<Line>) -> Vec<Woken> {
         if self.wakes.is_empty() {
-            return;
+            return Vec::new();
         }
+        // A coworker's own wakes that are no report: a chip on its reply, or a muted line
+        // ([`Layout::wake_chips`]), never a card (the user's choice, 1 Dec 2026).
+        let mut chips: Vec<Woken> = Vec::new();
         let mut incidents = zirc_proto::incident::Incidents::default();
         // Each line's incident, and the first line of each, by key, with what its card opens.
         let mut of_line: HashMap<String, String> = HashMap::new();
@@ -1361,12 +1368,23 @@ impl<'a> Layout<'a> {
             }
             if wake_next {
                 let wake = wakes_left.next().expect("peeked");
+                // A tool's report, a build or a webhook, is a thing to handle: its card stays
+                // (the user's choice, 1 Dec 2026). A question, news, an overlap or a landing is
+                // a chip on the coworker's reply, or a muted line.
+                let reported = matches!(
+                    wake.woke.what,
+                    zirc_proto::woke::What::Webhook | zirc_proto::woke::What::Reported
+                ) || wake.woke.cause() == zirc_proto::woke::Cause::Ci;
                 let key = incidents
                     .woke(wake.time_ms, &wake.woke, &wake.words)
                     .or_else(|| {
-                        own.then(|| self.wake_card(&mut incidents, wake, here, &mut opens_of))
+                        (own && reported)
+                            .then(|| self.wake_card(&mut incidents, wake, here, &mut opens_of))
                     });
                 let Some(key) = key else {
+                    if own {
+                        chips.push(wake.clone());
+                    }
                     continue;
                 };
                 // A new incident's first wake, or one that closed and came again.
@@ -1391,7 +1409,7 @@ impl<'a> Layout<'a> {
             incidents.spoke(at);
         }
         if first.is_empty() {
-            return;
+            return chips;
         }
         let clock = |ms: i64| {
             DateTime::from_timestamp_millis(ms)
@@ -1418,6 +1436,144 @@ impl<'a> Layout<'a> {
                 return true;
             }
             !of_line.contains_key(&line.key)
+        });
+        chips
+    }
+
+    /// A coworker's own wakes that are no report, each on the reply it led to as a chip in
+    /// its head ([`WakeChip`]), its own line gone; one with no reply before the next wake is
+    /// one muted line, `⚡ Woke · CI · build 12571 failed`, and a run of those folds into one,
+    /// `Woke 3 times · CI 2 times, news once`, that opens (the user's choice, 1 Dec 2026).
+    fn wake_chips(&self, lines: &mut Vec<Line>, wakes: Vec<Woken>) {
+        if wakes.is_empty() {
+            return;
+        }
+        let here = self.conversation.name.as_str();
+        let by_key: HashMap<String, Woken> = wakes
+            .into_iter()
+            .map(|wake| (wake.key.clone(), wake))
+            .collect();
+        let chip_of = |wake: &Woken| {
+            let who = self.chat.woke_who(&wake.woke);
+            let words = wake.woke.chip(who.as_deref());
+            let (_, opens) = self.chat.wake_head(&wake.woke, here);
+            WakeChip {
+                mark: WAKE_MARK.to_owned(),
+                spoken: format!("{WOKE} for {words}"),
+                words,
+                opens,
+            }
+        };
+        // Each wake's reply: the coworker's next line, unless another wake comes first.
+        let mut pending: Option<usize> = None;
+        let mut replied: HashMap<usize, usize> = HashMap::new();
+        for (at, line) in lines.iter().enumerate() {
+            if by_key.contains_key(&line.key) {
+                pending = Some(at);
+            } else if let Some(wake) = pending
+                && matches!(line.shape, RowShape::Message | RowShape::System)
+                && line.incident.is_none()
+                && fold(&line.from) == fold(here)
+            {
+                replied.insert(wake, at);
+                pending = None;
+            }
+        }
+        for (&wake, &reply) in &replied {
+            let chip = chip_of(&by_key[&lines[wake].key]);
+            lines[reply].woke = Some(chip);
+        }
+        let gone: Vec<usize> = replied.keys().copied().collect();
+        let mut at = 0;
+        lines.retain(|_| {
+            at += 1;
+            !gone.contains(&(at - 1))
+        });
+        // Each wake with no reply as a muted line; a run of them folds.
+        let mut run: Vec<usize> = Vec::new();
+        let mut runs: Vec<Vec<usize>> = Vec::new();
+        for (at, line) in lines.iter_mut().enumerate() {
+            if let Some(wake) = by_key.get(&line.key) {
+                let chip = chip_of(wake);
+                line.text = format!("{WOKE} \u{b7} {}", chip.words);
+                line.shape = RowShape::Quiet;
+                line.callout = None;
+                line.woke = Some(chip);
+                run.push(at);
+            } else if !run.is_empty() {
+                runs.push(std::mem::take(&mut run));
+            }
+        }
+        if !run.is_empty() {
+            runs.push(run);
+        }
+        self.fold_wake_runs(lines, runs, &by_key);
+    }
+
+    /// Folds each run of a coworker's unreplied wakes, by their places in `lines`, into one
+    /// line where the run starts, `Woke 3 times · CI 2 times, news once`, which opens to show
+    /// them under it ([`Chat::toggle_more`]).
+    fn fold_wake_runs(
+        &self,
+        lines: &mut Vec<Line>,
+        runs: Vec<Vec<usize>>,
+        by_key: &HashMap<String, Woken>,
+    ) {
+        let mut folded: Vec<usize> = Vec::new();
+        let mut heads: Vec<(usize, Line)> = Vec::new();
+        for run in runs.into_iter().filter(|run| run.len() > 1) {
+            let first = run[0];
+            let key = format!("{}:woke", lines[first].key);
+            let open = self.chat.opened(&key);
+            let mut causes: Vec<(zirc_proto::woke::Cause, u32)> = Vec::new();
+            for &at in &run {
+                let cause = by_key[&lines[at].key].woke.cause();
+                match causes.iter_mut().find(|(each, _)| *each == cause) {
+                    Some((_, n)) => *n += 1,
+                    None => causes.push((cause, 1)),
+                }
+            }
+            let count = u32::try_from(run.len()).unwrap_or(u32::MAX);
+            let said: Vec<String> = causes
+                .iter()
+                .map(|(cause, n)| format!("{} {}", cause.word(), zirc_proto::times(*n)))
+                .collect();
+            let mut head = lines[first].clone();
+            head.key = key;
+            head.text = format!(
+                "{WOKE} {} \u{b7} {}",
+                zirc_proto::times(count),
+                said.join(", ")
+            );
+            head.woke = None;
+            head.more = Some(LineMore {
+                label: if open {
+                    super::SHOW_LESS.to_owned()
+                } else {
+                    head.text.clone()
+                },
+                spoken: head.text.clone(),
+                hidden: count,
+                open,
+                code_lines: None,
+            });
+            heads.push((first, head));
+            if !open {
+                folded.extend(run.iter().copied());
+            }
+        }
+        // Each run's line where its first wake was: over its wakes while open, else alone.
+        for (first, head) in heads.into_iter().rev() {
+            lines.insert(first, head);
+            folded = folded
+                .into_iter()
+                .map(|at| if at >= first { at + 1 } else { at })
+                .collect();
+        }
+        let mut at = 0;
+        lines.retain(|_| {
+            at += 1;
+            !folded.contains(&(at - 1))
         });
     }
 
@@ -1520,6 +1676,7 @@ impl<'a> Layout<'a> {
             files: Vec::new(),
             callout: None,
             incident: None,
+            woke: None,
             commit: None,
             question: None,
             actions: LineActions::default(),

@@ -263,6 +263,37 @@ pub struct Reported {
     pub report: crate::job_report::JobReport,
 }
 
+/// What woke a coworker, as its profile and a folded run of its wakes count them: `CI 4 ·
+/// Questions 2 · News 1` (the user's choice, 1 Dec 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cause {
+    /// A build or how a branch stands.
+    Ci,
+    /// Someone wrote to it, named it or asked it.
+    Question,
+    /// A session changing, or about to change, its files.
+    Overlap,
+    /// A landing that changed its files.
+    Landing,
+    /// Anything else: an answer, a note, a reaction, CI's or zirc's own word.
+    News,
+}
+
+impl Cause {
+    /// Its name in a count, singular: `CI`, `question`, `news`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ci => "CI",
+            Self::Question => "question",
+            Self::Overlap => "overlap",
+            Self::Landing => "landing",
+            Self::News => "news",
+        }
+    }
+}
+
 impl Woke {
     /// A wake by `what`, `by` someone, with nothing more said.
     #[must_use]
@@ -477,6 +508,44 @@ impl Woke {
             | What::Reported
             | What::Webhook
             | What::Other => "NEWS",
+        }
+    }
+
+    /// What woke it, as the chip in the head of the reply it led to says it after its
+    /// mark, `who` the one it names, as this reader knows them (the user's choice, 1 Dec 2026:
+    /// wakes feed the profile, a reply carries its cause): `CI · build 12582 failed on main`,
+    /// `asked by Weronika`, `landing of main-fix`, `overlap with search-index`, `news from
+    /// Zirc`.
+    #[must_use]
+    pub fn chip(&self, who: Option<&str>) -> String {
+        let by = match self.by {
+            By::Ci => "CI",
+            By::Agent => "another session",
+            By::Person => "someone",
+            By::Zirc => crate::NAME,
+        };
+        match self.cause() {
+            Cause::Ci => format!("CI · {}", self.words(who)),
+            Cause::Landing => self.branch.as_deref().map_or_else(
+                || "a landing".to_owned(),
+                |branch| format!("landing of {branch}"),
+            ),
+            Cause::Overlap => format!("overlap with {}", who.unwrap_or(by)),
+            Cause::Question => format!("asked by {}", who.unwrap_or(by)),
+            Cause::News => format!("news from {}", who.unwrap_or(by)),
+        }
+    }
+
+    /// Which of the causes a profile and a folded run of wakes count it under
+    /// ([`Woke::kind_label`]'s, in words).
+    #[must_use]
+    pub fn cause(&self) -> Cause {
+        match self.kind_label() {
+            "BUILD" => Cause::Ci,
+            "LANDING" => Cause::Landing,
+            "OVERLAP" => Cause::Overlap,
+            "QUESTION" => Cause::Question,
+            _ => Cause::News,
         }
     }
 

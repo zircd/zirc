@@ -27,6 +27,9 @@ pub struct Shown {
     pub more: Option<More>,
 }
 
+/// What an open long message's control, or an opened run of wakes, says to close it.
+pub const SHOW_LESS: &str = "Show less";
+
 /// The one control of a long message: "Show N more lines" while it's cut, "Show less" while
 /// it's open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +70,7 @@ impl More {
             };
         }
         match (self.open, self.hidden) {
-            (true, _) => "Show less".to_owned(),
+            (true, _) => SHOW_LESS.to_owned(),
             (false, 1) => "Show 1 more line".to_owned(),
             (false, hidden) => format!("Show {hidden} more lines"),
         }
@@ -125,6 +128,12 @@ impl super::Chat {
                 steps: None,
             }),
         }
+    }
+
+    /// Whether the person opened what folds under the line `key`: a run of a coworker's wakes
+    /// with no reply ([`super::Line::more`]).
+    pub(super) fn opened(&self, key: &str) -> bool {
+        self.opened.0.get(key).copied().unwrap_or(false)
     }
 
     /// Opens a long message, or cuts it again: its control was clicked, tapped, or Enter

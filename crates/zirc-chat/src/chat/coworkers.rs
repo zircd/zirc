@@ -1046,10 +1046,59 @@ mod tests {
         );
     }
 
-    /// An overlap's card names the files both change, two then how many more (the user's
-    /// choice, 1 Dec 2026).
+    /// In a coworker's own conversation, its reply carries what woke it as a chip in its head,
+    /// the wake's own line gone; wakes with no reply are muted lines, a run of them one line
+    /// that opens (the user's choice, 1 Dec 2026: wakes feed the profile, not cards).
     #[test]
-    fn an_overlaps_card_names_its_files() {
+    fn a_reply_carries_its_wake_and_unreplied_wakes_fold_into_one_line() {
+        use zirc_proto::woke::{By, What, Woke};
+        let mut chat = with_fixer();
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
+        cc1_takes_the_fixer(&mut chat, "08:00:00");
+        let named = || Woke {
+            from: Some("raj".into()),
+            ..Woke::new(What::Mentioned, By::Person)
+        };
+        from_cc1(&mut chat, "#api", "09:00:00", named().event());
+        let reply = zirc_proto::Event::Text {
+            body: "Looking at it now.".into(),
+        };
+        from_fixer(&mut chat, "me", "09:02:00", &reply);
+        for time in ["10:00:00", "10:05:00", "10:10:00"] {
+            from_cc1(&mut chat, "#api", time, named().event());
+        }
+        let lines = chat.lines("fixer", utc(), false);
+        let replied = lines
+            .iter()
+            .find(|line| line.text.contains("Looking at it"))
+            .expect("the reply");
+        let chip = replied.woke.clone().expect("its chip");
+        assert_eq!(chip.mark, crate::chat::WAKE_MARK);
+        assert!(chip.words.starts_with("asked by "), "{}", chip.words);
+        assert_eq!(chip.spoken, format!("Woke for {}", chip.words));
+        // The three with no reply, one line that opens.
+        let woke: Vec<_> = lines
+            .iter()
+            .filter(|line| line.woke.is_some() || line.text.starts_with("Woke"))
+            .collect();
+        assert_eq!(woke.len(), 2, "{lines:#?}");
+        let run = woke[1];
+        assert_eq!(run.text, "Woke 3 times · question 3 times");
+        assert!(run.more.as_ref().is_some_and(|more| !more.open));
+        chat.toggle_more(&run.key, false);
+        let opened = chat.lines("fixer", utc(), false);
+        let shown = opened
+            .iter()
+            .filter(|line| line.text.starts_with("Woke ·"))
+            .count();
+        assert_eq!(shown, 3, "{opened:#?}");
+    }
+
+    /// An overlap the coworker hasn't answered is one muted line, not a card (the user's
+    /// choice, 1 Dec 2026: wakes feed the profile; a reply carries its cause).
+    #[test]
+    fn an_overlap_with_no_reply_is_one_muted_line() {
         use zirc_proto::woke::{By, What, Woke};
         let mut chat = with_fixer();
         let host = zirc_proto::names::machine_host("henrik");
@@ -1066,12 +1115,20 @@ mod tests {
         .with_paths(&paths);
         from_cc1(&mut chat, "#api", "16:14:00", overlap.event());
         let lines = chat.lines("fixer", utc(), false);
-        let card = lines.iter().find_map(|line| line.incident.clone()).unwrap();
-        assert_eq!(card.source, "OVERLAP");
+        // No card: a wake with no reply is one muted line, its chip's words after Woke (the
+        // user's choice, 1 Dec 2026).
+        let [woke] = &lines
+            .iter()
+            .filter(|line| line.woke.is_some())
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one wake: {lines:#?}");
+        };
         assert_eq!(
-            card.detail.as_deref(),
-            Some("chat/lines.rs, chat/preview.rs and 2 more")
+            (woke.text.as_str(), woke.shape),
+            ("Woke · overlap with cc-9", RowShape::Quiet)
         );
+        assert!(lines.iter().all(|line| line.incident.is_none()));
     }
 
     #[test]
@@ -1115,11 +1172,13 @@ mod tests {
         from_cc1(&mut chat, "#api", "09:01:00", plain.event());
         assert_eq!(chat.wakes_shown("fixer").0, 2);
         let lines = chat.lines("fixer", utc(), false);
-        let wakes = lines
+        // The webhook's report is a card; the mention, unanswered, one muted line.
+        let cards = lines
             .iter()
             .filter(|line| line.shape == RowShape::Incident)
             .count();
-        assert_eq!(wakes, 2);
+        let woke = lines.iter().filter(|line| line.woke.is_some()).count();
+        assert_eq!((cards, woke), (1, 1));
         // Never "No messages yet" over lines: how many wakes, as the core words it.
         let row = chat.direct_row("fixer".into());
         assert_eq!(row.preview.as_deref(), Some("2 wakes"));
@@ -1334,7 +1393,9 @@ mod tests {
     fn wakes_in(chat: &Chat, name: &str) -> Vec<String> {
         chat.lines(name, utc(), false)
             .into_iter()
-            .filter(|line| matches!(line.shape, RowShape::Woke | RowShape::Incident))
+            .filter(|line| {
+                line.woke.is_some() || matches!(line.shape, RowShape::Woke | RowShape::Incident)
+            })
             .map(|line| line.text)
             .collect()
     }
@@ -1351,7 +1412,7 @@ mod tests {
         // choices, 26 Nov 2026).
         // Its kind, then what happened: no `fixer woke:` in its own conversation (the user's
         // choice, 1 Dec 2026).
-        assert_eq!(said, "QUESTION: You wrote to it");
+        assert_eq!(said, "Woke · asked by you");
         assert_eq!(chat.conversation("fixer").unwrap().unread, 0);
     }
 
