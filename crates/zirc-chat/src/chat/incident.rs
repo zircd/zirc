@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::incident::{self, Incident};
+use zirc_proto::incident::Incident;
 
 use super::face::LineSpeaker;
 
@@ -18,27 +18,16 @@ pub const ANSWERED: &str = "\u{2192} answered";
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct IncidentCard {
-    /// Where it came from, in its chip: `ALERTS`, `CI`, `SENTRY`.
-    pub source: String,
     /// The theme role its chip is drawn in ([`zirc_proto::woke::Tone::role`]).
     pub tone: String,
     /// What it is, in bold: `Web pod is failing`.
     pub title: String,
-    /// How often it woke its coworker, muted, under the title: `woke fixer 4 times, last
-    /// 20:41`; none for one that woke it once.
-    pub status: Option<String>,
-    /// What the tool said, cut to its gist, muted, under the status.
+    /// What the tool said, cut to its gist, muted, under the title.
     pub detail: Option<String>,
-    /// What names it, in monospace after the status: `web-7ff4…`.
+    /// What names it, in monospace: `web-7ff4…`.
     pub reference: Option<String>,
     /// The coworker's line on it, under a rule, with its face; `None` until it said one.
     pub outcome: Option<IncidentOutcome>,
-    /// Its wakes, oldest first, shown under it while it's open.
-    pub wakes: Vec<IncidentWake>,
-    /// What its button says to show them: `Show the 4 wakes`.
-    pub show: String,
-    /// What it says while they're shown: [`zirc_proto::incident::HIDE`].
-    pub hide: String,
     /// Whether its coworker hasn't said it's done, for a screen reader's label.
     pub open: bool,
     /// What its link at the end opens, in a coworker's own conversation: the line that woke
@@ -52,7 +41,7 @@ pub struct IncidentCard {
     /// since 19:31 · in 0.1.75`. `None` where its tool said none of it.
     pub place: Option<String>,
     /// Its wakes in one muted line where there was more than one: `Woke Grace 3 times ·
-    /// 19:31 · 19:38 · 19:44`; always shown, in place of [`IncidentCard::show`]'s button.
+    /// 19:31 · 19:38 · 19:44`; always shown.
     pub wakes_line: Option<String>,
 }
 
@@ -76,8 +65,6 @@ pub struct IncidentOutcome {
     pub speaker: Option<LineSpeaker>,
     /// What it said.
     pub text: String,
-    /// In a pill after the words, `Done` once the coworker said so; none before.
-    pub pill: Option<String>,
     /// How it stands, the line's first word, before [`IncidentOutcome::text`]: `✓ Fixed`
     /// once its coworker said it's done, else `● Grace is on it` (the user's choice, 1 Dec
     /// 2026: state first, no Done pill). `None` for a wake's answered line.
@@ -89,17 +76,6 @@ pub struct IncidentOutcome {
     pub state_mark: Option<String>,
     /// [`IncidentOutcome::state`]'s words after its mark: `Fixed`, `Grace is on it`.
     pub state_words: Option<String>,
-}
-
-/// One wake of an incident, as its card shows it opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct IncidentWake {
-    /// When: `20:41`.
-    pub clock: String,
-    /// What its line said, whole.
-    pub text: String,
 }
 
 impl IncidentCard {
@@ -117,7 +93,6 @@ impl IncidentCard {
         let answered = incident.answered.map(|at| IncidentOutcome {
             speaker: None,
             text: format!("{ANSWERED} {}", clock(at)),
-            pill: None,
             state: None,
             state_tone: None,
             state_mark: None,
@@ -125,10 +100,8 @@ impl IncidentCard {
         });
         let state = incident.state(who);
         Self {
-            source: incident.head.source.clone(),
             tone: incident.head.tone.role().to_owned(),
             title: incident.head.title.clone(),
-            status: incident.status(who, &clock),
             detail: incident.head.detail.clone(),
             reference: incident.head.reference.clone(),
             outcome: incident
@@ -137,7 +110,6 @@ impl IncidentCard {
                 .map(|(_, text)| IncidentOutcome {
                     speaker,
                     text: text.clone(),
-                    pill: incident.pill(),
                     state: state
                         .as_ref()
                         .map(|(mark, words, _)| format!("{mark} {words}")),
@@ -146,16 +118,6 @@ impl IncidentCard {
                     state_words: state.as_ref().map(|(_, words, _)| words.clone()),
                 })
                 .or(answered),
-            wakes: incident
-                .seen
-                .iter()
-                .map(|seen| IncidentWake {
-                    clock: clock(seen.at_ms),
-                    text: seen.words.clone(),
-                })
-                .collect(),
-            show: incident.show(),
-            hide: incident::HIDE.to_owned(),
             open: !incident.done && incident.answered.is_none(),
             opens,
             link: incident
@@ -166,15 +128,19 @@ impl IncidentCard {
         }
     }
 
-    /// What it says, whole, for copying and a screen reader: its source, title, status,
-    /// detail and outcome.
+    /// What it says, whole, for copying and a screen reader: its title, where and how often,
+    /// its wakes, its detail and its outcome, led by how it stands.
     #[must_use]
     pub fn said(&self) -> String {
         [
-            Some(format!("{}: {}", self.source, self.title)),
-            self.status.clone(),
+            Some(self.title.clone()),
+            self.place.clone(),
+            self.wakes_line.clone(),
             self.detail.clone(),
-            self.outcome.as_ref().map(|outcome| outcome.text.clone()),
+            self.outcome.as_ref().map(|outcome| match &outcome.state {
+                Some(state) => format!("{state}: {}", outcome.text),
+                None => outcome.text.clone(),
+            }),
         ]
         .into_iter()
         .flatten()

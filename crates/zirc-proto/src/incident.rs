@@ -29,12 +29,6 @@ pub const DETAIL_MAX: usize = 100;
 /// The most characters an outcome keeps: one line.
 pub const OUTCOME_MAX: usize = 300;
 
-/// What a card's button says while its wakes are shown, to hide them.
-pub const HIDE: &str = "Hide the wakes";
-
-/// What a card's pill says once its coworker said it's done ([`Outcome::done`]).
-pub const DONE: &str = "Done";
-
 /// What a coworker said it did about an incident: what an [`Event::Custom`] of
 /// [`OUTCOME_KIND`] carries, said from the coworker's nick, its text the line itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -295,16 +289,6 @@ pub fn short_pod(name: &str) -> String {
     name.to_owned()
 }
 
-/// `n` times as a card says it: `once`, `twice`, `4 times`.
-#[must_use]
-pub fn times(n: usize) -> String {
-    match n {
-        1 => "once".to_owned(),
-        2 => "twice".to_owned(),
-        n => format!("{n} times"),
-    }
-}
-
 /// One wake of an incident, or a quiet repeat of it, as its card keeps it for showing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
@@ -342,30 +326,6 @@ impl Incident {
     #[must_use]
     pub fn first_ms(&self) -> i64 {
         self.seen.first().map_or(0, |seen| seen.at_ms)
-    }
-
-    /// What its card says of how often it woke its coworker, `who` being the coworker as
-    /// the reader knows it and `clock` how the reader's clock says a time: `woke fixer 4
-    /// times, last 20:41`; `None` for one that woke it once.
-    #[must_use]
-    pub fn status(&self, who: &str, clock: impl Fn(i64) -> String) -> Option<String> {
-        let last = self.seen.last()?;
-        (self.seen.len() > 1).then(|| {
-            format!(
-                "woke {who} {}, last {}",
-                times(self.seen.len()),
-                clock(last.at_ms)
-            )
-        })
-    }
-
-    /// What its button says to show its wakes: `Show the wake`, `Show the 4 wakes`.
-    #[must_use]
-    pub fn show(&self) -> String {
-        match self.seen.len() {
-            1 => "Show the wake".to_owned(),
-            n => format!("Show the {n} wakes"),
-        }
     }
 
     /// Its card's link to the tool's page, its words and address: `Sentry ↗` (the user's
@@ -452,12 +412,6 @@ impl Incident {
                 crate::woke::Tone::Person,
             )
         })
-    }
-
-    /// What the coworker's line on it says after it, in a pill: `Done`, once it said so.
-    #[must_use]
-    pub fn pill(&self) -> Option<String> {
-        self.done.then(|| DONE.to_owned())
     }
 }
 
@@ -707,12 +661,14 @@ mod tests {
         assert_eq!(incident.first_ms(), 0);
         let clock = |ms: i64| format!("20:{:02}", 33 + ms / 60_000);
         assert_eq!(
-            incident.status("fixer", clock).as_deref(),
-            Some("woke fixer 4 times, last 20:41")
+            incident.wakes_line("fixer", clock).as_deref(),
+            Some("Woke Fixer 4 times \u{b7} 20:33 \u{b7} 20:36 \u{b7} 20:38 \u{b7} 20:41")
         );
-        assert_eq!(incident.show(), "Show the 4 wakes");
         assert_eq!(
-            incidents.get(&other.id()).unwrap().status("fixer", clock),
+            incidents
+                .get(&other.id())
+                .unwrap()
+                .wakes_line("fixer", clock),
             None
         );
     }
@@ -731,7 +687,7 @@ mod tests {
         assert!(incidents.outcome(5, &read, &text));
         let incident = incidents.get(&item.id()).unwrap();
         assert_eq!(incident.outcome, Some((5, "Not a failure.".into())));
-        assert_eq!(incident.pill().as_deref(), Some(DONE));
+        assert!(incident.done);
         assert!(!incidents.outcome(
             6,
             &Outcome {

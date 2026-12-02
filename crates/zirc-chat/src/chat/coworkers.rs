@@ -972,23 +972,15 @@ mod tests {
         let chat = fixer_on_a_pod();
         let lines = chat.lines("fixer", utc(), false);
         let card = lines.iter().find_map(|line| line.incident.clone()).unwrap();
-        assert_eq!(
-            (card.source.as_str(), card.title.as_str()),
-            ("ALERTS", "Web pod is failing")
-        );
-        assert_eq!(
-            card.status.as_deref(),
-            Some("woke fixer 4 times, last 08:41")
+        assert_eq!(card.title, "Web pod is failing");
+        assert!(
+            card.wakes_line
+                .as_deref()
+                .is_some_and(|line| line.contains("4 times"))
         );
         assert_eq!(card.reference.as_deref(), Some("web-7ff4…"));
-        assert_eq!(
-            (card.show.as_str(), card.wakes.len()),
-            ("Show the 4 wakes", 4)
-        );
-        assert!(card.wakes[1].text.starts_with("Alerts found"));
         let said = card.outcome.unwrap();
         assert_eq!(said.text, "Looking into it: the pod crashes on start.");
-        assert_eq!(said.pill, None);
     }
 
     /// The card's lines as the user chose them (1 Dec 2026): its wakes in one muted line,
@@ -1046,11 +1038,14 @@ mod tests {
             .filter_map(|line| line.incident.clone())
             .collect();
         assert_eq!(cards.len(), 2, "{lines:#?}");
-        assert_eq!(cards[0].source, "BUILD");
         assert!(!cards[0].title.contains("woke"), "{}", cards[0].title);
-        assert_eq!(
-            cards[0].status.as_deref(),
-            Some(format!("woke fixer {}, last 16:05", zirc_proto::incident::times(2)).as_str())
+        assert!(
+            cards[0]
+                .wakes_line
+                .as_deref()
+                .is_some_and(|line| line.contains(&zirc_proto::times(2)) && line.ends_with("16:05")),
+            "{:?}",
+            cards[0].wakes_line
         );
         let outcome = cards[0].outcome.clone().expect("answered");
         assert_eq!(
@@ -1411,12 +1406,12 @@ mod tests {
             .filter(|line| line.shape == RowShape::Incident)
             .collect();
         assert_eq!(wakes.len(), 1);
-        // Its kind, then the thing itself: no `henrik's cc-1 woke as fixer:` in the role's own
-        // conversation (the user's choice, 1 Dec 2026).
+        // The thing itself: no `henrik's cc-1 woke as fixer:` in the role's own conversation,
+        // and no tag before it (the user's choices, 1 Dec 2026: cards are messages, no tags).
         assert_eq!(
             wakes[0].text,
             format!(
-                "NEWS: “backup job nightly-db finished with warnings”. {}",
+                "“backup job nightly-db finished with warnings”. {}",
                 zirc_proto::inbound::WEBHOOK_FROM
             )
         );

@@ -219,7 +219,7 @@ pub use flat::{
 pub use forge::{branch_link, commit_link, link_blocks, link_words};
 pub use group::{GROUP_FACES, GROUP_PREFIX, is_group};
 pub use header_line::{HeaderLine, HeaderLineKind};
-pub use incident::{IncidentCard, IncidentLink, IncidentOutcome, IncidentWake};
+pub use incident::{IncidentCard, IncidentLink, IncidentOutcome};
 pub use layout::{ClockAt, Heading, row_heading};
 pub use lines::{
     ANIMATION_PLAYS, CardAction, CardButtons, FileShape, LineActions, LineFile, LineKind,
