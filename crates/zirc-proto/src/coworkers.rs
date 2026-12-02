@@ -689,9 +689,7 @@ impl Staff {
                 .iter()
                 .map(|c| (c.name.as_str(), c.picture.as_deref())),
         );
-        crate::characters::CHARACTERS[..crate::characters::DEALT]
-            .iter()
-            .map(|(character, ..)| *character)
+        crate::characters::dealt()
             .find(|character| !taken.iter().any(|(_, held)| held == character))
             .unwrap_or(crate::characters::CHARACTERS[0].0)
     }

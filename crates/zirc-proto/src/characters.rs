@@ -1,19 +1,21 @@
-//! The characters a coworker is drawn as: thirteen people in zirc's ink style, big heads on
-//! small bodies, picked from a gallery when a coworker is hired (the user's choice, 27 Nov
-//! 2026). Each is drawn twice, a bust that fills its rounded square and a full figure for the
+//! The characters a coworker or a session is drawn as: forty-eight people in zirc's ink style, big
+//! heads on small bodies, picked from a gallery when a coworker is hired (the user's choice, 27 Nov
+//! 2026), dealt otherwise; thirteen until 2 Dec 2026, when the user asked for 48, as faces repeated. Each is drawn twice, a bust that fills its rounded square and a full figure for the
 //! office's cards and the gallery, in every pose, by zirc.dev's renderer (zirc-characters) the
 //! first time anyone asks ([`still_path`]): no app bundles one. People keep their own photo; agent sessions that
 //! aren't a coworker keep [`crate::AGENT_AVATARS`]' bots.
 
 /// Each character by id, with its colour until someone picks another, a hue in degrees, one
-/// of [`crate::roles::HUES`], the first twelve each their own and char-13 sharing rose with
-/// char-05 (every hue was taken), and what it shows, for a screen reader and
-/// the gallery, in the order the gallery offers them. Five are women, char-01, 04, 05, 06 and 13,
-/// and eight men (the user's choices, 28 Nov 2026), so a name can be given a face that fits it.
+/// of [`crate::roles::HUES`], the first twelve each their own and the rest sharing them, and what
+/// it shows, for a screen reader and the gallery, in the order the gallery offers them. Of the
+/// first thirteen five are women, char-01, 04, 05, 06 and 13, and eight men (the user's choices,
+/// 28 Nov 2026), so a name can be given a face that fits it. char-14 to char-48 were drafted by
+/// the engine's `roll()` and picked by eye (2 Dec 2026): hair that stands apart from the skin,
+/// a bright colour rarely and never with a beard.
 /// The Android app names the ids again, as a genrule must (`CHARACTERS` in
 /// oss/apps/android/BUILD.bazel), and zirc-theme-art's `STILLS` lists their stills: change all three
 /// together (their tests and genrule fail otherwise).
-pub const CHARACTERS: [(&str, u16, &str); 13] = [
+pub const CHARACTERS: [(&str, u16, &str); 48] = [
     (
         "char-01",
         210,
@@ -79,6 +81,181 @@ pub const CHARACTERS: [(&str, u16, &str); 13] = [
         330,
         "long dark brown hair parted in the middle with caramel ends, sunglasses pushed up on her head, green eyes, a black V-neck, grey joggers",
     ),
+    (
+        "char-14",
+        0,
+        "a green cap worn backwards, earrings, a white hoodie, a headset, a laptop with stickers, a mug",
+    ),
+    (
+        "char-15",
+        150,
+        "a navy cap over long black hair, freckles, round glasses, a teal V-neck, a laptop with stickers, a mug",
+    ),
+    (
+        "char-16",
+        300,
+        "a blond ponytail, a rust hoodie, headphones round the neck",
+    ),
+    (
+        "char-17",
+        90,
+        "wavy purple hair with blond ends, freckles, sunglasses pushed up, a rust hoodie printed >_, a lanyard",
+    ),
+    (
+        "char-18",
+        240,
+        "spiky black hair, a navy hoodie, a headset, a mug",
+    ),
+    (
+        "char-19",
+        30,
+        "a purple beanie, square glasses, an orange shirt under overalls",
+    ),
+    (
+        "char-20",
+        180,
+        "a shaved head, a short beard, a wine shirt under overalls, headphones round the neck",
+    ),
+    (
+        "char-21",
+        330,
+        "spiky teal hair swept to one side, a yellow hoodie printed >_",
+    ),
+    (
+        "char-22",
+        120,
+        "cropped red hair, stubble, round glasses, a green top and a scarf, a laptop with stickers, a mug",
+    ),
+    (
+        "char-23",
+        270,
+        "tight black curls, a short beard, a green T-shirt",
+    ),
+    (
+        "char-24",
+        60,
+        "loose dark brown curls, square glasses, earrings, a rust T-shirt printed </>",
+    ),
+    (
+        "char-25",
+        210,
+        "an orange beanie with braids, freckles, a green shirt under overalls printed &&",
+    ),
+    (
+        "char-26",
+        0,
+        "long black hair, a yellow hoodie, a headset, a lanyard",
+    ),
+    (
+        "char-27",
+        150,
+        "loose black curls, a moustache, browline glasses, a green collared shirt printed >_, headphones round the neck",
+    ),
+    (
+        "char-28",
+        300,
+        "a chestnut ponytail, sunglasses pushed up, a black T-shirt printed λ, a mug",
+    ),
+    (
+        "char-29",
+        90,
+        "cropped brown hair, freckles, sunglasses pushed up, a rust T-shirt printed </>, headphones round the neck, a lanyard, a mug",
+    ),
+    (
+        "char-30",
+        240,
+        "short black hair, sunglasses pushed up, a white shirt under overalls printed >_, a lanyard, a mug",
+    ),
+    (
+        "char-31",
+        30,
+        "dark brown hair in a bun, square glasses, a wine T-shirt printed λ, a mug",
+    ),
+    (
+        "char-32",
+        180,
+        "dark brown hair in a bun, a goatee, earrings, a black hoodie, headphones round the neck, a mug",
+    ),
+    (
+        "char-33",
+        330,
+        "curly dark brown hair, sunglasses pushed up, a black top and a scarf printed #, a lanyard",
+    ),
+    (
+        "char-34",
+        120,
+        "cropped dark brown hair, earrings, a navy collared shirt printed </>, a mug",
+    ),
+    (
+        "char-35",
+        270,
+        "wavy dark brown hair, freckles, an indigo shirt under overalls printed λ, headphones round the neck, a laptop with stickers, a mug",
+    ),
+    (
+        "char-36",
+        60,
+        "a black ponytail, sunglasses pushed up, a yellow hoodie printed &&, a headset, a lanyard",
+    ),
+    (
+        "char-37",
+        210,
+        "curly blond hair, earrings, an indigo top and a scarf printed 0x, a mug",
+    ),
+    (
+        "char-38",
+        0,
+        "long auburn hair, stubble, a white hoodie, headphones, a laptop with stickers",
+    ),
+    (
+        "char-39",
+        150,
+        "curly dark brown hair, stubble, a teal T-shirt printed </>",
+    ),
+    (
+        "char-40",
+        300,
+        "short dark brown hair, a short beard, a green T-shirt printed </>, a headset, a mug",
+    ),
+    (
+        "char-41",
+        90,
+        "wavy dark brown hair, browline glasses, an orange T-shirt printed λ",
+    ),
+    (
+        "char-42",
+        240,
+        "a green beanie, an indigo hoodie, a lanyard, a mug",
+    ),
+    (
+        "char-43",
+        30,
+        "long blond hair, a white hoodie, a headset, a laptop with stickers, a mug",
+    ),
+    (
+        "char-44",
+        180,
+        "a teal cap over long black hair, earrings, a rust hoodie printed #",
+    ),
+    (
+        "char-45",
+        330,
+        "loose dark brown curls, browline glasses, earrings, a black T-shirt",
+    ),
+    (
+        "char-46",
+        120,
+        "a black ponytail, sunglasses pushed up, an indigo top and a scarf, a laptop with stickers",
+    ),
+    (
+        "char-47",
+        270,
+        "cropped black hair, a short beard, an orange top and a scarf printed $_, a lanyard, a mug",
+    ),
+    (
+        "char-48",
+        60,
+        "spiky blond hair swept to one side, earrings, an orange shirt under overalls, a headset",
+    ),
 ];
 
 /// How a character is drawn for how its desk stands: the same person at rest, at work, asking,
@@ -136,10 +313,18 @@ pub fn still(id: &str, pose: Pose) -> String {
     }
 }
 
-/// How many of [`CHARACTERS`], from the first, [`deal`] deals from: the twelve there were when
-/// dealing began, so a coworker or session dealt one keeps it as characters are added. Later
-/// ones (char-13, Weronika's, 28 Nov 2026) are only ever picked.
-pub const DEALT: usize = 12;
+/// The characters only ever picked, never dealt: char-13, Weronika's (28 Nov 2026).
+pub const PICKED_ONLY: [&str; 1] = ["char-13"];
+
+/// The characters [`deal`] deals from: every one of [`CHARACTERS`] but those [`PICKED_ONLY`],
+/// in their order. A session or coworker dealt one before the cast grew to 48 (2 Dec 2026) was
+/// dealt another once, as the user chose then: everyone drawn from all of them.
+pub fn dealt() -> impl Iterator<Item = &'static str> {
+    CHARACTERS
+        .iter()
+        .map(|(character, ..)| *character)
+        .filter(|character| !PICKED_ONLY.contains(character))
+}
 
 /// `id` as one of [`CHARACTERS`], whatever its case; `None` for one that isn't.
 #[must_use]
@@ -185,16 +370,11 @@ pub fn hue(id: &str) -> Option<u16> {
 #[must_use]
 pub fn deal<'a>(who: &str, taken: impl IntoIterator<Item = &'a str>) -> &'static str {
     let taken: Vec<&str> = taken.into_iter().collect();
-    let free: Vec<&'static str> = CHARACTERS[..DEALT]
-        .iter()
-        .map(|(character, ..)| *character)
+    let free: Vec<&'static str> = dealt()
         .filter(|character| !taken.contains(character))
         .collect();
     let from = if free.is_empty() {
-        CHARACTERS[..DEALT]
-            .iter()
-            .map(|(character, ..)| *character)
-            .collect()
+        dealt().collect()
     } else {
         free
     };
@@ -243,7 +423,7 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "52905f003c";
+pub const CAST_VERSION: &str = "1f949aefd9";
 
 /// Which of a character's two pictures: its head and shoulders, filling a tile, or all of it,
 /// for a badge and the gallery. zirc-characters draws each at two widths ([`Kind::sizes`]).
@@ -468,10 +648,10 @@ mod tests {
                 "{hue}"
             );
         }
-        hues.truncate(DEALT);
+        hues.truncate(12);
         hues.sort_unstable();
         hues.dedup();
-        assert_eq!(hues.len(), DEALT);
+        assert_eq!(hues.len(), 12, "the first twelve each their own");
     }
 
     #[test]
@@ -534,7 +714,7 @@ mod tests {
         assert_eq!(character("fixer"), None);
         assert_eq!(hue("char-10"), Some(0));
         assert_eq!(hue("char-13"), Some(330));
-        assert_eq!(hue("char-14"), None);
+        assert_eq!(hue("char-49"), None);
     }
 
     #[test]
@@ -550,13 +730,17 @@ mod tests {
     fn deals_the_same_character_every_time_and_none_thats_taken() {
         assert_eq!(deal("cc-598aa1", []), deal("cc-598aa1", []));
         let all: Vec<&str> = CHARACTERS.iter().map(|(id, ..)| *id).collect();
-        let (taken, left) = all.split_at(11);
+        let (taken, left) = all.split_at(47);
         assert_eq!(deal("cc-598aa1", taken.iter().copied()), left[0]);
+        assert!(
+            (0..400).all(|n| deal(&format!("cc-{n}"), all.iter().copied()) != "char-13"),
+            "char-13 is never dealt, all taken or not"
+        );
         assert!(character(deal("cc-598aa1", all.iter().copied())).is_some());
         let dealt: Vec<&str> = (0..40).map(|n| deal(&format!("cc-{n}"), [])).collect();
         assert!(
             dealt.iter().any(|id| *id != dealt[0]),
-            "spread over the twelve"
+            "spread over the cast"
         );
     }
 
