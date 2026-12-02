@@ -62,6 +62,32 @@ pub struct CommitCard {
 /// How many of a commit message's bullets its card shows folded.
 pub const BULLETS_SHOWN: usize = 2;
 
+/// `body` with each bullet's lead word strong, `- Why: …` as `- **Why:** …`, as the mock the
+/// user chose draws it (the design review, 2 Dec 2026): agents write it plain.
+fn lead_words_strong(body: &str) -> String {
+    body.lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            let indent = &line[..line.len() - trimmed.len()];
+            let Some(item) = trimmed.strip_prefix("- ") else {
+                return line.to_owned();
+            };
+            match item.split_once(": ") {
+                Some((lead, rest))
+                    if !lead.is_empty()
+                        && lead.split_whitespace().count() <= 2
+                        && !lead.contains(['*', '`'])
+                        && lead.chars().next().is_some_and(char::is_uppercase) =>
+                {
+                    format!("{indent}- **{lead}:** {rest}")
+                }
+                _ => line.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `subject` and `body` as a card says them: a body as written; with none, a subject of
 /// several sentences is its first, its others the body, the user's one-paragraph commits.
 fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::RichBlock>) {
@@ -73,7 +99,7 @@ fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::Ri
             None => (subject, String::new()),
         },
     };
-    let blocks = super::rich::rich(&rest)
+    let blocks = super::rich::rich(&lead_words_strong(&rest))
         .into_iter()
         .map(super::RichBlock::from)
         .collect();
@@ -317,6 +343,11 @@ mod tests {
         );
         assert!(matches!(&card.body[..], [RichBlock::Items { items, .. }] if items.len() == 2));
         assert_eq!(card.body_more.as_deref(), Some(crate::chat::SHOW_ALL));
+        // Each bullet's lead word strong, as the user's mock draws it.
+        assert_eq!(
+            lead_words_strong("- Why: it was long\n- plain words: kept"),
+            "- **Why:** it was long\n- plain words: kept"
+        );
         let mut open = commit("The sidebar's pick is its own", Some(body));
         open.fold(true);
         assert!(matches!(&open.body[..], [RichBlock::Items { items, .. }] if items.len() == 3));
