@@ -85,13 +85,13 @@ pub const OFFICE_PAGES: [OfficePage; 3] = [
     },
     // The office's desks, each a card saying what it does and what wakes it, where owners and
     // admins add and change them (the user's choices, 1 Dec 2026: the Coworkers board and the
-    // Jobs page are one page, called as the sidebar's part is). Its id and address stay `jobs`,
-    // as `/desks/<machine>/<session>` is the unnamed sessions' pages.
+    // Jobs page are one page, called and found as the sidebar's part is). Its id stays `jobs`;
+    // zirc.dev sends `/jobs` and the Coworkers tab's old addresses here.
     OfficePage {
         id: "jobs",
         title: crate::coworkers::COWORKERS,
         icon: "case",
-        path: "/jobs",
+        path: "/desks",
     },
 ];
 
