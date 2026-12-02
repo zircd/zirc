@@ -37,7 +37,10 @@ impl Chat {
         let conversation = &mut self.conversations[at];
         conversation.unread = 0;
         conversation.mentions = 0;
-        self.mark(at)
+        let mut lines = self.mark(at);
+        // Only what's shown pages back for a screenful: shown now, it does.
+        lines.extend(self.fill_screen(at));
+        lines
     }
 
     /// Shows the server's own conversation as the Server channel: what the server and its

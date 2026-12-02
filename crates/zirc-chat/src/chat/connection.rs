@@ -39,6 +39,7 @@ impl Chat {
         self.history.clear();
         self.targets.clear();
         self.gaps.clear();
+        self.loaded.clear();
         self.filling.clear();
         self.multiline = Batches::default();
         let chathistory = link.chathistory;
@@ -145,6 +146,7 @@ impl Chat {
         self.office_unreached = true;
         self.history.clear();
         self.gaps.clear();
+        self.loaded.clear();
         self.filling.clear();
         self.asked_away = None;
         self.working_at.clear();
@@ -262,12 +264,15 @@ impl Chat {
             "MARKREAD" => self.read_marker(&line),
             // What the server supports, its network's name among it: the organisation's slug.
             "005" => {
-                if let Some(network) = line
-                    .params
-                    .iter()
-                    .find_map(|param| param.strip_prefix("NETWORK="))
-                {
-                    self.network = Some(network.to_owned());
+                for param in &line.params {
+                    if let Some(network) = param.strip_prefix("NETWORK=") {
+                        self.network = Some(network.to_owned());
+                    }
+                    // How much history one request gives: a page of fewer is the last only
+                    // when fewer than this were there.
+                    if let Some(most) = param.strip_prefix("CHATHISTORY=") {
+                        self.history_most = most.parse().ok().filter(|&most| most > 0);
+                    }
                 }
                 Vec::new()
             }

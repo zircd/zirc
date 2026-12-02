@@ -99,7 +99,7 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
             tags = test_tags + ["surface:" + surface, whole] + (["exclusive"] if test in alone_tests else []),
         )
 
-def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], timed_tests = [], **kwargs):
+def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], timed_tests = [], alone_tests = [], **kwargs):
     """A library crate, its unit tests and its integration tests.
 
     Args:
@@ -125,6 +125,7 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
         short_tests: files in tests/, by name without .rs, that fail at a minute (_tests).
         timed_tests: unit tests, by the start of their path, timed against a budget, which
             run alone (_tests).
+        alone_tests: files in tests/, by name without .rs, that run alone (_tests).
         **kwargs: passed to rust_library.
     """
     deps, test_deps = ZIRC_DEPS[name]["deps"], ZIRC_DEPS[name]["test_deps"]
@@ -139,7 +140,7 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
         visibility = ["//visibility:public"],
         **kwargs
     )
-    _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, test_tags, short_tests = short_tests, timed_tests = timed_tests)
+    _tests(name, surface, ":" + name, deps, test_deps, ergo, test_data, test_env, test_size, test_tags, short_tests = short_tests, timed_tests = timed_tests, alone_tests = alone_tests)
     if wasm:
         for_wasm(name = name + "_wasm", crate = ":" + name)
     if wasm_bindgen:

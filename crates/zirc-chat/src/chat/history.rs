@@ -28,8 +28,9 @@ impl Chat {
     }
 
     /// Asks for what's been said in `target` since the newest message we have of it, or
-    /// for its latest history when we have none. Each page is [`Options::history`]
-    /// messages, newest first; while one comes back full, the page before it follows.
+    /// for its latest history when we have none. The first page is [`Options::history`]
+    /// messages, newest first; while one comes back full, the page before it follows, as
+    /// many as a server gives at once ([`CHATHISTORY_MOST`]): one round trip, not five.
     ///
     /// Since its time, a little before ([`CATCH_UP_OVERLAP`]), not its id: a server answers
     /// an id it no longer has (the message trimmed, past what it keeps, its history lost)
@@ -57,11 +58,13 @@ impl Chat {
                 &self.options.history.to_string(),
             ],
         );
+        let count = self.options.history;
         self.gaps.insert(
             fold(target),
             Gap {
                 since: Some(newest),
-                pages: 1,
+                count,
+                fetched: 0,
                 ask: Ask::Catch,
             },
         );
@@ -72,12 +75,11 @@ impl Chat {
     /// it's been filled with as much as a conversation keeps.
     pub(super) fn filled(&mut self, page: Page) -> Option<Line> {
         let folded = fold(&page.target);
-        let history = self.options.history;
-        let enough = self.options.max_entries.div_ceil(history.max(1));
-        let shown = self.shown(&page.target);
-        let screenful = self.options.screenful;
         let gap = self.gaps.get(&folded)?;
-        match gap.ask.clone() {
+        // A page with fewer than asked for is the last there is.
+        let full = page.count >= gap.count;
+        let (since, fetched, ask) = (gap.since.is_some(), gap.fetched, gap.ask.clone());
+        match ask {
             Ask::Around(id) => {
                 self.gaps.remove(&folded);
                 self.around(&page, &id);
@@ -86,13 +88,13 @@ impl Chat {
             Ask::Newer => {
                 self.gaps.remove(&folded);
                 // A short page reached what's newest; one with a message held met it.
-                let closed = page.known || page.count < history;
+                let closed = page.known || !full;
                 self.set_hole(&page.target, page.newest.as_deref().filter(|_| !closed));
                 return None;
             }
             Ask::Agents => {
                 self.gaps.remove(&folded);
-                if page.count < CHATHISTORY_MOST {
+                if !full {
                     self.began(&page.target);
                 }
                 return self.seek_agents(&page.target);
@@ -100,25 +102,85 @@ impl Chat {
             Ask::Catch | Ask::Older => {}
         }
         // A short page of the newest or of older history: there's none before it.
-        if gap.since.is_none() && page.count < history {
+        if !since && !full {
             self.began(&page.target);
         }
-        let gap = self.gaps.get_mut(&folded)?;
-        if gap.ask == Ask::Older {
+        if ask == Ask::Older {
             self.gaps.remove(&folded);
             return None;
         }
-        // A fresh conversation's goes on while there's too little to read.
-        let wanted = gap.since.is_some() || shown < screenful;
-        let oldest = page
-            .oldest
-            .filter(|_| wanted && page.count >= history && !page.reached && gap.pages < enough);
-        let Some(oldest) = oldest else {
+        // What was said while we were away is filled in to what's held. A fresh
+        // conversation's goes on only while it's shown and there's too little to read: the
+        // others' first pages are all their rows need, and each fills as it's shown
+        // ([`Chat::fill_screen`]), so a room of machines' events, which fold away, isn't
+        // paged through to as much as it keeps on every connection, shown or not.
+        let wanted = since || self.wants_screenful(&page.target);
+        let room = self
+            .options
+            .max_entries
+            .saturating_sub(fetched + page.count);
+        let more = wanted && full && !page.reached && room > 0;
+        let Some(oldest) = page.oldest.clone().filter(|_| more) else {
             self.gaps.remove(&folded);
+            self.loaded.insert(folded, page.oldest.filter(|_| !since));
             return self.seek_agents(&page.target);
         };
-        gap.pages += 1;
-        Some(page_line("BEFORE", &page.target, &oldest, history))
+        let count = self.page_most().min(room);
+        let gap = self.gaps.get_mut(&folded)?;
+        gap.fetched += page.count;
+        gap.count = count;
+        Some(page_line("BEFORE", &page.target, &oldest, count))
+    }
+
+    /// Whether `target` is shown with too little of what people said to read, short of a
+    /// screenful ([`Options::screenful`]), and may have more.
+    fn wants_screenful(&self, target: &str) -> bool {
+        let shown = self.selected();
+        shown.kind != Kind::Server
+            && super::target(&shown.name).eq_ignore_ascii_case(target)
+            && !shown.beginning
+            && self.shown(target) < self.options.screenful
+    }
+
+    /// Asks for the history before what the conversation at `at` holds, as it's shown, when
+    /// it holds too little of what people said to read ([`Chat::wants_screenful`]): once
+    /// its newest history is in on this connection, as many as a server gives at once
+    /// ([`CHATHISTORY_MOST`]), page after page while it's shown and still too little.
+    pub(super) fn fill_screen(&mut self, at: usize) -> Option<Line> {
+        let conversation = self.conversations.get(at)?;
+        if conversation.kind == Kind::Server || !self.has_older(&conversation.name) {
+            return None;
+        }
+        let target = super::target(&conversation.name).to_owned();
+        let folded = fold(&target);
+        let reached = self.loaded.get(&folded)?.clone();
+        if self.gaps.contains_key(&folded) || !self.wants_screenful(&target) {
+            return None;
+        }
+        // From the oldest its pages reached, else the oldest held, from before.
+        let oldest = reached.or_else(|| Some(self.oldest_held(&target)?.0))?;
+        let held = self
+            .conversations
+            .iter()
+            .filter(|c| super::target(&c.name).eq_ignore_ascii_case(&target))
+            .map(|c| c.entries.len())
+            .sum::<usize>();
+        let count = self
+            .page_most()
+            .min(self.options.max_entries.saturating_sub(held));
+        if count == 0 {
+            return None;
+        }
+        self.gaps.insert(
+            folded,
+            Gap {
+                since: None,
+                count,
+                fetched: held,
+                ask: Ask::Catch,
+            },
+        );
+        Some(page_line("BEFORE", &target, &oldest, count))
     }
 
     /// Asks for an older page of our machine `nick`'s history while it lists a live agent
@@ -154,7 +216,15 @@ impl Chat {
             return None;
         }
         *self.sought.entry(folded).or_default() += 1;
-        Some(self.ask_page("BEFORE", nick, &oldest, CHATHISTORY_MOST, Ask::Agents))
+        let count = self.page_most();
+        Some(self.ask_page("BEFORE", nick, &oldest, count, Ask::Agents))
+    }
+
+    /// The most messages to ask for in one page: [`CHATHISTORY_MOST`], or fewer when the
+    /// server says it gives fewer, so a page it fills is never taken for the last.
+    fn page_most(&self) -> usize {
+        self.history_most
+            .map_or(CHATHISTORY_MOST, |most| most.min(CHATHISTORY_MOST))
     }
 
     /// The oldest message with a server id held of `target`'s history, and when it was said:
@@ -183,7 +253,8 @@ impl Chat {
             fold(target),
             Gap {
                 since: None,
-                pages: 1,
+                count,
+                fetched: 0,
                 ask,
             },
         );
@@ -242,21 +313,20 @@ impl Chat {
         }
     }
 
-    /// Asks for the latest history of `target`, and the pages before it while too little of
-    /// it is what people said ([`Options::screenful`]).
+    /// Asks for the latest history of `target`, and, while it's shown, the pages before it
+    /// while too little of it is what people said ([`Options::screenful`]).
     pub(super) fn latest(&mut self, target: &str) -> Line {
+        let count = self.options.history;
         self.gaps.insert(
             fold(target),
             Gap {
                 since: None,
-                pages: 1,
+                count,
+                fetched: 0,
                 ask: Ask::Catch,
             },
         );
-        Line::new(
-            "CHATHISTORY",
-            ["LATEST", target, "*", &self.options.history.to_string()],
-        )
+        Line::new("CHATHISTORY", ["LATEST", target, "*", &count.to_string()])
     }
 
     /// How much of what's kept of `target`'s conversations is what people said: messages,

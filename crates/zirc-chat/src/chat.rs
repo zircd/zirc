@@ -383,10 +383,14 @@ pub const APP_CAPS: &[&str] = &[
 #[derive(Debug)]
 struct Gap {
     /// The newest message's id we had; `None` for a conversation opened with none, which
-    /// pages back until a screenful of what people said is in.
+    /// pages back, while it's shown, until a screenful of what people said is in.
     since: Option<String>,
-    /// How many pages have been asked for.
-    pages: usize,
+    /// How many messages the page on its way was asked for: one that brings fewer is the
+    /// last there is.
+    count: usize,
+    /// How many messages its pages have brought so far: it stops at as many as a
+    /// conversation keeps.
+    fetched: usize,
     /// What it was asked for.
     ask: Ask,
 }
@@ -473,10 +477,11 @@ impl Link {
 /// What differs between zirc's apps.
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// How many messages of history to ask for when joining a conversation.
+    /// How many messages of history to ask for when joining a conversation: its newest
+    /// page, all its row needs.
     pub history: usize,
-    /// How many of what people said a conversation opened without history pages back for,
-    /// past machines' events, which fold away: a screenful.
+    /// How many of what people said the conversation shown pages back for, past machines'
+    /// events, which fold away, as it's shown: a screenful.
     pub screenful: usize,
     /// How many entries a conversation keeps; older ones are dropped, a batch at a time once
     /// it holds an eighth more.
@@ -606,6 +611,11 @@ pub struct Chat {
     /// Folded conversation → the gap being filled since the newest message we had of it,
     /// on connecting again.
     gaps: HashMap<String, Gap>,
+    /// Folded conversations whose newest history has come in on this connection, with the
+    /// oldest message its pages reached when they started from what's newest: one shown with
+    /// too little of it to read pages back from there ([`Chat::fill_screen`]), though what
+    /// they brought was all machines' events, which nothing keeps.
+    loaded: HashMap<String, Option<String>>,
     /// Folded machine → how many older pages its live agent sessions have been looked for in
     /// ([`Chat::seek_agents`]).
     sought: HashMap<String, usize>,
@@ -740,6 +750,9 @@ pub struct Chat {
     org_name: Option<String>,
     /// What the server calls its network, `NETWORK=` in its `005`: the organisation's slug.
     network: Option<String>,
+    /// The most messages the server gives for one `CHATHISTORY` request, `CHATHISTORY=` in
+    /// its `005`, when it says.
+    history_most: Option<usize>,
     /// The parts of the sidebar the person folded away ([`Chat::set_collapsed`]).
     collapsed: std::collections::HashSet<list::Shelf>,
     /// The section the sidebar shows ([`Chat::tab`]).
@@ -807,6 +820,7 @@ impl Chat {
             joins_sent: false,
             history: HashSet::new(),
             gaps: HashMap::new(),
+            loaded: HashMap::new(),
             sought: HashMap::new(),
             filling: HashMap::new(),
             seeking: None,
@@ -862,6 +876,7 @@ impl Chat {
             thresholds: BTreeMap::new(),
             org_name: None,
             network: None,
+            history_most: None,
             collapsed: std::collections::HashSet::new(),
             tab: list::SidebarSection::Channels,
             closed: HashMap::new(),

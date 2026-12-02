@@ -205,13 +205,12 @@ fn catches_up_from_the_newest_message_on_connecting_again() {
         sent.last().unwrap(),
         "CHATHISTORY LATEST #api timestamp=2026-10-30T11:01:59.000Z 3"
     );
-    // Seven since: a full page of the newest, then the pages before it, back to m2.
+    // Seven since: a full page of the newest, then the rest before it back to m2, in as
+    // large a page as the server gives: one round trip, not one a page.
     let sent = feed_all(&mut chat, &page("b", 7..=9));
-    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m7 3"]);
-    let sent = feed_all(&mut chat, &page("c", 4..=6));
-    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m4 3"]);
+    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m7 1000"]);
     // This one reaches m2, held already: the gap's closed, and nothing's twice.
-    let sent = feed_all(&mut chat, &page("d", 1..=3));
+    let sent = feed_all(&mut chat, &page("c", 1..=6));
     assert!(
         !sent.iter().any(|line| line.starts_with("CHATHISTORY")),
         "{sent:?}"
@@ -6445,13 +6444,100 @@ fn pages_back_past_machines_events_until_a_screenful_is_said() {
         lines
     };
     let sent = feed_all(&mut chat, &events("a", 7..=9));
-    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m7 3"]);
+    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m7 1000"]);
     // Two messages in the next: a screenful here, so no more.
     let sent = feed_all(&mut chat, &page("b", 4..=6));
     assert!(
         !sent.iter().any(|line| line.starts_with("CHATHISTORY")),
         "{sent:?}"
     );
+}
+
+/// A batch `reference` of `channel`'s history, machines' working sets `ids` a minute apart
+/// from 11:00: nothing in it to read.
+fn events_in(channel: &str, reference: &str, ids: std::ops::RangeInclusive<u32>) -> Vec<String> {
+    let mut lines = vec![format!(":s BATCH +{reference} chathistory {channel}")];
+    lines.extend(ids.map(|id| {
+        let line = line_from("bob", channel, &working("cc-1", &["src/a.rs"])).to_string();
+        format!("@batch={reference};time=2026-10-30T11:{id:02}:00.000Z;msgid={channel}-{id} {line}")
+    }));
+    lines.push(format!(":s BATCH -{reference}"));
+    lines
+}
+
+/// Connecting, only the conversation shown pages back for a screenful: the others' rows need
+/// only their newest page, so a room of machines' events isn't paged through to as much as
+/// it keeps on every connection, shown or not (zirc's own office's #leases was, ten pages of
+/// it, before anything else). Shown later, it pages back then, in one large page.
+#[test]
+fn only_the_conversation_shown_pages_back_for_a_screenful() {
+    let mut chat = chat_with(Options {
+        history: 3,
+        screenful: 2,
+        ..Options::default()
+    });
+    connected(&mut chat);
+    let sent = feed(&mut chat, &[":me!u@h JOIN #web"]);
+    assert!(
+        sent.contains(&"CHATHISTORY LATEST #web * 3".to_owned()),
+        "{sent:?}"
+    );
+    assert_eq!(chat.selected().name, "#api");
+    // #web's newest page is all events, and it isn't shown: no more of it.
+    let sent = feed_all(&mut chat, &events_in("#web", "w", 7..=9));
+    assert!(
+        !sent.iter().any(|line| line.starts_with("CHATHISTORY")),
+        "{sent:?}"
+    );
+    assert!(!chat.history_coming("#web"));
+    // Shown, it pages back for a screenful, as much as a server gives at once.
+    let at = chat.position("#web").unwrap();
+    let sent: Vec<String> = chat.select(at).iter().map(ToString::to_string).collect();
+    assert_eq!(sent, ["CHATHISTORY BEFORE #web msgid=#web-7 1000"]);
+    assert!(chat.history_coming("#web"));
+    // Shown again while it's coming, it isn't asked for twice.
+    assert!(chat.select(at).is_empty());
+}
+
+/// A conversation shown before its newest page is in goes on paging back once it is, and
+/// one with a screenful asks for nothing more as it's shown.
+#[test]
+fn a_conversation_shown_as_its_history_comes_pages_back_once_it_is_in() {
+    let mut chat = chat_with(Options {
+        history: 3,
+        screenful: 2,
+        ..Options::default()
+    });
+    connected(&mut chat);
+    feed(&mut chat, &[":me!u@h JOIN #web"]);
+    let at = chat.position("#web").unwrap();
+    // Not in yet: nothing to page back from, and the page on its way says what follows.
+    assert!(chat.select(at).is_empty());
+    let sent = feed_all(&mut chat, &events_in("#web", "w", 7..=9));
+    assert_eq!(sent, ["CHATHISTORY BEFORE #web msgid=#web-7 1000"]);
+    // #api has a screenful: shown, it asks for nothing.
+    feed_all(&mut chat, &page("a", 7..=9));
+    let api_at = chat.position("#api").unwrap();
+    assert!(chat.select(api_at).is_empty());
+}
+
+/// A server that gives fewer messages for one request than zirc asks for says so
+/// (`CHATHISTORY=` in its `005`): pages are no larger, so a full one is never taken for
+/// the start of the history.
+#[test]
+fn pages_are_no_larger_than_the_server_gives() {
+    let mut chat = chat_with(Options {
+        history: 3,
+        screenful: 2,
+        ..Options::default()
+    });
+    feed(
+        &mut chat,
+        &[":s 005 me CHATHISTORY=100 NETWORK=zirc :are supported"],
+    );
+    connected(&mut chat);
+    let sent = feed_all(&mut chat, &events_in("#api", "a", 7..=9));
+    assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=#api-7 100"]);
 }
 
 #[test]

@@ -7,6 +7,8 @@ zirc_rust_library(
     # zirc's default hints (hints.rs).
     compile_data = ["src/hints/defaults.toml"],
     ergo = True,
+    # Timed against budgets, alone: how soon connecting shows an office's history.
+    alone_tests = ["history_speed"],
     # tests/generated_up_to_date.rs compares these with what zirc_core::generated makes.
     test_data = [
         "//generated",
