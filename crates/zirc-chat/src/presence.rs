@@ -1536,19 +1536,19 @@ pub fn working_line(channel: &str, message: &Message) -> Option<Line> {
     Some(line)
 }
 
-/// A `TAGMSG` carrying a live event ([`Message::is_live`]: debug, such as a working set)
-/// as the PRIVMSG it stands for, its sender, id, time and [`zirc_proto::EVENT_TAG`] kept:
-/// the tag marks it as live, which a working set in a plain PRIVMSG never is any more
-/// ([`old_working`]). `None` for any other line.
+/// A `TAGMSG` carrying a zirc event as the PRIVMSG it stands for, live
+/// ([`Message::came_live`]: whatever came as one is only true now, a working set or zircd's
+/// own intent), its sender, id, time and [`zirc_proto::EVENT_TAG`] kept: the tag marks it as
+/// live, which a working set in a plain PRIVMSG never is any more ([`old_working`]). `None`
+/// for any other line.
 #[must_use]
 pub fn as_privmsg(line: &Line) -> Option<Line> {
     if line.command != "TAGMSG" {
         return None;
     }
-    let message = zirc_proto::from_payload(line.tag(zirc_proto::EVENT_TAG)?).ok()?;
-    if !message.is_live() {
-        return None;
-    }
+    let message = zirc_proto::from_payload(line.tag(zirc_proto::EVENT_TAG)?)
+        .ok()?
+        .came_live();
     let target = line.params.first()?.clone();
     let body = zirc_proto::encode_up_to(&message, usize::MAX).ok()?;
     Some(Line {
@@ -1626,10 +1626,11 @@ mod tagmsg_tests {
     }
 
     #[test]
-    fn only_debug_is_read_from_a_tagmsg() {
-        // zircd's own intent is debug, so it comes live and reads as its PRIVMSG.
+    fn whatever_came_as_a_tagmsg_reads_as_its_privmsg_live() {
+        // zircd's own intent is live, so it comes as a TAGMSG and reads as its PRIVMSG.
         let auto = Message {
             level: Some(zirc_proto::Level::Debug),
+            live: true,
             ..Message::new(
                 "cc-1",
                 Event::Intent {
@@ -1642,13 +1643,26 @@ mod tagmsg_tests {
         };
         let read = as_privmsg(&line_from("mbp", "#zirc/agents", &auto).unwrap()).unwrap();
         assert_eq!(read.command, "PRIVMSG");
-        let text = Message::new("cc-1", Event::Text { body: "hi".into() });
+        // A debug line that isn't live is said as a PRIVMSG, kept and shown (the user's
+        // choice, 2 Dec 2026); a zircd from before Message::live sent its debug as a TAGMSG,
+        // which still reads as live.
+        let debug = Message {
+            level: Some(zirc_proto::Level::Debug),
+            ..Message::new("cc-1", Event::Text { body: "hi".into() })
+        };
+        assert_eq!(
+            line_from("mbp", "#zirc", &debug).unwrap().command,
+            "PRIVMSG"
+        );
         let mut line = Line::new("TAGMSG", ["#zirc"]);
         line.tags = vec![(
             zirc_proto::EVENT_TAG.to_owned(),
-            Some(zirc_proto::payload(&text).unwrap()),
+            Some(zirc_proto::payload(&debug).unwrap()),
         )];
-        assert!(as_privmsg(&line).is_none());
+        let read = zirc_proto::decode(as_privmsg(&line).unwrap().params[1].as_str())
+            .unwrap()
+            .unwrap();
+        assert!(read.is_live());
         let mut react = Line::new("TAGMSG", ["#zirc"]);
         react.tags = vec![("+draft/react".into(), Some("👍".into()))];
         assert!(as_privmsg(&react).is_none());

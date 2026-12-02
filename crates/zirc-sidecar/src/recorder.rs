@@ -105,7 +105,9 @@ pub fn record_in(line: &Line) -> Option<(Option<String>, i64, zirc_proto::Messag
     {
         return None;
     }
-    let message = zirc_proto::from_payload(line.tag(zirc_proto::EVENT_TAG)?).ok()?;
+    let message = zirc_proto::from_payload(line.tag(zirc_proto::EVENT_TAG)?)
+        .ok()?
+        .came_live();
     let account = line
         .tag("account")
         .and_then(crate::exporter::known_account)

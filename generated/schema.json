@@ -1205,6 +1205,10 @@
           ],
           "description": "What it asks of whoever reads it, as its sender says: see [`Level`]. Without it, the\nlevel its kind and data say ([`Message::level`])."
         },
+        "live": {
+          "type": "boolean",
+          "description": "Whether it says only what's true now, as its sender marks it beyond its kind\n([`live`]): zircd's own intents, which it renews and says again to whoever joins, and\na card's update as its steps stand. It goes as a `TAGMSG`, out of history, and a reader\ntakes anything that came as one as live. Its level is another matter: a debug line\nthat isn't live is kept and shown, muted (the user's choice, 2 Dec 2026)."
+        },
         "task": {
           "type": [
             "string",

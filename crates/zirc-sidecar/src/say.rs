@@ -156,6 +156,7 @@ impl Say {
         };
         // A live card update, how its steps stand now, goes as a TAGMSG, whose tags have
         // room for little: its card and landing are all that folds into the card.
+        let slim_card = data.get(zirc_proto::card::KEY).is_some();
         let data = match (level, data.get(zirc_proto::card::KEY)) {
             (Some(zirc_proto::Level::Debug), Some(card)) => {
                 let mut slim = serde_json::json!({ zirc_proto::card::KEY: card });
@@ -185,9 +186,12 @@ impl Say {
                 text,
             }
         };
+        let live = level == Some(zirc_proto::Level::Debug) && slim_card;
         let mut message = Message::new(session, event);
         message.app = zirc_proto::app_label(self.nick.trim_start_matches("zirc-"));
         message.level = level;
+        // A card's update as its steps stand is only true now: the next says it all again.
+        message.live = live;
         message.repo.clone_from(&self.repo);
         Ok(message)
     }

@@ -696,6 +696,14 @@ pub struct Message {
     /// level its kind and data say ([`Message::level`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Level>,
+    /// Whether it says only what's true now, as its sender marks it beyond its kind
+    /// ([`live`]): zircd's own intents, which it renews and says again to whoever joins, and
+    /// a card's update as its steps stand. It goes as a `TAGMSG`, out of history, and a reader
+    /// takes anything that came as one as live. Its level is another matter: a debug line
+    /// that isn't live is kept and shown, muted (the user's choice, 2 Dec 2026).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub live: bool,
     /// The task its session is on, so a task's posts, intents, commits and landing can be
     /// told apart from the rest: the id zircd gives a session when it posts `taking:`
     /// ([`task_id`]), kept until it posts `done:` or `dropped:` ([`says_finished`]). Only
@@ -838,6 +846,7 @@ impl Message {
             avatar: None,
             everyone: false,
             level: None,
+            live: false,
             task: None,
             repo: None,
             desk: None,
@@ -916,13 +925,21 @@ impl Message {
         })
     }
 
-    /// Whether it's debug ([`Message::level`]), and so only true now: it goes as a `TAGMSG`
-    /// with [`EVENT_TAG`], out of every channel's history, and is said again to whoever
-    /// joins. Anything a machine may read back later is a record of what happened, at info
-    /// or above, kept in history (decided 7 Nov 2026: debug means only true now).
+    /// Whether it's only true now: its sender marked it ([`Message::live`]), or its kind says
+    /// so ([`live`]) and no level above debug says it's a record. It goes as a `TAGMSG` with
+    /// [`EVENT_TAG`], out of every channel's history. Debug alone was live from 7 Nov 2026,
+    /// until the user chose that every line shows, debug muted, from history too (2 Dec 2026).
     #[must_use]
     pub fn is_live(&self) -> bool {
-        self.level() == Some(Level::Debug)
+        self.live || (live(&self.event) && self.level() == Some(Level::Debug))
+    }
+
+    /// `self`, come as a `TAGMSG`: live, whatever its sender wrote, as zircds from before
+    /// [`Message::live`] sent their debug lines so.
+    #[must_use]
+    pub fn came_live(mut self) -> Self {
+        self.live = true;
+        self
     }
 
     /// [`Message::level`], or info when nothing says: as apps show a line.
@@ -2186,7 +2203,8 @@ mod tests {
             Message::new("cc-1", custom(RENEWAL_KIND)).level(),
             Some(Level::Debug)
         );
-        // Debug is exactly what's only true now: it goes live, and nothing else does.
+        // A live kind is debug when it says no level, and live; nothing else is live unless
+        // its sender marks it.
         for event in [
             text(),
             custom(LEASE_KIND),
@@ -2202,6 +2220,7 @@ mod tests {
         }
         let auto = Message {
             level: Some(Level::Debug),
+            live: true,
             ..Message::new(
                 "cc-1",
                 Event::Intent {
@@ -2213,9 +2232,10 @@ mod tests {
             )
         };
         assert!(auto.is_live());
+        // Debug alone isn't live: it's kept and shown, muted (the user's choice, 2 Dec 2026).
         assert!(
             !Message {
-                level: None,
+                live: false,
                 ..auto
             }
             .is_live()

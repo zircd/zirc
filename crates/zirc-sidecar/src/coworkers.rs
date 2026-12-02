@@ -1955,6 +1955,7 @@ impl Host {
         let message = if line.command == "TAGMSG" {
             line.tag(zirc_proto::EVENT_TAG)
                 .and_then(|payload| zirc_proto::from_payload(payload).ok())
+                .map(zirc_proto::Message::came_live)
         } else {
             zirc_proto::decode(&text).ok().flatten()
         };

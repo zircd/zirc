@@ -7198,6 +7198,7 @@ fn stepped(state: &str, done: u32, live: bool) -> Message {
     );
     if live {
         message.level = Some(zirc_proto::Level::Debug);
+        message.live = true;
     }
     message
 }
