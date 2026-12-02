@@ -1463,10 +1463,9 @@ impl Chat {
     ) -> CoworkerCard {
         let coworker = self.coworker_of(nick);
         let name = self.badge_name_of(nick);
-        // Its role, muted beside its name, only where the two differ: "Ada · Manager", never
-        // "Fixer · Fixer" (the user's choice from the Desks mocks, 1 Dec 2026); every app's row,
-        // badge and profile head reads it from here ([`Coworker::badge_job`]).
-        let job = coworker.and_then(Coworker::badge_job);
+        // One name on screen (the user's choice, 1 Dec 2026): no role under it; the profile
+        // says what the desk does.
+        let job: Option<String> = None;
         let give_a_name = coworker
             .filter(|c| !c.named())
             .map(|_| zirc_proto::coworkers::GIVE_A_NAME.to_owned());

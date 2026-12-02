@@ -173,18 +173,13 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     assert_eq!(
         states(&office),
         [
-            ("John", Some("Fixer"), "At desk, idle", DeskState::Idle),
-            (
-                "Julien",
-                Some("Triage"),
-                "Empty · 1 waiting",
-                DeskState::Empty
-            ),
+            ("John", None, "At desk, idle", DeskState::Idle),
+            ("Julien", None, "Empty · 1 waiting", DeskState::Empty),
         ]
     );
     assert_eq!(office.coworkers_heading, "Desks");
     assert_eq!(office.count.as_deref(), Some("1 of 2 taken"));
-    assert_eq!(office.coworkers[0].label, "John, Fixer, At desk, idle");
+    assert_eq!(office.coworkers[0].label, "John, At desk, idle");
     assert!(office.no_coworkers.is_none());
     // Drawn as the character each was given.
     let Face::Agent { character, .. } = &office.coworkers[1].face else {
@@ -206,12 +201,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     ]);
     assert_eq!(
         states(&scene.office(utc()))[0],
-        (
-            "John",
-            Some("Fixer"),
-            "Fixing build 431",
-            DeskState::Working
-        )
+        ("John", None, "Fixing build 431", DeskState::Working)
     );
     // His row among a room's people says it too, not the session's id and machine.
     scene.hears(&[&format!(
@@ -431,10 +421,7 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
     // desk, no count and no menu, and no "No coworkers yet" (the user's choice, 30 Nov 2026).
     let office = scene.office(utc());
     let john = &office.coworkers[0];
-    assert_eq!(
-        (john.name.as_str(), john.job.as_deref()),
-        ("John", Some("Fixer"))
-    );
+    assert_eq!((john.name.as_str(), john.job.as_deref()), ("John", None));
     assert!(
         john.unheard
             && john.state.is_empty()
@@ -622,7 +609,7 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
             page.handle.as_str(),
             page.job.as_deref()
         ),
-        ("John", "@john · joined 27 Oct", Some("Fixer"))
+        ("John", "@john · joined 27 Oct", None)
     );
     // Its page is headed as its badge is.
     assert_eq!(
@@ -669,7 +656,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
 fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     let page = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
-    assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
+    assert_eq!(page.title_line, "@john · joined 27 Oct");
     assert_eq!(page.job_heading, "Job");
     assert!(
         page.job_line
@@ -740,8 +727,8 @@ fn a_coworkers_row_on_a_phone_says_its_job_its_conversations_age_and_last_line()
     // something's new, never a count (the user's choice, 30 Nov 2026: "No counts anywhere").
     scene.hears(&[":john!u@h PRIVMSG me :master is fine again"]);
     let card = scene.office(utc()).coworkers.remove(0);
-    // Its role beside its name where they differ (the user's choice, 1 Dec 2026).
-    assert!(card.byline.starts_with("Fixer · "), "{}", card.byline);
+    // One name on screen: no role in its byline (the user's choice, 1 Dec 2026).
+    assert!(!card.byline.contains("Fixer"), "{}", card.byline);
     assert_eq!(card.said.as_deref(), Some("master is fine again"));
     assert!(card.row.bold);
 }
@@ -885,7 +872,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     let julien = &office.coworkers[1];
     assert_eq!(
         (julien.name.as_str(), julien.job.as_deref()),
-        ("Julien", Some("Triage"))
+        ("Julien", None)
     );
     assert_eq!(julien.give_a_name, None);
     let page = scene.coworker_page("fixer", utc()).unwrap();
