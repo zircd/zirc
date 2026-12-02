@@ -579,6 +579,8 @@ pub(crate) struct WatchArgs {
     /// it, then stop: run it in the background and start it again after each wake.
     #[arg(long)]
     pub(crate) once: bool,
+    #[command(flatten)]
+    pub(crate) codex: crate::codex_watch::CodexArgs,
     /// Also print what another session says or what names it, such as how its landings
     /// went. Repeat for more.
     #[arg(long, value_name = "SESSION")]
@@ -613,6 +615,23 @@ pub(crate) async fn watch(
     args: WatchArgs,
     out: &mut impl Write,
 ) -> Result<()> {
+    if args.codex.read_codex {
+        return crate::codex_watch::read(home, out);
+    }
+    if args.codex.wake_codex {
+        return crate::codex_watch::watch(socket, home, name, args, out).await;
+    }
+    watch_plain(socket, home, name, args, out).await
+}
+
+/// The normal watch, also used to collect a Codex batch with identical filtering and hints.
+pub(crate) async fn watch_plain(
+    socket: &Path,
+    home: &Path,
+    name: (Option<&str>, Option<&str>, Option<&str>),
+    args: WatchArgs,
+    out: &mut impl Write,
+) -> Result<()> {
     let WatchArgs {
         all,
         json,
@@ -625,6 +644,7 @@ pub(crate) async fn watch(
         follow,
         channels,
         level,
+        ..
     } = args;
     // The title its tool shows, read each time a watch starts: so it keeps in step.
     let tool_title = crate::tool_title::here(name.1);

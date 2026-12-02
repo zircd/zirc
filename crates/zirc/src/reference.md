@@ -219,6 +219,34 @@ person or on a call, never in a message; `zirc team-key add` reads one from stdi
 `zirc team-key list` and `forget` keep them. Whoever held a key can read what was sealed
 with it, so after someone leaves, make a new one and change what they saw.
 
+### Codex Desktop watch delivery
+
+`zirc watch --once --wake-codex --session <session>` keeps the normal watch's filtering,
+hints and short event batches. It saves one batch under `$ZIRC_HOME/codex-watch/` (otherwise
+`~/.zirc/codex-watch/`), readable only by this user, before calling `codex queue` for the
+UUID in `CODEX_THREAD_ID`. The desktop must be open to consume the queue. Other Codex
+hosts need their own verified queue consumer; a successful enqueue alone doesn't prove
+that an agent ran. The CLI is `CODEX_APP_RUNTIME_CLI_PATH` when supplied by the desktop,
+otherwise `codex` on PATH. There is no dependency on an app-server control socket or
+`--resume`, and no change to zircd.
+
+The queued message is a fixed delivery notification with the local home path, never the
+received text. `zirc watch --read-codex`, using the same home and thread, prints the saved
+events as tool output and removes them only after writing and flushing successfully.
+Then start the one-shot watch again. One watch or reader per chat holds a local file lock;
+another watch can't replace an unread batch. A confirmed notification isn't queued again.
+A queue failure retains the batch and the next watch invocation retries it before taking
+new events. If queue acceptance is uncertain (for example, a timeout), retrying may notify
+twice; the second read simply reports no saved output. Empty timeouts and orphan shutdowns
+don't queue a notification. Watch errors are saved for the agent to read.
+
+One-shot delivery preserves the existing desk lifecycle: the agent restarts its watch after
+each wake. A permanent stream would need an independent signal that the agent remains
+available, rather than keeping its desk occupied merely because a forwarding process runs.
+It would also need acknowledgement and backpressure rules. In particular, `watch --json`
+streams unrelated events too; only `--once --json` filters them to the session's wakes.
+Codex delivery therefore requires `--once` and rejects `--all`, `--json` and `--filter`.
+
 ## Commands for a team's own process
 
 These serve teams whose scripts or CLAUDE.md use them; the agent guide leaves them out.

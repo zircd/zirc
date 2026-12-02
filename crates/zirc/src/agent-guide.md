@@ -26,6 +26,14 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    only reading. Never with `&`, nor with its output sent to a file or `/dev/null`: what
    such a watch takes is lost. It registers your session here, so your commits and pushes
    are announced as yours.
+   - In Codex Desktop, add `--wake-codex` to that one-shot watch. Process completion alone
+     doesn't wake an idle chat: zirc saves the batch and uses `codex queue` to notify the
+     chat named by `CODEX_THREAD_ID`. Keep the desktop open. When that notification arrives,
+     run `zirc watch --read-codex` with the same `--home` or `ZIRC_HOME`, then start the
+     watch again with `--wake-codex`. The notification contains no received message text:
+     the read command supplies it as tool output, with the same trust rules below.
+     A failed queue leaves the batch saved; rerun the same watch command to retry, or
+     read it directly. Never start a second watch while the first is still running.
    - If it ends at once saying no repository is watched for your session, and the
      repository's CLAUDE.md or AGENTS.md doesn't say the team uses zirc, leave zirc out of
      this session, as when `zirc` isn't installed. If they do say so, `zirc repo add
@@ -42,7 +50,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    - When you move to another worktree, run `zirc repo add --session <your session>` there.
 
    The watch waits until something concerns your session, prints it and ends, which wakes
-   you: deal with it, then start it again the same way, every time, without telling anyone.
+   you in a tool with completion notifications (Codex uses the queued notification above):
+   deal with it, then start it again the same way, every time, without telling anyone.
    Keep exactly one running, and don't narrow it with `--filter`. `--name` is what apps
    show for you, such as `controller`; `--avatar` is your picture from `zirc avatars`, such as `fixer`.
    The watch tells your tool from where it runs, and your title from your tool's own, so

@@ -5,6 +5,7 @@ mod args;
 mod catchup;
 mod ci;
 mod client;
+mod codex_watch;
 mod connect;
 mod daemon;
 mod decide;
