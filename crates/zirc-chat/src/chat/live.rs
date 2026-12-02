@@ -132,6 +132,7 @@ impl Chat {
     /// heard, so a machine's own list, said live when it hears we joined, always wins. Until
     /// it does, the Office has its hot desks at once: a machine says its list only to whoever
     /// it hears join, and an app attaching to an account that's in the channels joins nothing.
+    /// With them, what each worktree is changing ([`zirc_proto::working::Kept`]).
     pub fn learn_sessions(&mut self, standing: &zirc_proto::working::Standing) {
         let before = DateTime::<Utc>::MIN_UTC;
         for (machine, (live, cards)) in standing.machines() {
@@ -149,6 +150,21 @@ impl Chat {
                         .or_insert_with(|| tool.clone());
                 }
                 self.learn_title(card, before);
+            }
+        }
+        // Each worktree's working set as the office kept it, said as its machine said it in
+        // #agents, where it says only what changes now: the in-flight tree at once. One heard
+        // there already is newer.
+        let now = u64::try_from((self.clock)().timestamp()).unwrap_or_default();
+        for kept in &standing.working {
+            let place = (kept.worktree.clone(), kept.branch.clone());
+            let channel = zirc_proto::AGENTS_CHANNEL;
+            if !self
+                .presence
+                .has_set(channel, kept.repo.as_deref(), &kept.machine, &place)
+            {
+                self.presence
+                    .apply(channel, &kept.machine, &kept.message(), now, None);
             }
         }
     }

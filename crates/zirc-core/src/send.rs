@@ -168,7 +168,7 @@ pub fn encode(session: &str, event: Event) -> Vec<String> {
 
 /// The same for `event` sent as `sender`'s, with its session and `app` label.
 fn encode_as(sender: &Message, event: Event) -> Vec<String> {
-    fitting_as(sender, event)
+    fitting_in(sender, event, false)
         .into_iter()
         .filter_map(|event| zirc_proto::encode(&from(sender, event)).ok())
         .collect()
@@ -192,21 +192,42 @@ pub fn fitting(session: &str, event: Event) -> Vec<Event> {
 /// The same, for `event` sent as `sender` says, with its name and app label.
 #[must_use]
 pub fn fitting_as(sender: &Message, event: Event) -> Vec<Event> {
+    let tag = from(sender, event.clone()).is_live();
+    fitting_in(sender, event, tag)
+}
+
+/// [`fitting_as`], each event fitting a tag ([`zirc_proto::MAX_EVENT_TAG_BYTES`]) when `tag`,
+/// else a PRIVMSG body ([`zirc_proto::MAX_BODY_BYTES`]).
+fn fitting_in(sender: &Message, event: Event, tag: bool) -> Vec<Event> {
     let event_kind = event.kind();
-    match zirc_proto::encode(&from(sender, event.clone())) {
-        Ok(_) => vec![event],
+    match fits(&from(sender, event.clone()), tag) {
+        Ok(()) => vec![event],
         Err(err) => match smaller(sender, event) {
             Smaller::Split(parts) => parts
                 .into_iter()
-                .flat_map(|part| fitting_as(sender, part))
+                .flat_map(|part| fitting_in(sender, part, tag))
                 .collect(),
-            Smaller::Shorter(event) => fitting_as(sender, event),
+            Smaller::Shorter(event) => fitting_in(sender, event, tag),
             Smaller::Nothing => {
                 tracing::warn!("dropping a {} event: {err}", event_kind);
                 Vec::new()
             }
         },
     }
+}
+
+/// Whether `message` fits a tag ([`zirc_proto::MAX_EVENT_TAG_BYTES`]) when `tag`, as a live
+/// one goes, else a PRIVMSG body ([`zirc_proto::MAX_BODY_BYTES`]).
+fn fits(message: &Message, tag: bool) -> Result<(), zirc_proto::Error> {
+    if tag {
+        let length = zirc_proto::payload(message)?.len();
+        return if length <= zirc_proto::MAX_EVENT_TAG_BYTES {
+            Ok(())
+        } else {
+            Err(zirc_proto::Error::TooLong(length))
+        };
+    }
+    zirc_proto::encode(message).map(drop)
 }
 
 /// A way to make an event that's too long for a line fit.
@@ -602,7 +623,8 @@ mod tests {
         // As long as this repository's longest paths, and longer.
         let long = "oss/apps/android/src/main/kotlin/dev/zirc/android/ui/conversation/ConversationScreen.kt";
         let spans: Vec<[u32; 2]> = (0..8).map(|n| [n * 100 + 1, 3]).collect();
-        let files: std::collections::BTreeMap<String, Vec<[u32; 2]>> = (0..12)
+        // More than one tag holds: a live event's parts fit a tag, not a PRIVMSG body.
+        let files: std::collections::BTreeMap<String, Vec<[u32; 2]>> = (0..120)
             .map(|n| (format!("{long}.{n}"), spans.clone()))
             .collect();
         let lines = zirc_proto::lines::Lines {
@@ -615,7 +637,8 @@ mod tests {
         assert!(parts.len() > 1);
         let mut heard = std::collections::BTreeMap::new();
         for (i, part) in parts.iter().enumerate() {
-            assert!(zirc_proto::encode(&Message::new("cc-c03fab", part.clone())).is_ok());
+            let payload = zirc_proto::payload(&Message::new("cc-c03fab", part.clone())).unwrap();
+            assert!(payload.len() <= zirc_proto::MAX_EVENT_TAG_BYTES);
             let said = zirc_proto::lines::Lines::of(part).expect("lines");
             assert_eq!(said.continued, i > 0);
             heard.extend(said.lines);
@@ -776,9 +799,12 @@ mod tests {
             let bases: Vec<&String> = with.iter().filter_map(|part| part.2.as_ref()).collect();
             assert_eq!(bases, [&base], "{paths:?}");
         }
-        // Committed paths go with what it's built on, which is said once, after the paths.
+        // Committed paths go with what it's built on, which is said once, after the paths:
+        // more than a tag holds.
         let paths = vec!["a.rs".to_owned()];
-        let committed: Vec<String> = (0..12).map(|i| format!("m{i}.rs")).collect();
+        let committed: Vec<String> = (0..300)
+            .map(|i| format!("oss/crates/zirc-module-{i}/src/m{i}.rs"))
+            .collect();
         let said = parts(working(&paths, Some(&base), &committed));
         assert_eq!(said[0], (paths, false, None, vec![]));
         let all: Vec<String> = said.iter().flat_map(|part| part.3.clone()).collect();

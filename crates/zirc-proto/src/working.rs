@@ -7,6 +7,14 @@
 //! online or away, in words, which for one away with messages waiting are the ones every
 //! app says ([`crate::session::not_listening`]), with what its card says it's working on and
 //! its tool, which the machine tells the recorder too. Nothing a session said in a message.
+//!
+//! What each worktree is changing is kept there too ([`Kept`]): a machine tells the recorder
+//! each worktree's working set as it changes, and its whole sets again every
+//! [`TELL_EVERY_SECS`], and says only what changed in the channels, never everything again to
+//! whoever joins. Re-said to every newcomer, a busy machine's sets were some 250 lines, 12 s at
+//! the 20 a second a server lets one connection send, and the in-flight tree waited for the
+//! last (the user's choice, 2 Dec 2026). An app takes them with the sessions, in one request;
+//! a machine whose session starts changing files asks for the others' then.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -107,6 +115,117 @@ pub fn line(session: &Session) -> String {
 pub struct Standing {
     /// Each session, by machine, then by session.
     pub sessions: Vec<Session>,
+    /// Each worktree's working set as its machine last told the recorder, by machine, then
+    /// repository and worktree.
+    #[serde(default)]
+    pub working: Vec<Kept>,
+}
+
+/// One worktree's working set as its machine last told the recorder ([`crate::Event::Working`],
+/// said alone, [`crate::ALONE`]): what it changes, and its own commits that haven't landed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(optional_fields, rename = "KeptWorkingSet")]
+pub struct Kept {
+    /// The machine's account, which is its nick.
+    pub machine: String,
+    /// The repository it's of ([`crate::Message::repo`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// Whose it is: a session, or [`crate::NO_SESSION`].
+    pub session: String,
+    /// The worktree's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+    /// Its branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// What its work is built on, as a working set says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The paths with uncommitted changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// The paths its own commits change, beyond [`Kept::paths`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub committed: Vec<String>,
+}
+
+impl Kept {
+    /// Takes in `message`, a part of a worktree's set `machine` told the recorder, into `kept`:
+    /// one not `continued` replaces that worktree's set, one `continued` adds to it, and one
+    /// that leaves it nothing removes it. Anything but a set said alone is left out.
+    pub fn take(kept: &mut Vec<Self>, machine: &str, message: &crate::Message) {
+        let crate::Event::Working {
+            paths,
+            continued,
+            worktree,
+            branch,
+            part,
+            base,
+            committed,
+        } = &message.event
+        else {
+            return;
+        };
+        if *part != Some(crate::ALONE) {
+            return;
+        }
+        let at = kept.iter().position(|set| {
+            set.machine.eq_ignore_ascii_case(machine)
+                && set.repo == message.repo
+                && set.worktree == *worktree
+                && set.branch == *branch
+        });
+        let at = match at {
+            Some(at) if *continued => at,
+            _ => {
+                let fresh = Self {
+                    machine: machine.to_lowercase(),
+                    repo: message.repo.clone(),
+                    session: message.session.clone(),
+                    worktree: worktree.clone(),
+                    branch: branch.clone(),
+                    ..Self::default()
+                };
+                if let Some(at) = at {
+                    kept[at] = fresh;
+                    at
+                } else {
+                    kept.push(fresh);
+                    kept.len() - 1
+                }
+            }
+        };
+        let set = &mut kept[at];
+        set.paths.extend(paths.iter().cloned());
+        set.committed.extend(committed.iter().cloned());
+        if base.is_some() {
+            set.base.clone_from(base);
+        }
+        // One that says only what it's built on has its paths in the parts that follow.
+        kept.retain(|set| !set.paths.is_empty() || !set.committed.is_empty() || set.base.is_some());
+    }
+
+    /// The working set it is, said alone, as its machine said it: what a reader takes in as
+    /// though it heard it in the channels.
+    #[must_use]
+    pub fn message(&self) -> crate::Message {
+        crate::Message {
+            repo: self.repo.clone(),
+            ..crate::Message::new(
+                self.session.clone(),
+                crate::Event::Working {
+                    paths: self.paths.clone(),
+                    continued: false,
+                    worktree: self.worktree.clone(),
+                    branch: self.branch.clone(),
+                    part: Some(crate::ALONE),
+                    base: self.base.clone(),
+                    committed: self.committed.clone(),
+                },
+            )
+        }
+    }
 }
 
 /// How the sessions stand at `now` (seconds since the epoch), by what each machine last said
@@ -195,7 +314,10 @@ pub fn standing(
             session
         }));
     }
-    Standing { sessions }
+    Standing {
+        sessions,
+        working: Vec::new(),
+    }
 }
 
 impl Standing {
@@ -240,6 +362,7 @@ impl Standing {
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
         Session::decl(config),
+        Kept::decl(config),
         Standing::decl(config),
         format!("const SESSIONS_STANDING_PATH = {PATH:?};"),
     ]
@@ -248,6 +371,43 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A worktree's set told the recorder in parts: the first replaces what was kept, the rest
+    /// add to it, one saying only what it's built on keeps it for the paths that follow, and
+    /// one that leaves it nothing removes it.
+    #[test]
+    fn the_office_keeps_each_worktrees_set_as_its_parts_say() {
+        let part = |paths: &[&str], continued: bool, base: Option<&str>| crate::Message {
+            repo: Some("app".into()),
+            ..crate::Message::new(
+                "cc-1",
+                crate::Event::Working {
+                    paths: paths.iter().map(|&path| path.to_owned()).collect(),
+                    continued,
+                    worktree: Some("fix".into()),
+                    branch: Some("fix-login".into()),
+                    part: Some(crate::ALONE),
+                    base: base.map(str::to_owned),
+                    committed: Vec::new(),
+                },
+            )
+        };
+        let mut kept = Vec::new();
+        Kept::take(&mut kept, "Ada-MBP", &part(&[], false, Some("abc")));
+        assert_eq!(kept.len(), 1, "what it's built on, its paths to follow");
+        Kept::take(&mut kept, "ada-mbp", &part(&["a.rs"], true, None));
+        Kept::take(&mut kept, "ada-mbp", &part(&["b.rs"], true, None));
+        assert_eq!(kept[0].machine, "ada-mbp");
+        assert_eq!(kept[0].paths, ["a.rs", "b.rs"]);
+        assert_eq!(kept[0].base.as_deref(), Some("abc"));
+        // Said again, it replaces what was kept, and as the machine said it.
+        Kept::take(&mut kept, "ada-mbp", &part(&["c.rs"], false, Some("def")));
+        assert_eq!(kept[0].paths, ["c.rs"]);
+        assert_eq!(kept[0].message(), part(&["c.rs"], false, Some("def")));
+        // Gone: nothing changed there now.
+        Kept::take(&mut kept, "ada-mbp", &part(&[], false, None));
+        assert!(kept.is_empty());
+    }
     use crate::session::Away;
 
     /// Ada's machine: cc-a online with a card, cc-b away with a message waiting though still

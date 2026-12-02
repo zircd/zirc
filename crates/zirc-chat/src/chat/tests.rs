@@ -8782,3 +8782,42 @@ fn an_action_and_a_notice_are_messages_in_the_run_their_words_styled() {
         ]
     );
 }
+
+/// What the office keeps of each worktree's set comes with the sessions, so the in-flight tree
+/// has it at once, never said again in the channel; one the machine has said there since wins.
+#[test]
+fn the_offices_working_sets_come_with_the_sessions_and_one_said_live_since_wins() {
+    let mut chat = chat();
+    let kept = |paths: &[&str]| zirc_proto::working::Kept {
+        machine: "ada-mbp".into(),
+        repo: Some("app".into()),
+        session: "cc-1".into(),
+        worktree: Some("fix".into()),
+        branch: Some("fix-login".into()),
+        base: Some("abc123def456".into()),
+        paths: paths.iter().map(|&path| path.to_owned()).collect(),
+        committed: Vec::new(),
+    };
+    let standing = zirc_proto::working::Standing {
+        working: vec![kept(&["a.rs"])],
+        ..zirc_proto::working::Standing::default()
+    };
+    let changed = |chat: &Chat| -> Vec<Vec<String>> {
+        chat.presence
+            .built(zirc_proto::AGENTS_CHANNEL)
+            .into_iter()
+            .map(|built| built.changed.into_iter().collect())
+            .collect()
+    };
+    chat.learn_sessions(&standing);
+    assert_eq!(changed(&chat), [["a.rs"]]);
+    chat.presence.apply(
+        zirc_proto::AGENTS_CHANNEL,
+        "ada-mbp",
+        &kept(&["b.rs"]).message(),
+        0,
+        None,
+    );
+    chat.learn_sessions(&standing);
+    assert_eq!(changed(&chat), [["b.rs"]]);
+}

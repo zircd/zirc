@@ -113,6 +113,9 @@ pub enum Input {
     Fitted(fit::Found),
     /// The request waiting on the server with this token has waited long enough.
     Expired(u64),
+    /// Each worktree's working set of the other machines, as the office keeps them
+    /// ([`Daemon::ask_office`]).
+    OfficeSets(Vec<zirc_proto::working::Kept>),
     /// The branches sessions are stacked on that are gone from origin unlanded, each with
     /// the repository that saw it go ([`Daemon::stacks_gone`]).
     StacksChecked(Vec<(PathBuf, String)>),
@@ -240,10 +243,6 @@ struct Watched {
     announced: VecDeque<String>,
     _watcher: RecommendedWatcher,
 }
-
-/// A part number as long as any a working set will need, to leave room for it while the
-/// set is cut into parts that fit a line.
-const PART_ROOM: u32 = 9999;
 
 /// How many commit subjects each repository remembers having announced.
 const ANNOUNCED: usize = 64;
@@ -589,12 +588,8 @@ pub struct Daemon {
     recent: Recent,
     /// The sessions typing, each to whom, until when and when it was last said.
     typing: BTreeMap<(String, String), Typing>,
-    /// When each channel was last told what this machine is working on, and what it was
-    /// told; and the channels to tell once they're due.
-    last_announced: BTreeMap<String, (Instant, Vec<(String, Event)>)>,
-    to_announce: BTreeSet<String>,
-    /// How often at most a channel is told what this machine is working on.
-    pub announce_every: Duration,
+    /// How often at most a channel hears a worktree's set that changed ([`UPDATE_EVERY`]).
+    pub update_every: Duration,
     /// What concerned each session that has watched while none of its watches was open.
     missed: BTreeMap<String, VecDeque<(Instant, Response)>>,
     /// What was said while zircd wasn't there, asked for as it joins again.
@@ -796,9 +791,7 @@ impl Daemon {
             rejoin_at: Instant::now() + REJOIN_EVERY,
             recent: Recent::default(),
             typing: BTreeMap::new(),
-            last_announced: BTreeMap::new(),
-            announce_every: Duration::from_secs(60),
-            to_announce: BTreeSet::new(),
+            update_every: UPDATE_EVERY,
             missed: BTreeMap::new(),
             replay: replay::Replay::default(),
             told: Told::default(),
@@ -1043,6 +1036,7 @@ impl Daemon {
                 self.undone_checked(&channel, &session, found);
             }
             Input::Fitted(found) => self.fitted(found),
+            Input::OfficeSets(kept) => self.office_sets(kept),
             Input::Holds(root, answer) => {
                 let _ = answer.send(self.holds(&root));
             }
@@ -1064,6 +1058,7 @@ impl Daemon {
         self.problem = None;
         self.client = Some(client);
         self.joined.clear();
+        self.worktree_updates.connected();
         self.drop_ops();
         self.replay_connected();
         self.reconcile();
@@ -2050,39 +2045,6 @@ mod tests {
             .finish_scans(&mut received, Duration::from_millis(200))
             .await;
         assert!(start.elapsed() >= Duration::from_millis(200));
-    }
-
-    /// The whole sets' pace, by zircd's own clock: a channel told at `t` is told again no
-    /// sooner than `announce_every` later. The integration test in tests/intents.rs can only
-    /// time it by the server's clock, where a busy machine's send queue holds the first line
-    /// back (build 1905: 1816ms apart, sent 4s apart), so the pace is checked here.
-    #[test]
-    fn a_channel_hears_whole_sets_no_sooner_than_announce_every_apart() {
-        let home = tempfile::tempdir().unwrap();
-        let org = Org {
-            name: "zirc".into(),
-            first: true,
-            state: home.path().to_owned(),
-            several: false,
-        };
-        let (inputs, _received) = mpsc::unbounded_channel();
-        let mut daemon = Daemon::new(
-            home.path().to_owned(),
-            org,
-            "irc.example".into(),
-            None,
-            inputs,
-        );
-        daemon.announce_every = Duration::from_secs(4);
-        let channel = "#api";
-        let told = Instant::now();
-        daemon.announce(channel, true, told);
-
-        daemon.announce_soon(channel);
-        daemon.announce_due(told + Duration::from_millis(3999));
-        assert!(daemon.to_announce.contains(channel), "told again too soon");
-        daemon.announce_due(told + Duration::from_secs(4));
-        assert!(!daemon.to_announce.contains(channel), "not told when due");
     }
 
     #[test]

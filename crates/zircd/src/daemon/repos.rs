@@ -118,7 +118,7 @@ impl Daemon {
             // Who's working on what may be different now.
             let channel = watched.scope.clone();
             if self.joined.contains(&channel) {
-                self.announce(&channel, false, self.clock.now());
+                self.announce_soon(&channel);
                 self.check_overlaps(&channel);
             }
             return Ok(());
@@ -231,7 +231,7 @@ impl Daemon {
         self.reconcile();
         // A channel joined already won't see us join again, so say what we're doing now.
         if joined {
-            self.announce(&channel, false, self.clock.now());
+            self.announce_soon(&channel);
             self.check_overlaps(&channel);
         }
     }

@@ -139,13 +139,12 @@ pub fn web(settings: &Settings, org: &str) -> Option<String> {
     settings.organisation(org).and_then(|org| org.web)
 }
 
-/// How often at most zircd tells a channel what this machine is working on, as `settings`
-/// sets it: five minutes unless set. Each time is a line per worktree with changes, kept in the
-/// channel's history, and a machine with many sessions changes something every few minutes:
-/// at a minute, it was most of a busy channel's history. Overlaps between this machine's own
-/// worktrees don't wait for it.
-pub fn announce_every(settings: &Settings) -> std::time::Duration {
-    std::time::Duration::from_secs(settings.announce_every.unwrap_or(300))
+/// How often at most a channel hears a worktree's working set that changed, as `settings` sets
+/// it (`announce_every`, in seconds): [`crate::UPDATE_EVERY`] unless set, which tests set to 0.
+pub fn update_every(settings: &Settings) -> std::time::Duration {
+    settings
+        .announce_every
+        .map_or(crate::UPDATE_EVERY, std::time::Duration::from_secs)
 }
 
 /// What this machine must have room for before its sessions ask for lease `name`, as

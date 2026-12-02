@@ -1,5 +1,6 @@
 //! Presence as zircd keeps it: a machine's working set goes to people as a TAGMSG, which no
-//! history keeps, and is said again when an app asks; a session is watching only while its
+//! history keeps, as it changes, and to the office's recorder, which keeps it for whoever
+//! joins, never said again to them; a session is watching only while its
 //! watch is open, and one whose watch has been gone three minutes gives back its leases, so
 //! it stops holding up the next session waiting.
 
@@ -43,47 +44,53 @@ async fn next_working_tagmsg(incoming: &mut Incoming, nick: &str) -> Vec<String>
     paths
 }
 
+/// A worktree's set goes as it changes: to the people in `#agents`, as a TAGMSG, and to the
+/// office's recorder, which keeps it for whoever comes later. Nobody joining or asking hears it
+/// again: a busy machine's sets, said again to each newcomer, were some 250 lines, 12 s at the
+/// 20 a second a server lets one connection send, every time an app opened (2 Dec 2026).
 #[tokio::test]
-async fn a_working_set_reaches_people_as_a_tagmsg_and_is_said_again_when_an_app_asks() {
+async fn a_working_set_goes_as_it_changes_to_people_and_the_office_and_never_again_to_newcomers() {
     let ergo = require_ergo!();
-    // An hour between working sets said unasked: what's said below is said because someone
-    // joined or asked.
-    let alpha = Machine::start_with(&ergo, "alpha", "announce_every = 3600\n").await;
+    // The office's recorder, as the tenant's sidecar connects it.
+    let (_recorder, mut recorder_in) =
+        zirc_test_irc::person(&ergo, zirc_proto::activity::RECORDER).await;
+    let (ada, mut ada_in) = zirc_test_irc::person(&ergo, "ada").await;
+    zirc_test_irc::joins(&ada, &mut ada_in, "#agents").await;
+    let alpha = Machine::start(&ergo, "alpha").await;
     let clone = clone();
-    std::fs::write(clone.path().join("README.md"), "alpha's take\n").unwrap();
     alpha.add_repo(None, clone.path()).await.unwrap();
     alpha
         .eventually(
             |status| status.channels.iter().any(|c| c == "#agents"),
-            "joining #api",
+            "joining #agents",
         )
         .await;
-    // Its own scan done, and said: whatever's said from here on is said for Ada.
-    until_who(
-        &alpha,
-        |channels| {
-            channels
-                .iter()
-                .any(|c| c.channel == "#api" && c.members.iter().any(|m| m.nick == "alpha"))
-        },
-        "alpha's own working set",
-    )
-    .await;
 
-    // Ada joining hears it.
-    let (ada, mut ada_in) = zirc_test_irc::person(&ergo, "ada").await;
-    zirc_test_irc::joins(&ada, &mut ada_in, "#agents").await;
+    std::fs::write(clone.path().join("README.md"), "alpha's take\n").unwrap();
     assert_eq!(
         next_working_tagmsg(&mut ada_in, "alpha").await,
         ["README.md"]
     );
-
-    // An app asking, as one attaching to an account that's always in the channel does, hears
-    // it again, though nothing changed and the hour isn't up.
-    ada.send(zirc_core::presence::ask("#agents")).unwrap();
     assert_eq!(
-        next_working_tagmsg(&mut ada_in, "alpha").await,
+        next_working_tagmsg(&mut recorder_in, "alpha").await,
         ["README.md"]
+    );
+
+    // Bob joining, CI joining for a line, and an app asking, as one attaching to an account
+    // that's always in the channel does: none hears it again.
+    let (bob, mut bob_in) = zirc_test_irc::person(&ergo, "bob").await;
+    zirc_test_irc::joins(&bob, &mut bob_in, "#agents").await;
+    let (ci, mut ci_in) = zirc_test_irc::person(&ergo, zirc_proto::ci::NICK).await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+    ada.send(zirc_core::presence::ask("#agents")).unwrap();
+    assert!(
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            next_working_tagmsg(&mut bob_in, "alpha")
+        )
+        .await
+        .is_err(),
+        "said again to a newcomer"
     );
 }
 
@@ -198,44 +205,4 @@ async fn a_session_whose_watch_has_gone_three_minutes_gives_back_its_leases() {
     // cc-here, still watching, keeps its own through the same minutes: the look that gave
     // cc-gone's back looked at it too.
     assert_eq!(holders(&alpha, "simulator").await.0, ["cc-here"]);
-}
-
-#[tokio::test]
-async fn an_integration_joining_hears_no_working_set_said_again() {
-    let ergo = require_ergo!();
-    let alpha = Machine::start_with(&ergo, "alpha", "announce_every = 3600\n").await;
-    let clone = clone();
-    std::fs::write(clone.path().join("README.md"), "alpha's take\n").unwrap();
-    alpha.add_repo(None, clone.path()).await.unwrap();
-    alpha
-        .eventually(
-            |status| status.channels.iter().any(|c| c == "#agents"),
-            "joining #agents",
-        )
-        .await;
-    let (ada, mut ada_in) = zirc_test_irc::person(&ergo, "ada").await;
-    zirc_test_irc::joins(&ada, &mut ada_in, "#agents").await;
-    assert_eq!(
-        next_working_tagmsg(&mut ada_in, "alpha").await,
-        ["README.md"]
-    );
-
-    // CI joins for each line it says: nothing is said again for it.
-    let (ci, mut ci_in) = zirc_test_irc::person(&ergo, zirc_proto::ci::NICK).await;
-    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
-    assert!(
-        tokio::time::timeout(
-            Duration::from_secs(3),
-            next_working_tagmsg(&mut ada_in, "alpha")
-        )
-        .await
-        .is_err(),
-        "said again for CI"
-    );
-    // A person's app asking still hears it.
-    ada.send(zirc_core::presence::ask("#agents")).unwrap();
-    assert_eq!(
-        next_working_tagmsg(&mut ada_in, "alpha").await,
-        ["README.md"]
-    );
 }

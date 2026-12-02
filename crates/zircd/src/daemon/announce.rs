@@ -8,12 +8,12 @@ use zirc_core::clashes::Meets;
 use zirc_core::ipc::{ChannelPresence, Member, Response, Worktree};
 use zirc_core::presence::{LocalOverlap, Overlap};
 use zirc_irc::Line;
+use zirc_proto::AGENTS_CHANNEL;
 use zirc_proto::telemetry as usage;
 use zirc_proto::telemetry::Event as Usage;
-use zirc_proto::{AGENTS_CHANNEL, Event};
 
 use super::book::Field;
-use super::{Daemon, PART_ROOM, WATCHER_SESSION, now, worktree_name};
+use super::{Daemon, now, worktree_name};
 
 impl Daemon {
     /// Everyone's working sets in the repositories' scopes, each of this machine's
@@ -92,33 +92,28 @@ impl Daemon {
             .collect()
     }
 
-    /// This machine's work in progress in the repositories that share `channel`.
-    pub(super) fn mine(&self, channel: &str) -> BTreeSet<String> {
-        self.local(channel)
-            .into_iter()
-            .flat_map(|(_, _, paths)| paths)
-            .collect()
-    }
-
-    /// Tells `channel` what this machine is working on once [`Daemon::announce_every`] has
-    /// passed since it last did, if that's changed: each announcement is a line for each
-    /// working set, and a machine with many sessions changes something every few seconds.
-    /// Meanwhile each worktree whose set changed is said alone, sooner (`worktree_updates`).
+    /// Notes that this machine's sets in `channel` may have changed: each worktree whose set
+    /// did is said alone, in the channel and to the office, once it's due
+    /// ([`Daemon::update_due`]). Never all of them again: the office keeps them for whoever
+    /// joins ([`zirc_proto::working::Kept`]).
     pub(super) fn announce_soon(&mut self, channel: &str) {
-        self.to_announce.insert(channel.to_owned());
         self.worktree_updates.changed(channel);
     }
 
-    /// Someone joined `channel`, this machine itself if `ours`: whoever it was should hear
-    /// what we're working on, at once when it's us, and when the next announcement's due
-    /// when it's someone else, as the apps join and leave all the time. `#agents` is every
+    /// Someone joined `channel`, this machine itself if `ours`. Whoever it is hears which
+    /// sessions are live and zircd's own intents again, but no working set: the office keeps
+    /// them, and an app reads them there in one request. Said again to every newcomer, a busy
+    /// machine's sets were some 250 lines, 12 s at the 20 a second Ergo lets one connection
+    /// send, every time an app opened (the user's choice, 2 Dec 2026). When it's this machine,
+    /// back after a gap, it says its sets in each scope again, as what's in the channel may have
+    /// missed what changed meanwhile, and tells the office them whole. `#agents` is every
     /// watched repository's: this machine in it is in each one's scope.
     ///
     /// When `who` is one of zirc's integrations, only which sessions are live is said again
-    /// (the roles' nicks read it): they post or read history and go, and
-    /// never read working sets or intents. CI joins for each line it says, and saying
-    /// all of it again for each, some 370 lines here every 8 seconds, was more than Ergo lets
-    /// a connection send: it held every line this machine sent back by minutes (24 Nov 2026).
+    /// (the roles' nicks read it): they post or read history and go. CI joins for each line it
+    /// says, and saying all of it again for each, some 370 lines here every 8 seconds, was more
+    /// than Ergo lets a connection send: it held every line this machine sent back by minutes
+    /// (24 Nov 2026).
     pub(super) fn someone_joined(&mut self, channel: &str, who: &str, ours: bool) {
         // Which sessions are live is out of history too.
         self.live.say_again(channel);
@@ -142,105 +137,19 @@ impl Daemon {
         for scope in self.scopes() {
             if ours {
                 self.joined.insert(scope.clone());
+                self.worktree_updates.rejoined(&scope);
+                self.tell_office(&scope);
             }
             // So are zircd's own intents.
             self.say_auto_intents_again(&scope);
-            if self.mine(&scope).is_empty() {
-                continue;
-            }
-            if ours {
-                self.announce(&scope, true, self.clock.now());
-            } else {
-                self.last_announced.remove(&scope);
-                self.announce_soon(&scope);
-            }
         }
     }
 
-    /// Announces in the channels due, those whose time has come.
+    /// Says what's due in each channel: each worktree's set that changed, and every set to the
+    /// office again once [`zirc_proto::working::TELL_EVERY_SECS`] has passed.
     pub(super) fn announce_due(&mut self, now: Instant) {
         self.update_due(now);
-        let due: Vec<String> = self
-            .to_announce
-            .iter()
-            .filter(|channel| {
-                self.last_announced
-                    .get(*channel)
-                    .is_none_or(|(at, _)| now.duration_since(*at) >= self.announce_every)
-            })
-            .cloned()
-            .collect();
-        for channel in due {
-            self.to_announce.remove(&channel);
-            self.announce(&channel, false, now);
-        }
-    }
-
-    /// Tells `channel` what this machine is working on: each worktree's set in turn, the
-    /// first replacing what the channel knew and the rest adding to it, or an empty set.
-    ///
-    /// Unless `again`, as for someone who's just joined, not when it would say what it said
-    /// there last. `now` is when it's said, from which the next waits [`Daemon::announce_every`].
-    pub(super) fn announce(&mut self, channel: &str, again: bool, now: Instant) {
-        let said = self.sets_said(channel);
-        let mut sets: Vec<(String, Event)> = said
-            .clone()
-            .into_iter()
-            .map(|(place, said)| {
-                let session = said.session().to_owned();
-                // Room for the real numbers, which are known once the parts are.
-                (session, said.event(place, true, [PART_ROOM, PART_ROOM]))
-            })
-            .collect();
-        if sets.is_empty() {
-            let nothing = Event::Working {
-                paths: Vec::new(),
-                continued: false,
-                worktree: None,
-                branch: None,
-                part: Some([1, 1]),
-                base: None,
-                committed: Vec::new(),
-            };
-            sets.push((WATCHER_SESSION.to_owned(), nothing));
-        }
-        // Every part fits a line, so readers can count them.
-        let parts: Vec<(String, Event)> = sets
-            .into_iter()
-            .flat_map(|(session, event)| {
-                zirc_core::send::fitting_as(&self.signed(&session, event.clone()), event)
-                    .into_iter()
-                    .map(move |event| (session.clone(), event))
-            })
-            .collect();
-        if !again
-            && self
-                .last_announced
-                .get(channel)
-                .is_some_and(|(_, said)| *said == parts)
-        {
-            return;
-        }
-        self.last_announced
-            .insert(channel.to_owned(), (now, parts.clone()));
-        // Its lines before the sets they're of: a machine that hears a set compares it with
-        // its own work then, by the lines it has ([`Daemon::check_overlaps`]).
-        for (_, said) in said {
-            self.publish_lines(channel, said.session(), &said);
-        }
-        let count = u32::try_from(parts.len()).unwrap_or(u32::MAX);
-        for (i, (session, mut event)) in parts.into_iter().enumerate() {
-            if let Event::Working {
-                continued, part, ..
-            } = &mut event
-            {
-                let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-                *continued = number > 1;
-                *part = Some([number, count]);
-            }
-            self.publish(channel, &session, event);
-        }
-        self.told_whole(channel);
+        self.office_due(now);
     }
 
     /// Tells watching clients about overlaps in `channel`: with other machines, and between

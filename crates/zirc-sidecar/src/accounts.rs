@@ -204,6 +204,8 @@ struct Ergo {
     roles: crate::coworkers::Coworkers,
     /// When each role last heard each tool at its address (`crate::inbound`).
     inbound: crate::inbound::Store,
+    /// What each worktree is changing, as machines tell the recorder (`crate::recorder`).
+    working: Arc<crate::recorder::WorkingSets>,
     /// What the roles' nicks are to say, until [`run`] starts their host.
     roles_said:
         std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>>>,
@@ -241,6 +243,7 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
         token: ergo.token.clone(),
         history: ergo.history.clone(),
         presence: Some((ergo.presence.clone(), ergo.api.clone())),
+        working: ergo.working.clone(),
     };
     let keeper = ergo.clone();
     tokio::spawn(recorder.run(move |reset| {
@@ -401,6 +404,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
         roles,
         inbound: crate::inbound::Store::beside(&history),
         roles_said: std::sync::Mutex::new(Some(roles_said)),
+        working: Arc::default(),
         api,
         operator: Operator {
             host: options.irc.ip().to_string(),
@@ -1608,9 +1612,10 @@ async fn first_heard(Json(first): Json<zirc_proto::onboarding::FirstHeard>) -> R
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// `GET /v1/sessions`: how each machine's agent sessions stand now, online or away, by what
-/// the machines connected now last told the recorder ([`zirc_proto::working`]). A machine
-/// that isn't connected says nothing here, whatever it said last.
+/// `GET /v1/sessions`: how each machine's agent sessions stand now, online or away, and what
+/// each of its worktrees is changing, by what the machines connected now last told the
+/// recorder ([`zirc_proto::working`]). A machine that isn't connected says nothing here,
+/// whatever it said last.
 async fn sessions_standing(State(ergo): State<Arc<Ergo>>) -> Response {
     let connected: std::collections::BTreeSet<String> = match sessions(&ergo).await {
         Ok(accounts) => accounts
@@ -1630,6 +1635,8 @@ async fn sessions_standing(State(ergo): State<Arc<Ergo>>) -> Response {
     let mut machines = crate::recorder::live(now);
     machines.retain(|account, _| connected.contains(account));
     let cards = crate::recorder::cards();
+    let mut working = ergo.working.fresh(now);
+    working.retain(|set| connected.contains(&set.machine));
     // Those waiting for their person's answer, from #decisions as every app reads it; a
     // history that can't be read says nobody is, rather than failing the rest.
     let (history, owners) = (ergo.history.clone(), ergo.machines.clone());
@@ -1640,9 +1647,10 @@ async fn sessions_standing(State(ergo): State<Arc<Ergo>>) -> Response {
     .ok()
     .and_then(Result::ok)
     .unwrap_or_default();
-    Json(zirc_proto::working::standing(
-        &machines, &cards, &asking, now,
-    ))
+    Json(zirc_proto::working::Standing {
+        working,
+        ..zirc_proto::working::standing(&machines, &cards, &asking, now)
+    })
     .into_response()
 }
 

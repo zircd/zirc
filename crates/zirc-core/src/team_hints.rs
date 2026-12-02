@@ -158,6 +158,23 @@ impl Server {
         answer(response, "hints").await
     }
 
+    /// How the machines' agent sessions stand, and what each worktree is changing, as the
+    /// office keeps them ([`zirc_proto::working::Standing`]).
+    ///
+    /// # Errors
+    ///
+    /// When the server can't be reached or refuses, saying why.
+    pub async fn sessions(&self) -> Result<zirc_proto::working::Standing, String> {
+        let response = self
+            .http
+            .get(format!("{}{}", self.base, zirc_proto::working::PATH))
+            .bearer_auth(self.token()?)
+            .send()
+            .await
+            .map_err(|err| format!("couldn't reach the server: {err}"))?;
+        answer(response, "sessions").await
+    }
+
     /// How the organisation's roles stand ([`zirc_proto::roles::Standing`]).
     ///
     /// # Errors

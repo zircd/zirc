@@ -1868,8 +1868,11 @@ pub fn live(event: &Event) -> bool {
     }
 }
 
-/// The part number of a working set that's one worktree's alone, said between a machine's
-/// whole sets ([`Event::Working`]).
+/// The part number of a working set that's one worktree's alone ([`Event::Working`]): it
+/// replaces what was said of that worktree, or adds to it when `continued`, as a set longer
+/// than one line goes in several. Since 2 Dec 2026 the only way a machine says its sets: never
+/// all of them again to whoever joins, who reads them from the office
+/// ([`working::Kept`]).
 pub const ALONE: [u32; 2] = [0, 0];
 
 /// The client tag a zirc event goes in when it's sent as an IRCv3 `TAGMSG` rather than a
@@ -1877,6 +1880,14 @@ pub const ALONE: [u32; 2] = [0, 0];
 /// keep out of history (Ergo keeps only the tags its `tagmsg-storage` lists) and plain IRC
 /// clients never show. Its value is the payload a PRIVMSG body carries ([`payload`]).
 pub const EVENT_TAG: &str = "+zirc/event";
+
+/// The longest [`EVENT_TAG`] value a live event ([`Message::is_live`]) is written in. A line
+/// carries at most 4,094 bytes of client tags (IRCv3's limit, which Ergo holds to): this leaves
+/// room for the tag's name and any other. Until 2 Dec 2026 live events were cut to fit a
+/// PRIVMSG body ([`MAX_BODY_BYTES`]), which they never go as: a machine's working sets, a path
+/// or so a part, took 195 lines where 20 do, 10 s at the 20 lines a second a server lets one
+/// connection send, and every app's in-flight work waited for the last.
+pub const MAX_EVENT_TAG_BYTES: usize = 3500;
 
 /// `message` as [`EVENT_TAG`]'s value: its JSON in base64, as in a PRIVMSG body.
 ///

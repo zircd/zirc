@@ -151,7 +151,7 @@ pub async fn run_with(
     }
 
     // A daemon and a connection per organisation.
-    let announce_every = config::announce_every(&settings);
+    let update_every = config::update_every(&settings);
     let request_hold = config::request_hold(&settings);
     let wake_limits = config::wake_limits(&settings);
     // A machine's repositories say whose they are only when it's in several organisations.
@@ -182,7 +182,7 @@ pub async fn run_with(
         // The machine's real name is its owner's handle, when it has an owner.
         let owner = (config.realname != config.nick).then(|| config.realname.clone());
         let mut daemon = Daemon::new(home.clone(), org, server, owner, inputs.clone());
-        daemon.announce_every = announce_every;
+        daemon.update_every = update_every;
         daemon.request_hold = request_hold;
         daemon.breaker = daemon::breaker::Breaker::with_limits(wake_limits.0, wake_limits.1);
         daemon.clock = hooks.clock.clone();

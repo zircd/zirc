@@ -416,12 +416,12 @@ impl Presence {
         match &message.event {
             Event::Working {
                 paths,
+                continued,
                 worktree,
                 branch,
                 part,
                 base,
                 committed,
-                ..
             } => {
                 let place = Place {
                     worktree: worktree.clone(),
@@ -430,7 +430,11 @@ impl Presence {
                     base: base.clone(),
                     committed: committed.iter().cloned().collect(),
                 };
-                self.working_part(channel, nick, place, paths.clone(), *part);
+                if *part == Some(zirc_proto::ALONE) {
+                    self.working_alone(channel, nick, place, paths.clone(), *continued);
+                } else {
+                    self.working_part(channel, nick, place, paths.clone(), *part);
+                }
             }
             Event::Text { body } => self.posted(channel, nick, session, body, at),
             Event::Intent {
@@ -498,10 +502,6 @@ impl Presence {
         let Some([number, count]) = part else {
             return;
         };
-        if [number, count] == zirc_proto::ALONE {
-            self.working_alone(channel, nick, place, paths);
-            return;
-        }
         let key = (channel.to_owned(), nick.to_owned());
         if number == 1 {
             self.partial.insert(key.clone(), (0, Vec::new()));
@@ -557,13 +557,28 @@ impl Presence {
         }
     }
 
-    /// Records one worktree's set from `nick` in `channel`, said alone between the machine's
-    /// whole sets: it replaces the set at `place` and leaves the machine's others as they
-    /// are.
-    pub fn working_alone(&mut self, channel: &str, nick: &str, place: Place, paths: Vec<String>) {
+    /// Records one worktree's set from `nick` in `channel`, said alone: it replaces the set
+    /// at `place`, or adds to it when `continued`, as a set too long for one line goes in
+    /// several, and leaves the machine's others as they are.
+    pub fn working_alone(
+        &mut self,
+        channel: &str,
+        nick: &str,
+        place: Place,
+        paths: Vec<String>,
+        continued: bool,
+    ) {
         let members = self.working.entry(channel.to_owned()).or_default();
         let sets = members.entry(nick.to_owned()).or_default();
         let key = (place.worktree.clone(), place.branch.clone());
+        if continued && let Some((known, set)) = sets.get_mut(&key) {
+            set.extend(paths);
+            known.committed.extend(place.committed);
+            if place.base.is_some() {
+                known.base = place.base;
+            }
+            return;
+        }
         // Said without what it's built on, which didn't fit the line beside its paths: that
         // stays as the machine last said it.
         let mut place = place;
@@ -575,7 +590,8 @@ impl Presence {
             place.base.clone_from(&known.base);
             place.committed.clone_from(&known.committed);
         }
-        if paths.is_empty() && place.committed.is_empty() {
+        // One that says only what it's built on has its paths in the parts that follow.
+        if paths.is_empty() && place.committed.is_empty() && place.base.is_none() {
             sets.remove(&key);
         } else {
             sets.insert(key, (place, paths.into_iter().collect()));
@@ -666,6 +682,23 @@ impl Presence {
             .iter()
             .find(|(room, _)| room.eq_ignore_ascii_case(channel))
             .map(|(_, scopes)| scopes)
+    }
+
+    /// Whether `nick` has said a set at `place` (its worktree and branch) in `channel`, of
+    /// `repo`: one heard said alone wins over what the office kept of it.
+    #[must_use]
+    pub fn has_set(
+        &self,
+        channel: &str,
+        repo: Option<&str>,
+        nick: &str,
+        place: &(Option<String>, Option<String>),
+    ) -> bool {
+        let scope = crate::names::scope_of(channel, repo);
+        self.working
+            .get(&scope)
+            .and_then(|members| members.get(nick))
+            .is_some_and(|sets| sets.contains_key(place))
     }
 
     /// What `channel`'s presence is kept under: itself, and, for a room every repository

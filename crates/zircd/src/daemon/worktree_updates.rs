@@ -1,16 +1,17 @@
-//! Each worktree's working set said alone as it changes ([`zirc_proto::ALONE`]), between the
-//! machine's whole sets, which go every [`super::Daemon::announce_every`] at most. A whole set
-//! is a line for every worktree with changes, ten on a busy machine, so it waits minutes; a
-//! worktree's own is one line, so it goes [`UPDATE_EVERY`] after the channel last heard this
-//! machine's sets, whole or alone, and readers' overlaps are that fresh.
+//! Each worktree's working set said alone as it changes ([`zirc_proto::ALONE`]), in as many
+//! parts as it takes, [`UPDATE_EVERY`] after the channel last heard one, in the channel and to
+//! the office's recorder ([`zirc_proto::working::Kept`]), which is told them all again every
+//! [`zirc_proto::working::TELL_EVERY_SECS`]. Nobody is told them all on joining: an app reads
+//! them from the office, and this machine asks the office for the others' once one of its
+//! sessions changes files ([`Daemon::ask_office`]), then follows what they say as it changes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use zirc_core::ipc::Built;
-use zirc_proto::Event;
+use zirc_proto::{AGENTS_CHANNEL, Event};
 
-use super::{Daemon, WATCHER_SESSION, worktree_name};
+use super::{Daemon, WATCHER_SESSION, now, worktree_name};
 
 /// How often at most a channel hears a worktree's set alone: as long as another machine may
 /// wait to hear of an edit, which tests that wait for one allow for.
@@ -94,13 +95,18 @@ fn said_base(commit: &str) -> String {
 /// What each place's set is.
 type Sets = BTreeMap<Place, Said>;
 
-/// What each channel was last told of this machine's sets, and which channels are due.
+/// What each channel was last told of this machine's sets, which channels are due, and how
+/// the office stands.
 #[derive(Debug, Default)]
 pub(super) struct WorktreeUpdates {
-    /// By channel: what it was last told, in a whole set or alone, and when.
+    /// By channel: what it was last told, and when.
     told: BTreeMap<String, (Sets, Instant)>,
     /// The channels whose sets have changed since they were last told.
     due: BTreeSet<String>,
+    /// By channel: when the office was last told this machine's sets whole.
+    office: BTreeMap<String, Instant>,
+    /// Whether the office was asked for the other machines' sets on this connection.
+    asked: bool,
 }
 
 impl WorktreeUpdates {
@@ -109,9 +115,16 @@ impl WorktreeUpdates {
         self.due.insert(channel.to_owned());
     }
 
-    /// Notes that `channel` was told `sets` whole at `at`.
-    fn told_whole(&mut self, channel: &str, sets: Sets, at: Instant) {
-        self.told.insert(channel.to_owned(), (sets, at));
+    /// Notes that this machine joined `channel` again: it's told every set as though none
+    /// had been, as it may have missed what changed while this machine was away.
+    pub(super) fn rejoined(&mut self, channel: &str) {
+        self.told.remove(channel);
+        self.due.insert(channel.to_owned());
+    }
+
+    /// Notes a new connection: the other machines' sets are asked for again when needed.
+    pub(super) fn connected(&mut self) {
+        self.asked = false;
     }
 }
 
@@ -179,75 +192,156 @@ impl Daemon {
         }
     }
 
-    /// Notes that `channel` was just told this machine's sets whole.
-    pub(super) fn told_whole(&mut self, channel: &str) {
-        let sets = self.sets_now(channel);
-        self.worktree_updates
-            .told_whole(channel, sets, self.clock.now());
+    /// Says `said`, the set at `place`, alone, in as many parts as it takes: the first replacing
+    /// what was said of it, the rest adding to it ([`zirc_proto::Event::Working`]'s
+    /// `continued`).
+    fn alone(&self, place: Place, said: Said) -> Vec<(String, Event)> {
+        let session = said.session().to_owned();
+        let event = said.event(place, false, zirc_proto::ALONE);
+        zirc_core::send::fitting_as(&self.signed(&session, event.clone()), event)
+            .into_iter()
+            .enumerate()
+            .map(|(i, mut part)| {
+                if let Event::Working { continued, .. } = &mut part {
+                    *continued = i > 0;
+                }
+                (session.clone(), part)
+            })
+            .collect()
     }
 
-    /// Tells the channels due each worktree's changed set alone, where it's been
-    /// [`UPDATE_EVERY`] since they last heard one. A channel never told the whole sets, or
-    /// one whose change doesn't fit a line, waits for the whole sets instead.
+    /// Tells the office's recorder `event`, a part of a set in `channel` (a repository's
+    /// scope), as its repository's: what it keeps for whoever joins ([`zirc_proto::working`]).
+    fn tell_recorder(&self, channel: &str, session: &str, event: Event) {
+        let Some(client) = &self.client else {
+            return;
+        };
+        let mut message = self.signed(session, event);
+        let _ = self.on_wire(channel, &mut message);
+        if let Some(line) =
+            zirc_core::presence::working_line(zirc_proto::activity::RECORDER, &message)
+        {
+            let _ = client.send(line);
+        }
+    }
+
+    /// Tells the office this machine's sets in `channel` whole, each worktree's alone: on
+    /// joining, and every [`zirc_proto::working::TELL_EVERY_SECS`], as a recorder that started
+    /// since knows none.
+    pub(super) fn tell_office(&mut self, channel: &str) {
+        for (place, said) in self.sets_now(channel) {
+            for (session, event) in self.alone(place, said) {
+                self.tell_recorder(channel, &session, event);
+            }
+        }
+        self.worktree_updates
+            .office
+            .insert(channel.to_owned(), self.clock.now());
+    }
+
+    /// Tells the office this machine's sets again in each channel it was told them in
+    /// [`zirc_proto::working::TELL_EVERY_SECS`] ago.
+    pub(super) fn office_due(&mut self, now: Instant) {
+        let every = Duration::from_secs(zirc_proto::working::TELL_EVERY_SECS);
+        let due: Vec<String> = self
+            .worktree_updates
+            .office
+            .iter()
+            .filter(|(_, at)| now.duration_since(**at) >= every)
+            .map(|(channel, _)| channel.clone())
+            .collect();
+        for channel in due {
+            self.tell_office(&channel);
+        }
+    }
+
+    /// Asks the office, once a connection, for each worktree's set of the other machines, as
+    /// one of this machine's sessions starts changing files: it compares its own with them
+    /// then, and follows what they say as they change. Nothing's asked while nothing here
+    /// changes, and a machine whose office keeps nothing hears of the others' as they change.
+    fn ask_office(&mut self) {
+        if std::mem::replace(&mut self.worktree_updates.asked, true) {
+            return;
+        }
+        let Some(server) = self.content_server() else {
+            return;
+        };
+        let inputs = self.inputs.clone();
+        tokio::spawn(async move {
+            match server.sessions().await {
+                Ok(standing) => {
+                    let _ = inputs.send(super::Input::OfficeSets(standing.working));
+                }
+                Err(why) => tracing::debug!("couldn't ask the office for working sets: {why}"),
+            }
+        });
+    }
+
+    /// Takes in what the office keeps of the other machines' sets, each as though its machine
+    /// said it alone, unless it has since; then compares this machine's with them.
+    pub(super) fn office_sets(&mut self, kept: Vec<zirc_proto::working::Kept>) {
+        let me = self.client.as_ref().map(|client| client.nick().to_owned());
+        let at = now();
+        for set in kept {
+            let place = (set.worktree.clone(), set.branch.clone());
+            if me
+                .as_deref()
+                .is_some_and(|me| me.eq_ignore_ascii_case(&set.machine))
+                || self
+                    .presence
+                    .has_set(AGENTS_CHANNEL, set.repo.as_deref(), &set.machine, &place)
+            {
+                continue;
+            }
+            self.presence
+                .apply(AGENTS_CHANNEL, &set.machine, &set.message(), at, None);
+        }
+        for scope in self.scopes() {
+            self.check_overlaps(&scope);
+        }
+    }
+
+    /// Tells each channel due each worktree's set that changed, alone, and the office too,
+    /// where it's been [`Daemon::update_every`] since the channel last heard one. One this
+    /// machine joined again hears every set.
     pub(super) fn update_due(&mut self, now: Instant) {
         let due: Vec<String> = self.worktree_updates.due.iter().cloned().collect();
         for channel in due {
-            let Some((told, at)) = self.worktree_updates.told.get(&channel) else {
-                self.worktree_updates.due.remove(&channel);
-                continue;
-            };
-            if now.duration_since(*at) < UPDATE_EVERY {
+            let told = self.worktree_updates.told.get(&channel).cloned();
+            if told
+                .as_ref()
+                .is_some_and(|(_, at)| now.duration_since(*at) < self.update_every)
+            {
                 continue;
             }
             self.worktree_updates.due.remove(&channel);
             let sets = self.sets_now(&channel);
-            let changed = changes(told, &sets);
-            let lines: Vec<(String, Said)> = changed
-                .iter()
-                .map(|(_, said)| (said.session().to_owned(), said.clone()))
-                .collect();
-            let events: Vec<(String, Event)> = changed
-                .into_iter()
-                .map(|(place, said)| {
-                    let session = said.session().to_owned();
-                    // What it's built on rides along where it fits the line; where it
-                    // doesn't, the paths go without it, and the whole sets say it.
-                    let paths_alone = Said {
-                        base: None,
-                        committed: BTreeSet::new(),
-                        ..said.clone()
-                    };
-                    let event = said.event(place.clone(), false, zirc_proto::ALONE);
-                    let whole = self.signed(&session, event.clone());
-                    let fits = zirc_core::send::fitting_as(&whole, event.clone()).len() == 1;
-                    if fits || paths_alone.paths.is_empty() {
-                        (session, event)
-                    } else {
-                        (session, paths_alone.event(place, false, zirc_proto::ALONE))
-                    }
-                })
-                .collect();
-            if events.is_empty() {
-                continue;
+            let (told, at) = told.map_or((Sets::new(), None), |(sets, at)| (sets, Some(at)));
+            let changed = changes(&told, &sets);
+            let heard = !changed.is_empty();
+            if !sets.is_empty() {
+                self.ask_office();
             }
-            let fits = events.iter().all(|(session, event)| {
-                zirc_core::send::fitting_as(&self.signed(session, event.clone()), event.clone())
-                    .len()
-                    == 1
-            });
-            if !fits {
-                continue;
+            // Lines first: a machine that hears a set compares it with its own work then, by
+            // the lines it has ([`Daemon::check_overlaps`]).
+            for (_, said) in &changed {
+                self.publish_lines(&channel, said.session(), said);
             }
-            // Lines first, as when the sets are told whole ([`Daemon::announce`]).
-            for (session, said) in lines {
-                self.publish_lines(&channel, &session, &said);
+            for (place, said) in changed {
+                for (session, event) in self.alone(place, said) {
+                    self.publish(&channel, &session, event.clone());
+                    self.tell_recorder(&channel, &session, event);
+                }
             }
-            for (session, event) in events {
-                self.publish(&channel, &session, event);
-            }
+            // What it last heard is when it heard something: nothing said starts no wait.
+            let at = match at {
+                Some(at) if !heard => at,
+                _ if !heard => now.checked_sub(self.update_every).unwrap_or(now),
+                _ => now,
+            };
             self.worktree_updates
                 .told
-                .insert(channel.clone(), (sets, now));
+                .insert(channel.clone(), (sets, at));
         }
     }
 }

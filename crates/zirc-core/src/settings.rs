@@ -203,8 +203,8 @@ pub struct Settings {
     /// set to false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
-    /// How often at most, in seconds, zircd tells a channel what this machine is working
-    /// on: five minutes unless set (tests set 0).
+    /// How often at most, in seconds, a channel hears a worktree's working set that changed:
+    /// 15 unless set (tests set 0). Until 2 Dec 2026 how often it heard them all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub announce_every: Option<u64>,
     /// How long, in seconds, zircd holds a yes to a request that can't be undone before it

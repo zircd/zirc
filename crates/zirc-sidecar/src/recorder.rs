@@ -11,6 +11,7 @@
 //! joins no channel. While it's away, what's sent to it is lost: Ergo answers the sender
 //! that there's no such nick.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -47,6 +48,48 @@ pub fn live(now: u64) -> std::collections::BTreeMap<String, zirc_proto::session:
         .filter(|(_, (_, at))| now.saturating_sub(*at) < zirc_proto::working::STALE_SECS)
         .map(|(account, (live, _))| (account.clone(), live.clone()))
         .collect()
+}
+
+/// Each worktree's working set as its machine last told the recorder, and when each machine
+/// last told it any of them, in seconds since the epoch ([`zirc_proto::working::Kept`]). In
+/// memory: a machine tells its whole sets again every [`zirc_proto::working::TELL_EVERY_SECS`].
+/// One for each tenant, on its own state, never in a static: `//controller:ergo_test` runs many
+/// tenants' sidecars in one process.
+#[derive(Debug, Default)]
+pub struct WorkingSets(std::sync::RwLock<(Vec<zirc_proto::working::Kept>, BTreeMap<String, u64>)>);
+
+impl WorkingSets {
+    /// Takes in a part of a worktree's set `account`'s machine told the recorder at `now`.
+    pub fn heard(&self, account: &str, message: &zirc_proto::Message, now: u64) {
+        let mut working = self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        zirc_proto::working::Kept::take(&mut working.0, account, message);
+        working.1.insert(account.to_owned(), now);
+    }
+
+    /// Each worktree's set of the machines that told the recorder of them less than
+    /// [`zirc_proto::working::STALE_SECS`] before `now`.
+    #[must_use]
+    pub fn fresh(&self, now: u64) -> Vec<zirc_proto::working::Kept> {
+        let working = self
+            .0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let fresh = |machine: &str| {
+            working
+                .1
+                .get(machine)
+                .is_some_and(|at| now.saturating_sub(*at) < zirc_proto::working::STALE_SECS)
+        };
+        working
+            .0
+            .iter()
+            .filter(|set| fresh(&set.machine))
+            .cloned()
+            .collect()
+    }
 }
 
 /// Each session's card as its machine last told the recorder, by the machine's account and the
@@ -91,6 +134,9 @@ pub struct Recorder {
     /// Who's connected, which its connection watches (`crate::presence`), and Ergo's API to
     /// start from; none where nobody reads it.
     pub presence: Option<(std::sync::Arc<crate::presence::Presence>, crate::ergo::Api)>,
+    /// What each worktree is changing, as machines tell it, which the sessions endpoint
+    /// answers.
+    pub working: std::sync::Arc<WorkingSets>,
 }
 
 /// The activity record `line` carries for the recorder, with its sender's account and the
@@ -176,6 +222,14 @@ impl Recorder {
                 }
                 continue;
             }
+            // Each worktree's working set too: kept in memory, never a row.
+            if matches!(message.event, zirc_proto::Event::Working { .. }) {
+                if let Some(account) = account {
+                    let now = u64::try_from(nanotime / 1_000_000_000).unwrap_or_default();
+                    self.working.heard(&account, &message, now);
+                }
+                continue;
+            }
             // A machine's live sessions are only true now: kept in memory, never a row.
             if let Some(live) = zirc_proto::session::Live::of(&message.event) {
                 if let Some(account) = account {
@@ -244,6 +298,34 @@ mod tests {
         let mut plain = tagged("zirc-recorder", &outcome);
         plain.command = "PRIVMSG".into();
         assert!(record_in(&plain).is_none());
+    }
+
+    #[test]
+    fn keeps_each_worktrees_set_a_machine_tells_it_while_the_machine_is_fresh() {
+        let set = zirc_proto::Message::new(
+            "cc-1",
+            zirc_proto::Event::Working {
+                paths: vec!["a.rs".into()],
+                continued: false,
+                worktree: Some("fix".into()),
+                branch: Some("fix-login".into()),
+                part: Some(zirc_proto::ALONE),
+                base: None,
+                committed: Vec::new(),
+            },
+        );
+        let working = WorkingSets::default();
+        working.heard("ada-mbp", &set, 1_000);
+        let of = |now| -> Vec<Vec<String>> {
+            working
+                .fresh(now)
+                .into_iter()
+                .map(|kept| kept.paths)
+                .collect()
+        };
+        assert_eq!(of(1_000 + 60), [["a.rs"]]);
+        // A machine that stopped telling it isn't taken at its word for long.
+        assert!(of(1_000 + zirc_proto::working::STALE_SECS).is_empty());
     }
 
     #[test]
