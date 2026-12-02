@@ -263,6 +263,11 @@ zirc post --session <your session> "done: <the task>"     # finished without lan
 Name the task, never the commit or build: what landed is CI's to say. If more remains
 after a landing lands, your next `zirc intend` takes it on again.
 
+Your commits are said in `#agents` too, where people read a commit's subject and its first
+two bullets at a glance. So write each commit message as a subject of at most 70
+characters, a blank line, then a `- ` bullet a point (why, what changed, how it was
+tested), with ids, paths and commands in backticks.
+
 When everything you took on has landed, don't archive your session yourself: ask your
 user whether to, as the one question your last message ends on.
 
