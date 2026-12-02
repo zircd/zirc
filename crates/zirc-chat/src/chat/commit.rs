@@ -54,6 +54,9 @@ pub struct CommitCard {
     /// [`super::SHOW_LESS`]; [`super::Chat::toggle_more`] with its line's key. `None` for one
     /// that shows whole.
     pub body_more: Option<String>,
+    /// Whether its body shows whole, as [`super::Chat::toggle_more`] takes it (Android, 2 Dec
+    /// 2026: so no app reads it from [`CommitCard::body_more`]'s words).
+    pub body_open: bool,
 }
 
 /// How many of a commit message's bullets its card shows folded.
@@ -140,6 +143,7 @@ impl CommitCard {
             branch,
             body,
             body_more: None,
+            body_open: false,
         })
     }
 
@@ -170,6 +174,7 @@ impl CommitCard {
         }
         if open {
             self.body_more = Some(super::SHOW_LESS.to_owned());
+            self.body_open = true;
         } else {
             self.body = shown;
             self.body_more = Some(super::SHOW_ALL.to_owned());
@@ -316,6 +321,7 @@ mod tests {
         open.fold(true);
         assert!(matches!(&open.body[..], [RichBlock::Items { items, .. }] if items.len() == 3));
         assert_eq!(open.body_more.as_deref(), Some(crate::chat::SHOW_LESS));
+        assert!(open.body_open && !card.body_open);
     }
 
     /// A one-paragraph message: its first sentence the subject, the rest folded.

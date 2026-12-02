@@ -84,6 +84,11 @@ pub struct IncidentOutcome {
     pub state: Option<String>,
     /// [`IncidentOutcome::state`]'s colour, by zirc-theme's name: `ok`, `warning`.
     pub state_tone: Option<String>,
+    /// [`IncidentOutcome::state`]'s mark alone, `✓` or `●`, which an app draws at the line's
+    /// size (the iPhone, 2 Dec 2026); its words follow, [`IncidentOutcome::state_words`].
+    pub state_mark: Option<String>,
+    /// [`IncidentOutcome::state`]'s words after its mark: `Fixed`, `Grace is on it`.
+    pub state_words: Option<String>,
 }
 
 /// One wake of an incident, as its card shows it opened.
@@ -115,6 +120,8 @@ impl IncidentCard {
             pill: None,
             state: None,
             state_tone: None,
+            state_mark: None,
+            state_words: None,
         });
         let state = incident.state(who);
         Self {
@@ -131,8 +138,12 @@ impl IncidentCard {
                     speaker,
                     text: text.clone(),
                     pill: incident.pill(),
-                    state: state.as_ref().map(|(word, _)| word.clone()),
-                    state_tone: state.as_ref().map(|(_, tone)| tone.role().to_owned()),
+                    state: state
+                        .as_ref()
+                        .map(|(mark, words, _)| format!("{mark} {words}")),
+                    state_tone: state.as_ref().map(|(.., tone)| tone.role().to_owned()),
+                    state_mark: state.as_ref().map(|(mark, ..)| (*mark).to_owned()),
+                    state_words: state.as_ref().map(|(_, words, _)| words.clone()),
                 })
                 .or(answered),
             wakes: incident

@@ -133,7 +133,10 @@ pub const OPENS: &str = "\u{2197}";
 pub const WAKES_SAID: usize = 5;
 
 /// The state an incident's last line starts with once its coworker said it's done.
-pub const FIXED: &str = "\u{2713} Fixed";
+pub const FIXED: &str = "Fixed";
+
+/// The mark before [`FIXED`].
+pub const FIXED_MARK: &str = "\u{2713}";
 
 /// The mark before the coworker's name while it's on it: `● Grace is on it`.
 pub const ON_IT: &str = "\u{25cf}";
@@ -433,17 +436,19 @@ impl Incident {
         })
     }
 
-    /// The word its last line starts with, by how it stands, and its tone, `who` its
-    /// coworker: `✓ Fixed` once it said it's done, `● Grace is on it` once it said
-    /// anything else (the user's choice, 1 Dec 2026: state first); `None` before.
+    /// How its last line starts, by how it stands: its mark, its words and its tone, `who`
+    /// its coworker: `✓` `Fixed` once it said it's done, `●` `Grace is on it` once it said
+    /// anything else (the user's choice, 1 Dec 2026: state first); `None` before. The mark
+    /// apart, so an app draws it at the line's size (the iPhone, 2 Dec 2026).
     #[must_use]
-    pub fn state(&self, who: &str) -> Option<(String, crate::woke::Tone)> {
+    pub fn state(&self, who: &str) -> Option<(&'static str, String, crate::woke::Tone)> {
         self.outcome.as_ref()?;
         Some(if self.done {
-            (FIXED.to_owned(), crate::woke::Tone::Passed)
+            (FIXED_MARK, FIXED.to_owned(), crate::woke::Tone::Passed)
         } else {
             (
-                format!("{ON_IT} {} is on it", crate::capitalised(who)),
+                ON_IT,
+                format!("{} is on it", crate::capitalised(who)),
                 crate::woke::Tone::Person,
             )
         })
@@ -797,12 +802,14 @@ mod tests {
         incident.outcome = Some((200_000, "Looking".into()));
         assert_eq!(
             incident.state("grace"),
-            Some(("\u{25cf} Grace is on it".into(), Tone::Person))
+            Some((ON_IT, "Grace is on it".into(), Tone::Person))
         );
         incident.done = true;
         assert_eq!(
-            incident.state("grace").map(|(word, _)| word).as_deref(),
-            Some(FIXED)
+            incident
+                .state("grace")
+                .map(|(mark, words, _)| (mark, words)),
+            Some((FIXED_MARK, FIXED.to_owned()))
         );
     }
 }
