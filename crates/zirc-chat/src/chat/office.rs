@@ -444,7 +444,7 @@ pub struct AgentsPage {
     /// Beside the title: `4 working · asked you`; `None yet` with none at all.
     pub count: Option<String>,
     /// Every one, asking first, then by recency, those away past the grace period last and
-    /// [`HotDesk::faded`]. Each row is three lines: [`HotDesk::name`] (bold),
+    /// [`HotDesk::look`] faded. Each row is three lines: [`HotDesk::name`] (bold),
     /// [`HotDesk::doing`] (the question in amber while one waits), then [`HotDesk::whose`]
     /// muted, [`HotDesk::active`] at the right.
     pub rows: Vec<HotDesk>,
@@ -471,7 +471,7 @@ impl AgentsPage {
             .filter_map(|row| {
                 let desk = by_key.get(row.key.as_str())?;
                 Some(HotDesk {
-                    faded: row.faded,
+                    look: row.look,
                     ..(*desk).clone()
                 })
             })
@@ -994,9 +994,11 @@ pub struct HotDesk {
     /// `now`, `4m`, `3h`, `2d` ([`super::profile::ago_short`]); at the row's right, before its
     /// dot (the user's choice, 29 Nov 2026). `None` while it has done neither.
     pub active: Option<String>,
-    /// Whether it's drawn faded, away longer than [`zirc_proto::hot_desks::AWAY_GRACE_SECS`]:
-    /// only on [`AgentsPage::rows`], at the list's end; false everywhere else.
-    pub faded: bool,
+    /// How it's drawn on [`AgentsPage::rows`]: muted while away within
+    /// [`zirc_proto::hot_desks::AWAY_GRACE_SECS`], faded at the list's end after; plain
+    /// everywhere else (the design review, 2 Dec 2026: the look is the core's, never worked
+    /// out in an app).
+    pub look: zirc_proto::hot_desks::AgentLook,
 }
 
 /// What a hot desk's row takes beside what [`zirc_proto::hot_desks`] reads of it
@@ -1879,7 +1881,7 @@ impl Chat {
                         whose: badge.whose,
                         doing: badge.doing,
                         online: badge.online,
-                        faded: false,
+                        look: zirc_proto::hot_desks::AgentLook::Plain,
                     })
                 })
                 .collect()

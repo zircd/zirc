@@ -149,8 +149,21 @@ pub struct HotDesks {
 pub struct PageRow {
     /// [`Seen::key`], as given.
     pub key: String,
-    /// Whether it's been away longer than [`AWAY_GRACE_SECS`]: drawn faded, at the list's end.
-    pub faded: bool,
+    /// How it's drawn.
+    pub look: AgentLook,
+}
+
+/// How an agent's row on the Agents page is drawn (the user's choice, 2 Dec 2026: "faded at
+/// the end, after some grace period, until then muted").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum AgentLook {
+    /// As any row: online, or asking.
+    #[default]
+    Plain,
+    /// Away within [`AWAY_GRACE_SECS`], in its place: its title and line muted, its dot grey.
+    Muted,
+    /// Away longer, at the list's end: faded.
+    Faded,
 }
 
 /// How long a session away stays in its place on the Agents page, muted, before it moves to
@@ -189,7 +202,13 @@ pub fn agents_page(facts: &Facts) -> Vec<PageRow> {
     rows.into_iter()
         .map(|s| PageRow {
             key: s.key.clone(),
-            faded: faded(s),
+            look: if faded(s) {
+                AgentLook::Faded
+            } else if !s.asking && !s.online {
+                AgentLook::Muted
+            } else {
+                AgentLook::Plain
+            },
         })
         .collect()
 }
@@ -287,6 +306,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Badge::decl(config),
         HotDesks::decl(config),
         PageRow::decl(config),
+        AgentLook::decl(config),
         format!("const AGENTS_HEADING = {HEADING:?};"),
     ]
 }
@@ -474,8 +494,20 @@ mod tests {
         let page = agents_page(&facts);
         let order: Vec<(&str, bool)> = page
             .iter()
-            .map(|row| (row.key.trim_start_matches("m/"), row.faded))
+            .map(|row| {
+                (
+                    row.key.trim_start_matches("m/"),
+                    row.look == AgentLook::Faded,
+                )
+            })
             .collect();
+        // Away in its grace period: muted in its place; none other is.
+        let muted: Vec<&str> = page
+            .iter()
+            .filter(|row| row.look == AgentLook::Muted)
+            .map(|row| row.key.trim_start_matches("m/"))
+            .collect();
+        assert_eq!(muted, ["stepped-out"]);
         assert_eq!(
             order,
             [
