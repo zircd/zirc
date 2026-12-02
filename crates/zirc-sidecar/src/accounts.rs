@@ -697,7 +697,7 @@ async fn set_staff(
     Json(given): Json<zirc_proto::coworkers::Given>,
 ) -> Response {
     let names = given.staff.coworkers.iter().map(|c| &c.name);
-    if let Some(refused) = someones_name(&ergo, names, "coworker").await {
+    if let Some(refused) = someones_name(&ergo, names, "desk").await {
         return refused;
     }
     staff_set(ergo.clone(), ergo.roles.set_staff(given))

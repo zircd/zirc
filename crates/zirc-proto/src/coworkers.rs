@@ -436,13 +436,13 @@ impl Job {
         }
         if self.brief.trim().is_empty() || self.brief.chars().count() > roles::MAX_BRIEF {
             return Err(format!(
-                "what a job does is some words, {} characters at most",
+                "what a role does is some words, {} characters at most",
                 roles::MAX_BRIEF
             ));
         }
         if self.triggers.len() > roles::MAX_TRIGGERS {
             return Err(format!(
-                "a job wakes on at most {} things",
+                "a role wakes on at most {} things",
                 roles::MAX_TRIGGERS
             ));
         }
@@ -893,13 +893,13 @@ impl Staff {
             return Err(format!("an office has at most {MAX_COWORKERS} desks"));
         }
         if self.jobs.len() > MAX_JOBS {
-            return Err(format!("an office has at most {MAX_JOBS} jobs"));
+            return Err(format!("an office has at most {MAX_JOBS} roles"));
         }
         let mut jobs = BTreeSet::new();
         for job in &self.jobs {
             job.check()?;
             if !jobs.insert(job.name.as_str()) {
-                return Err(format!("there are two jobs named {}", job.name));
+                return Err(format!("there are two roles named {}", job.name));
             }
         }
         let mut names = BTreeSet::new();
@@ -918,7 +918,7 @@ impl Staff {
                 .find(|job| !jobs.contains(job.as_str()))
             {
                 return Err(format!(
-                    "{} holds {missing}, which isn't one of the office's jobs",
+                    "{} holds {missing}, which isn't one of the office's roles",
                     coworker.name
                 ));
             }
@@ -1156,7 +1156,7 @@ mod tests {
         };
         assert_eq!(
             missing.check().unwrap_err(),
-            "ada holds fixer, which isn't one of the office's jobs"
+            "ada holds fixer, which isn't one of the office's roles"
         );
         let unnamed = Staff {
             coworkers: vec![coworker("Ada Lovelace", None, None)],

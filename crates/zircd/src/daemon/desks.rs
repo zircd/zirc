@@ -70,7 +70,7 @@ impl Daemon {
     ) -> Result<Response> {
         let server = self
             .content_server()
-            .context("this machine can't ask its office's server about its coworkers")?;
+            .context("this machine can't ask its office's server about its desks")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
         // A person names a coworker as it's shown ("You're John.") or by its job: its desk is
         // its nick's.
@@ -238,7 +238,7 @@ impl Daemon {
             })
             .collect();
         if turns.is_empty() {
-            bail!("{session} sits at no coworker's desk");
+            bail!("{session} sits at no desk");
         }
         for turn in turns {
             let role = desk::of_lease(&turn.want.name).unwrap_or_default();
@@ -260,7 +260,7 @@ impl Daemon {
     pub(super) async fn role_free(&mut self, role: &str, session: &str) -> Result<Response> {
         let server = self
             .content_server()
-            .context("this machine can't ask its office's server about its coworkers")?;
+            .context("this machine can't ask its office's server about its desks")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
         let role = desk_named(&standing, role)?.to_owned();
         let me = self.lease_nick()?;
@@ -344,7 +344,7 @@ impl Daemon {
     ) -> Result<Response> {
         let role = self
             .role_of(session)
-            .with_context(|| format!("{session} sits at no coworker's desk to speak from"))?;
+            .with_context(|| format!("{session} sits at no desk to speak from"))?;
         anyhow::ensure!(!text.trim().is_empty(), "say something");
         let say = Say {
             role: role.clone(),
@@ -365,7 +365,7 @@ impl Daemon {
     pub(super) async fn role_standing(&self) -> Result<Response> {
         let server = self
             .content_server()
-            .context("this machine can't ask its office's server about its coworkers")?;
+            .context("this machine can't ask its office's server about its desks")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
         Ok(Response::RoleStanding(standing))
     }

@@ -364,7 +364,7 @@ async fn desk_handover(State(ergo): State<Arc<Ergo>>, Path(name): Path<String>) 
         None => error(
             StatusCode::NOT_FOUND,
             "coworker",
-            format!("there's no coworker named {name}"),
+            format!("there's no desk named {name}"),
         ),
     }
 }

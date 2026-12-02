@@ -406,10 +406,10 @@ impl Brain {
             .iter_mut()
             .find(|coworker| coworker.name == name)
         else {
-            return Err(format!("there's no coworker named {name}"));
+            return Err(format!("there's no desk named {name}"));
         };
         if repository.is_empty() {
-            return Err("a coworker's repository has a name".to_owned());
+            return Err("a desk's repository has a name".to_owned());
         }
         match coworker.repository.as_deref() {
             Some(theirs) if theirs == repository => {}
@@ -424,7 +424,7 @@ impl Brain {
         let role = self
             .role(name)
             .cloned()
-            .ok_or_else(|| format!("there's no coworker named {name}"))?;
+            .ok_or_else(|| format!("there's no desk named {name}"))?;
         Ok((role, outs))
     }
 

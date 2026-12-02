@@ -215,7 +215,7 @@ impl Server {
             .send()
             .await
             .map_err(|err| format!("couldn't reach the server: {err}"))?;
-        answer(response, "coworkers' desks").await
+        answer(response, "desks").await
     }
 
     /// What coworker `name`'s desk hands the next session to sit there
@@ -233,7 +233,7 @@ impl Server {
             .send()
             .await
             .map_err(|err| format!("couldn't reach the server: {err}"))?;
-        answer(response, "coworkers' desks").await
+        answer(response, "desks").await
     }
 
     /// Adds `hint` for `scope`, for `session` when an agent's asking.

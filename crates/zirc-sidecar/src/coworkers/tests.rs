@@ -639,7 +639,7 @@ fn the_first_session_to_sit_sets_a_coworkers_repository_and_zirc_devs_next_word_
     );
     assert_eq!(
         brain.sit("nobody", "web", LATER).unwrap_err(),
-        "there's no coworker named nobody"
+        "there's no desk named nobody"
     );
     // zirc.dev, which gave it none, says the staff again: it stays, and is said back.
     let mut given = Given {

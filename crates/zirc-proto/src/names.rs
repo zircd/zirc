@@ -85,7 +85,7 @@ pub fn coworker_problem(name: &str) -> Option<String> {
 /// rules, as a role is named after its job today.
 #[must_use]
 pub fn job_problem(name: &str) -> Option<String> {
-    nick_problem("job", name)
+    nick_problem("role", name)
 }
 
 /// The longest name a coworker is shown by ([`shown_name_problem`]), in characters.

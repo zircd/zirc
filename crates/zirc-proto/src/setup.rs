@@ -176,13 +176,13 @@ pub const CI_ABOUT: &str = "So any agent can wait for a build to land and wake w
 pub const JOBS_NEED_NOTHING: &str = "Nothing more: what your desks do needs only CI.";
 
 /// Below it: what happens when a later job needs a tool.
-pub const JOBS_LATER: &str = "When a later job needs Sentry, PagerDuty or GitHub issues, Zirc walks you through connecting it then, and checks it works.";
+pub const JOBS_LATER: &str = "When a later role needs Sentry, PagerDuty or GitHub issues, Zirc walks you through connecting it then, and checks it works.";
 
 /// An optional tool's line on the tools step: `Your coworkers wake on a new Linear issue, …`.
 #[must_use]
 pub fn optional_about(tool: Tool) -> String {
     format!(
-        "Your agents wake on {}, with or without a job. Optional: skip it if you don't use it.",
+        "Your desks wake on {}, with or without a role. Optional: skip it if you don't use it.",
         tool.wakes_on()
     )
 }
