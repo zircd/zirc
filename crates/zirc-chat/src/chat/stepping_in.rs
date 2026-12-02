@@ -27,7 +27,7 @@ pub const MESSAGE_UNDER: &str = "It hears it on its watch, between steps";
 pub const EDIT_UNDER: &str = "Its name, picture and role, on zirc.dev";
 
 /// Under Remove…, on a coworker's menu.
-pub const REMOVE_UNDER: &str = "Takes it off the staff, on zirc.dev";
+pub const REMOVE_UNDER: &str = "Removes the desk, on zirc.dev";
 
 /// The menu's Pause.
 pub const PAUSE: &str = "Pause";
@@ -59,7 +59,7 @@ pub enum DeskAction {
     /// Opens the coworker [`DeskMenuItem::opens`] names where its name, character and job are
     /// changed: zirc.dev's.
     Edit,
-    /// Opens where the coworker [`DeskMenuItem::opens`] names is taken off the staff:
+    /// Opens where the coworker [`DeskMenuItem::opens`] names is removed:
     /// zirc.dev's.
     Remove,
 }
