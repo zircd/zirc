@@ -38,8 +38,18 @@ fn push(subjects: &[&str], head: &str) -> (&'static str, Message) {
 
 /// CI's event for build `build` of `fix-login`, `state`, with `more` data, its card in it.
 fn landing(build: &str, state: &str, more: serde_json::Value) -> (&'static str, Message) {
+    landing_of("fix-login", build, state, more)
+}
+
+/// [`landing`], of `branch`.
+fn landing_of(
+    branch: &str,
+    build: &str,
+    state: &str,
+    more: serde_json::Value,
+) -> (&'static str, Message) {
     let mut data = serde_json::json!({
-        "landing": format!("monorepo/{build}"), "build": build, "branch": "fix-login",
+        "landing": format!("monorepo/{build}"), "build": build, "branch": branch,
         "repo": REPO, "session": "cc-1", "state": state, "url": format!("https://ci/{build}"),
         "subject": "Round half-even",
     });
@@ -204,4 +214,23 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         Some("cc-1 · fix-login landed · build 772")
     );
     assert_eq!(cards[1].1.state, BranchState::Committed);
+}
+
+#[test]
+fn a_card_starts_its_own_head_after_cis_card_for_another_branch() {
+    let lines = room(&[
+        landing_of("fix-login", "771", "running", serde_json::json!({})),
+        landing_of("tls-certs", "772", "running", serde_json::json!({})),
+    ]);
+    let heads: Vec<(String, bool)> = lines
+        .iter()
+        .filter_map(|line| Some((line.branch.as_ref()?.branch.clone(), line.continues)))
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            ("fix-login".to_owned(), false),
+            ("tls-certs".to_owned(), false)
+        ]
+    );
 }

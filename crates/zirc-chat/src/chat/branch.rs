@@ -17,17 +17,9 @@ use zirc_proto::woke::Tone;
 use super::lines::{CardButtons, Line};
 use super::{CommitCard, IncidentLink};
 
-/// The state word of a branch committed, not yet pushed.
-pub const COMMITTED: &str = "Committed";
-/// The state word of a branch pushed.
-pub const PUSHED: &str = "Pushed";
-/// The state word of a branch whose landing CI is building.
-pub const LANDING: &str = "Landing";
-/// The state word of a branch whose landing failed.
-pub const FAILED: &str = "Failed";
-/// The mark before [`LANDING`].
+/// The mark before a landing branch's state word.
 pub const LANDING_MARK: &str = "●";
-/// The mark before [`FAILED`].
+/// The mark before a failed branch's state word.
 pub const FAILED_MARK: &str = "✕";
 /// The mark before a landed branch's line.
 pub const LANDED_MARK: &str = "✓";
@@ -54,14 +46,24 @@ pub enum BranchState {
 }
 
 impl BranchState {
-    /// Its mark, its word and the tone both are drawn in.
-    fn said(self) -> (Option<&'static str>, &'static str, Tone) {
+    /// Its mark, its word and the tone both are drawn in. The words are the in-flight
+    /// tree's and the desk page's, one vocabulary, capitalised as they start the line.
+    fn said(self) -> (Option<&'static str>, String, Tone) {
+        use super::repo_tree::{COMMITTED, FAILED, PUSHED};
         match self {
-            Self::Committed => (None, COMMITTED, Tone::Quiet),
-            Self::Pushed => (None, PUSHED, Tone::Quiet),
-            Self::Landing => (Some(LANDING_MARK), LANDING, Tone::Person),
-            Self::Failed => (Some(FAILED_MARK), FAILED, Tone::Failed),
-            Self::Landed => (Some(LANDED_MARK), "", Tone::Passed),
+            Self::Committed => (None, zirc_proto::capitalised(COMMITTED), Tone::Quiet),
+            Self::Pushed => (None, zirc_proto::capitalised(PUSHED), Tone::Quiet),
+            Self::Landing => (
+                Some(LANDING_MARK),
+                super::desk_page::LANDING.to_owned(),
+                Tone::Person,
+            ),
+            Self::Failed => (
+                Some(FAILED_MARK),
+                zirc_proto::capitalised(FAILED),
+                Tone::Failed,
+            ),
+            Self::Landed => (Some(LANDED_MARK), String::new(), Tone::Passed),
         }
     }
 }
@@ -252,6 +254,10 @@ pub(super) fn branch_cards(
             open.remove(&at);
         } else {
             built.at = kept.len();
+            // A card starts its own head, its sender's name, time and Log ↗, never carrying
+            // on a run, as when CI posts two landings in a row (the design review, 2 Dec
+            // 2026); the landed line is quiet and may.
+            line.continues = false;
         }
         line.branch = Some(card);
         kept.push(Some(line));
@@ -342,7 +348,7 @@ impl Built {
         let mut card = BranchCard {
             state,
             state_mark: mark.map(str::to_owned),
-            state_words: words.to_owned(),
+            state_words: words,
             state_tone: tone.role().to_owned(),
             subject: self
                 .card
