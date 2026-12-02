@@ -470,8 +470,9 @@ pub const NO_ROLE_WAKES: &str = "a direct message";
 /// a desk's card is its office badge, clipped on, 27 Nov 2026; Desk, not Staff, 1 Dec 2026).
 pub const DESK: &str = "Desk";
 
-/// What the badge of a session at a hot desk says it is, beside its office's name.
-pub const HOT_DESK: &str = "Hot desk";
+/// What the badge of a session at no desk says it is, beside its office's name (an agent: the
+/// user's choice, 2 Dec 2026, when "hot desk" left what people read).
+pub const HOT_DESK: &str = "Agent";
 
 /// What a badge says under the job, `{nick}` the coworker's and `{hired}` the day it was
 /// hired, as each app words a day (`27 Nov`, `27 Nov 2025` before this year): `@john · joined

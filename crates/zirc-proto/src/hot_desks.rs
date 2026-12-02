@@ -20,8 +20,9 @@ pub const YOURS: &str = "Yours";
 /// Whose a session of yours is before what it is, its tool unknown: `Your session`.
 pub const YOUR: &str = "Your";
 
-/// What a screen reader says a hot desk's badge is, after its session's name.
-pub const LABEL: &str = "a session at a hot desk";
+/// What a screen reader says the badge of an agent at no desk is, after its session's name
+/// (no "hot desk": the user's choice, 2 Dec 2026).
+pub const LABEL: &str = "an agent at no desk";
 
 /// How long a session is still shown at its hot desk once no watch of its is open, in
 /// seconds: 5 minutes (the user's choice, 27 Nov 2026). Most watches restart within seconds.
@@ -117,7 +118,7 @@ pub struct Badge {
     /// What it's doing, in the strip. None while nothing's said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<String>,
-    /// What a screen reader says of it: `checkout-form, a session at a hot desk, Henrik's ·
+    /// What a screen reader says of it: `checkout-form, an agent at no desk, Henrik's ·
     /// Claude Code, Changing the payment form`.
     pub label: String,
     /// Whether a watch of its is open: its dot.
@@ -480,7 +481,7 @@ mod tests {
         assert_eq!(badge.whose, "Henrik's · Claude Code");
         assert_eq!(
             badge.label,
-            "checkout-form, a session at a hot desk, Henrik's · Claude Code, Changing the payment form"
+            "checkout-form, an agent at no desk, Henrik's · Claude Code, Changing the payment form"
         );
         let mine = super::badge(
             &Seen {
@@ -491,7 +492,7 @@ mod tests {
         );
         // Its tool unknown: whose session, never a possessive left hanging.
         assert_eq!(mine.whose, "Your session");
-        assert_eq!(mine.label, "tls, a session at a hot desk, Your session");
+        assert_eq!(mine.label, "tls, an agent at no desk, Your session");
         let henriks = Seen {
             owner: Some("henrik".to_owned()),
             ..seen("cart", false, Some(1))
