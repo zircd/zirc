@@ -208,15 +208,17 @@ impl Office {
 
 impl DeskState {
     /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
-    /// while it works, `warning` while it asked the person something, `muted` while it waits
-    /// or nobody sits there, an empty desk's ring too: a question is the only mark that draws
-    /// attention (the user's revision, 30 Nov 2026).
+    /// while a session sits there, working or idle, as it stays seated only while its watch
+    /// runs, so the badge's dot matches its row's green (the user, 2 Dec 2026: "I think the
+    /// expectation is that it's green when the desk is watching"); `warning` while it asked
+    /// the person something; `muted` while paused or nobody sits there, an empty desk's ring
+    /// too: a question is the only mark that draws attention (the user's revision, 30 Nov).
     #[must_use]
     pub const fn tone(self) -> &'static str {
         match self {
-            Self::Working => "ok",
+            Self::Working | Self::Idle => "ok",
             Self::Asked => "warning",
-            Self::Idle | Self::Paused | Self::Empty => "muted",
+            Self::Paused | Self::Empty => "muted",
         }
     }
 

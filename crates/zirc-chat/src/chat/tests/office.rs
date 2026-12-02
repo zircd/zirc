@@ -712,8 +712,9 @@ fn a_badges_mark_is_its_rows_presence() {
     let john = &office.coworkers[0];
     assert_eq!(john.desk, DeskState::Idle);
     assert_eq!(john.row.presence, RowPresence::Here);
-    // Its strip keeps its desk's colour: idle is muted.
-    assert_eq!(john.tone, DeskState::Idle.tone());
+    // Its strip keeps its desk's colour: seated and idle is green, as its row's dot (the
+    // user, 2 Dec 2026).
+    assert_eq!(john.tone, "ok");
     assert_eq!(
         (john.mark.as_str(), john.mark_ring),
         (RowPresence::Here.tone(), false)
