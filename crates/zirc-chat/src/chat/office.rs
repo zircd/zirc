@@ -1071,6 +1071,74 @@ pub struct AboutRow {
     pub text: String,
 }
 
+/// A role's brief as its Role row draws it (the user's choice, 2 Dec 2026, "Format + fold",
+/// of Tess's one long paragraph): its structure drawn, its first lines shown, and the rest
+/// under [`RoleBrief::more`]. No app parses or counts its lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoleBrief {
+    /// What [`Chat::toggle_more`] takes to fold or unfold it.
+    pub key: String,
+    /// What shows: its paragraphs, numbered steps as a list, commands and Bazel targets in
+    /// mono; its first [`BRIEF_LINES`] lines while folded.
+    pub blocks: Vec<super::RichBlock>,
+    /// Under them, what unfolds the rest, [`SHOW_ALL`], or folds it again,
+    /// [`super::SHOW_LESS`]; `None` for one that fits.
+    pub more: Option<String>,
+    /// Whether it shows whole.
+    pub open: bool,
+}
+
+/// How many lines of a role's brief show before the rest folds away.
+pub const BRIEF_LINES: usize = 3;
+
+/// What unfolds the rest of a role's brief.
+pub const SHOW_ALL: &str = "Show all";
+
+/// `brief` with its Bazel targets marked as code, `//web:journeys`, so they draw in mono as
+/// the commands in backticks do.
+fn brief_marked(brief: &str) -> String {
+    brief
+        .split_inclusive(char::is_whitespace)
+        .map(|word| {
+            let bare = word.trim_end();
+            let core = bare.trim_end_matches([',', '.', ';', ')']);
+            if core.starts_with("//") && core.len() > 2 && !bare.contains('`') {
+                let tail = &word[core.len()..];
+                format!("`{core}`{tail}")
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect()
+}
+
+impl Chat {
+    /// Coworker `nick`'s role's brief, folded as the person left it ([`RoleBrief`]): `None`
+    /// for a ready-made role, whose words are one line, and before its brief is known.
+    fn role_brief(&self, nick: &str) -> Option<RoleBrief> {
+        let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
+            return None;
+        };
+        let key = format!("brief:{}", fold(nick));
+        let blocks = super::rich::rich(&brief_marked(brief));
+        let cut = super::more::cut_at(&blocks, BRIEF_LINES);
+        let open = self.opened(&key);
+        let (shown, more) = match cut {
+            None => (blocks, None),
+            Some(_) if open => (blocks, Some(super::SHOW_LESS.to_owned())),
+            Some((start, ..)) => (start, Some(SHOW_ALL.to_owned())),
+        };
+        Some(RoleBrief {
+            key,
+            blocks: shown.into_iter().map(super::RichBlock::from).collect(),
+            more,
+            open,
+        })
+    }
+}
+
 /// Something that came for a coworker, on its page or its empty desk's sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1143,6 +1211,9 @@ pub struct CoworkerPage {
     pub title_line: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
+    /// Its role's brief, as the Role row draws it in place of its one line of words: `None`
+    /// for a ready-made role's, which is that line ([`RoleBrief`]).
+    pub brief: Option<RoleBrief>,
     /// What heads its job beside its conversation (mock M1): [`JOB`].
     pub job_heading: String,
     /// Its job in one line: `Fixer · owns a broken default branch and failures nobody else owns.`, or
@@ -2464,6 +2535,7 @@ impl Chat {
         let (now_under, heard) = self.live_wakes(nick, handover, offset, now);
         let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
         let about = self.coworker_about(nick, desk_line.clone());
+        let brief = self.role_brief(nick);
         let recent = handover
             .map(|h| {
                 h.recent
@@ -2528,6 +2600,7 @@ impl Chat {
             now: now_words,
             now_under,
             about,
+            brief,
             in_flight_heading: IN_FLIGHT.to_owned(),
             in_flight,
             today_heading: TODAY.to_owned(),

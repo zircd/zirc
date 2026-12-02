@@ -170,8 +170,15 @@ impl super::Chat {
 /// many of its lines show. `None` when everything fits.
 #[must_use]
 pub fn cut(blocks: &[Block]) -> Option<(Vec<Block>, usize, Option<usize>)> {
+    cut_at(blocks, PROSE_LINES)
+}
+
+/// `blocks` cut after `prose` lines of words, as [`cut`] cuts a message after
+/// [`PROSE_LINES`].
+#[must_use]
+pub fn cut_at(blocks: &[Block], prose: usize) -> Option<(Vec<Block>, usize, Option<usize>)> {
     let mut cutter = Cutter {
-        left: PROSE_LINES,
+        left: prose,
         hidden: 0,
         cut: false,
         code_lines: None,

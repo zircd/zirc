@@ -1953,3 +1953,41 @@ fn a_wake_or_a_settled_overlap_in_a_room_leaves_it_read() {
     scene.hears(&[":bob!u@h PRIVMSG #api :hello"]);
     assert!(scene.is_unread("#api"));
 }
+
+/// An office's own role with a long brief: its structure drawn, its numbered steps a list and
+/// its Bazel targets in mono, its first lines shown and the rest under Show all (the user's
+/// choice, 2 Dec 2026, "Format + fold", of Tess's journeys brief).
+#[test]
+fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
+    use crate::chat::{RichBlock, SHOW_ALL, SHOW_LESS};
+    let brief = "Keeps every user journey played and honest on every surface.\n\n\
+        Each day, on the default branch:\n\
+        1. Run the runners: //web:journeys and //oss/web:journeys.\n\
+        2. Build the grid and the board.\n\
+        3. Compare with the grid before.\n\
+        4. Read the sign-offs.";
+    let mut scene = Scene::in_api();
+    scene.learn_host_staff(Staff {
+        coworkers: vec![Coworker {
+            jobs: vec!["journeys".into()],
+            ..coworker("tess", "Tess", None, "char-05")
+        }],
+        jobs: vec![Job {
+            brief: brief.into(),
+            ..job("journeys")
+        }],
+    });
+    let page = scene.coworker_page("tess", utc()).unwrap();
+    let folded = page.brief.expect("its brief");
+    assert_eq!(folded.more.as_deref(), Some(SHOW_ALL));
+    scene.toggle_more(&folded.key, folded.open);
+    let open = scene.coworker_page("tess", utc()).unwrap().brief.unwrap();
+    assert_eq!(open.more.as_deref(), Some(SHOW_LESS));
+    assert!(open.blocks.len() > folded.blocks.len() || open.blocks != folded.blocks);
+    assert!(
+        open.blocks
+            .iter()
+            .any(|block| matches!(block, RichBlock::Items { .. }))
+    );
+    assert!(format!("{:?}", open.blocks).contains("//web:journeys"));
+}
