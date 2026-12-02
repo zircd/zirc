@@ -682,6 +682,10 @@ pub struct Chat {
     names: names::Names,
     /// Folded nicks already asked of zirc.dev's profiles ([`Chat::profiles_to_ask`]).
     asked_profiles: std::collections::HashSet<String>,
+    /// How many members had ever been added, over every conversation, when
+    /// [`Chat::profiles_to_ask`] last found nobody left to ask: while it's the same, nobody
+    /// new is. None when it must look.
+    profiles_looked: Option<u64>,
     /// Agent session id → the name it goes by, as its messages say: see
     /// [`Chat::session_label`].
     /// The nick each agent session was first heard from, which alone names and titles it.
@@ -835,6 +839,7 @@ impl Chat {
             accounts: HashMap::new(),
             names: names::Names::new(),
             asked_profiles: std::collections::HashSet::new(),
+            profiles_looked: None,
             session_from: HashMap::new(),
             session_names: HashMap::new(),
             session_tools: HashMap::new(),

@@ -6599,6 +6599,39 @@ fn asks_again_for_profiles_whose_answer_was_never_taken() {
 }
 
 #[test]
+fn asks_for_the_profile_of_someone_who_joins_later_and_of_nobody_for_what_they_say() {
+    let mut chat = Chat::new("me", "irc.zirc.test", vec![], Options::default());
+    feed(
+        &mut chat,
+        &[
+            ":me!u@h JOIN #api",
+            ":s 353 me = #api :me ada",
+            ":s 366 me #api :End",
+        ],
+    );
+    assert_eq!(chat.profiles_to_ask().len(), 2);
+    // What's said adds nobody: nothing to look for, however often it's asked.
+    feed(&mut chat, &[":ada!u@h PRIVMSG #api :hello"]);
+    assert!(chat.profiles_to_ask().is_empty());
+    // Someone new, by joining or by a new name, is asked about once.
+    feed(&mut chat, &[":bob!u@h JOIN #api"]);
+    assert_eq!(chat.profiles_to_ask(), ["bob"]);
+    feed(&mut chat, &[":bob!u@h NICK robert"]);
+    assert_eq!(chat.profiles_to_ask(), ["robert"]);
+    assert!(chat.profiles_to_ask().is_empty());
+    // And everyone again in a channel joined afresh, but those already asked about.
+    feed(
+        &mut chat,
+        &[
+            ":me!u@h JOIN #web",
+            ":s 353 me = #web :me ada cy",
+            ":s 366 me #web :End",
+        ],
+    );
+    assert_eq!(chat.profiles_to_ask(), ["cy"]);
+}
+
+#[test]
 fn falls_back_to_a_persons_real_name_which_setname_changes() {
     let mut chat = Chat::new("me", "irc.zirc.test", vec![], Options::default());
     feed(

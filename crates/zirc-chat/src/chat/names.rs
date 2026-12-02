@@ -225,7 +225,22 @@ impl Chat {
     /// [`PROFILES_PER_ASK`], to ask zirc.dev's `/api/profiles` about: each only once, until
     /// [`Chat::ask_profiles_again`]. Someone whose name the server said but not their picture
     /// is asked about too, for their picture.
+    ///
+    /// Apps ask this after every event they hear, so it looks only when someone may be new:
+    /// when a member was added somewhere since it last found nobody left to ask
+    /// ([`Conversation::add_member`] counts them), or someone is to be asked again. Looking
+    /// walks every member of every conversation, which for each of the 24,000 lines a phone
+    /// catches up on in an office of 160 channels was nine tenths of switching to it (2 Dec
+    /// 2026).
     pub fn profiles_to_ask(&mut self) -> Vec<String> {
+        let added: u64 = self
+            .conversations
+            .iter()
+            .map(|conversation| conversation.added)
+            .sum();
+        if self.profiles_looked == Some(added) {
+            return Vec::new();
+        }
         let mut nicks: Vec<String> = self
             .conversations
             .iter()
@@ -240,6 +255,9 @@ impl Chat {
             .collect();
         nicks.sort();
         nicks.dedup_by(|a, b| fold(a) == fold(b));
+        // Everyone here now is asked about with these: nothing to look for until someone is
+        // added. More than one ask's worth: the rest go with the next.
+        self.profiles_looked = (nicks.len() <= PROFILES_PER_ASK).then_some(added);
         nicks.truncate(PROFILES_PER_ASK);
         self.asked_profiles
             .extend(nicks.iter().map(|nick| fold(nick)));
@@ -273,6 +291,7 @@ impl Chat {
     /// for an answer that was never taken in, as when the organisation shown changed while
     /// it came.
     pub fn ask_profiles_again(&mut self, nicks: &[String]) {
+        self.profiles_looked = None;
         for nick in nicks {
             self.asked_profiles.remove(&fold(nick));
         }

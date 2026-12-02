@@ -380,6 +380,10 @@ pub struct Conversation {
     pub entries: Vec<Entry>,
     /// Who is in a channel, by case-folded nick.
     pub members: BTreeMap<String, Member>,
+    /// How many times someone was added here ([`Conversation::add_member`]), which only
+    /// grows: whose profile to ask about is looked for again only when it has
+    /// ([`super::Chat::profiles_to_ask`]).
+    pub(super) added: u64,
     /// The channel's topic.
     pub topic: Option<String>,
     /// Messages from others that haven't been read: those since [`Conversation::read`]
@@ -549,6 +553,7 @@ impl Conversation {
             kind,
             entries: Vec::new(),
             members: BTreeMap::new(),
+            added: 0,
             topic: None,
             unread: 0,
             mentions: 0,
@@ -948,6 +953,7 @@ impl Conversation {
         if nick.is_empty() {
             return;
         }
+        self.added += 1;
         self.members.insert(
             fold(nick),
             Member {
