@@ -318,8 +318,8 @@ pub struct Office {
     /// Beside the people's heading: how many are here, `2 here`. `None` while nobody is.
     pub people_count: Option<String>,
     /// The hot desks a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
-    /// many more): the first [`super::SIDEBAR_HOT_DESKS`] as the office orders them, and any
-    /// other that asked the person, which never hides.
+    /// many more): any that asked the person first, which never hides (2 Dec 2026), then the
+    /// others as the office orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all.
     pub hot_desks_shown: Vec<HotDesk>,
     /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
     pub hot_desks_more: Option<String>,
@@ -1967,15 +1967,18 @@ impl Chat {
             .then(|| format!("{seated} of {}", coworkers.len()));
         let count = seated_of.as_ref().map(|of| format!("{of} taken"));
         let hot_desks_count = working(online_desks);
-        // A sidebar's few: the first of them, and whoever asked, wherever it stands.
-        let (mut hot_desks_shown, mut held) = (Vec::new(), Vec::new());
-        for (at, desk) in hot_desks.iter().enumerate() {
-            if at < super::SIDEBAR_HOT_DESKS || desk.question.is_some() {
-                hot_desks_shown.push(desk.clone());
-            } else {
-                held.push(desk.clone());
-            }
-        }
+        // A sidebar's few: whoever asked the person first, wherever it stands, then the first
+        // of the others, as the office orders them, up to a few (the user's choice, 2 Dec 2026:
+        // agents at no desk in their own part, a session that asked first).
+        let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
+            hot_desks.iter().partition(|desk| desk.question.is_some());
+        let room = super::SIDEBAR_HOT_DESKS.saturating_sub(asked.len());
+        let hot_desks_shown: Vec<HotDesk> = asked
+            .into_iter()
+            .chain(others.iter().take(room).copied())
+            .cloned()
+            .collect();
+        let held: Vec<HotDesk> = others.into_iter().skip(room).cloned().collect();
         let hot_desks_hidden: Vec<HotDesk> = held
             .into_iter()
             .chain(hot_desks_folded.iter().cloned())

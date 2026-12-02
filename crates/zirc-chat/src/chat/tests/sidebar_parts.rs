@@ -81,7 +81,11 @@ fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
     scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
     let office = scene.office(utc());
     assert!(office.hot_desks.len() > SIDEBAR_HOT_DESKS);
-    assert!(conversations(&office.hot_desks_shown).contains(&"me-mbp/cc-9"));
+    // First, wherever the office puts it (the user's choice, 2 Dec 2026), and the sidebar
+    // still a few rows.
+    assert_eq!(office.hot_desks_shown[0].conversation, "me-mbp/cc-9");
+    assert_ne!(office.hot_desks[0].conversation, "me-mbp/cc-9");
+    assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
     assert!(office.hot_desks_hidden.iter().all(|d| d.question.is_none()));
     assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("asked you"));
     assert_eq!(office.folds.hot_desks.count, office.hot_desks_count);
