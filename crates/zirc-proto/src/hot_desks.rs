@@ -196,7 +196,7 @@ pub fn agents_page(facts: &Facts) -> Vec<PageRow> {
             .cmp(&a.asking)
             .then_with(|| faded(a).cmp(&faded(b)))
             .then_with(|| last_active(b, facts.now).cmp(&last_active(a, facts.now)))
-            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| natural(&a.name, &b.name))
             .then_with(|| a.key.cmp(&b.key))
     });
     rows.into_iter()
@@ -259,6 +259,43 @@ fn badge(seen: &Seen, taken: &[String]) -> Badge {
     }
 }
 
+/// `a` against `b` as people read names, a run of digits by its number: `Task 2` before
+/// `Task 10` (the design review, 2 Dec 2026).
+#[must_use]
+pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (a.peek().copied(), b.peek().copied()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let number = |chars: &mut std::iter::Peekable<std::str::Chars>| {
+                    let mut digits = String::new();
+                    while let Some(c) = chars.peek().copied().filter(char::is_ascii_digit) {
+                        digits.push(c);
+                        chars.next();
+                    }
+                    let digits = digits.trim_start_matches('0').to_owned();
+                    (digits.len(), digits)
+                };
+                let order = number(&mut a).cmp(&number(&mut b));
+                if order.is_ne() {
+                    return order;
+                }
+            }
+            (Some(x), Some(y)) => {
+                let order = x.cmp(&y);
+                if order.is_ne() {
+                    return order;
+                }
+                a.next();
+                b.next();
+            }
+        }
+    }
+}
+
 /// When `seen` was last active, at `now`, for ordering the desks (the user's choice, 28 Nov
 /// 2026: newest activity first, in every app): when it was last heard from, else when its
 /// watch closed, else now while one is open; never, for one with none of these.
@@ -281,7 +318,7 @@ pub fn hot_desks(facts: &Facts) -> HotDesks {
     let newest = |a: &&Seen, b: &&Seen| {
         last_active(b, facts.now)
             .cmp(&last_active(a, facts.now))
-            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| natural(&a.name, &b.name))
             // Then by its key, so two desks of one name and time never swap places between
             // one look and the next (the design review, 1 Dec 2026).
             .then_with(|| a.key.cmp(&b.key))
@@ -517,6 +554,16 @@ mod tests {
                 ("old", false),
                 ("gone", true)
             ]
+        );
+    }
+
+    #[test]
+    fn names_compare_their_numbers_as_numbers() {
+        let mut names = vec!["Task number 10", "Task number 2", "Alpha", "Task number 1"];
+        names.sort_by(|a, b| natural(a, b));
+        assert_eq!(
+            names,
+            ["Alpha", "Task number 1", "Task number 2", "Task number 10"]
         );
     }
 }

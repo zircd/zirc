@@ -424,12 +424,13 @@ fn sidebar_pick(hot_desks: &[HotDesk], folded: &[HotDesk]) -> (Vec<HotDesk>, Vec
 }
 
 /// The office's hot desks as [`Chat::hot_desks`] draws them: those shown, the line the rest
-/// fold under, the rest, and the Agents page's order.
+/// fold under, the rest, the Agents page's order, and those named by whose they are.
 type HotDeskLists = (
     Vec<HotDesk>,
     Option<String>,
     Vec<HotDesk>,
     Vec<zirc_proto::hot_desks::PageRow>,
+    std::collections::HashSet<String>,
 );
 
 /// The page of every agent at no desk, as AGENTS › opens it on every app (the user's choice,
@@ -462,6 +463,7 @@ impl AgentsPage {
         page: &[zirc_proto::hot_desks::PageRow],
         desks: impl Iterator<Item = &'a HotDesk>,
         fold: &SectionFold,
+        named: &std::collections::HashSet<String>,
     ) -> Self {
         let by_key: HashMap<&str, &HotDesk> = desks
             .map(|desk| (desk.conversation.as_str(), desk))
@@ -470,9 +472,31 @@ impl AgentsPage {
             .iter()
             .filter_map(|row| {
                 let desk = by_key.get(row.key.as_str())?;
+                let mut desk = (*desk).clone();
+                // Its name says whose it is already: no line saying it again.
+                if named.contains(&desk.conversation) {
+                    desk.whose.clear();
+                }
+                // Away, muted or faded: its dot grey, as every away row's, whatever it last did
+                // (the design review, 2 Dec 2026: the faded row's dot was green).
+                if row.look == zirc_proto::hot_desks::AgentLook::Plain {
+                    return Some(HotDesk {
+                        look: row.look,
+                        ..desk
+                    });
+                }
+                let away = super::RowPresence::Away;
                 Some(HotDesk {
                     look: row.look,
-                    ..(*desk).clone()
+                    tone: "muted".to_owned(),
+                    row: super::OfficeRow {
+                        presence: away,
+                        tone: away.tone().to_owned(),
+                        ring: away.ring(),
+                        dimmed: away.dimmed(),
+                        ..desk.row.clone()
+                    },
+                    ..desk
                 })
             })
             .collect();
@@ -956,7 +980,9 @@ pub struct HotDesk {
     /// only while whose it is isn't known either. Never the short name its watch made up (the
     /// user's choice, 29 Nov 2026: "title only").
     pub name: String,
-    /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`.
+    /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`. On
+    /// [`AgentsPage::rows`], empty where its name says it already, `Your Claude Code` for a
+    /// session with no title or task (the design review, 2 Dec 2026: "Your session" twice).
     pub whose: String,
     /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
     /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what
@@ -1909,34 +1935,7 @@ impl Chat {
                         .active
                         .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0));
                     let active = at.map(|at| super::profile::ago_short(at, now));
-                    // Line two: the newest line in your conversation with it, with its time,
-                    // as a coworker's (the user's choice, 30 Nov 2026: "Latest in its chat"),
-                    // its room posts not counted; while it asked you, that, in amber. With
-                    // nothing said there yet: what it's on, else whose it is and its tool,
-                    // `Henrik's · Claude Code`, unless its name says that already.
-                    let row = match &desk.chat {
-                        Some(chat) if desk.asking.is_none() => super::OfficeRow::new(
-                            desk.presence,
-                            Some(chat.at),
-                            chat.text.clone(),
-                            now,
-                        ),
-                        _ => super::OfficeRow::new(
-                            desk.presence,
-                            at,
-                            badge
-                                .doing
-                                .clone()
-                                .filter(|doing| !doing.is_empty())
-                                .or_else(|| (!desk.named_whose).then(|| badge.whose.clone()))
-                                .unwrap_or_default(),
-                            now,
-                        ),
-                    };
-                    let row = super::OfficeRow {
-                        bold: self.is_unread(&badge.key),
-                        ..row
-                    };
+                    let row = self.hot_desk_row(desk, &badge, at, now);
                     Some(HotDesk {
                         label: hot_desk_label(&badge, desk.named_whose, &row),
                         row,
@@ -1958,7 +1957,46 @@ impl Chat {
                 .collect()
         };
         let (shown, folded) = (drawn(desks.shown), drawn(desks.folded));
-        (shown, desks.away, folded, desks.page)
+        let named = read
+            .iter()
+            .filter(|(_, desk)| desk.named_whose)
+            .map(|(key, _)| key.clone())
+            .collect();
+        (shown, desks.away, folded, desks.page, named)
+    }
+
+    /// A hot desk's row, `badge` being its badge, `at` when it was last active: line two the
+    /// newest line in your conversation with it, with its time, as a coworker's (the user's
+    /// choice, 30 Nov 2026: "Latest in its chat"), its room posts not counted; while it asked
+    /// you, that, in amber. With nothing said there yet: what it's on, else whose it is and its
+    /// tool, `Henrik's · Claude Code`, unless its name says that already. Bold while unread.
+    fn hot_desk_row(
+        &self,
+        desk: &DeskRead<'_>,
+        badge: &zirc_proto::hot_desks::Badge,
+        at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> super::OfficeRow {
+        let row = match &desk.chat {
+            Some(chat) if desk.asking.is_none() => {
+                super::OfficeRow::new(desk.presence, Some(chat.at), chat.text.clone(), now)
+            }
+            _ => super::OfficeRow::new(
+                desk.presence,
+                at,
+                badge
+                    .doing
+                    .clone()
+                    .filter(|doing| !doing.is_empty())
+                    .or_else(|| (!desk.named_whose).then(|| badge.whose.clone()))
+                    .unwrap_or_default(),
+                now,
+            ),
+        };
+        super::OfficeRow {
+            bold: self.is_unread(&badge.key),
+            ..row
+        }
     }
 
     /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
@@ -2019,7 +2057,15 @@ impl Chat {
                 })
             });
         let avatar = self.session_avatar(nick, session);
-        let active = self.last_active(nick, session, said.as_ref().map(|(at, _)| *at));
+        // Never after its watch closed: what it did is from before (the design review, 2 Dec
+        // 2026: an agent away 40 minutes said "now").
+        let active = self
+            .last_active(nick, session, said.as_ref().map(|(at, _)| *at))
+            .map(|at| {
+                away_since
+                    .filter(|_| !online)
+                    .map_or(at, |since| at.min(since))
+            });
         let seen = zirc_proto::hot_desks::Seen {
             key: super::agent_channel(nick, session),
             session: session.to_owned(),
@@ -2123,7 +2169,7 @@ impl Chat {
             .iter()
             .map(|nick| self.coworker_card(nick, &asked, &wakes, offset, now))
             .collect();
-        let (hot_desks, hot_desks_away, hot_desks_folded, page) = self.hot_desks(&asked);
+        let (hot_desks, hot_desks_away, hot_desks_folded, page, named) = self.hot_desks(&asked);
         let seated = coworkers
             .iter()
             .filter(|c| c.desk != DeskState::Empty)
@@ -2172,6 +2218,7 @@ impl Chat {
             &page,
             hot_desks.iter().chain(&hot_desks_folded),
             &folds.hot_desks,
+            &named,
         );
         Office {
             name: self.office_name(),
