@@ -542,7 +542,15 @@ impl Woke {
     /// reply, or a muted line, as a question is.
     #[must_use]
     pub fn to_handle(&self) -> bool {
-        matches!(self.what, What::Webhook | What::Reported)
+        // CI's warning or flaky test is said, not handled (the design review, 2 Dec 2026):
+        // a chip or a muted line, as a landing is.
+        let ci_notice = self.report.as_ref().is_some_and(|reported| {
+            matches!(
+                reported.report.kind,
+                crate::job_report::Subject::Warning | crate::job_report::Subject::Flaky
+            )
+        });
+        (matches!(self.what, What::Webhook | What::Reported) && !ci_notice)
             || (self.cause() == Cause::Ci && self.tone() == Tone::Failed)
     }
 
@@ -1227,5 +1235,16 @@ mod tests {
             settled.sentences("one", "two")[2..].concat(),
             ". Agreed: two builds on one's branch. one lands first."
         );
+    }
+
+    /// CI's warning or flaky test is said as a chip or a line, never a card to handle; a
+    /// tool's error is (the design review, 2 Dec 2026).
+    #[test]
+    fn a_ci_warning_or_flake_is_no_thing_to_handle_and_an_error_is() {
+        use crate::job_report::{JobReport, Subject};
+        let woke = |kind| Woke::reported(&JobReport::new("fixer", kind, "k"));
+        assert!(!woke(Subject::Warning).to_handle());
+        assert!(!woke(Subject::Flaky).to_handle());
+        assert!(woke(Subject::Error).to_handle());
     }
 }

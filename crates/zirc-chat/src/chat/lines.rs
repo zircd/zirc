@@ -1424,7 +1424,11 @@ impl<'a> Layout<'a> {
                 let opens = opens_of.get(&at).cloned().flatten();
                 let incident = &incidents.all[at];
                 let who = self.chat.woke_agent(&woken.nick, &woken.session);
-                let speaker = spoken.get(&incident.key).cloned().flatten();
+                // No face on its outcome in the coworker's own conversation, which is its
+                // (the user's choice, 1 Dec 2026).
+                let speaker = (!own)
+                    .then(|| spoken.get(&incident.key).cloned().flatten())
+                    .flatten();
                 let card = IncidentCard::of(incident, &who, clock, speaker, opens);
                 line.text = card.said();
                 line.callout = None;
