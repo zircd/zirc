@@ -274,6 +274,10 @@ pub struct Line {
     /// [`RowShape::System`] row draws in place of its lead and details: a push's commits
     /// fold into it.
     pub commit: Option<super::CommitCard>,
+    /// In a room, for a branch's commit, push or landing, the branch's card
+    /// ([`super::BranchCard`]), drawn in place of [`Line::commit`] and a landing's card: one
+    /// per branch, at its latest line, the branch's earlier lines gone.
+    pub branch: Option<super::BranchCard>,
     /// For a request's line, its question ([`super::LineQuestion`]), which apps draw in place
     /// of its card ([`Line::system`]).
     pub question: Option<super::LineQuestion>,
@@ -988,6 +992,9 @@ struct Layout<'a> {
     wakes: Vec<Woken>,
     /// Each coworker's line on an incident, by its line's key ([`zirc_proto::incident::Outcome`]).
     outcomes: Vec<(String, i64, zirc_proto::incident::Outcome, String)>,
+    /// What each commit's, push's and landing's line in a room says of its branch
+    /// ([`super::branch::branch_cards`]).
+    branches: Vec<super::branch::Fact>,
 }
 
 impl<'a> Layout<'a> {
@@ -1007,6 +1014,7 @@ impl<'a> Layout<'a> {
             settled: None,
             wakes: Vec::new(),
             outcomes: Vec::new(),
+            branches: Vec::new(),
         }
     }
 
@@ -1051,6 +1059,8 @@ impl<'a> Layout<'a> {
             lines.push(line);
         }
         self.fold_notes(&mut lines);
+        let opened = |key: &str| self.chat.opened(key);
+        let mut lines = super::branch::branch_cards(lines, &self.branches, &opened);
         let chips = self.incidents(&mut lines);
         self.wake_chips(&mut lines, chips);
         self.receipt(&mut lines);
@@ -1744,6 +1754,7 @@ impl<'a> Layout<'a> {
         }
         line.system = Some(system);
         line.commit = parts.commit.map(|card| *card);
+        self.commit_fact(entry, &line);
         if let Some(card) = &mut line.commit {
             card.fold(self.chat.opened(&line.key));
         }
@@ -1790,6 +1801,7 @@ impl<'a> Layout<'a> {
             incident: None,
             woke: None,
             commit: None,
+            branch: None,
             question: None,
             actions: LineActions::default(),
             folded_in: None,
@@ -2046,7 +2058,120 @@ impl<'a> Layout<'a> {
             ..self.system(&parts, session, line.id.as_deref())
         });
         line.question = self.question(entry);
+        self.landing_fact(landing, &line);
         line
+    }
+
+    /// In a room, what a commit's or a push's `line`, said as `entry`, says of its branch,
+    /// for its card ([`super::branch::branch_cards`]): its card unfolded, before it's folded.
+    fn commit_fact(&mut self, entry: &Entry, line: &Line) {
+        let (super::Kind::Channel, Some(card), super::EntryKind::Zirc(message)) =
+            (self.conversation.kind, &line.commit, &entry.kind)
+        else {
+            return;
+        };
+        let (pushed, commits, repo) = match &message.event {
+            zirc_proto::Event::Commit { repo, .. } => (false, 1, repo),
+            zirc_proto::Event::Push { subjects, repo, .. } => (true, subjects.len().max(1), repo),
+            _ => return,
+        };
+        self.branches.push(super::branch::Fact {
+            key: line.key.clone(),
+            repo: repo.clone(),
+            branch: card.branch.clone(),
+            session: Some(message.session.clone()),
+            said: super::branch::Said::Commits {
+                pushed,
+                commits,
+                card: Box::new(card.clone()),
+            },
+        });
+    }
+
+    /// In a room, what a landing's `line` says of its branch, for its card: none for a try,
+    /// a build of the default branch, or one that names no branch.
+    fn landing_fact(&mut self, landing: &Landing<'_>, line: &Line) {
+        let (super::Kind::Channel, Some(branch), super::EntryKind::Zirc(message)) =
+            (self.conversation.kind, landing.branch, &landing.entry.kind)
+        else {
+            return;
+        };
+        let zirc_proto::Event::Custom { data, .. } = &message.event else {
+            return;
+        };
+        let data = zirc_proto::ci::Data::of(data);
+        if landing.kind != zirc_proto::ci::LANDING_KIND || data.tried || data.default_branch {
+            return;
+        }
+        let steps = landing
+            .card
+            .as_ref()
+            .map(|card| card.steps.clone())
+            .unwrap_or_default();
+        let ci = super::branch::Ci {
+            state: Some(Self::landing_state(landing)),
+            build: landing.build.map(str::to_owned),
+            page: landing
+                .page
+                .clone()
+                .or_else(|| landing.url.map(str::to_owned)),
+            // The name people see for it, as its row says it, where CI says its machine.
+            session: landing.session.map(|id| match &data.machine {
+                Some(machine) => self.chat.agent_label(machine, id),
+                None => self.chat.session_label(id),
+            }),
+            subject: data.subject,
+            after: data.stacked_on.into_iter().map(|on| on.branch).collect(),
+            failed_in: steps
+                .iter()
+                .find(|step| step.state == zirc_proto::card::State::Failed)
+                .map(|step| step.name.clone())
+                .or_else(|| {
+                    landing.stages.iter().find_map(|stage| match stage {
+                        super::Stage::Failed(step) => step.clone(),
+                        _ => None,
+                    })
+                }),
+            failed: landing
+                .failed
+                .iter()
+                .map(|(target, url)| super::IncidentLink {
+                    label: (*target).to_owned(),
+                    url: (*url).to_owned(),
+                })
+                .collect(),
+            steps,
+            buttons: line
+                .system
+                .as_ref()
+                .and_then(|system| system.buttons.clone()),
+        };
+        self.branches.push(super::branch::Fact {
+            key: line.key.clone(),
+            repo: landing.repo.map(str::to_owned),
+            branch: branch.to_owned(),
+            session: landing.session.map(str::to_owned),
+            said: super::branch::Said::Ci(Box::new(ci)),
+        });
+    }
+
+    /// Where a landing leaves its branch: landed once it ever passed, however its deploy
+    /// goes after.
+    fn landing_state(landing: &Landing<'_>) -> super::BranchState {
+        let passed = landing.outcome == super::Outcome::Landed
+            || landing.stages.contains(&super::Stage::Landed)
+            || landing
+                .updates
+                .iter()
+                .any(|update| update.state == zirc_proto::card::State::Passed);
+        let state = match (&landing.card, landing.outcome) {
+            (Some(card), _) => card.state,
+            (None, super::Outcome::Failed | super::Outcome::Conflict) => {
+                zirc_proto::card::State::Failed
+            }
+            (None, _) => zirc_proto::card::State::Running,
+        };
+        super::branch::Ci::state_of(state, passed)
     }
 
     /// A request's line is its question, drawn in place of its card, whichever way it came:
@@ -2929,15 +3054,18 @@ pub(in crate::chat) mod tests {
             .filter_map(|line| line.commit.clone())
             .collect();
         // The first push took its commit; the second took both of its own, past a post and
-        // another session's commit, which stays.
+        // another session's commit, which stays; and in a room the second push's card is the
+        // branch's, which the first's goes into ([`super::super::branch`]).
         let subjects: Vec<_> = cards.iter().map(|card| card.subject.as_deref()).collect();
-        assert_eq!(subjects, [Some("One"), Some("Elsewhere"), Some("Three")]);
+        assert_eq!(subjects, [Some("Elsewhere"), Some("Three")]);
         assert_eq!(
-            cards[2].more.as_deref(),
+            cards[1].more.as_deref(),
             Some("and 1 more commit · 2 files")
         );
         assert!(line(&lines, "halfway there").commit.is_none());
-        assert_eq!(lines.len(), 4, "{lines:#?}");
+        assert_eq!(lines.len(), 3, "{lines:#?}");
+        let branch = lines[2].branch.as_ref().expect("the branch's card");
+        assert_eq!(branch.detail, " · 3 commits");
     }
 
     #[expect(clippy::too_many_lines, reason = "one story, told step by step")]

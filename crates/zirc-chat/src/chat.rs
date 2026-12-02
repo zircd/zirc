@@ -32,9 +32,11 @@ pub use channels::{
     BrowseRow, CREATE_MARK, JOIN_MARK, JoinOffer, JumpRow, JumpTo, browse_rows, create_label,
     join_label,
 };
+mod branch;
 mod closing;
 mod code;
 mod code_ref;
+pub use branch::{BranchCard, BranchProgress, BranchState};
 mod commit;
 mod connection;
 mod context;

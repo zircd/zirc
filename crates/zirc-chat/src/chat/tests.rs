@@ -5,6 +5,7 @@ use super::*;
 mod agent_activity;
 mod agents_room;
 mod board;
+mod branch_card;
 mod busy;
 mod cold_start;
 mod context;

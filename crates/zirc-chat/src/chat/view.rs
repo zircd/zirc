@@ -1512,6 +1512,16 @@ fn steps_spans(steps: &[zirc_proto::card::Step]) -> Vec<super::Span> {
     spans
 }
 
+/// A card's steps as lines of plain text, one a step, as [`steps_spans`] says them: `✓ Build ·
+/// 2:01`.
+pub(super) fn step_lines(steps: &[zirc_proto::card::Step]) -> Vec<String> {
+    let text: String = steps_spans(steps)
+        .into_iter()
+        .map(|span| span.text)
+        .collect();
+    text.lines().map(str::to_owned).collect()
+}
+
 /// A step's mark: `✓` passed, `✗` failed, `◐` running, `–` skipped or stopped, `⚠` needs a
 /// look, `○` not yet.
 fn step_mark(state: State) -> &'static str {
@@ -1619,6 +1629,8 @@ fn commits_pushed(items: Vec<Item<'_>>) -> Vec<Item<'_>> {
             let mut first: Option<Parts> = None;
             // The carried commits' subjects, oldest first, for a push that named none.
             let mut said = Vec::new();
+            // The latest carried commit's message, which a push doesn't say.
+            let mut body = None;
             // Out from the latest, so each index still stands when its turn comes.
             for &at in carried.iter().rev() {
                 let Item::Event {
@@ -1638,11 +1650,17 @@ fn commits_pushed(items: Vec<Item<'_>>) -> Vec<Item<'_>> {
                 if let Some(subject) = made.commit.as_ref().and_then(|card| card.subject.clone()) {
                     said.insert(0, subject);
                 }
+                if body.is_none() {
+                    body = made.commit.as_ref().map(|card| card.body.clone());
+                }
                 first = Some(made);
             }
             let mut card = parts.commit.take();
             if let (Some(card), Event::Push { paths, .. }) = (card.as_mut(), &message.event) {
                 card.carrying(&said, paths.len());
+                if card.body.is_empty() {
+                    card.body = body.unwrap_or_default();
+                }
             }
             if carried.len() == 1
                 && subjects.len() <= 1
