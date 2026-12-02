@@ -102,7 +102,7 @@ pub struct WakeChip {
 pub const WAKE_MARK: &str = "\u{26a1}";
 
 /// What a wake with no reply says, before what woke it: `Woke · CI · new warning`.
-pub const WOKE: &str = "Woke";
+pub const WOKE: &str = zirc_proto::woke::WOKE_START;
 
 /// What a wake's card opens, its source (the user's choice, 1 Dec 2026): the line that
 /// woke its coworker where it was said, or the build.

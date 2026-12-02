@@ -26,6 +26,7 @@ use super::face::Face;
 use super::office_overlap::OfficeOverlap;
 use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
+use super::woke::WOKE;
 use super::words::NONE_YET;
 use super::{Chat, RowPresence, conversation::fold, profile};
 use zirc_proto::characters::Pose;
@@ -2682,7 +2683,7 @@ impl Chat {
             .max_by_key(|came| came.at);
         let line = last.map(|came| {
             let row = self.came_row(&came, offset, now);
-            format!("Woke {} · {}", row.at, row.text)
+            format!("{WOKE} {} · {}", row.at, row.text)
         });
         (line, u32::try_from(heard.len()).unwrap_or(u32::MAX))
     }

@@ -333,7 +333,7 @@ impl Seat {
     pub fn day(&self) -> String {
         let woke = match self.woke_today {
             0 => "Not woken today".to_owned(),
-            n => format!("Woke {} today", crate::times(n)),
+            n => format!("{} {} today", crate::woke::WOKE_START, crate::times(n)),
         };
         match self.waiting {
             0 => woke,

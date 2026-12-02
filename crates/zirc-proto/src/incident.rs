@@ -424,7 +424,8 @@ impl Incident {
                 .map(|seen| clock(seen.at_ms))
                 .collect();
             format!(
-                "Woke {} {} \u{b7} {}",
+                "{} {} {} \u{b7} {}",
+                crate::woke::WOKE_START,
                 crate::capitalised(who),
                 crate::times(n),
                 times.join(" \u{b7} ")

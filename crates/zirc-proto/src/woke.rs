@@ -31,6 +31,9 @@ pub const SETTLED_KIND: &str = "x-zirc/overlap-settled";
 /// what).
 pub const WOKE: &str = "woke";
 
+/// [`WOKE`] as a line starts: `Woke 3 times today`, `Woke · asked by raj`.
+pub const WOKE_START: &str = "Woke";
+
 /// What a settled overlap's line is headed by.
 pub const SETTLED_LABEL: &str = "Overlap settled";
 
