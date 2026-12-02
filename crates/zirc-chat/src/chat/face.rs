@@ -68,8 +68,10 @@ pub enum Face {
         /// The session's id, `cc-598aa1`; `None` for the machine itself and for a role.
         session: Option<String>,
         /// The hue its square is drawn on, decided here for every app: `hue` for a session
-        /// that goes by a character of its own or a role; `None`, on the muted ground, for a
-        /// session at a hot desk, drawn dimmer as its dealt character, and the machine itself.
+        /// that goes by a character of its own or a role; `None` for a session at a hot desk,
+        /// its dealt character drawn on `hue` faded, mixed zirc-theme's `Character::at_no_desk` of
+        /// the way toward the page's ground (the user's choice, 2 Dec 2026), and for the
+        /// machine itself, on the muted ground.
         ground: Option<u16>,
         /// The character it's drawn as, one of [`zirc_proto::characters::CHARACTERS`] such as
         /// `char-07`: a coworker's, picked or dealt by its name, and a session's, its own or,
@@ -210,8 +212,9 @@ impl Chat {
                 picture,
             } => {
                 // A character it goes by is its own, on its colour; else, at a hot desk, it's
-                // dealt one, on no colour: the muted ground every app draws for none (the
-                // user's choice, 27 Nov 2026: a dealt character, drawn dimmer).
+                // dealt one, on no ground: every app draws it on its colour faded toward the
+                // page's (the user's choices, 27 Nov 2026: a dealt character, drawn dimmer;
+                // 2 Dec 2026: its colour, faded).
                 let own = session
                     .as_deref()
                     .and_then(|session| self.agent_character(session, picture.as_deref()));

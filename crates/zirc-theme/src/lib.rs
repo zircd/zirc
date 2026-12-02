@@ -857,6 +857,13 @@ pub struct Character {
     pub light: Ground,
     /// In dark mode.
     pub dark: Ground,
+    /// How much of the page's ground a session at no desk's character is drawn on, mixed into
+    /// its ground, from 0 to 1: its own colour, faded, so a coworker at a desk stands out (the
+    /// user's choice, 2 Dec 2026: the session's colour mixed about halfway toward the page's
+    /// ground, opaque, in both modes). zirc-chat's `Face::Agent` says which: no `ground`, a
+    /// `character`.
+    #[serde(rename = "at-no-desk")]
+    pub at_no_desk: f32,
 }
 
 /// A ground's saturation and lightness, each from 0 to 1, on any hue.
@@ -890,6 +897,24 @@ impl Character {
     pub fn colour(&self, mode: Mode, hue: f32) -> Rgb {
         let ground = self.ground(mode);
         Rgb::hsl(hue, ground.saturation, ground.lightness)
+    }
+
+    /// The ground of a session at no desk whose hue is `hue` degrees, in `mode`: [`Self::colour`]
+    /// mixed [`Self::at_no_desk`] of the way toward the page's ground.
+    #[must_use]
+    pub fn at_no_desk_colour(&self, mode: Mode, hue: f32) -> Rgb {
+        let (own, page) = (self.colour(mode, hue), Theme::of(mode).ground);
+        let mix = |own: u8, page: u8| {
+            Rgb::byte(
+                f64::from(own) / 255. * f64::from(1. - self.at_no_desk)
+                    + f64::from(page) / 255. * f64::from(self.at_no_desk),
+            )
+        };
+        Rgb {
+            r: mix(own.r, page.r),
+            g: mix(own.g, page.g),
+            b: mix(own.b, page.b),
+        }
     }
 }
 
@@ -1597,7 +1622,10 @@ fn hued_css(mode: Mode, indent: &str) -> String {
             (lightness * 100.).round(),
         );
         out
-    })
+    }) + &format!(
+        "{indent}--zirc-character-at-no-desk: {}%;\n",
+        (Character::get().at_no_desk * 100.).round()
+    )
 }
 
 /// The web stylesheet: the fonts, type, and each role as a custom property such as
@@ -1823,6 +1851,30 @@ mod tests {
         assert_eq!(ty.family, "JetBrains Mono");
         assert_eq!(ty.label("channels"), "CHANNELS");
         assert!(Rgb::try_from("#12345".to_owned()).is_err());
+    }
+
+    #[test]
+    fn a_session_at_no_desk_is_on_its_colour_halfway_to_the_page() {
+        for mode in [Mode::Light, Mode::Dark] {
+            let character = Character::get();
+            let (own, faded, page) = (
+                character.colour(mode, 210.),
+                character.at_no_desk_colour(mode, 210.),
+                Theme::of(mode).ground,
+            );
+            for (own, faded, page) in [
+                (own.r, faded.r, page.r),
+                (own.g, faded.g, page.g),
+                (own.b, faded.b, page.b),
+            ] {
+                let halfway = i16::from(own.midpoint(page));
+                assert!(
+                    (i16::from(faded) - halfway).abs() <= 1,
+                    "{mode:?}: {faded} of {own} and {page}"
+                );
+            }
+        }
+        assert!(css().contains("--zirc-character-at-no-desk: 50%;"));
     }
 
     #[test]
