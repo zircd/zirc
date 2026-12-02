@@ -475,7 +475,7 @@ pub enum OfficePart {
 }
 
 /// What a part's heading's "+" opens: each app its own sheet or page for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, TS)]
 pub enum AddOpens {
     /// Add a desk: the app's Add sheet, or zirc.dev's add page.
     AddDesk,
@@ -484,6 +484,24 @@ pub enum AddOpens {
     Invite,
     /// A new room.
     NewRoom,
+}
+
+impl AddOpens {
+    /// zirc.dev's page at `web` it opens for the office `org`, where an app has no sheet of
+    /// its own for it: Add a desk's page, or the People page's invite. `None` for a new room,
+    /// which every app makes itself.
+    #[must_use]
+    pub fn page(self, web: &str, org: &str) -> Option<String> {
+        match self {
+            Self::AddDesk => Some(hire_page(web, org)),
+            Self::Invite => Some(format!(
+                "{}{}",
+                web.trim_end_matches('/'),
+                zirc_proto::profile::office_invite_path(org)
+            )),
+            Self::NewRoom => None,
+        }
+    }
 }
 
 /// The "+" at the end of a part's heading, which every app draws from here (the user's choice,

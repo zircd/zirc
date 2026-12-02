@@ -261,3 +261,19 @@ fn each_parts_heading_has_a_plus_saying_what_it_adds() {
         ]
     );
 }
+
+/// Where an app with no sheet of its own for a "+" sends it on zirc.dev: Add a desk's page and
+/// People's invite; a new room is every app's own.
+#[test]
+fn a_plus_without_a_sheet_opens_zirc_devs_page_for_it() {
+    let web = "https://zirc.dev/";
+    assert_eq!(
+        AddOpens::AddDesk.page(web, "acme").as_deref(),
+        Some("https://zirc.dev/office/acme/add")
+    );
+    assert_eq!(
+        AddOpens::Invite.page(web, "acme").as_deref(),
+        Some("https://zirc.dev/office/acme/people#invite")
+    );
+    assert_eq!(AddOpens::NewRoom.page(web, "acme"), None);
+}
