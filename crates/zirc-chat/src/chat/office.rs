@@ -398,6 +398,31 @@ impl HeadingOpens {
     }
 }
 
+/// A sidebar's few of the hot desks `hot_desks`, and the rest with `folded` after them:
+/// whoever asked the person first, wherever it stands, then the working ones as the office
+/// orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all; one not working, idle or away, is
+/// always among the rest, room or not (the user's choices, 2 Dec 2026: agents at no desk in
+/// their own part, a session that asked first; "Working, capped at 8").
+fn sidebar_pick(hot_desks: &[HotDesk], folded: &[HotDesk]) -> (Vec<HotDesk>, Vec<HotDesk>) {
+    let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
+        hot_desks.iter().partition(|desk| desk.question.is_some());
+    let room = super::SIDEBAR_HOT_DESKS.saturating_sub(asked.len());
+    let at_work: Vec<&HotDesk> = others
+        .iter()
+        .copied()
+        .filter(|desk| desk.online)
+        .take(room)
+        .collect();
+    let rest = others
+        .iter()
+        .filter(|desk| !at_work.iter().any(|w| w.conversation == desk.conversation))
+        .map(|desk| (*desk).clone())
+        .chain(folded.iter().cloned())
+        .collect();
+    let shown = asked.into_iter().chain(at_work).cloned().collect();
+    (shown, rest)
+}
+
 /// The office's hot desks as [`Chat::hot_desks`] draws them: those shown, the line the rest
 /// fold under, the rest, and the Agents page's order.
 type HotDeskLists = (
@@ -2054,30 +2079,7 @@ impl Chat {
             .then(|| format!("{seated} of {}", coworkers.len()));
         let count = seated_of.as_ref().map(|of| format!("{of} taken"));
         let hot_desks_count = working(online_desks);
-        // A sidebar's few: whoever asked the person first, wherever it stands, then the first
-        // of the others, as the office orders them, up to a few (the user's choice, 2 Dec 2026:
-        // agents at no desk in their own part, a session that asked first).
-        // Then the working ones, up to a few in all; one not working, idle or away, is always
-        // under `N more`, room or not (the user's choice, 2 Dec 2026: "Working, capped at 8").
-        let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
-            hot_desks.iter().partition(|desk| desk.question.is_some());
-        let room = super::SIDEBAR_HOT_DESKS.saturating_sub(asked.len());
-        let at_work: Vec<&HotDesk> = others
-            .iter()
-            .copied()
-            .filter(|desk| desk.online)
-            .take(room)
-            .collect();
-        let held: Vec<HotDesk> = others
-            .iter()
-            .filter(|desk| !at_work.iter().any(|w| w.conversation == desk.conversation))
-            .map(|desk| (*desk).clone())
-            .collect();
-        let hot_desks_shown: Vec<HotDesk> = asked.into_iter().chain(at_work).cloned().collect();
-        let hot_desks_hidden: Vec<HotDesk> = held
-            .into_iter()
-            .chain(hot_desks_folded.iter().cloned())
-            .collect();
+        let (hot_desks_shown, hot_desks_hidden) = sidebar_pick(&hot_desks, &hot_desks_folded);
         let mut folds = OfficeFolds::of(
             [count.clone(), people_count.clone(), hot_desks_count.clone()],
             coworkers.iter().filter(|c| c.question.is_some()).count(),
