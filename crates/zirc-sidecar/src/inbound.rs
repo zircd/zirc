@@ -280,7 +280,7 @@ pub fn take(
             // Said in `#ops` by a coworker's nick; with no coworker to say it, or for a kind
             // never said there, straight to the job's holder.
             if !(report.kind.in_ops() && inbound.roles.report(&report)) {
-                inbound.roles.reported(&report);
+                inbound.roles.reported(&report, None);
             }
             Outcome::Reported
         }
@@ -541,7 +541,7 @@ mod tests {
         let report = zirc_proto::job_report::JobReport::of(&outs[0].message.event).unwrap();
         assert_eq!(report.tool, Some(Tool::Sentry));
         // It wakes the role, which nobody holds: its card says it waits.
-        inbound.roles.reported(&report);
+        inbound.roles.reported(&report, None);
         let outs = said.try_recv().unwrap().outs();
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].to, zirc_proto::AGENTS_CHANNEL);
@@ -552,7 +552,7 @@ mod tests {
         );
         assert_eq!(inbound.roles.standing().seats[0].waiting, 1);
         // Reported again, it adds nothing while its wake waits.
-        inbound.roles.reported(&report);
+        inbound.roles.reported(&report, None);
         assert!(said.try_recv().is_err());
         assert_eq!(inbound.roles.standing().seats[0].waiting, 1);
     }

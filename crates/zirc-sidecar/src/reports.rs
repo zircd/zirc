@@ -233,8 +233,8 @@ fn standing(connection: &Connection, since: u64) -> rusqlite::Result<Vec<(String
 }
 
 /// What a read found: the wakes that still stand, by id with when, and the reports said, each
-/// with when.
-type Found = (Vec<(String, u64)>, Vec<(JobReport, u64)>);
+/// with when and its line's id.
+type Found = (Vec<(String, u64)>, Vec<(JobReport, u64, String)>);
 
 /// What a read of the history at `history` found: on the first, the wakes that still stand
 /// from the longest a wake stands before `now` ([`standing`]), and the reports said since;
@@ -267,7 +267,7 @@ fn read(history: &Path, reading: &mut Reading, now: u64) -> rusqlite::Result<Fou
                 if report.repository.is_none() {
                     report.repository.clone_from(&each.message.repo);
                 }
-                reports.push((report, each.at));
+                reports.push((report, each.at, each.msgid));
             }
         }
         if let Some(last) = after.last {
@@ -303,12 +303,12 @@ pub async fn follow(history: PathBuf, coworkers: Coworkers) {
                 for (id, at) in woken {
                     coworkers.woke_about(&id, at);
                 }
-                for (report, at) in reports {
+                for (report, at, line) in reports {
                     let Ok(report) = report.checked() else {
                         continue;
                     };
                     if !report.kind.wakes_again(Some(at), now) {
-                        coworkers.reported(&report);
+                        coworkers.reported(&report, Some(&line));
                     }
                 }
                 read
@@ -463,8 +463,10 @@ mod tests {
         let mut reading = Reading::default();
         let (woken, reports) = read(&path, &mut reading, now).unwrap();
         assert_eq!(woken, [(flaky("//a:b").id(), now - 100)]);
-        let keys: Vec<&str> = reports.iter().map(|(r, _)| r.key.as_str()).collect();
+        let keys: Vec<&str> = reports.iter().map(|(r, _, _)| r.key.as_str()).collect();
         assert_eq!(keys, ["//a:b"], "#ops's since the longest wake, alone");
+        // Each with its line's id, which says who took it.
+        assert_eq!(reports[0].2, "r1");
         // Then only what's new, up to a row Ergo is still writing.
         let unplaced = add_message(&path, "m", "ada", "half written");
         reported(&path, "r3", "#ops", now, "//e:f");

@@ -536,20 +536,20 @@ fn the_same_report_wakes_once_a_kinds_time() {
             "//a:b",
         )
     };
-    assert_eq!(brain.reported(&report, at).len(), 1);
+    assert_eq!(brain.reported(&report, None, at).len(), 1);
     let window = report.kind.wakes_once_for() * 1000;
-    assert!(brain.reported(&report, at + window - 1000).is_empty());
-    assert_eq!(brain.reported(&report, at + window).len(), 1);
+    assert!(brain.reported(&report, None, at + window - 1000).is_empty());
+    assert_eq!(brain.reported(&report, None, at + window).len(), 1);
     // A wake the history says came before a restart counts too.
     let other = zirc_proto::job_report::JobReport {
         key: "//c:d".into(),
         ..report
     };
     brain.woke_about(&other.id(), at / 1000);
-    assert!(brain.reported(&other, at + 1000).is_empty());
+    assert!(brain.reported(&other, None, at + 1000).is_empty());
     // Its holder done with it, the same again wakes it again.
     brain.done_with(&other.id());
-    assert_eq!(brain.reported(&other, at + 2000).len(), 1);
+    assert_eq!(brain.reported(&other, None, at + 2000).len(), 1);
 }
 
 #[test]
@@ -561,7 +561,7 @@ fn a_report_again_while_its_wake_waits_adds_nothing() {
         "//a:b",
     );
     for _ in 0..3 {
-        assert!(brain.reported(&report, LATER).is_empty());
+        assert!(brain.reported(&report, None, LATER).is_empty());
     }
     assert_eq!(brain.standing(LATER).seats[0].waiting, 1);
 }
@@ -742,12 +742,12 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
             },
         )
     };
-    let outs = brain.reported(&report(Some("api")), at);
+    let outs = brain.reported(&report(Some("api")), None, at);
     assert_eq!(outs.len(), 1);
     assert_eq!(outs[0].role, "grace");
     // ada works in web with no session at her desk: a desk on the signal is the office's
     // whatever its repository (the user's choice, 3 Dec 2026), so grace, seated, takes it.
-    let outs = brain.reported(&report(Some("web")), at);
+    let outs = brain.reported(&report(Some("web")), None, at);
     assert_eq!(outs[0].role, "grace");
     assert_eq!(brain.standing(at).seats[0].waiting, 0);
     // Who says it: a desk on it working there, else the first of them, else anyone.
@@ -1131,8 +1131,8 @@ fn a_signal_two_desks_are_on_wakes_one_of_them_in_turn() {
             key,
         )
     };
-    let first = brain.reported(&flaky("//a:b"), at);
-    let second = brain.reported(&flaky("//c:d"), at + 1);
+    let first = brain.reported(&flaky("//a:b"), None, at);
+    let second = brain.reported(&flaky("//c:d"), None, at + 1);
     assert_eq!(first.len(), 1);
     assert_eq!(second.len(), 1);
     assert_ne!(first[0].role, second[0].role);
@@ -1152,5 +1152,63 @@ fn a_schedule_from_before_desks_owned_theirs_comes_round_no_sooner() {
     assert_eq!(
         brain.kept.came.values().copied().collect::<Vec<_>>(),
         [LATER / 1000]
+    );
+}
+
+#[test]
+fn which_desk_took_a_report_is_said_live_and_again_to_whoever_joins() {
+    use zirc_proto::job_report::{JobReport, Subject, Taken};
+    let (mut brain, at) = overlapping();
+    let report = JobReport {
+        repository: Some("web".into()),
+        ..JobReport::new("fixer", Subject::Flaky, "//a:b")
+    };
+    let outs = brain.reported(&report, Some("msg-1"), at);
+    let said: Vec<(&str, Taken, bool)> = outs
+        .iter()
+        .filter_map(|out| {
+            let taken = Taken::of(&out.message.event)?;
+            Some((out.to.as_str(), taken, out.message.live))
+        })
+        .collect();
+    let woken = outs[0].role.clone();
+    assert_eq!(
+        said,
+        [(
+            zirc_proto::state::CHANNEL,
+            Taken {
+                line: "msg-1".into(),
+                report: report.id(),
+                desk: woken.clone(),
+            },
+            true
+        )]
+    );
+    // Someone joining #ops hears it again, once however many nicks heard them join.
+    let again = brain.heard(
+        Input::Joined {
+            nick: "Henrik".into(),
+        },
+        at + 1,
+    );
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].to, "henrik");
+    assert_eq!(again[0].role, woken);
+    assert!(
+        brain
+            .heard(
+                Input::Joined {
+                    nick: "henrik".into()
+                },
+                at + 2
+            )
+            .is_empty()
+    );
+    // A report said in no room says nothing of who took it.
+    let other = JobReport::new("fixer", Subject::Flaky, "//c:d");
+    let outs = brain.reported(&other, None, at + 3);
+    assert!(
+        outs.iter()
+            .all(|out| Taken::of(&out.message.event).is_none())
     );
 }

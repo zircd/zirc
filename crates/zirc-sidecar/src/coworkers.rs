@@ -110,6 +110,10 @@ pub struct Pending {
     /// The repository it's about, if it's about one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// The id of the line that reported it, for a report said in a room: whoever takes it is
+    /// said to ([`zirc_proto::job_report::Taken`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     /// What came.
     pub waiting: Waiting,
 }
@@ -248,6 +252,12 @@ pub enum Input {
         /// Its text.
         text: String,
     },
+    /// Someone joined `#ops`, where reports are said ([`zirc_proto::state::CHANNEL`]):
+    /// which desk took each report lately is said again to them ([`Brain::taken`]).
+    Joined {
+        /// Who, by nick.
+        nick: String,
+    },
     /// A person reacted to a message in a channel the roles listen in.
     Reacted {
         /// The channel.
@@ -322,6 +332,13 @@ pub struct Brain {
     /// wakes are in the organisation's history, which [`crate::reports`] reads it from on
     /// start ([`Brain::woke_about`]).
     woken: BTreeMap<String, u64>,
+    /// Which desk took each report said in a room lately, with when, in unix milliseconds,
+    /// newest last: said again to whoever joins `#ops` ([`Input::Joined`]). Not kept: a
+    /// restart forgets it, and an app then guesses ([`Staff::on_report`]).
+    taken: Vec<(zirc_proto::job_report::Taken, u64)>,
+    /// When the takings were last said again to each nick that joined, in unix milliseconds:
+    /// every role's nick hears the same join.
+    told_joined: BTreeMap<String, u64>,
     /// Whether what's kept changed since it was last written.
     changed: bool,
 }
@@ -623,6 +640,7 @@ impl Brain {
                 }
                 self.seats_moved(now)
             }
+            Input::Joined { nick } => self.taken_to(&nick, now),
             Input::Asked => {
                 self.listens_from = self.listens_from.max(now);
                 self.read = false;
@@ -957,6 +975,19 @@ impl Brain {
         text: &str,
         now: u64,
     ) -> Vec<Out> {
+        self.wake_one_for(desks, (repository, None), woke, text, now)
+    }
+
+    /// [`Brain::wake_one`], for what the line `line` reported, when it's one said in a room:
+    /// whichever desk takes it is said live there to have ([`Brain::took`]).
+    fn wake_one_for(
+        &mut self,
+        desks: &[String],
+        (repository, line): (Option<&str>, Option<&str>),
+        woke: Woke,
+        text: &str,
+        now: u64,
+    ) -> Vec<Out> {
         if desks.is_empty() {
             return Vec::new();
         }
@@ -967,12 +998,16 @@ impl Brain {
                 ..woke
             };
             self.remember(&name, &woke, text, now / 1000);
-            return vec![wake_out(&name, &holder, woke, text, now / 1000)];
+            let took = self.took(&name, &woke, line, now);
+            return std::iter::once(wake_out(&name, &holder, woke, text, now / 1000))
+                .chain(took)
+                .collect();
         }
         self.kept.pending.push(Pending {
             job: String::new(),
             desks: desks.to_vec(),
             repository: repository.map(str::to_owned),
+            line: line.map(str::to_owned),
             waiting: Waiting {
                 woke,
                 text: text.to_owned(),
@@ -1023,6 +1058,7 @@ impl Brain {
                 ..pending.waiting.woke
             };
             self.remember(&name, &woke, &pending.waiting.text, pending.waiting.at);
+            let took = self.took(&name, &woke, pending.line.as_deref(), now);
             outs.push(wake_out(
                 &name,
                 &holder,
@@ -1030,8 +1066,55 @@ impl Brain {
                 &pending.waiting.text,
                 pending.waiting.at,
             ));
+            outs.extend(took);
         }
         outs
+    }
+
+    /// How long which desk took a report is said again to whoever joins, in milliseconds: a
+    /// day, as an app reads that far back.
+    const TAKEN_FOR: u64 = DAY_MS;
+
+    /// The most takings kept to say again.
+    const TAKEN_MOST: usize = 200;
+
+    /// That desk `name` took what `woke` was about, said live where its line `line` was
+    /// (`#ops`), at `now`: none for a wake that's about no report, or about one said in no
+    /// room. Kept to say again to whoever joins ([`Brain::taken_to`]).
+    fn took(&mut self, name: &str, woke: &Woke, line: Option<&str>, now: u64) -> Option<Out> {
+        let taken = zirc_proto::job_report::Taken {
+            line: line?.to_owned(),
+            report: woke.report.as_ref()?.id.clone(),
+            desk: name.to_owned(),
+        };
+        self.taken
+            .retain(|(was, at)| was.line != taken.line && now < at + Self::TAKEN_FOR);
+        self.taken.push((taken.clone(), now));
+        if self.taken.len() > Self::TAKEN_MOST {
+            self.taken.remove(0);
+        }
+        Some(taken_out(&taken, zirc_proto::state::CHANNEL))
+    }
+
+    /// Which desk took each report lately, said again to `nick`, who joined `#ops`, at `now`:
+    /// once however many of the roles' nicks heard it join.
+    fn taken_to(&mut self, nick: &str, now: u64) -> Vec<Out> {
+        let nick = nick.to_lowercase();
+        if self
+            .told_joined
+            .get(&nick)
+            .is_some_and(|at| now < at + zirc_proto::leases::SETTLE)
+        {
+            return Vec::new();
+        }
+        self.told_joined
+            .retain(|_, at| now < *at + zirc_proto::leases::SETTLE);
+        self.told_joined.insert(nick.clone(), now);
+        self.taken
+            .iter()
+            .filter(|(_, at)| now < at + Self::TAKEN_FOR)
+            .map(|(taken, _)| taken_out(taken, &nick))
+            .collect()
     }
 
     /// The coworker whose nick says what's said for `desks` about `repository`: one of them
@@ -1070,7 +1153,12 @@ impl Brain {
     /// holder said since that it's done with it.
     ///
     /// [`Subject::wakes_once_for`]: zirc_proto::job_report::Subject::wakes_once_for
-    pub fn reported(&mut self, report: &zirc_proto::job_report::JobReport, now: u64) -> Vec<Out> {
+    pub fn reported(
+        &mut self,
+        report: &zirc_proto::job_report::JobReport,
+        line: Option<&str>,
+        now: u64,
+    ) -> Vec<Out> {
         let id = report.id();
         let seconds = now / 1000;
         let waits = self.kept.pending.iter().any(|pending| {
@@ -1099,9 +1187,9 @@ impl Brain {
                 .staff
                 .on_report(&report.role, report.kind, report.tool),
         );
-        let mut outs = self.wake_one(
+        let mut outs = self.wake_one_for(
             &desks,
-            repository,
+            (repository, line),
             Woke::reported(report),
             &report.told(),
             now,
@@ -1578,6 +1666,20 @@ fn names_of(desks: &[&zirc_proto::coworkers::Coworker]) -> Vec<String> {
     desks.iter().map(|desk| desk.name.clone()).collect()
 }
 
+/// `taken` said live to `to` by the desk that took it: out of history, as how something stands
+/// now ([`zirc_proto::Message::live`]).
+fn taken_out(taken: &zirc_proto::job_report::Taken, to: &str) -> Out {
+    Out {
+        role: taken.desk.clone(),
+        to: to.to_owned(),
+        message: Message {
+            level: Some(zirc_proto::Level::Debug),
+            live: true,
+            ..Message::new(&taken.desk, taken.event())
+        },
+    }
+}
+
 /// A schedule as [`Kept::came`] keys it.
 fn schedule_key(trigger: &Trigger) -> String {
     serde_json::to_string(trigger).unwrap_or_default()
@@ -1884,9 +1986,10 @@ impl Coworkers {
         })
     }
 
-    /// Wakes one holder of `report`'s job, once a kind's time ([`Brain::reported`]).
-    pub fn reported(&self, report: &zirc_proto::job_report::JobReport) {
-        self.with(|brain| ((), brain.reported(report, crate::now_ms())));
+    /// Wakes one desk on `report`'s signal, once a kind's time, saying which where its line
+    /// `line` was, if it was said in a room ([`Brain::reported`]).
+    pub fn reported(&self, report: &zirc_proto::job_report::JobReport, line: Option<&str>) {
+        self.with(|brain| ((), brain.reported(report, line, crate::now_ms())));
     }
 
     /// That the job's holder was woken about `id` at `at` ([`Brain::woke_about`]).
@@ -2155,6 +2258,13 @@ impl Host {
             connection::Heard::Live { nick, line } => (nick, line),
             connection::Heard::Asked => return Some(Input::Asked),
         };
+        if line.command == "JOIN" {
+            let joined = line.params.first()?;
+            let who = line.source.as_deref()?.split('!').next()?.to_lowercase();
+            return (joined.eq_ignore_ascii_case(zirc_proto::state::CHANNEL)
+                && !links.contains_key(&who))
+            .then_some(Input::Joined { nick: who });
+        }
         if !matches!(line.command.as_str(), "PRIVMSG" | "TAGMSG") {
             return None;
         }

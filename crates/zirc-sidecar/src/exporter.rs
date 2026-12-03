@@ -500,6 +500,8 @@ impl Said {
 pub(crate) struct Heard {
     /// When, in unix seconds.
     pub at: u64,
+    /// Its id on the server, its line's `msgid`.
+    pub msgid: String,
     /// The message.
     pub message: zirc_proto::Message,
 }
@@ -535,7 +537,7 @@ pub(crate) fn messages_after(
 ) -> rusqlite::Result<After> {
     let mut statement = connection.prepare_cached(
         "SELECT h.id, s.target, s.nanotime, h.data, \
-         EXISTS (SELECT 1 FROM conversations c WHERE c.history_id = h.id) \
+         EXISTS (SELECT 1 FROM conversations c WHERE c.history_id = h.id), h.msgid \
          FROM history h LEFT JOIN sequence s ON s.history_id = h.id \
          WHERE h.id > ?1 ORDER BY h.id LIMIT ?2",
     )?;
@@ -547,6 +549,7 @@ pub(crate) fn messages_after(
                 row.get::<_, Option<i64>>(2)?,
                 row.get::<_, Vec<u8>>(3)?,
                 row.get::<_, bool>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -555,7 +558,7 @@ pub(crate) fn messages_after(
         last: None,
         unplaced: None,
     };
-    for (id, channel, nanotime, data, direct) in rows {
+    for (id, channel, nanotime, data, direct, msgid) in rows {
         let Some((channel, nanotime)) = channel.zip(nanotime) else {
             if !direct && Some(id) != pass {
                 after.unplaced = Some(id);
@@ -576,6 +579,7 @@ pub(crate) fn messages_after(
         };
         after.heard.push(Heard {
             at: u64::try_from(nanotime / 1_000_000_000).unwrap_or_default(),
+            msgid,
             message,
         });
     }
