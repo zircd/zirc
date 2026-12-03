@@ -54,6 +54,8 @@ pub use coworker_work::{
 mod copied;
 mod correcting;
 mod coworker_row;
+mod coworker_sheet;
+pub use coworker_sheet::OPEN_DESK;
 mod coworkers;
 mod describe;
 mod details;

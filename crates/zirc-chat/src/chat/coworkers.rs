@@ -179,14 +179,21 @@ impl Chat {
         if !self.is_role(nick) {
             return None;
         }
-        let Some(seat) = self.role_seat(nick) else {
+        let Some(stands) = self.desk_stands(nick) else {
             return Some(desk::PRIVATE.to_owned());
         };
-        let stands = match &seat.holder {
+        Some(format!("{stands} · {}", desk::PRIVATE_AFTER))
+    }
+
+    /// Where coworker `nick`'s desk stands, as its conversation's header and its profile
+    /// sheet say it: `At desk on Henrik's mbp`, `Empty, in monorepo`. `None` while its seat
+    /// isn't known.
+    pub(super) fn desk_stands(&self, nick: &str) -> Option<String> {
+        let seat = self.role_seat(nick)?;
+        Some(match &seat.holder {
             Some(holder) => desk::at_desk_on(&self.holder_machine(holder)),
             None => seat.status(""),
-        };
-        Some(format!("{stands} · {}", desk::PRIVATE_AFTER))
+        })
     }
 
     /// A seat taken or left as a conversation says it, the coworker by the
@@ -910,6 +917,21 @@ mod tests {
 
     /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,
     /// then saying, from the fixer's nick, what it's doing about it.
+    #[test]
+    fn a_coworkers_card_says_its_own_lines_and_offers_no_report_or_block() {
+        let chat = fixer_on_a_pod();
+        let card = chat.card("fixer", (chat.clock)(), |at| at.naive_utc(), utc());
+        assert_eq!(card.handle, None, "no raw nick");
+        assert!(card.standing.is_empty() && !card.safety);
+        assert_eq!(card.desk.as_deref(), Some("At desk on henrik's mbp"));
+        assert_eq!(card.open_desk.as_deref(), Some(crate::chat::OPEN_DESK));
+        assert!(card.last.is_some(), "what it last did: {card:#?}");
+        assert_eq!(card.about, ["In #api"]);
+        // A person's card keeps its lines and its Report and Block.
+        let henrik = chat.card("henrik", (chat.clock)(), |at| at.naive_utc(), utc());
+        assert!(henrik.safety && henrik.job.is_none() && henrik.open_desk.is_none());
+    }
+
     fn fixer_on_a_pod() -> Chat {
         use zirc_proto::incident::Outcome;
         use zirc_proto::job_report::{JobReport, Subject};

@@ -1170,7 +1170,7 @@ const BRIEF_SHORT: usize = 60;
 impl Chat {
     /// Coworker `nick`'s role's brief, folded as the person left it ([`RoleBrief`]): `None`
     /// for a ready-made role, whose words are one line, and before its brief is known.
-    fn role_brief(&self, nick: &str) -> Option<RoleBrief> {
+    pub(super) fn role_brief(&self, nick: &str) -> Option<RoleBrief> {
         let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
             return None;
         };
@@ -1761,8 +1761,19 @@ impl Chat {
     /// What coworker `nick`'s badge says under its job, the day it was hired on a clock
     /// `offset` from UTC: `@john · joined 27 Nov`.
     fn badge_handle(&self, nick: &str, offset: FixedOffset, now: DateTime<Utc>) -> String {
-        let hired = self
-            .coworker_of(nick)
+        let hired = self.hired_day(nick, offset, now);
+        zirc_proto::coworkers::badge_handle(&fold(nick), hired.as_deref())
+    }
+
+    /// The day coworker `nick` was hired, as each app words a day on a clock `offset` from
+    /// UTC: `27 Nov`. `None` while it's unknown.
+    pub(super) fn hired_day(
+        &self,
+        nick: &str,
+        offset: FixedOffset,
+        now: DateTime<Utc>,
+    ) -> Option<String> {
+        self.coworker_of(nick)
             .and_then(|c| c.hired)
             .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0))
             .map(|at| {
@@ -1770,11 +1781,10 @@ impl Chat {
                     at.with_timezone(&offset).naive_local(),
                     now.with_timezone(&offset).naive_local(),
                 )
-            });
-        zirc_proto::coworkers::badge_handle(&fold(nick), hired.as_deref())
+            })
     }
 
-    fn coworker_card(
+    pub(super) fn coworker_card(
         &self,
         nick: &str,
         asked: &[Asked],

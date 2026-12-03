@@ -243,6 +243,23 @@ pub struct Card {
     /// For an agent session's card, what it's taken on and for how long, as the Active now
     /// strip says it: `fix the coupon field's layout shift · 4m`.
     pub doing: Option<String>,
+    /// A coworker's job, muted after its name: `Fixer` (the profile sheet, the user's
+    /// choice, 3 Dec 2026). `None` on anyone else's card ([`Chat::card`]).
+    pub job: Option<String>,
+    /// Under a coworker's name, with its dot: where its desk stands, as its conversation's
+    /// header says it, `At desk on your m3-mac`.
+    pub desk: Option<String>,
+    /// What a coworker last did or asked, as its row in the office says it: `50m · Fixed
+    /// master/e2e`.
+    pub last: Option<String>,
+    /// Beside Message on a coworker's card, the button that opens its page:
+    /// [`super::OPEN_DESK`].
+    pub open_desk: Option<String>,
+    /// A coworker's role brief, folded as its page folds it.
+    pub brief: Option<super::RoleBrief>,
+    /// Whether Report and Block show: a person's card and a machine's. Never a coworker's,
+    /// which is removed on its page, nor an agent session's.
+    pub safety: bool,
 }
 
 /// A heading of a profile card's work and its lines.
@@ -316,6 +333,12 @@ impl Profile {
             work: self.work(),
             ids: None,
             doing: None,
+            job: None,
+            desk: None,
+            last: None,
+            open_desk: None,
+            brief: None,
+            safety: true,
         }
     }
 
@@ -786,6 +809,7 @@ impl Chat {
         card.doing = self
             .claim(nick, session)
             .map(|(task, since)| format!("{task} · {}", ago_short(since, now)));
+        card.safety = false;
         card
     }
 }

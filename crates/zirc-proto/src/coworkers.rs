@@ -491,6 +491,16 @@ pub fn badge_handle(nick: &str, hired: Option<&str>) -> String {
     }
 }
 
+/// When a coworker was hired, the day `hired` as the app words it, as its badge says it
+/// after its nick ([`BADGE_HANDLE`]): `joined 27 Nov`.
+#[must_use]
+pub fn joined(hired: &str) -> String {
+    BADGE_HANDLE
+        .split_once(" · ")
+        .map_or(BADGE_HANDLE, |(_, joined)| joined)
+        .replace("{hired}", hired)
+}
+
 /// What the badge of a coworker with no name of its own offers, opening its page on zirc.dev,
 /// where its name is set ([`Coworker::named`]; the user's choice, 28 Nov 2026).
 pub const GIVE_A_NAME: &str = "Give it a name";
