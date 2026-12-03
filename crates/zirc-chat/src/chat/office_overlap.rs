@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::woke::{Settled, What, agreed_words};
+use zirc_proto::woke::{Settled, Tone, What, agreed_words};
 
 use super::both::BothChanging;
 use super::woke::{settled_of, woke_of};
@@ -60,8 +60,15 @@ pub struct OfficeOverlap {
     /// How sorting it out stands, while its lines meet or once settled: `None` for one
     /// whose lines are apart, which needs no sorting.
     pub state: Option<OverlapState>,
-    /// [`OverlapState::words`] for [`OfficeOverlap::state`], empty for none.
+    /// What it says of [`OfficeOverlap::state`], first on its line: [`OverlapState::words`],
+    /// or who asked whom, `tls-rotation asked search-index`; empty for none.
     pub state_words: String,
+    /// The mark before them, in their tone: `✓` sorted, `●` not sorted; none otherwise.
+    pub state_mark: Option<String>,
+    /// The theme role the mark and words are drawn in ([`zirc_proto::woke::Tone::role`]):
+    /// `ok` sorted, `warning` not sorted, else `muted`, never the asking colour, which is a
+    /// question waiting for the person. Empty for none.
+    pub state_tone: String,
 }
 
 /// How an overlap's sessions stand in sorting it out, from what they said: whether a person
@@ -82,14 +89,26 @@ pub enum OverlapState {
 }
 
 impl OverlapState {
-    /// What its card says of it: `Just met`, `Not sorted yet`, `Asked`, `Sorted`.
+    /// What its card says of it: `Just met`, `Not sorted yet`, `Asked each other` (when the
+    /// wake doesn't say who asked whom), `Sorted`.
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
             Self::Met => "Just met",
             Self::NotSorted => "Not sorted yet",
-            Self::Asked => "Asked",
+            Self::Asked => "Asked each other",
             Self::Sorted => "Sorted",
+        }
+    }
+
+    /// Its mark and the tone it and its words are drawn in (design review, 3 Dec 2026: a
+    /// card's state is the first word of its line, coloured by tone, and the core says both).
+    #[must_use]
+    pub const fn mark_and_tone(self) -> (Option<&'static str>, Tone) {
+        match self {
+            Self::Sorted => (Some(zirc_proto::incident::FIXED_MARK), Tone::Passed),
+            Self::NotSorted => (Some(super::branch::LANDING_MARK), Tone::Person),
+            Self::Met | Self::Asked => (None, Tone::Quiet),
         }
     }
 }
@@ -166,6 +185,10 @@ pub fn state_of(
     }
 }
 
+/// A wake of one of an overlap's sessions by another: when, what woke it, the woken session
+/// and the other.
+type Wake = (chrono::DateTime<chrono::Utc>, What, String, String);
+
 impl Chat {
     /// The overlaps among agent sessions for the Office: those with one of the person's own
     /// sessions first, at most [`OVERLAPS_SHOWN`].
@@ -220,7 +243,7 @@ impl Chat {
                     .collect();
                 let settled = self.settled_between(&first.who);
                 let agreed = settled.is_some();
-                let state = self.overlap_state(&first.who, same_lines, agreed);
+                let (state, asked) = self.overlap_state(&first.who, same_lines, agreed);
                 let said = settled.map_or_else(
                     || unsettled_words(same_lines).to_owned(),
                     |settled| {
@@ -239,7 +262,7 @@ impl Chat {
                     .clone();
                 let title = overlap_title(sides.len(), &paths);
                 let names: Vec<&str> = sides.iter().map(|side| side.name.as_str()).collect();
-                let state_words = state.map_or("", OverlapState::words).to_owned();
+                let (state_words, state_mark, state_tone) = self.state_said(state, asked);
                 let label = format!("{OVERLAP}, {title}, {}. {said}", names.join(" and "));
                 let label = if state_words.is_empty() {
                     label
@@ -262,6 +285,8 @@ impl Chat {
                         settled: agreed,
                         state,
                         state_words,
+                        state_mark,
+                        state_tone,
                     },
                 ))
             })
@@ -269,6 +294,28 @@ impl Chat {
         // The person's own first; otherwise as found, by who's in them.
         overlaps.sort_by_key(|(mine, _)| !mine);
         overlaps.into_iter().map(|(_, overlap)| overlap).collect()
+    }
+
+    /// What a card says of `state`: its words, who asked whom (`asked`) for
+    /// [`OverlapState::Asked`] when known, its mark and its tone's role.
+    fn state_said(
+        &self,
+        state: Option<OverlapState>,
+        asked: Option<(String, String)>,
+    ) -> (String, Option<String>, String) {
+        let Some(state) = state else {
+            return (String::new(), None, String::new());
+        };
+        let words = match (state, asked) {
+            (OverlapState::Asked, Some((by, to))) => format!(
+                "{} asked {}",
+                self.session_label(&by),
+                self.session_label(&to)
+            ),
+            _ => state.words().to_owned(),
+        };
+        let (mark, tone) = state.mark_and_tone();
+        (words, mark.map(str::to_owned), tone.role().to_owned())
     }
 
     /// How `who`'s overlap stands ([`OverlapState`]): sorted once settled; else, while
@@ -279,9 +326,12 @@ impl Chat {
         who: &[super::both::BothChanger],
         same_lines: bool,
         settled: bool,
-    ) -> Option<OverlapState> {
+    ) -> (Option<OverlapState>, Option<(String, String)>) {
         if settled || !same_lines {
-            return state_of(settled, same_lines, None, false, (self.clock)());
+            return (
+                state_of(settled, same_lines, None, false, (self.clock)()),
+                None,
+            );
         }
         let sides: Vec<(&str, &str)> = who
             .iter()
@@ -292,8 +342,7 @@ impl Chat {
                 .iter()
                 .any(|(n, s)| n.eq_ignore_ascii_case(nick) && *s == session)
         };
-        // Each wake of one of them by another: when, and what woke it.
-        let wakes: Vec<(chrono::DateTime<chrono::Utc>, What)> = self
+        let wakes: Vec<Wake> = self
             .conversations
             .iter()
             .flat_map(|c| &c.entries)
@@ -303,19 +352,34 @@ impl Chat {
                 };
                 let woke = woke_of(entry)?;
                 let (from, session) = (woke.from.as_deref()?, woke.session.as_deref()?);
-                (side(&entry.from, &message.session) && side(from, session))
-                    .then_some((entry.time, woke.what))
+                (side(&entry.from, &message.session) && side(from, session)).then(|| {
+                    (
+                        entry.time,
+                        woke.what,
+                        message.session.clone(),
+                        session.to_owned(),
+                    )
+                })
             })
             .collect();
         let met = wakes
             .iter()
-            .filter(|(_, what)| matches!(what, What::Overlap | What::Conflict))
-            .map(|(time, _)| *time)
+            .filter(|(_, what, ..)| matches!(what, What::Overlap | What::Conflict))
+            .map(|(time, ..)| *time)
             .min();
-        let asked = wakes.iter().any(|(time, what)| {
-            matches!(what, What::Asked | What::Answered) && met.is_none_or(|met| *time >= met)
-        });
-        state_of(settled, same_lines, met, asked, (self.clock)())
+        // Who asked whom first since: asked wakes the one asked, answered the asker.
+        let asked = wakes
+            .iter()
+            .filter(|(time, ..)| met.is_none_or(|met| *time >= met))
+            .filter_map(|(time, what, woken, other)| match what {
+                What::Asked => Some((*time, (other.clone(), woken.clone()))),
+                What::Answered => Some((*time, (woken.clone(), other.clone()))),
+                _ => None,
+            })
+            .min_by_key(|(time, _)| *time)
+            .map(|(_, pair)| pair);
+        let state = state_of(settled, same_lines, met, asked.is_some(), (self.clock)());
+        (state, asked)
     }
 
     /// The latest settled overlap between two of `who`, if any of them said one.
@@ -378,6 +442,22 @@ mod tests {
         ]
         .map(OverlapState::words)
         .to_vec();
-        assert_eq!(words, ["Just met", "Not sorted yet", "Asked", "Sorted"]);
+        assert_eq!(
+            words,
+            ["Just met", "Not sorted yet", "Asked each other", "Sorted"]
+        );
+        let tones = [
+            OverlapState::Sorted,
+            OverlapState::NotSorted,
+            OverlapState::Asked,
+        ]
+        .map(|state| {
+            let (mark, tone) = state.mark_and_tone();
+            (mark, tone.role())
+        });
+        assert_eq!(
+            tones,
+            [(Some("✓"), "ok"), (Some("●"), "warning"), (None, "muted")]
+        );
     }
 }

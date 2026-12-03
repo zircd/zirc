@@ -1075,7 +1075,7 @@ fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
         &mut chat,
         &[&woke(zirc_proto::woke::What::Asked, "cc-2", 21)],
     );
-    assert_eq!(state(&chat).0, Some(OverlapState::Asked));
+    assert_eq!(state(&chat).1, "cc-2 asked cc-1");
 }
 
 #[test]
