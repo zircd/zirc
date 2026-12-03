@@ -1072,6 +1072,37 @@ pub struct TextStyle {
     pub line: u16,
     /// Its weight, 400 to 700.
     pub weight: u16,
+    /// Its size and line on a phone, where they differ: the phone scale (the user's choice,
+    /// 3 Dec 2026, Android's sizes for every phone: zirc.dev under [`PHONE_MAX_WIDTH`], Android,
+    /// the iPhone). `None` for the same on every screen.
+    #[serde(default)]
+    pub phone: Option<PhoneText>,
+}
+
+/// A step's size and line on a phone ([`TextStyle::phone`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhoneText {
+    /// Its size.
+    pub size: u16,
+    /// Its line height.
+    pub line: u16,
+}
+
+/// The widest a web page is a phone's, in CSS pixels: under it zirc.dev and the web chat read the
+/// phone scale ([`TextStyle::phone`]), as the phone apps always do.
+pub const PHONE_MAX_WIDTH: u16 = 767;
+
+impl TextStyle {
+    /// This step as a phone sets it: its phone size and line where it has them.
+    #[must_use]
+    pub fn on_phone(self) -> Self {
+        self.phone.map_or(self, |phone| Self {
+            size: phone.size,
+            line: phone.line,
+            ..self
+        })
+    }
 }
 
 /// The type scale.
@@ -1877,12 +1908,27 @@ pub fn css() -> String {
          letter-spacing: {}em;\n}}\n",
         design.section_label_case, design.tag_case, design.tag_tracking_em,
     );
+    css.push_str(&phone_scale(design));
     let _ = write!(
         css,
         "\n@media (prefers-reduced-motion: reduce) {{\n  :root {{\n    \
          --zirc-motion-fast: 0ms;\n    --zirc-motion-medium: 0ms;\n    --zirc-motion-slow: 0ms;\n  }}\n}}\n",
     );
     css
+}
+
+/// The phone scale under a phone's width ([`PHONE_MAX_WIDTH`]): each step that differs there,
+/// as the custom properties every page already reads.
+fn phone_scale(design: &Design) -> String {
+    let mut out = format!("\n@media (max-width: {PHONE_MAX_WIDTH}px) {{\n  :root {{\n");
+    for (name, style) in design.text.styles() {
+        if let Some(phone) = style.phone {
+            let _ = writeln!(out, "    --zirc-text-{name}-size: {}px;", phone.size);
+            let _ = writeln!(out, "    --zirc-text-{name}-line: {}px;", phone.line);
+        }
+    }
+    out.push_str("  }\n}\n");
+    out
 }
 
 /// The design scales as the stylesheet's custom properties, in points as pixels:
@@ -2202,7 +2248,8 @@ mod tests {
             TextStyle {
                 size: 14,
                 line: 21,
-                weight: 400
+                weight: 400,
+                phone: None
             }
         );
         assert_eq!(design.section_label_case, "none");
@@ -2213,6 +2260,20 @@ mod tests {
         assert!((design.elevation.e2.colour(Mode::Dark).alpha - 0.5).abs() < f32::EPSILON);
         assert_eq!(design.motion.fast_ms, 120);
         assert_eq!(design.motion.reveal_hold_ms, 3000);
+    }
+
+    #[test]
+    fn a_step_reads_its_phone_size_where_it_differs() {
+        // The phone scale (the user's choice, 3 Dec 2026).
+        let text = &Design::get().text;
+        assert_eq!(
+            (
+                text.secondary.on_phone().size,
+                text.secondary.on_phone().line
+            ),
+            (14, 20)
+        );
+        assert_eq!(text.caption.on_phone(), text.caption);
     }
 
     #[test]

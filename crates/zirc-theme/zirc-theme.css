@@ -188,8 +188,8 @@
   --zirc-text-list-title-size: 17px;
   --zirc-text-list-title-line: 22px;
   --zirc-text-list-title-weight: 600;
-  --zirc-text-body-phone-size: 15px;
-  --zirc-text-body-phone-line: 21px;
+  --zirc-text-body-phone-size: 16px;
+  --zirc-text-body-phone-line: 22px;
   --zirc-text-body-phone-weight: 400;
   --zirc-text-body-desktop-size: 14px;
   --zirc-text-body-desktop-line: 21px;
@@ -228,7 +228,7 @@
   --zirc-avatar-active-now: 22px;
   --zirc-avatar-desktop-list: 28px;
   --zirc-avatar-members: 32px;
-  --zirc-avatar-phone-list: 36px;
+  --zirc-avatar-phone-list: 44px;
   --zirc-avatar-desktop-message: 36px;
   --zirc-avatar-phone-message: 40px;
   --zirc-avatar-profile: 80px;
@@ -561,6 +561,13 @@
 .zirc-tag {
   text-transform: uppercase;
   letter-spacing: 0.07em;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --zirc-text-secondary-size: 14px;
+    --zirc-text-secondary-line: 20px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
