@@ -300,7 +300,7 @@ impl Daemon {
             // Said again, it's within the last renewal; heard twice, it changes nothing.
             self.say_held(turn, until);
         }
-        if capped && !self.leases.leases.asked_again(turn) {
+        if capped && !self.leases.leases.asked_again(turn, now) {
             tracing::info!("{session} has held lease {name} its most in a row: queued again");
             let (name, session) = (name.clone(), session.clone());
             let _ = self.want(me, &name, &session, seconds, now);
@@ -398,31 +398,50 @@ impl Daemon {
     pub(super) fn lease_release(&mut self, name: &str, session: &str) -> Result<Response> {
         let me = self.lease_nick()?;
         let now = now_ms();
-        // One still waiting for room was never asked for: nothing to give back.
-        if self
-            .leases
-            .held
-            .remove(&(name.to_owned(), session.to_owned()))
-            .is_some()
-        {
-            return Ok(Response::Leases {
-                leases: vec![self.with_held(self.leases.leases.lease(name, now, &me))],
-            });
+        let key = (name.to_owned(), session.to_owned());
+        // One still waiting for room was never asked for: nothing to say of it.
+        let held = self.leases.held.remove(&key).is_some();
+        let mine = self.leases.leases.mine(&me, now);
+        if !self.give_back(&mine, name, session, now, "") && !held {
+            bail!("{}", not_yours(&mine, name, session, now));
         }
-        let Some(turn) = self.leases.leases.turn_of(name, &me, session, now) else {
-            bail!(
-                "{}",
-                not_yours(&self.leases.leases.mine(&me, now), name, session, now)
-            );
-        };
-        let event = LeaseEvent::Release {
-            id: turn.want.id,
-            at: now,
-        };
-        self.say_lease(session, event, format!("{session} released lease {name}"));
+        // A command still waiting for it stops by itself, and says nothing for the watch.
+        self.leases.waiters.remove(&key);
         Ok(Response::Leases {
-            leases: vec![self.leases.leases.lease(name, now, &me)],
+            leases: vec![self.with_held(self.leases.leases.lease(name, now, &me))],
         })
+    }
+
+    /// Gives back every request among `mine` that `session` made for lease `name`, holding
+    /// or waiting, saying `why` after each: whether there was any. All of them, as a
+    /// session that gives a lease back is done with it: a holder past its cap has asked
+    /// again behind the others ([`Daemon::renew`]), and giving back the first alone left the
+    /// session waiting for a lease it had just been told it gave back.
+    fn give_back(
+        &mut self,
+        mine: &[leases::Turn],
+        name: &str,
+        session: &str,
+        now: u64,
+        why: &str,
+    ) -> bool {
+        let ids: Vec<String> = mine
+            .iter()
+            .filter(|turn| turn.want.name == name && turn.want.session == session)
+            .map(|turn| turn.want.id.clone())
+            .collect();
+        for id in &ids {
+            let event = LeaseEvent::Release {
+                id: id.clone(),
+                at: now,
+            };
+            self.say_lease(
+                session,
+                event,
+                format!("{session} released lease {name}{why}"),
+            );
+        }
+        !ids.is_empty()
     }
 
     /// [`zirc_core::ipc::Request::Leases`].
@@ -633,12 +652,7 @@ impl Daemon {
                 "what asked for it has stopped".to_owned()
             };
             tracing::info!("{session} holds lease {name} and {why}: giving it back");
-            let event = LeaseEvent::Release { id, at: now };
-            self.say_lease(
-                &session,
-                event,
-                format!("{session} released lease {name}, {why}"),
-            );
+            self.give_back(mine, &name, &session, now, &format!(", {why}"));
             self.tell_session(
                 format!(
                     "{session}: gave back lease {name}, as {why}; zirc lease {name} --session \
@@ -845,6 +859,59 @@ mod tests {
         daemon.clock.advance(WAITERS_EVERY);
         daemon.forget_dead_waiters().await;
         assert!(!daemon.leases.waiters.contains_key(&key("cc-late")));
+    }
+
+    #[test]
+    fn giving_a_lease_back_gives_back_every_request_the_session_made_for_it() {
+        let home = tempfile::tempdir().unwrap();
+        let org = super::super::Org {
+            name: "zirc".into(),
+            first: true,
+            state: home.path().to_owned(),
+            several: false,
+        };
+        let (inputs, _received) = tokio::sync::mpsc::unbounded_channel();
+        let mut daemon = Daemon::new(
+            home.path().to_owned(),
+            org,
+            "irc.example".into(),
+            None,
+            inputs,
+        );
+        // cc-1 holds it, cc-2 waits, and cc-1 has asked again behind it, as a holder past
+        // its cap does; cc-1 waits for another lease too.
+        let asked = [
+            ("build", "cc-1", 0),
+            ("build", "cc-2", 1_000),
+            ("build", "cc-1", 2_000),
+            ("emulator", "cc-1", 3_000),
+        ];
+        for (name, session, at) in asked {
+            daemon.leases.leases.apply(LeaseEvent::Want(Want {
+                id: format!("me-{at}"),
+                name: name.into(),
+                nick: "me".into(),
+                session: session.into(),
+                at,
+                seconds: 1200,
+            }));
+        }
+        let now = 10_000;
+        let mine = daemon.leases.leases.mine("me", now);
+        assert_eq!(mine.len(), 4);
+        assert!(daemon.give_back(&mine, "build", "cc-1", now, ""));
+        let left: Vec<(String, String)> = daemon
+            .leases
+            .leases
+            .mine("me", now)
+            .into_iter()
+            .map(|turn| (turn.want.name, turn.want.session))
+            .collect();
+        let are = |name: &str, session: &str| (name.to_owned(), session.to_owned());
+        assert_eq!(left, [are("build", "cc-2"), are("emulator", "cc-1")]);
+        // Nothing of it left to give back.
+        let mine = daemon.leases.leases.mine("me", now);
+        assert!(!daemon.give_back(&mine, "build", "cc-1", now, ""));
     }
 
     #[test]

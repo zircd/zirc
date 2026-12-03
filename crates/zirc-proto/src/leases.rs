@@ -205,8 +205,8 @@ impl Leases {
     }
 
     /// Each request's turn at the lease `name`, in order, leaving out those released before
-    /// their turn came or that waited too long.
-    fn turns(&self, name: &str) -> Vec<Turn> {
+    /// their turn came or that at `now` have waited too long.
+    fn turns(&self, name: &str, now: u64) -> Vec<Turn> {
         let mut wants: Vec<&Want> = self.wants.values().filter(|it| it.name == name).collect();
         wants.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
         // When each of its slots is free from: a request takes the one free soonest, and
@@ -225,7 +225,12 @@ impl Leases {
             let session = (want.nick.as_str(), want.session.as_str());
             let own = own_until.get(&session).copied().unwrap_or(0);
             let start = (want.at + SETTLE).max(free).max(own);
-            if start > want.at + WAIT_LIMIT {
+            // Only once it has waited that long. Until then its start is where the turns
+            // ahead put it if each ran its length, and most are given back early: left out
+            // for that, the fourth hour-long build in a queue was held and waited for by
+            // nobody, so each command asked again and `zirc lease release` gave back one
+            // request while the rest came back as the queue shortened (3 Dec 2026).
+            if start > want.at + WAIT_LIMIT && now >= want.at + WAIT_LIMIT {
                 continue;
             }
             let released = self.released.get(&want.id).copied();
@@ -276,7 +281,7 @@ impl Leases {
             waiting: Vec::new(),
             held: Vec::new(),
         };
-        let mut turns = self.turns(name);
+        let mut turns = self.turns(name, now);
         turns.sort_by_key(|turn| turn.start);
         for turn in turns {
             if turn.end <= now {
@@ -305,7 +310,7 @@ impl Leases {
     /// `name`: holding or waiting.
     #[must_use]
     pub fn turn_of(&self, name: &str, me: &str, session: &str, now: u64) -> Option<Turn> {
-        self.turns(name)
+        self.turns(name, now)
             .into_iter()
             .find(|turn| turn.end > now && turn.want.nick == me && turn.want.session == session)
     }
@@ -313,17 +318,18 @@ impl Leases {
     /// Whether another session than `turn`'s waits for its lease after it at `now`.
     #[must_use]
     pub fn others_wait(&self, turn: &Turn, now: u64) -> bool {
-        self.turns(&turn.want.name).iter().any(|other| {
+        self.turns(&turn.want.name, now).iter().any(|other| {
             other.start > now
                 && other.end > now
                 && (other.want.nick != turn.want.nick || other.want.session != turn.want.session)
         })
     }
 
-    /// Whether the session of `turn` has asked again, after it, for its lease.
+    /// Whether the session of `turn` has asked again, after it, for its lease, as it is at
+    /// `now`.
     #[must_use]
-    pub fn asked_again(&self, turn: &Turn) -> bool {
-        self.turns(&turn.want.name).iter().any(|other| {
+    pub fn asked_again(&self, turn: &Turn, now: u64) -> bool {
+        self.turns(&turn.want.name, now).iter().any(|other| {
             other.start > turn.start
                 && other.want.nick == turn.want.nick
                 && other.want.session == turn.want.session
@@ -336,7 +342,7 @@ impl Leases {
         let names = self.names();
         names
             .into_iter()
-            .flat_map(|name| self.turns(name))
+            .flat_map(|name| self.turns(name, now))
             .filter(|turn| turn.end > now && turn.want.nick == me)
             .collect()
     }
@@ -356,7 +362,7 @@ impl Leases {
         let live: HashSet<String> = self
             .names()
             .into_iter()
-            .flat_map(|name| self.turns(name))
+            .flat_map(|name| self.turns(name, now))
             .filter(|turn| turn.end > now)
             .map(|turn| turn.want.id)
             .collect();
@@ -625,9 +631,9 @@ mod tests {
         };
         assert_eq!(renewal(&hour, true, 15 * MIN, 20 * 60), (35 * MIN, false));
         // Asked again after it, alpha waits behind beta.
-        assert!(!leases.asked_again(&turn));
+        assert!(!leases.asked_again(&turn, 16 * MIN));
         leases.apply(want("a2", "emulator", "alpha", "cc-1", 16 * MIN, 20));
-        assert!(leases.asked_again(&turn));
+        assert!(leases.asked_again(&turn, 16 * MIN));
         let after = leases
             .turn_of("emulator", "beta", "cc-2", 21 * MIN)
             .unwrap();
@@ -651,7 +657,7 @@ mod tests {
         );
         let start = |id: &str| {
             leases
-                .turns("build")
+                .turns("build", 5_000)
                 .into_iter()
                 .find(|it| it.want.id == id)
                 .map(|it| it.start)
