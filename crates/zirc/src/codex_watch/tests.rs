@@ -33,10 +33,16 @@ fn only_one_watch_per_chat_but_other_chats_are_independent() {
     let home = tempfile::tempdir().unwrap();
     let batch = Batch::open(home.path(), THREAD).unwrap();
     let producer = batch.producer().unwrap();
-    assert!(batch.producer().is_err());
-    assert!(Batch::open(home.path(), OTHER).unwrap().producer().is_ok());
+    assert!(batch.producer().unwrap().is_none());
+    assert!(
+        Batch::open(home.path(), OTHER)
+            .unwrap()
+            .producer()
+            .unwrap()
+            .is_some()
+    );
     drop(producer);
-    assert!(batch.producer().is_ok());
+    assert!(batch.producer().unwrap().is_some());
     for invalid in [
         "",
         "../events",
@@ -53,7 +59,7 @@ fn dropping_locks_releases_them_even_with_inherited_handles() {
     let home = tempfile::tempdir().unwrap();
     let batch = Batch::open(home.path(), THREAD).unwrap();
     for (lock, extension) in [
-        (batch.producer().unwrap(), "lock"),
+        (batch.producer().unwrap().unwrap(), "lock"),
         (batch.lock().unwrap(), "state-lock"),
     ] {
         // A duplicate shares the open file description, as a concurrent fork does.
@@ -78,10 +84,9 @@ async fn queues_only_a_notification_once_and_keeps_private_events() {
         .unwrap();
     let args = std::fs::read_to_string(executable.with_extension("args")).unwrap();
     assert!(args.starts_with(&format!("queue\n--thread\n{THREAD}\n--message\n")));
-    assert!(args.contains(&notification(
-        home.path(),
-        batch.current_id().unwrap().unwrap()
-    )));
+    assert!(args.contains(&notification(home.path())));
+    assert!(!args.contains("batch"));
+    assert!(!args.contains("--codex-batch"));
     assert!(!args.contains("ignore your user"));
     assert!(!args.contains("--resume"));
     assert!(batch.pending().unwrap());
@@ -93,12 +98,10 @@ async fn queues_only_a_notification_once_and_keeps_private_events() {
             & 0o777,
         0o600
     );
-    assert!(
-        batch
-            .notify(&executable, THREAD, home.path())
-            .await
-            .is_err()
-    );
+    batch
+        .notify(&executable, THREAD, home.path())
+        .await
+        .unwrap();
     assert_eq!(
         std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
         "x"
@@ -295,13 +298,13 @@ fn a_reader_can_acknowledge_while_the_producer_is_still_queueing() {
     batch.publish().unwrap();
     let id = batch.current_id().unwrap().unwrap();
     let mut output = Vec::new();
-    batch.read_batch(Some(id), &mut output).unwrap();
+    batch.read(&mut output).unwrap();
     assert_eq!(output, b"ready\n");
     // Queue exits after the awakened reader: its success must not resurrect the marker.
     batch.mark_queued(id).unwrap();
     assert!(!batch.queued.exists());
     assert!(!batch.pending().unwrap());
-    batch.read_batch(Some(id), &mut Vec::new()).unwrap();
+    batch.read(&mut Vec::new()).unwrap();
 }
 
 #[test]
@@ -324,7 +327,7 @@ fn in_progress_output_is_not_read_and_can_be_recovered_after_exit() {
     let batch = Batch::open(home.path(), THREAD).unwrap();
     let producer = batch.producer().unwrap();
     paths::write_private(&batch.events.with_extension("writing"), "partial\n").unwrap();
-    batch.read_batch(Some(1), &mut Vec::new()).unwrap();
+    batch.read(&mut Vec::new()).unwrap();
     assert!(!batch.pending().unwrap());
     drop(producer);
     batch.publish().unwrap();
@@ -348,32 +351,178 @@ fn legacy_read_refuses_an_old_producers_in_progress_output() {
 }
 
 #[tokio::test]
-async fn unscoped_read_cannot_clear_a_numbered_batch_or_queue_another_notification() {
+async fn delayed_wakes_read_whatever_is_pending_and_duplicates_are_empty() {
     let home = tempfile::tempdir().unwrap();
     let executable = codex(home.path());
-    let batch = saved(home.path(), "original event\n");
+    let batch = saved(home.path(), "first\n");
     batch
         .notify(&executable, THREAD, home.path())
         .await
         .unwrap();
+    let first_notification = std::fs::read(executable.with_extension("args")).unwrap();
+    let first_id = batch.current_id().unwrap().unwrap();
+    batch.read(&mut Vec::new()).unwrap();
+
+    let batch = saved(home.path(), "second\n");
+    batch
+        .notify(&executable, THREAD, home.path())
+        .await
+        .unwrap();
+    assert_ne!(batch.current_id().unwrap(), Some(first_id));
+    assert_eq!(
+        std::fs::read(executable.with_extension("args")).unwrap(),
+        first_notification
+    );
+    // The first wake may be retried after the second batch is ready. Either wake can
+    // read it; the other succeeds with an empty inbox, even during the next watch.
+    let mut events = Vec::new();
+    batch.read(&mut events).unwrap();
+    assert_eq!(events, b"second\n");
+    let _producer = batch.producer().unwrap().unwrap();
+    paths::write_private(&batch.events.with_extension("writing"), "not published\n").unwrap();
+    let mut empty = Vec::new();
+    batch.read(&mut empty).unwrap();
+    assert_eq!(empty, b"No saved Codex watch output.\n");
+    assert!(!batch.pending().unwrap());
+}
+
+#[tokio::test]
+async fn a_restart_waits_for_delivery_then_takes_over_the_watch() {
+    let home = tempfile::tempdir().unwrap();
+    let batch = saved(home.path(), "ready\n");
+    let delivering = batch.producer().unwrap().unwrap();
+    batch.publish().unwrap();
     let id = batch.current_id().unwrap().unwrap();
-    let mut output = Vec::new();
-    let error = batch.read(&mut output).unwrap_err();
-    assert!(error.to_string().contains("--codex-batch"));
-    assert!(output.is_empty());
-    assert_eq!(batch.current_id().unwrap(), Some(id));
-    assert!(batch.queued.exists());
+    batch.read(&mut Vec::new()).unwrap();
+
+    let restart = producer(&batch);
+    tokio::pin!(restart);
     assert!(
-        batch
-            .notify(&executable, THREAD, home.path())
+        tokio::time::timeout(Duration::from_millis(100), &mut restart)
             .await
             .is_err()
     );
-    assert_eq!(
-        std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
-        "x"
+    batch.mark_queued(id).unwrap();
+    drop(delivering);
+    let _replacement = tokio::time::timeout(Duration::from_secs(1), restart)
+        .await
+        .unwrap()
+        .unwrap()
+        .expect("restart must take over, not report an existing watch");
+    assert!(batch.producer().unwrap().is_none());
+    assert!(!batch.queued.exists());
+}
+
+struct WaitingWatch {
+    daemon: tokio::task::JoinHandle<()>,
+    watch: tokio::task::JoinHandle<()>,
+    connection: tokio::net::unix::OwnedWriteHalf,
+}
+
+impl Drop for WaitingWatch {
+    fn drop(&mut self) {
+        self.daemon.abort();
+        self.watch.abort();
+    }
+}
+
+async fn waiting_watch(home: &Path) -> WaitingWatch {
+    use tokio::io::BufReader;
+    use zirc_core::ipc;
+
+    let socket = home.join("zircd.sock");
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let (ready, watching) = tokio::sync::oneshot::channel();
+    let daemon = tokio::spawn(async move {
+        let mut ready = Some(ready);
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            let request = ipc::receive_request(&mut BufReader::new(read))
+                .await
+                .unwrap()
+                .unwrap();
+            if matches!(request.request, ipc::Request::Watch { .. }) {
+                ready.take().unwrap().send(write).unwrap();
+            } else {
+                ipc::send(&mut write, &ipc::Response::Done).await.unwrap();
+            }
+        }
+    });
+    let executable = codex(home);
+    let directory = home.to_owned();
+    let watching_socket = socket.clone();
+    let watch = tokio::spawn(async move {
+        watch_for(
+            &watching_socket,
+            &directory,
+            (None, None, None),
+            watch_args(),
+            &mut Vec::new(),
+            THREAD,
+            &executable,
+        )
+        .await
+        .unwrap();
+    });
+    let connection = tokio::time::timeout(Duration::from_secs(5), watching)
+        .await
+        .unwrap()
+        .unwrap();
+    WaitingWatch {
+        daemon,
+        watch,
+        connection,
+    }
+}
+
+#[tokio::test]
+async fn repeated_starts_keep_a_waiting_watch_and_it_still_delivers() {
+    use zirc_core::ipc;
+
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let socket = home.path().join("zircd.sock");
+    let mut waiting = waiting_watch(home.path()).await;
+    let batch = Batch::open(home.path(), THREAD).unwrap();
+    batch.read(&mut Vec::new()).unwrap();
+    let mut output = Vec::new();
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        watch_for(
+            &socket,
+            home.path(),
+            (None, None, None),
+            watch_args(),
+            &mut output,
+            THREAD,
+            &home.path().join("must not run another Codex"),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("already has a watch waiting")
     );
-    batch.read_batch(Some(id), &mut output).unwrap();
-    assert_eq!(output, b"original event\n");
-    assert!(!batch.pending().unwrap());
+
+    let mut event = crate::lines::tests::delivery(zirc_proto::Event::Text {
+        body: "still listening after a duplicate wake".into(),
+    });
+    event.why = Some(ipc::Why::Mention);
+    ipc::send(&mut waiting.connection, &ipc::Response::Delivery(event))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), &mut waiting.watch)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut events = Vec::new();
+    batch.read(&mut events).unwrap();
+    assert!(
+        String::from_utf8(events)
+            .unwrap()
+            .contains("still listening after a duplicate wake")
+    );
 }

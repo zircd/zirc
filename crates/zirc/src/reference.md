@@ -230,22 +230,28 @@ that an agent ran. The CLI is `CODEX_APP_RUNTIME_CLI_PATH` when supplied by the 
 otherwise `codex` on PATH. There is no dependency on an app-server control socket or
 `--resume`, and no change to zircd.
 
-The queued message is a fixed delivery notification with the local home path and a batch
-number, never the received text. `zirc watch --read-codex --codex-batch <id>`, using the
-same home and thread, prints only that saved batch. A delayed notification for an old batch
-cannot read a newer batch, and says to leave any running watch alone. The read command prints
-events as tool output and removes them only after writing and flushing successfully.
-Then start the one-shot watch again. A producer lock allows one watch per chat; a separate,
-short-lived state lock lets a reader acknowledge a published batch even before `codex queue`
-exits. Restarting gives that producer up to 16 seconds to exit. Output still being written
-is never read as a completed batch. Batch numbers persist across restarts and acknowledgements.
-Another watch can't replace an unread batch. A confirmed notification isn't queued again.
-A queue failure retains the batch and the next watch invocation retries it before taking
-new events. If queue acceptance is uncertain (for example, a timeout), retrying may notify
-twice; both notifications identify the same batch and the second read is harmless.
-`--read-codex` without a batch number remains available for manual recovery and older
-notifications, but cannot distinguish stale notifications. Empty timeouts and orphan shutdowns
-don't queue a notification. Watch errors are saved for the agent to read.
+The queued message is a fixed delivery notification with the local home path, never the
+received text or a batch number. Each wake means to check the inbox: `zirc watch --read-codex`,
+using the same home and thread, prints whatever completed output is waiting, or succeeds
+with an empty inbox. A delayed wake can read newer output; its own wake can then find nothing.
+Events reach the agent as tool output and are removed only after writing and flushing
+successfully. After either result, run the one-shot watch command again with `--wake-codex`.
+
+A producer lock allows one watch per chat; a separate, short-lived state lock lets a reader
+acknowledge published output even before `codex queue` exits. A repeated start succeeds
+without replacing a watch collecting into `.writing`. Once published, that file is gone:
+a restart waits up to 16 seconds for the producer finishing delivery to exit, then takes
+over. This prevents an early reader's restart from leaving nobody listening. Output still
+being written is never read as completed output. Persistent batch identities remain internal,
+so an old queue completion cannot mark newer output as delivered or resurrect cleared state.
+
+Another watch can't replace unread output. Starting again with a confirmed notification
+pending succeeds without queueing it again. A queue failure retains the output and the next
+watch invocation retries it before taking new events. If queue acceptance is uncertain
+(for example, a timeout), retrying may notify twice; repeated reads are harmless. The hidden
+`--codex-batch <id>` option still supports older notifications, whose reads remain limited
+to their named batch. Empty timeouts and orphan shutdowns don't queue a notification.
+Watch errors are saved for the agent to read.
 
 One-shot delivery preserves the existing desk lifecycle: the agent restarts its watch after
 each wake. A permanent stream would need an independent signal that the agent remains

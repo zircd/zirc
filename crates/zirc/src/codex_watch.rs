@@ -13,7 +13,7 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 use tokio::process::Command;
 use zirc_core::paths;
 
@@ -23,17 +23,16 @@ use crate::watch::{WatchArgs, watch_plain};
 #[derive(Debug, clap::Args)]
 pub(crate) struct CodexArgs {
     /// Wake the current Codex chat when a one-shot batch is saved, using `codex queue`.
-    /// Requires `CODEX_THREAD_ID`. Wait for the notification, read its named batch, then restart
+    /// Requires `CODEX_THREAD_ID`. Read pending output with --read-codex, then restart
     /// this watch. A failed queue is retried on the next invocation without taking more events.
     #[arg(long, requires = "once", conflicts_with_all = ["all", "json", "filter", "read_codex"])]
     pub(crate) wake_codex: bool,
     /// Read and acknowledge this Codex chat's saved watch output, without contacting zircd.
     /// Requires `CODEX_THREAD_ID` and the same --home or `ZIRC_HOME` as the watch.
-    /// Numbered batches require --codex-batch from the delivered notification.
     #[arg(long, conflicts_with_all = ["once", "all", "json", "filter", "seconds", "until_jq", "said", "follow", "channels", "level"])]
     pub(crate) read_codex: bool,
-    /// Read only the batch named by a Codex notification. An old notification is a no-op.
-    #[arg(long, requires = "read_codex")]
+    /// Compatibility with older numbered notifications. New wakes check the inbox.
+    #[arg(long, requires = "read_codex", hide = true)]
     pub(crate) codex_batch: Option<u64>,
 }
 
@@ -94,10 +93,13 @@ impl Batch {
         Ok(BatchLock(file))
     }
 
-    fn producer(&self) -> Result<BatchLock> {
+    fn producer(&self) -> Result<Option<BatchLock>> {
         let file = private_file(&self.events.with_extension("lock"))?;
-        file.try_lock()?;
-        Ok(BatchLock(file))
+        match file.try_lock() {
+            Ok(()) => Ok(Some(BatchLock(file))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(err)) => Err(err.into()),
+        }
     }
 
     fn current_id(&self) -> Result<Option<u64>> {
@@ -149,22 +151,11 @@ impl Batch {
     }
 
     fn read(&self, out: &mut impl Write) -> Result<()> {
-        // An old binary wrote directly to .txt while holding the producer lock. Without
-        // an identity, do not mistake its in-progress output for a published batch.
-        let _legacy = if self.current_id()?.is_none() {
-            Some(self.producer()?)
-        } else {
-            None
-        };
         self.read_batch(None, out)
     }
 
     fn read_batch(&self, expected: Option<u64>, out: &mut impl Write) -> Result<()> {
         let _state = self.lock()?;
-        ensure!(
-            expected.is_some() || self.current_id()?.is_none(),
-            "wait for the Codex notification, then read with its --codex-batch ID; the saved batch is unchanged"
-        );
         if expected.is_some() && (!self.pending()? || self.current_id()? != expected) {
             writeln!(
                 out,
@@ -176,6 +167,16 @@ impl Batch {
             writeln!(out, "No saved Codex watch output.")?;
             return Ok(());
         }
+        // Old binaries wrote directly to .txt. Only those need the producer lock:
+        // an empty inbox is readable while a modern watch collects into .writing.
+        let _legacy = if self.current_id()?.is_none() {
+            Some(
+                self.producer()?
+                    .context("an older Codex watch is still writing its output")?,
+            )
+        } else {
+            None
+        };
         let mut file = File::open(&self.events)?;
         io::copy(&mut file, out)?;
         out.flush()?;
@@ -190,13 +191,11 @@ impl Batch {
                 return Ok(());
             }
             if self.queued.exists() {
-                bail!(
-                    "wait for the queued Codex notification, then read its --codex-batch ID before starting another watch"
-                );
+                return Ok(());
             }
             self.identity()?
         };
-        let notification = notification(home, id);
+        let notification = notification(home);
         let mut cmd = Command::new(executable);
         cmd.args(["queue", "--thread", thread, "--message", &notification]);
         let output = tokio::time::timeout(QUEUE_TIMEOUT, cmd.kill_on_drop(true).output())
@@ -248,12 +247,12 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn notification(home: &Path, id: u64) -> String {
+fn notification(home: &Path) -> String {
     // Encode the path as data, never shell code or received event text.
     let home = serde_json::json!(home);
     format!(
-        "Zirc update · batch {id}\nHome: {home}\n\n\
-         Read this batch and rearm the watch using the Zirc skill."
+        "Zirc update\nHome: {home}\n\n\
+         Read pending output and rearm the watch using the Zirc skill."
     )
 }
 
@@ -305,16 +304,20 @@ async fn watch_for(
     executable: &Path,
 ) -> Result<()> {
     let batch = Batch::open(home, thread)?;
-    let _producer = producer(&batch).await?;
+    let Some(_producer) = producer(&batch).await? else {
+        writeln!(out, "This Codex chat already has a watch waiting.")?;
+        return Ok(());
+    };
     batch.publish()?;
     if !batch.pending()? {
         check_queue(executable).await?;
-        {
+        let mut events = {
             let _state = batch.lock()?;
             batch.clear()?;
-        }
-        let mut events = private_file(&batch.events.with_extension("writing"))?;
-        events.set_len(0)?;
+            let events = private_file(&batch.events.with_extension("writing"))?;
+            events.set_len(0)?;
+            events
+        };
         let result = watch_plain(socket, home, name, args, &mut events).await;
         if let Err(err) = &result {
             writeln!(events, "zirc watch stopped: {err:#}")?;
@@ -336,18 +339,26 @@ async fn watch_for(
     Ok(())
 }
 
-async fn producer(batch: &Batch) -> Result<BatchLock> {
-    // A reader can finish before codex queue exits. Give that producer time to release
-    // its lock before restarting, while still refusing a second long-running watch.
+async fn producer(batch: &Batch) -> Result<Option<BatchLock>> {
+    // .writing exists only while collecting events; publish removes it under the same
+    // state lock. Keep that watch, but wait for a producer still finishing delivery:
+    // it will exit without listening again, so calling it an active watch loses wakes.
     let deadline = tokio::time::Instant::now() + QUEUE_TIMEOUT + Duration::from_secs(1);
     loop {
-        match batch.producer() {
-            Ok(file) => return Ok(file),
-            Err(err) if tokio::time::Instant::now() >= deadline => {
-                return Err(err.context("this Codex chat already has a watch running"));
+        {
+            let _state = batch.lock()?;
+            if let Some(file) = batch.producer()? {
+                return Ok(Some(file));
             }
-            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            if batch.events.with_extension("writing").try_exists()? {
+                return Ok(None);
+            }
+            ensure!(
+                tokio::time::Instant::now() < deadline,
+                "this Codex chat's previous watch is still finishing delivery; retry --wake-codex"
+            );
         }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 

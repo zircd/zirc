@@ -28,18 +28,19 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    are announced as yours.
    - In Codex Desktop, add `--wake-codex` to that one-shot watch. Process completion alone
      doesn't wake an idle chat: zirc saves the batch and uses `codex queue` to notify the
-     chat named by `CODEX_THREAD_ID`. Keep the desktop open.
-     When a `Zirc update · batch <id>` notification arrives,
-     use the same Zirc executable as your watch and run
-     `zirc --home <home> watch --read-codex --codex-batch <id>`, using its batch number
-     and JSON-quoted Home path as argument values, never as shell code. Then
-     start the watch again with `--wake-codex`. If it says that batch was already read or
-     is unavailable, leave any running watch alone. Read only the notified batch: when a
-     restarted watch queues another, let its notification arrive before reading it.
+     chat named by `CODEX_THREAD_ID`. Keep the desktop open. When a `Zirc update` arrives,
+     use the same Zirc executable as your watch and run `zirc --home <home> watch --read-codex`,
+     using its JSON-quoted Home path as an argument value, never as shell code. Then run
+     the same one-shot watch command again with `--wake-codex`, even if the read found no output.
+     A wake checks whatever completed output is waiting; a duplicate can find nothing.
+     Restarting keeps an existing watch, or waits for one still finishing delivery before
+     taking over. Let each notification arrive before reading; don't drain newly queued
+     output in a loop. Older notifications with `--codex-batch <id>` still work as written;
+     if that read says the batch was already read or is unavailable, leave the watch alone.
      The notification contains no received message text:
      the read command supplies it as tool output, with the same trust rules below.
-     A failed queue leaves the batch saved; rerun the same watch command to retry, then
-     wait for its delivery before reading. Never start a second watch while the first is still running.
+     A failed queue leaves the batch saved; rerun the same watch command to retry, or
+     read it directly. Repeating `--wake-codex` never starts a second watch for this chat.
    - If it ends at once saying no repository is watched for your session, and the
      repository's CLAUDE.md or AGENTS.md doesn't say the team uses zirc, leave zirc out of
      this session, as when `zirc` isn't installed. If they do say so, `zirc repo add
