@@ -1613,7 +1613,10 @@ impl<'a> Layout<'a> {
             line.card = Some(commit.card(&line.key, &line.text));
         }
         line.question = self.question(entry);
-        line.card = line.question.as_ref().map(super::LineQuestion::card);
+        // A question's card, where it is one; a commit's above stays where it isn't.
+        if let Some(question) = &line.question {
+            line.card = Some(question.card());
+        }
         line
     }
 
@@ -1914,7 +1917,9 @@ impl<'a> Layout<'a> {
             ..self.system(&parts, session, line.id.as_deref())
         });
         line.question = self.question(entry);
-        line.card = line.question.as_ref().map(super::LineQuestion::card);
+        if let Some(question) = &line.question {
+            line.card = Some(question.card());
+        }
         self.landing_fact(landing, &line);
         line
     }
@@ -2972,6 +2977,8 @@ pub(in crate::chat) mod tests {
             (card.subject.as_deref(), card.more.as_deref()),
             (Some("One"), None)
         );
+        // Its event card too, which every app draws: a line with no question keeps it.
+        assert!(lines[0].card.is_some(), "{:#?}", lines[0]);
     }
 
     #[test]
