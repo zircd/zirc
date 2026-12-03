@@ -14,6 +14,7 @@ use zirc_core::project::ORG_CHANNEL;
 use zirc_proto::LEASES_CHANNEL;
 use zirc_proto::{Event, Message};
 
+use super::book::Field;
 use super::{Daemon, WATCHER_SESSION, read_saved};
 use crate::clock::unix_ms as now_ms;
 use crate::procs::Procs;
@@ -490,11 +491,15 @@ impl Daemon {
     /// it ends the moment it sees the lease is the session's, which is often just before
     /// this asks, and the watch was then told what the command had just said, with "release
     /// it when you're done" for a lease `tools/bazel` gives back itself.
+    /// Codex needs the watch's queued wake: its background command's output or exit alone
+    /// doesn't resume the chat, so a waiting command cannot speak for its watch.
     fn waiter_says_it(&mut self, name: &str, session: &str) -> bool {
-        self.leases
+        let waiting = self
+            .leases
             .waiters
             .remove(&(name.to_owned(), session.to_owned()))
-            .is_some()
+            .is_some();
+        waiting && self.book.get(Field::Tool, session).as_deref() != Some(zirc_proto::CODEX)
     }
 
     /// Forgets the `zirc lease --wait` commands that have ended without their lease, as one

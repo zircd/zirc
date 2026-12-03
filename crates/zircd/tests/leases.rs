@@ -261,9 +261,33 @@ async fn lease_events_are_kept_in_leases_and_read_back_by_a_machine_that_joins_l
 
 #[tokio::test]
 async fn a_session_waiting_with_wait_gets_its_turn_without_its_watch_waking() {
+    waiting_command_and_watch(None, false).await;
+}
+
+#[tokio::test]
+async fn codex_is_woken_for_its_lease_even_with_a_waiting_command() {
+    waiting_command_and_watch(Some(zirc_proto::CODEX), true).await;
+}
+
+#[tokio::test]
+async fn claude_code_keeps_the_waiting_command_notification_only() {
+    waiting_command_and_watch(Some(zirc_proto::CLAUDE_CODE), false).await;
+}
+
+async fn waiting_command_and_watch(tool: Option<&str>, wakes: bool) {
     let ergo = require_ergo!();
     let alpha = Member::start(&ergo, "alpha").await;
     let beta = Member::start(&ergo, "beta").await;
+    beta.request(Request::Name {
+        session: "cc-b".into(),
+        tool: tool.map(str::to_owned),
+        name: None,
+        avatar: None,
+        title: None,
+        tool_title: None,
+        link: None,
+    })
+    .await;
     let mut beta_hears = beta.watch(Some("cc-b")).await;
     alpha.lease("emulator", "cc-a", 600).await;
     let held_by =
@@ -275,7 +299,7 @@ async fn a_session_waiting_with_wait_gets_its_turn_without_its_watch_waking() {
     )
     .await;
 
-    // `zirc lease --wait` is told by asking, so the watch hears nothing of it.
+    // A waiting command substitutes for the watch only when its harness wakes on output.
     beta.lease_waiting("emulator", "cc-b", 600).await;
     alpha
         .request(Request::LeaseRelease {
@@ -286,5 +310,8 @@ async fn a_session_waiting_with_wait_gets_its_turn_without_its_watch_waking() {
     beta.sees("emulator", "beta holding it", held_by("beta/cc-b"))
         .await;
     let woke = tokio::time::timeout(Duration::from_secs(3), next_lease_line(&mut beta_hears)).await;
-    assert!(woke.is_err(), "the watch woke: {woke:?}");
+    assert_eq!(woke.is_ok(), wakes, "tool {tool:?}, watch result: {woke:?}");
+    if let Ok(line) = woke {
+        assert!(line.contains("lease emulator is yours"), "{line}");
+    }
 }
