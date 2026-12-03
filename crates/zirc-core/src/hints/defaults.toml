@@ -98,7 +98,7 @@ kind = "landing.default-broken"
 when = { names_me = true }
 level = "act"
 # The quarter of an hour is zirc-sidecar's ANSWER_WITHIN (coworkers.rs), a copy: change both.
-text = "The default branch broke and names you: run what failed, now. Yours: zirc state take <its name> --session <your session>, then revert your landing or fix it. Not yours: zirc state not-mine <its name> --session <your session>, so whoever wakes on it, such as a fixer, is woken once nobody is named; they are anyway after a quarter of an hour with no answer."
+text = "The default branch broke and names you: run what failed, now. Yours: zirc state take <its name> --session <your session>, then revert your landing or fix it; a fix that lands says it's fine itself, but one pushed by hand doesn't: then zirc state clear <its name> --session <your session>. Not yours: zirc state not-mine <its name> --session <your session>, so whoever wakes on it, such as a fixer, is woken once nobody is named; they are anyway after a quarter of an hour with no answer."
 
 [[hint]]
 kind = "build.yours.failed"
