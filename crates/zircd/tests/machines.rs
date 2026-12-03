@@ -94,7 +94,8 @@ async fn one_machine_hears_what_happens_in_anothers_clone() {
         })
         .await;
     assert_eq!(posted, Response::channel("#agents"));
-    let said = next(&mut beta_hears).await;
+    // Git watcher events can still arrive after the commit; wait for the CLI's post.
+    let said = next_post(&mut beta_hears).await;
     assert_eq!(said.message.session, "cc-1");
     assert_eq!(
         said.message.event,
