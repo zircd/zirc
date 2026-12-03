@@ -391,5 +391,5 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
         "no nick, no address"
     );
     assert_eq!(row.opens.as_deref(), Some("#api"));
-    assert!(!row.when.is_empty());
+    assert_eq!(row.head, format!("{} · Named in a post", row.when));
 }

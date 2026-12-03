@@ -26,6 +26,9 @@ pub struct RecentWake {
     pub when: String,
     /// What woke it, in a few words: `Named in a post`, `Its lines met another's`.
     pub why: String,
+    /// `when` and `why` as one line, as a phone's sheet heads the wake: `14:05 · Named in a
+    /// post`. A wide page that keeps the time in a column of its own reads the two apart.
+    pub head: String,
     /// The message that woke it, when this app has it: who said it as their messages' heads
     /// name them, then its first line, less the session's own address it starts with
     /// (`Rajesh Iyer: which port?`).
@@ -122,10 +125,13 @@ impl Chat {
                     .unwrap_or_default()
                     .with_timezone(&offset)
                     .naive_local();
+                let when = super::profile::list_when(at, now);
+                let why = why_words(&seen.wake.why);
                 RecentWake {
                     at_ms: seen.at_ms,
-                    when: super::profile::list_when(at, now),
-                    why: why_words(&seen.wake.why).to_owned(),
+                    head: format!("{when}{}{why}", super::office_row::SEPARATOR),
+                    when,
+                    why: why.to_owned(),
                     said: found
                         .as_ref()
                         .and_then(|(_, entry)| self.wake_said(entry, &machine, &session)),
