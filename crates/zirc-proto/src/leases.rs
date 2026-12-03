@@ -427,6 +427,10 @@ mod tests {
         assert!(leases.mine("alpha", now).is_empty());
     }
 
+    fn holder_of(leases: &Leases, name: &str, now: u64) -> Option<String> {
+        leases.lease(name, now, "alpha").holder.map(|it| it.session)
+    }
+
     fn holder(leases: &Leases, now: u64) -> Option<String> {
         let lease = leases.lease("emulator", now, "alpha");
         lease.holder.map(|it| format!("{}/{}", it.nick, it.session))
@@ -525,6 +529,68 @@ mod tests {
         // Other leases are their own.
         leases.apply(want("d", "simulator", "beta", "cc-2", 0, 5));
         assert_eq!(leases.state(SETTLE, "alpha").len(), 2);
+    }
+
+    /// Hour-long builds, one at a time: the fourth's turn is three hours off if each ran
+    /// its hour, past [`WAIT_LIMIT`], though each is given back in minutes. Left out for
+    /// that, it was held or waited for by nobody zircd could say, so each command asked
+    /// again, and the requests came back one at a time as the queue shortened, each after
+    /// its session had given "it" back (3 Dec 2026).
+    #[test]
+    fn a_request_far_back_in_the_queue_waits_and_once_released_never_comes_back() {
+        let mut leases = Leases::default();
+        for (n, session) in ["cc-1", "cc-2", "cc-3", "cc-x"].into_iter().enumerate() {
+            let at = u64::try_from(n).unwrap() * 1_000;
+            leases.apply(want(session, "build", "alpha", session, at, 60));
+        }
+        let waiting = |leases: &Leases, now: u64| -> Vec<String> {
+            let lease = leases.lease("build", now, "alpha");
+            lease.waiting.into_iter().map(|it| it.session).collect()
+        };
+        assert_eq!(waiting(&leases, 5_000), ["cc-2", "cc-3", "cc-x"]);
+        let turn = leases.turn_of("build", "alpha", "cc-x", 5_000).unwrap();
+        assert_eq!(leases.mine("alpha", 5_000).len(), 4);
+        // Given back while it waits, it's gone, however short the queue gets.
+        leases.apply(LeaseEvent::Release {
+            id: turn.want.id,
+            at: 6_000,
+        });
+        assert_eq!(waiting(&leases, 7_000), ["cc-2", "cc-3"]);
+        for (session, at) in [("cc-1", MIN), ("cc-2", 2 * MIN)] {
+            leases.apply(LeaseEvent::Release {
+                id: session.into(),
+                at,
+            });
+        }
+        let lease = leases.lease("build", 3 * MIN, "alpha");
+        assert_eq!(lease.holder.unwrap().session, "cc-3");
+        assert!(lease.waiting.is_empty());
+        assert!(leases.turn_of("build", "alpha", "cc-x", 3 * MIN).is_none());
+    }
+
+    /// What [`WAIT_LIMIT`] is for: a request still waiting once it's waited that long is
+    /// dropped, and whoever is behind it moves up.
+    #[test]
+    fn a_request_that_has_waited_its_limit_is_dropped() {
+        let mut leases = Leases::default();
+        leases.apply(want("a", "build", "alpha", "cc-1", 0, 60));
+        leases.apply(LeaseEvent::Extend {
+            id: "a".into(),
+            until: 4 * 60 * MIN,
+        });
+        leases.apply(want("b", "build", "alpha", "cc-2", 1_000, 60));
+        let waiting = |leases: &Leases, now: u64| -> Vec<String> {
+            let lease = leases.lease("build", now, "alpha");
+            lease.waiting.into_iter().map(|it| it.session).collect()
+        };
+        assert_eq!(waiting(&leases, WAIT_LIMIT), ["cc-2"]);
+        assert_eq!(waiting(&leases, 1_000 + WAIT_LIMIT), Vec::<String>::new());
+        leases.apply(want("c", "build", "alpha", "cc-3", 150 * MIN, 60));
+        assert_eq!(waiting(&leases, 151 * MIN), ["cc-3"]);
+        assert_eq!(
+            holder_of(&leases, "build", 4 * 60 * MIN),
+            Some("cc-3".into())
+        );
     }
 
     #[test]

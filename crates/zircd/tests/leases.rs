@@ -227,6 +227,51 @@ async fn one_session_holds_a_build_and_the_others_wait() {
     beta.sees("build", "beta agreeing", one).await;
 }
 
+/// `tools/bazel` asks for an hour, and one build runs at a time: the fourth session's turn
+/// is past the longest a request waits, if each ahead ran its hour. zircd then said nobody
+/// here waited for it, so each command asked again, and each `zirc lease release` gave back
+/// one request while the next came back as the queue shortened: a session was a waiter or
+/// the holder again seconds after it "gave back lease build", five times over (3 Dec 2026).
+#[tokio::test]
+async fn a_session_that_gave_a_lease_back_never_comes_back_to_its_queue() {
+    let ergo = require_ergo!();
+    let alpha = Member::start(&ergo, "alpha").await;
+    let sessions = |list: &[zirc_core::leases::Holder]| {
+        list.iter().map(|it| it.session.clone()).collect::<Vec<_>>()
+    };
+    for session in ["cc-a", "cc-b", "cc-c"] {
+        alpha.lease("build", session, 3600).await;
+    }
+    // Asked for by three commands, one interrupted: it waits once.
+    for _ in 0..3 {
+        alpha.lease_waiting("build", "cc-x", 3600).await;
+    }
+    // Once cc-a's request has settled.
+    let queued = |lease: Option<&Lease>| {
+        lease.is_some_and(|lease| {
+            sessions(&lease.holders) == ["cc-a"]
+                && sessions(&lease.waiting) == ["cc-b", "cc-c", "cc-x"]
+        })
+    };
+    alpha.sees("build", "cc-x waiting once", queued).await;
+    let release = |session: &'static str| {
+        alpha.request(Request::LeaseRelease {
+            name: "build".into(),
+            session: session.into(),
+        })
+    };
+    // The queue shortens, cc-x gives it back, and it shortens again: cc-x stays gone.
+    release("cc-a").await;
+    release("cc-b").await;
+    release("cc-x").await;
+    let only_c = |lease: Option<&Lease>| {
+        lease.is_some_and(|lease| sessions(&lease.holders) == ["cc-c"] && lease.waiting.is_empty())
+    };
+    alpha.sees("build", "cc-c alone holding it", only_c).await;
+    release("cc-c").await;
+    assert_eq!(alpha.seen("build").await, None);
+}
+
 #[tokio::test]
 async fn lease_events_are_kept_in_leases_and_read_back_by_a_machine_that_joins_later() {
     let ergo = require_ergo!();
