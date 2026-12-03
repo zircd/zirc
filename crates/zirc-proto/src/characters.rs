@@ -454,6 +454,17 @@ impl Kind {
         }
     }
 
+    /// The width of its one drawn master, kept in the bucket and resized by imgproxy to any
+    /// of [`Kind::sizes`] (the user's choice, 3 Dec 2026: "generate just one image and use
+    /// imgproxy for resizing", at twice today's widest).
+    #[must_use]
+    pub const fn master(self) -> u32 {
+        match self {
+            Self::Bust => 512,
+            Self::Full => 1024,
+        }
+    }
+
     /// The width to fetch for one drawn `pixels` wide: the smaller while it's enough.
     #[must_use]
     pub const fn size_for(self, pixels: u32) -> u32 {
@@ -560,17 +571,15 @@ pub fn packed_names() -> Vec<String> {
     names
 }
 
-/// Every still's file the apps load: each character in each pose, as a bust and whole, at each
-/// of its widths ([`still_file`]), what a cast version's stills are kept as in a bucket.
+/// Every still's master ([`Kind::master`]): each character in each pose, as a bust and whole, one
+/// drawing each ([`still_file`]), what a cast version's stills are kept as in a bucket.
 #[must_use]
-pub fn still_files() -> Vec<String> {
+pub fn master_files() -> Vec<String> {
     let mut files = Vec::new();
     for (id, ..) in CHARACTERS {
         for pose in Pose::ALL {
             for kind in [Kind::Bust, Kind::Full] {
-                for size in kind.sizes() {
-                    files.push(still_file(&still(id, pose), kind, size));
-                }
+                files.push(still_file(&still(id, pose), kind, kind.master()));
             }
         }
     }
@@ -737,9 +746,10 @@ mod tests {
             Some("char-07-working-bust-256.webp")
         );
         assert!(packed_names().contains(&"char-13-empty-full-512.webp".to_owned()));
-        // Every width of every still: 48 characters, 5 poses, 2 kinds, 2 widths.
-        assert_eq!(still_files().len(), CHARACTERS.len() * Pose::ALL.len() * 4);
-        assert!(still_files().contains(&"char-13-empty-full-256.webp".to_owned()));
+        // One master of each still: 48 characters, 5 poses, 2 kinds.
+        assert_eq!(master_files().len(), CHARACTERS.len() * Pose::ALL.len() * 2);
+        assert!(master_files().contains(&"char-13-empty-full-1024.webp".to_owned()));
+        assert!(master_files().contains(&"char-13-empty-bust-512.webp".to_owned()));
         assert_eq!(packed_name("char-07.png"), None);
     }
 
