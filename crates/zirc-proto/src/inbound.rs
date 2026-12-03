@@ -96,7 +96,7 @@ pub enum Tool {
     Linear,
     /// `PagerDuty`: its v3 incident webhooks.
     Pagerduty,
-    /// Any other tool: what it posts arrives as a message to the role.
+    /// Any other tool: what it posts is an alert ([`Subject::Alert`]), keyed by its first line.
     Other,
 }
 
@@ -151,12 +151,12 @@ impl Tool {
             Self::Github => "issues and pull requests",
             Self::Linear => "new issues",
             Self::Pagerduty => "incidents",
-            Self::Other => "a message",
+            Self::Other => "alerts",
         }
     }
 
     /// The kinds of report what it posts becomes, the one it's mostly connected for first;
-    /// none for a tool zirc doesn't know. A job takes from a tool of more than one only the
+    /// an alert for a tool zirc doesn't know. A job takes from a tool of more than one only the
     /// kinds it takes (the sidecar's `inbound`), so the reviewer and upkeep can share
     /// GitHub's webhook.
     #[must_use]
@@ -171,7 +171,7 @@ impl Tool {
             ],
             Self::Linear => &[Subject::Issue],
             Self::Pagerduty => &[Subject::Incident],
-            Self::Other => &[],
+            Self::Other => &[Subject::Alert],
         }
     }
 
@@ -241,7 +241,8 @@ impl Tool {
                 | Subject::Flaky
                 | Subject::Container
                 | Subject::Error
-                | Subject::State,
+                | Subject::State
+                | Subject::Alert,
             ) => None,
         };
         match (thing, reference) {

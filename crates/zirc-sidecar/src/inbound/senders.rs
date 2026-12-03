@@ -28,8 +28,6 @@ pub enum Read {
     /// Something the tool sends that no role is woken for, such as a comment, or what it
     /// reported resolved there: nothing is open here to close.
     Ignored,
-    /// From a tool zirc doesn't know: what it sent, as it was sent.
-    Message(String),
 }
 
 /// Why a post is refused.
@@ -108,7 +106,7 @@ pub fn read(
         Tool::Github => github(role, header, &json),
         Tool::Linear => linear(role, &json),
         Tool::Pagerduty => pagerduty(role, &json),
-        Tool::Other => message(body),
+        Tool::Other => alert(role, body),
     }
     .ok_or(Refused::Unreadable)?;
     Ok((tool, read))
@@ -563,18 +561,29 @@ fn pagerduty(role: &str, json: &Value) -> Option<Read> {
     }
 }
 
-/// An unknown tool's post, as it was sent: its text, without control characters but its
-/// lines, cut at [`MAX_MESSAGE`] characters. Nothing, when it says nothing.
-fn message(body: &[u8]) -> Option<Read> {
+/// An unknown tool's post, as an alert ([`Subject::Alert`]): its text without control
+/// characters but its lines, cut at [`MAX_MESSAGE`] characters, its first line what it's
+/// about and its key, so the same alert again is the same item, and the rest its details.
+/// Nothing, when it says nothing.
+fn alert(role: &str, body: &[u8]) -> Option<Read> {
     let text: String = String::from_utf8_lossy(body)
         .chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect();
-    let text = text.trim();
-    if text.is_empty() {
+    let text = zirc_proto::clip(text.trim(), MAX_MESSAGE);
+    let (first, rest) = text.split_once('\n').unwrap_or((&text, ""));
+    let first = first.trim();
+    if first.is_empty() {
         return None;
     }
-    Some(Read::Message(zirc_proto::clip(text, MAX_MESSAGE)))
+    let rest = rest.trim();
+    let known = Known {
+        summary: first.to_owned(),
+        details: (!rest.is_empty()).then(|| rest.to_owned()),
+        reference: None,
+        link: None,
+    };
+    Some(report(role, Tool::Other, Subject::Alert, first, known))
 }
 
 #[cfg(test)]
@@ -1138,34 +1147,27 @@ mod tests {
     }
 
     #[test]
-    fn anything_else_is_a_message_as_it_was_sent() {
+    fn anything_else_is_an_alert_keyed_by_its_first_line() {
         let none = BTreeMap::new();
-        assert_eq!(
-            post(
-                &[],
-                b"backup job nightly-db finished with warnings\n\x1b[0mtwo tables skipped",
-                &none
-            ),
-            Ok((
-                Tool::Other,
-                Read::Message(
-                    "backup job nightly-db finished with warnings\n[0mtwo tables skipped".into()
-                )
-            ))
-        );
-        let json = br#"{"status":"warning","job":"nightly-db"}"#;
-        assert_eq!(
-            post(&[], json, &none),
-            Ok((
-                Tool::Other,
-                Read::Message(String::from_utf8_lossy(json).into_owned())
-            ))
-        );
-        let long = "x".repeat(MAX_MESSAGE * 2);
-        let Ok((_, Read::Message(cut))) = post(&[], long.as_bytes(), &none) else {
-            panic!("a message");
+        let Ok((tool, Read::Report(report))) = post(
+            &[],
+            b"backup job nightly-db finished with warnings\n\x1b[0mtwo tables skipped",
+            &none,
+        ) else {
+            panic!("an alert");
         };
-        assert_eq!(cut.chars().count(), MAX_MESSAGE);
+        assert_eq!(
+            (tool, report.kind, report.tool),
+            (Tool::Other, Subject::Alert, Some(Tool::Other))
+        );
+        assert_eq!(report.key, "backup job nightly-db finished with warnings");
+        assert_eq!(report.summary, report.key);
+        assert_eq!(report.details.as_deref(), Some("[0mtwo tables skipped"));
+        let long = "x".repeat(MAX_MESSAGE * 2);
+        let Ok((_, Read::Report(cut))) = post(&[], long.as_bytes(), &none) else {
+            panic!("an alert");
+        };
+        assert!(cut.summary.ends_with('…'), "{}", cut.summary);
         assert_eq!(post(&[], b"  \n ", &none), Err(Refused::Unreadable));
     }
 

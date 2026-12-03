@@ -1027,20 +1027,6 @@ impl Brain {
             .collect()
     }
 
-    /// Wakes one desk of those `role` names ([`Staff::named_by`]): what a tool's message to a
-    /// job's address does.
-    pub fn wake_for(
-        &mut self,
-        role: &str,
-        repository: Option<&str>,
-        woke: Woke,
-        text: &str,
-        now: u64,
-    ) -> Vec<Out> {
-        let desks = names_of(&self.kept.staff.named_by(role));
-        self.wake_one(&desks, repository, woke, text, now)
-    }
-
     /// Wakes whoever can now take what waited: said when a session sits, and when the staff
     /// or a coworker's repository changes.
     fn deliver_pending(&mut self, now: u64) -> Vec<Out> {
@@ -1898,18 +1884,6 @@ impl Coworkers {
     /// Why it can't, in words for the session.
     pub fn sit(&self, name: &str, repository: &str) -> Result<Definition, String> {
         self.changed(|brain| brain.sit(name, repository, crate::now_ms()))
-    }
-
-    /// Wakes one desk of those `role` names, with `woke` and `text`, about `repository` or
-    /// none, or keeps it for the first to sit ([`Brain::wake_for`]): what a tool's message
-    /// does.
-    pub fn wake_for(&self, role: &str, repository: Option<&str>, woke: Woke, text: &str) {
-        self.with(|brain| {
-            (
-                (),
-                brain.wake_for(role, repository, woke, text, crate::now_ms()),
-            )
-        });
     }
 
     /// Whether what `role`'s address is for takes a report of `kind` that `tool` posted to

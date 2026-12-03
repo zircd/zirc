@@ -94,12 +94,16 @@ pub enum Subject {
     /// ([`JobReport::state`]): its key is the repository and the state's name, so the same
     /// thing fine again is the same item. Nobody reports one: a job takes it by its trigger.
     State,
+    /// A post from a tool zirc doesn't know ([`crate::inbound::Tool::Other`]): its key is the
+    /// post's first line, so the same alert again is the same item (the user's choices, 3 Dec
+    /// 2026: "New kind: Alert", "Same first line", said in `#ops` as Sentry's are).
+    Alert,
 }
 
 impl Subject {
     /// Every kind a job can be given to take and a report can be sent as: all but
     /// [`Self::State`], which a trigger makes.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Warning,
         Self::Flaky,
         Self::Container,
@@ -109,6 +113,7 @@ impl Subject {
         Self::PullRequest,
         Self::Review,
         Self::Dependency,
+        Self::Alert,
     ];
 
     /// How it's written: `warning`, `flaky`, `container`.
@@ -125,6 +130,7 @@ impl Subject {
             Self::Review => "review",
             Self::Dependency => "dependency",
             Self::State => "state",
+            Self::Alert => "alert",
         }
     }
 
@@ -148,6 +154,7 @@ impl Subject {
             Self::Review => "review",
             Self::Dependency => "dependency update",
             Self::State => "state",
+            Self::Alert => "alert",
         }
     }
 
@@ -166,6 +173,7 @@ impl Subject {
             Self::Review => "a review on a pull request",
             Self::Dependency => "a dependency update or advisory",
             Self::State => "a state changing",
+            Self::Alert => "an alert from any other tool",
         }
     }
 
@@ -182,7 +190,8 @@ impl Subject {
             | Self::Incident
             | Self::PullRequest
             | Self::Review
-            | Self::Dependency => None,
+            | Self::Dependency
+            | Self::Alert => None,
         }
     }
 
@@ -219,7 +228,7 @@ impl Subject {
     pub const fn level(self) -> crate::Level {
         match self {
             Self::Error | Self::Incident | Self::State => crate::Level::Error,
-            Self::Warning | Self::Flaky | Self::Container => crate::Level::Warn,
+            Self::Warning | Self::Flaky | Self::Container | Self::Alert => crate::Level::Warn,
             Self::Issue | Self::PullRequest | Self::Review | Self::Dependency => crate::Level::Info,
         }
     }
@@ -246,7 +255,7 @@ impl Subject {
     pub const fn wakes_once_for(self) -> u64 {
         match self {
             Self::Warning => 2 * 60 * 60,
-            Self::Flaky | Self::Container | Self::Error | Self::State => 30 * 60,
+            Self::Flaky | Self::Container | Self::Error | Self::State | Self::Alert => 30 * 60,
             Self::Incident => 15 * 60,
             Self::Issue | Self::Review | Self::Dependency => 8 * 60 * 60,
             Self::PullRequest => 4 * 60 * 60,
@@ -684,9 +693,10 @@ mod tests {
                 (Subject::PullRequest, Level::Info),
                 (Subject::Review, Level::Info),
                 (Subject::Dependency, Level::Info),
+                (Subject::Alert, Level::Warn),
             ]
         );
-        assert!(!Subject::Issue.in_ops() && Subject::Error.in_ops());
+        assert!(!Subject::Issue.in_ops() && Subject::Error.in_ops() && Subject::Alert.in_ops());
         assert!(!Subject::PullRequest.in_ops() && !Subject::Dependency.in_ops());
         assert_eq!(Subject::named("pull-request"), Some(Subject::PullRequest));
         // Its event says it, whoever sends it.
@@ -778,7 +788,7 @@ mod tests {
     fn the_kinds_are_said_once() {
         assert_eq!(
             kinds_said(),
-            "warning, flaky, container, error, issue, incident, pull-request, review or dependency"
+            "warning, flaky, container, error, issue, incident, pull-request, review, dependency or alert"
         );
     }
 

@@ -197,8 +197,9 @@ pub fn head(woke: &Woke) -> Option<Head> {
         | Subject::PullRequest
         | Subject::Review
         | Subject::Dependency => (summary, details, report.reference.clone()),
-        // How it stands, and why: `The default branch is broken`, `//web:e2e fails`.
-        Subject::State => (summary, details, None),
+        // How it stands, and why: `The default branch is broken`, `//web:e2e fails`. An
+        // unknown tool's alert: its first line, then the rest.
+        Subject::State | Subject::Alert => (summary, details, None),
     };
     Some(Head {
         source,

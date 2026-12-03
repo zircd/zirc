@@ -15,7 +15,8 @@
 //! which go straight to the job's holder: keyed by the upstream issue, so the same Sentry issue
 //! firing 40 times wakes the holder once ([`crate::coworkers::Brain::reported`]). A tool
 //! saying it's resolved changes nothing: nothing is open here to close. An unknown tool's post
-//! wakes the holder as it was sent, or waits for the next, as a direct message does. When each role last heard each tool is kept beside the
+//! is an alert ([`zirc_proto::job_report::Subject::Alert`]), keyed by its first line, said in
+//! `#ops` as Sentry's errors are (the user's choices, 3 Dec 2026). When each role last heard each tool is kept beside the
 //! history ([`Store`]), each known tool heard org-wide ([`Tool::org_wide`]), and read by zirc.dev ([`zirc_proto::inbound::HEARD_PATH`]).
 //!
 //! Only counts and outcomes are logged: which tool, and what came of it; never a word it
@@ -36,7 +37,6 @@ use axum::routing::post;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use zirc_proto::inbound::{A_MINUTE, Heard, HeardState, HeardTool, MAX_BODY, Tool};
-use zirc_proto::woke::Woke;
 
 use crate::coworkers::Coworkers;
 use senders::{Read, Refused, Signing};
@@ -188,8 +188,6 @@ pub enum Outcome {
     Test,
     /// Nothing to wake anyone for.
     Ignored,
-    /// An unknown tool's post, to the role as it was sent.
-    Message,
 }
 
 impl Outcome {
@@ -198,7 +196,6 @@ impl Outcome {
             Self::Reported => "reported",
             Self::Test => "test",
             Self::Ignored => "ignored",
-            Self::Message => "message",
         }
     }
 }
@@ -286,13 +283,6 @@ pub fn take(
         }
         Read::Test => Outcome::Test,
         Read::Ignored => Outcome::Ignored,
-        Read::Message(text) => {
-            // It names no repository: any desk the address is for takes it.
-            inbound
-                .roles
-                .wake_for(role, None, Woke::webhook(&text), &text);
-            Outcome::Message
-        }
     };
     inbound
         .store
@@ -452,7 +442,7 @@ mod tests {
                 b"backup done",
                 102
             ),
-            Ok((Tool::Other, Outcome::Message))
+            Ok((Tool::Other, Outcome::Reported))
         );
         let heard = inbound.store.of("oncall");
         let tools: Vec<(Tool, Option<u64>, Option<u64>)> = heard
