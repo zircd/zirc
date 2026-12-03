@@ -521,13 +521,14 @@ impl Conversation {
 
     /// Whether `entry`, shown, is worth the conversation's row: what makes it unread and
     /// bold, what its line two previews and what notifies. At info or above, or addressed to
-    /// us; in a channel, a commit, a push or another room's wake only at debug, so the agents'
-    /// room isn't bold for its noise (771 of its 1,395 lines in 16-19 Nov 2026 were these).
-    /// In an agent's own conversation, its work is whole.
+    /// us; a commit or a push only at debug anywhere, and in a channel another room's wake,
+    /// so the agents' room isn't bold for its noise (771 of its 1,395 lines in 16-19 Nov 2026
+    /// were these), nor an agent's own conversation for each commit, which zircd says there
+    /// since 3 Dec 2026 (the user's choice: commits to the owner's conversation).
     #[must_use]
     pub fn notable(&self, entry: &Entry) -> bool {
-        let level = if self.kind == Kind::Channel
-            && (entry.is_commit_or_push() || entry.is_woke() && !entry.is_woke_in(&self.name))
+        let level = if entry.is_commit_or_push()
+            || self.kind == Kind::Channel && entry.is_woke() && !entry.is_woke_in(&self.name)
         {
             COMMITS_AND_PUSHES_SHOW_AT
         } else {
@@ -1185,8 +1186,8 @@ mod tests {
         // room bold nor is its row's line two.
         assert!(agents.shows(&push) && agents.shows(&taking));
         assert!(!agents.notable(&push) && agents.notable(&taking));
-        // Its own conversation has an agent's work whole.
-        assert!(Conversation::new("ada-mbp/cc-1", Kind::Query).notable(&push));
+        // Nor its own conversation, where its commits are said to its owner (3 Dec 2026).
+        assert!(!Conversation::new("ada-mbp/cc-1", Kind::Query).notable(&push));
     }
 
     #[test]

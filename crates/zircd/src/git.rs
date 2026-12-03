@@ -662,6 +662,25 @@ pub async fn pushed_paths(root: &Path, old: Option<&str>, head: &str) -> Vec<Str
     paths
 }
 
+/// The paths a new branch's first push, at `head`, changes from where it leaves `default`, as
+/// origin's has it, else this repository's: what its commits said until 3 Dec 2026, when they
+/// went to their owner alone, so whoever changes the same files hears of it by its push. None
+/// when that point isn't known, or for a very large branch.
+pub async fn new_branch_paths(root: &Path, default: &str, head: &str) -> Vec<String> {
+    for base in [
+        format!("refs/remotes/origin/{default}"),
+        format!("refs/heads/{default}"),
+    ] {
+        if let Ok(fork) = git(root, &["merge-base", &base, head]).await {
+            let fork = fork.trim();
+            if !fork.is_empty() && fork != head {
+                return pushed_paths(root, Some(fork), head).await;
+            }
+        }
+    }
+    Vec::new()
+}
+
 /// Whether every commit HEAD has that `upstream` doesn't is in `upstream` all the same, as
 /// the same change under another sha (`git cherry`), as after a rebase or a landing: false
 /// when HEAD has none of its own, or any that isn't.

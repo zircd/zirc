@@ -580,17 +580,18 @@ impl Daemon {
                 head,
                 paths,
                 ..
-            } => (lands_under(&self.watched_in(channel, session), branch, head, paths)
-                || session.is_some_and(|session| self.awaits.moves_stack(session, branch, head)))
-            .then_some(Why::Landing),
-            // A commit on another machine that touches what the session's changing is the
-            // first it hears of that work, before it's anywhere near landing. One made here
-            // is no news: this machine compares its worktrees' lines as they change, and
-            // says so when they meet ([`Response::LocalOverlap`]); a commit between that and
-            // the landing gives a session nothing to act on. Until 25 Nov 2026 each commit
-            // and push by the other side of an overlap woke it, 61 of a week's 216 wakes
-            // (the user's choice: "Remove it").
-            Event::Commit { paths, .. } => {
+            } if lands_under(&self.watched_in(channel, session), branch, head, paths)
+                || session
+                    .is_some_and(|session| self.awaits.moves_stack(session, branch, head)) =>
+            {
+                Some(Why::Landing)
+            }
+            // A push on another machine that touches what the session's changing is the first
+            // it hears of that work, before it's anywhere near landing. One made here is no
+            // news: this machine compares its worktrees' lines as they change, and says so
+            // when they meet ([`Response::LocalOverlap`]). Its commits said this until 3 Dec
+            // 2026, when they went to their owner alone (the user's choice: "until the push").
+            Event::Push { paths, .. } => {
                 let here = self
                     .client
                     .as_ref()

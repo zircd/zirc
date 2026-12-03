@@ -317,8 +317,15 @@ impl Daemon {
                     }
                 }
                 let session = watched.signer().to_owned();
-                // What a session did is agents' news, in `#agents`.
-                self.publish(&channel, &session, event.clone());
+                // A push is agents' news, in `#agents`; a commit is said to this machine's
+                // owner alone, in their conversation with the session, as the push lists it
+                // (the user's choice, 3 Dec 2026: 1,303 of a week's 14,935 #agents lines were
+                // commits).
+                if matches!(event, Event::Commit { .. }) {
+                    self.say_to_owner(&session, event.clone());
+                } else {
+                    self.publish(&channel, &session, event.clone());
+                }
                 if let Event::Push { branch, .. } = &event {
                     let who = activity::who(&session, self.name_of(&session).as_deref());
                     self.activity.say(&activity::pushed(&who, branch, &channel));
@@ -332,6 +339,20 @@ impl Daemon {
                 self.note_stack(root, &session, &event);
                 self.await_own_branch(root, &session, &event);
             }
+        }
+    }
+
+    /// Says `event` as `session` to this machine's owner alone: in their conversation with
+    /// the session, where nobody else reads it. Nowhere without an owner.
+    fn say_to_owner(&mut self, session: &str, event: Event) {
+        let Some(owner) = self.owner.clone() else {
+            return;
+        };
+        let message = self.signed(session, event);
+        if let Some(client) = &self.client
+            && let Err(err) = zirc_core::send::send_message(client, &owner, &message)
+        {
+            tracing::warn!("couldn't tell {owner} of {session}'s commit: {err:#}");
         }
     }
 

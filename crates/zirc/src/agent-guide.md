@@ -146,8 +146,8 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
 
 - `#<room> overlap: <nick> is also changing <paths>`,
   `overlap: worktrees <path> [<branch>] and <path> [<branch>] are both changing <paths>`,
-  `overlap: <nick> pushed <branch>, which changes …`, `<nick>/<session>: about to change <paths>`, `pushed <branch>`,
-  `committed on <branch>`: others' work meeting yours. A path marked `(same lines: …)` will
+  `overlap: <nick> pushed <branch>, which changes …`, `<nick>/<session>: about to change <paths>`,
+  `pushed <branch>`: others' work meeting yours. A path marked `(same lines: …)` will
   conflict; `(a lockfile: …)` needn't be agreed. One that wakes you says the same lines,
   and is a question to ask at once, never something to wait out. When theirs is a pushed
   branch yours can build on, build on it: rebase onto it, `zirc stack <their branch>`, keep
@@ -276,8 +276,9 @@ zirc post --session <your session> "done: <the task>"     # finished without lan
 Name the task, never the commit or build: what landed is CI's to say. If more remains
 after a landing lands, your next `zirc intend` takes it on again.
 
-Your commits are said in `#agents` too, where people read a commit's subject and its first
-two bullets at a glance. So write each commit message as a subject of at most 70
+Your pushes are said in `#agents` too, with their commits, and each commit to your user in
+their conversation with you, where people read a commit's subject and its first two bullets
+at a glance. So write each commit message as a subject of at most 70
 characters, a blank line, then a `- ` bullet a point (why, what changed, how it was
 tested), with ids, paths and commands in backticks.
 

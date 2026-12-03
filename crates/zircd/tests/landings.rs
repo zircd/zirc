@@ -703,7 +703,14 @@ async fn a_branch_that_changed_a_sessions_files_wakes_it_once_when_it_lands() {
     says(early, "fix-readme");
     assert_eq!(next_landing(&mut cc_b).await, (early.into(), None));
 
-    // Alpha commits on fix-readme in the file cc-b is changing: news to cc-b.
+    // Alpha pushes fix-readme, changing the file cc-b is changing: news to cc-b. Its commit
+    // went to alpha's owner alone (3 Dec 2026).
+    let remote = tempfile::tempdir().unwrap();
+    git(remote.path(), &["init", "--quiet", "--bare"]);
+    let url = remote.path().to_str().unwrap();
+    git(alpha_clone.path(), &["remote", "set-url", "origin", url]);
+    // main first, which the push's files are counted from.
+    git(alpha_clone.path(), &["push", "--quiet", "origin", "main"]);
     git(
         alpha_clone.path(),
         &["checkout", "--quiet", "-b", "fix-readme"],
@@ -713,10 +720,14 @@ async fn a_branch_that_changed_a_sessions_files_wakes_it_once_when_it_lands() {
         alpha_clone.path(),
         &["commit", "--quiet", "--all", "--message", "Alpha's take"],
     );
+    git(
+        alpha_clone.path(),
+        &["push", "--quiet", "origin", "fix-readme"],
+    );
     let (branch, why) = loop {
         let delivery = next(&mut cc_b).await;
-        if let Event::Commit { branch, .. } = delivery.message.event {
-            break (branch, delivery.why);
+        if let Event::Push { branch, .. } = &delivery.message.event {
+            break (branch.clone(), delivery.why);
         }
     };
     // On fix-readme, not on main, which it was switched from just before.

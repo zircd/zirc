@@ -80,11 +80,13 @@ pub fn why(settings: &NotifySettings, now: i64, me: &str, heard: &Heard<'_>) -> 
         }
     };
     let message = message.as_ref();
-    // A wake's line is for whoever opens the agent's conversation: never pushed, whatever
-    // the room's level.
+    // A wake's line, or a commit, is for whoever opens the agent's conversation: never
+    // pushed, whatever the room's level, though zircd says a commit to its owner alone
+    // (since 3 Dec 2026, the user's choice: commits to the owner's conversation).
     if message.is_some_and(|message| {
         zirc_proto::woke::is_woke(&message.event)
             || zirc_proto::incident::Outcome::of(&message.event).is_some()
+            || matches!(message.event, zirc_proto::Event::Commit { .. })
     }) {
         return None;
     }

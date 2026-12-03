@@ -482,35 +482,7 @@ async fn warns_a_worktree_of_a_push_that_changes_the_same_lines() {
 }
 
 #[tokio::test]
-async fn a_commit_by_the_other_side_of_an_overlap_is_heard_and_wakes_nobody() {
-    let ergo = require_ergo!();
-    let (machine, _main, main_root, login_root) = machine_with_a_session_worktree(&ergo).await;
-    let mut main_hears = machine.watch(Some("cc-main")).await;
-    std::fs::write(main_root.join("README.md"), "main's take\n").unwrap();
-    std::fs::write(login_root.join("README.md"), "login's take\n").unwrap();
-    assert_eq!(
-        next_local_overlap(&mut main_hears).await.why,
-        Some(Why::Overlap)
-    );
-
-    git(
-        &login_root,
-        &["commit", "--quiet", "--all", "--message", "Login's take"],
-    );
-    let commit = loop {
-        let delivery = next(&mut main_hears).await;
-        if matches!(delivery.message.event, Event::Commit { .. }) {
-            break delivery;
-        }
-    };
-    assert_eq!(commit.message.session, "cc-login");
-    // It was told when their lines met, and hears when cc-login lands: a commit between the
-    // two gives it nothing to do.
-    assert_eq!(commit.why, None);
-}
-
-#[tokio::test]
-async fn a_settled_pair_wakes_for_neither_the_others_commits_nor_another_file_they_share() {
+async fn a_settled_pair_wakes_for_neither_where_they_meet_next() {
     let ergo = require_ergo!();
     let (machine, _main, main_root, login_root) = machine_with_a_session_worktree(&ergo).await;
     let mut main_hears = machine.watch(Some("cc-main")).await;
@@ -543,21 +515,7 @@ async fn a_settled_pair_wakes_for_neither_the_others_commits_nor_another_file_th
         }
     }
 
-    // cc-login's commit is heard, and wakes nobody: cc-main waits for its landing.
-    git(
-        &login_root,
-        &["commit", "--quiet", "--all", "--message", "Login's take"],
-    );
-    let commit = loop {
-        let delivery = next(&mut main_hears).await;
-        if matches!(delivery.message.event, Event::Commit { .. }) {
-            break delivery;
-        }
-    };
-    assert_eq!(commit.message.session, "cc-login");
-    assert_eq!(commit.why, None, "the two settled who lands first");
-
-    // Nor does a file the settle never named, where they meet next.
+    // A file the settle never named, where they meet next, wakes neither.
     std::fs::write(main_root.join("lines.txt"), "main's lines\n").unwrap();
     std::fs::write(login_root.join("lines.txt"), "login's lines\n").unwrap();
     let next_file = loop {
@@ -680,46 +638,6 @@ async fn a_pair_with_a_settle_standing_isnt_told_they_keep_meeting() {
 }
 
 #[tokio::test]
-async fn a_commit_in_other_parts_of_your_files_is_no_news() {
-    let ergo = require_ergo!();
-    let (machine, _main, main_root, login_root) = machine_with_a_session_worktree(&ergo).await;
-    std::fs::write(main_root.join("lines.txt"), ten_lines(0, "")).unwrap();
-    git(&main_root, &["add", "lines.txt"]);
-    git(&main_root, &["commit", "--quiet", "--message", "Lines"]);
-    git(&login_root, &["merge", "--quiet", "--ff-only", "main"]);
-    let mut hears = machine.watch(None).await;
-    let mut main_hears = machine.watch(Some("cc-main")).await;
-    std::fs::write(main_root.join("lines.txt"), ten_lines(1, "main's first")).unwrap();
-    std::fs::write(login_root.join("lines.txt"), ten_lines(10, "login's last")).unwrap();
-    // Compared, the two change different parts of the file.
-    tokio::time::timeout(WAIT, async {
-        loop {
-            if let Heard::LocalOverlap(overlap) = heard(&mut hears).await
-                && overlap.apart.contains(&"lines.txt".to_owned())
-            {
-                break;
-            }
-        }
-    })
-    .await
-    .expect("the overlap, apart");
-
-    git(
-        &login_root,
-        &["commit", "--quiet", "--all", "--message", "Login's last"],
-    );
-    let commit = loop {
-        let delivery = next(&mut main_hears).await;
-        if matches!(delivery.message.event, Event::Commit { .. })
-            && delivery.message.session == "cc-login"
-        {
-            break delivery;
-        }
-    };
-    assert_eq!(commit.why, None, "its lines and cc-main's merge");
-}
-
-#[tokio::test]
 async fn another_machine_hears_of_a_conflict_ahead_without_the_pushed_commits() {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(std::env::var("ZIRC_LOG").unwrap_or_default())
@@ -785,43 +703,4 @@ async fn another_machine_hears_of_a_conflict_ahead_without_the_pushed_commits() 
         conflict.same_lines,
         [("lines.txt".to_owned(), vec![[4, 4]])].into()
     );
-}
-
-#[tokio::test]
-async fn a_commit_elsewhere_touching_your_files_is_news_before_it_lands() {
-    let ergo = require_ergo!();
-    let [(alpha, alpha_clone), (beta, beta_clone)] = two_machines(&ergo).await;
-    let _ = &alpha;
-    beta.request(Request::RepoAdd {
-        path: beta_clone.path().to_owned(),
-        session: Some("cc-b".into()),
-    })
-    .await;
-    std::fs::write(beta_clone.path().join("README.md"), "beta's take\n").unwrap();
-    until_own_sets(
-        &beta,
-        "beta",
-        &[own_set("main", Some("cc-b"), &["README.md"])],
-        "beta's change",
-    )
-    .await;
-    let mut cc_b = beta.watch(Some("cc-b")).await;
-
-    std::fs::write(alpha_clone.path().join("README.md"), "alpha's take\n").unwrap();
-    git(
-        alpha_clone.path(),
-        &["commit", "--quiet", "--all", "--message", "Alpha's take"],
-    );
-    let commit = loop {
-        let delivery = next(&mut cc_b).await;
-        if matches!(delivery.message.event, Event::Commit { .. }) {
-            break delivery;
-        }
-    };
-    assert_eq!(commit.from, "alpha");
-    let Event::Commit { paths, .. } = &commit.message.event else {
-        unreachable!()
-    };
-    assert_eq!(paths, &["README.md"]);
-    assert_eq!(commit.why, Some(Why::Paths));
 }

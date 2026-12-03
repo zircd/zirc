@@ -254,7 +254,9 @@ impl Daemon {
             (Why::Mention, _) if delivery.reply.is_some() => What::Replied,
             (Why::Mention, _) => What::Mentioned,
             (Why::Intent, _) => What::Intends,
-            (Why::Overlap | Why::Paths, Event::Commit { .. }) => What::Committed,
+            (Why::Overlap | Why::Paths, Event::Commit { .. } | Event::Push { .. }) => {
+                What::Committed
+            }
             (Why::Overlap, _) => What::Overlap,
             (Why::StackedOn, _) => What::StackedOn,
             (Why::Landing | Why::BranchLanded, _) => What::Landed,

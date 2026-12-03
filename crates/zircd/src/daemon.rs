@@ -1796,9 +1796,13 @@ async fn events(root: &Path, change: Change, web: Option<&str>, default: &str) -
             // to say every commit and path of the branch again (19% of pushes, 4 Nov).
             let (subjects, paths) = match &old {
                 Some(old) if forced => git::rewritten(root, old, &head, default).await,
-                _ => (
-                    git::pushed_subjects(root, old.as_deref(), &head).await,
-                    git::pushed_paths(root, old.as_deref(), &head).await,
+                Some(old) => (
+                    git::pushed_subjects(root, Some(old), &head).await,
+                    git::pushed_paths(root, Some(old), &head).await,
+                ),
+                None => (
+                    git::pushed_subjects(root, None, &head).await,
+                    git::new_branch_paths(root, default, &head).await,
                 ),
             };
             // The lines it changes, counted in what the branch was before, for machines

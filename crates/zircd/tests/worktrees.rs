@@ -102,12 +102,14 @@ async fn sessions_in_worktrees_on_one_machine_hear_each_other() {
 #[tokio::test]
 async fn announces_commits_any_tool_makes_and_forgets_removed_worktrees() {
     let ergo = require_ergo!();
-    let (machine, _main, main_root, login_root) = machine_with_a_session_worktree(&ergo).await;
-    let mut hears = machine.watch(None).await;
+    let (machine, _main, main_root, login_root) =
+        machine_with_a_session_worktree_and(&ergo, "owner = \"ada\"\n").await;
+    let (_ada, mut ada_in) = zirc_test_irc::integration(&ergo, "ada").await;
     std::fs::write(login_root.join("README.md"), "login's take\n").unwrap();
 
     // A commit made the way some tools make them, without a reflog entry saying
-    // "commit", is still announced, and signed by the session working there.
+    // "commit", is still announced, and signed by the session working there: to the
+    // machine's owner alone, in their conversation with the session (3 Dec 2026).
     git(
         &login_root,
         &[
@@ -120,13 +122,22 @@ async fn announces_commits_any_tool_makes_and_forgets_removed_worktrees() {
             "Login's take",
         ],
     );
-    let commit = next(&mut hears).await;
+    let commit = |line: &zirc_irc::Line| {
+        let message = zirc_proto::decode(line.params.get(1)?).ok()??;
+        matches!(message.event, Event::Commit { .. }).then_some(message)
+    };
+    let line = zirc_test_irc::next_matching(&mut ada_in, |line| {
+        line.command == "PRIVMSG" && commit(line).is_some()
+    })
+    .await;
+    assert_eq!(line.params[0], "ada");
+    let commit = commit(&line).unwrap();
     assert!(
-        matches!(&commit.message.event, Event::Commit { branch, subject, .. }
+        matches!(&commit.event, Event::Commit { branch, subject, .. }
             if branch == "login" && subject == "Login's take"),
         "{commit:?}"
     );
-    assert_eq!(commit.message.session, "cc-login");
+    assert_eq!(commit.session, "cc-login");
 
     // When a session's worktree is removed, it's no longer watched.
     git(

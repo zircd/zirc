@@ -132,7 +132,12 @@ pub fn asks_in_words(words: &str) -> bool {
 )]
 fn zirc_own(me: &str, message: &Message) -> Option<Option<Aimed>> {
     let event = &message.event;
-    if zirc_proto::woke::is_woke(event) || zirc_proto::incident::Outcome::of(event).is_some() {
+    // A commit is an agent's work, which zircd says to its owner alone since 3 Dec 2026:
+    // never in Activity, as a wake's line isn't.
+    if zirc_proto::woke::is_woke(event)
+        || zirc_proto::incident::Outcome::of(event).is_some()
+        || matches!(event, zirc_proto::Event::Commit { .. })
+    {
         return Some(None);
     }
     if let Some(asked) = Request::of(event) {

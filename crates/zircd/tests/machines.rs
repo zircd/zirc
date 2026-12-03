@@ -64,22 +64,13 @@ async fn one_machine_hears_what_happens_in_anothers_clone() {
         ["src/auth.rs"]
     );
 
-    // A branch switch moves HEAD but isn't a commit, so nothing is said...
+    // A commit goes to alpha's owner alone (3 Dec 2026), never to the channel.
     git(alpha_clone.path(), &["checkout", "--quiet", "-b", "login"]);
-    // ...and the commit after it is.
     git(alpha_clone.path(), &["add", "src/auth.rs"]);
     git(
         alpha_clone.path(),
         &["commit", "--quiet", "--message", "Add login"],
     );
-    let commit = next(&mut beta_hears).await;
-    let Event::Commit {
-        branch, subject, ..
-    } = commit.message.event
-    else {
-        panic!("expected a commit, got {:?}", commit.message.event)
-    };
-    assert_eq!((branch.as_str(), subject.as_str()), ("login", "Add login"));
 
     // What someone says through the CLI goes to the same channel.
     let posted = alpha
@@ -94,8 +85,18 @@ async fn one_machine_hears_what_happens_in_anothers_clone() {
         })
         .await;
     assert_eq!(posted, Response::channel("#agents"));
-    // Git watcher events can still arrive after the commit; wait for the CLI's post.
-    let said = next_post(&mut beta_hears).await;
+    // Git watcher events can still arrive after the commit; wait for the CLI's post, with
+    // no commit said before it.
+    let said = loop {
+        let delivery = next(&mut beta_hears).await;
+        assert!(
+            !matches!(delivery.message.event, Event::Commit { .. }),
+            "a commit said in the channel: {delivery:?}"
+        );
+        if matches!(delivery.message.event, Event::Text { .. }) {
+            break delivery;
+        }
+    };
     assert_eq!(said.message.session, "cc-1");
     assert_eq!(
         said.message.event,
