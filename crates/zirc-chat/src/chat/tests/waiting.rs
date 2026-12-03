@@ -504,6 +504,61 @@ fn question_line(chat: &Chat) -> LineQuestion {
         .expect("a request's line")
 }
 
+/// The last request's line's card ([`crate::chat::Line::card`]).
+fn question_card(chat: &Chat) -> crate::chat::EventCard {
+    chat.lines(zirc_proto::request::CHANNEL, utc(), false)
+        .into_iter()
+        .rev()
+        .find_map(|line| line.card)
+        .expect("a request's card")
+}
+
+#[test]
+fn a_requests_line_is_the_one_event_card_asking_then_soft_once_settled() {
+    use crate::chat::{CardKind, CardStyle, EventDoes};
+    let mut scene = revoke_waits();
+    let card = question_card(&scene);
+    // While it waits: the asking fill, `Asked you · …` first on its lead, pressed to open it.
+    assert_eq!(card.look.kind, CardKind::Asking);
+    let state = card.state.as_ref().unwrap();
+    assert!(state.words.starts_with("Asked you · ") && state.tone == "warning");
+    assert_eq!(
+        card.lead.as_deref(),
+        Some("Revoke last month's certificate now?")
+    );
+    assert_eq!(
+        card.opens,
+        Some(EventDoes::Question {
+            key: "me-mbp/1".into()
+        })
+    );
+    // Each answer in bold, then what it does.
+    let first: Vec<(&str, CardStyle)> = card.lines[0]
+        .parts
+        .iter()
+        .map(|p| (p.text.as_str(), p.style))
+        .collect();
+    assert_eq!(
+        first,
+        [
+            ("Yes", CardStyle::Strong),
+            (" it's revoked", CardStyle::Body)
+        ]
+    );
+    // Answered: the soft fill, how it stood as its outcome, nothing to press.
+    let revoke = ask("me-mbp/1", "cc-1", "Revoke last month's certificate now?");
+    scene.hears(&[&posted("me-mbp", "r2", &answered(&revoke, Answer::Yes))]);
+    let card = question_card(&scene);
+    assert_eq!(
+        (card.look.kind, card.state, card.opens),
+        (CardKind::Soft, None, None)
+    );
+    assert_eq!(
+        card.outcome.map(|o| o.text),
+        Some("Answered yes".to_owned())
+    );
+}
+
 #[test]
 fn a_requests_line_is_its_question_asked_then_settled_never_answered_there() {
     let mut scene = revoke_waits();

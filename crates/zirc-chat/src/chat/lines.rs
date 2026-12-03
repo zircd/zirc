@@ -287,6 +287,10 @@ pub struct Line {
     /// For a request's line, its question ([`super::LineQuestion`]), which apps draw in place
     /// of its card ([`Line::system`]).
     pub question: Option<super::LineQuestion>,
+    /// Its card, as every app draws it with one view ([`super::EventCard`]), for the cards
+    /// moved onto it so far: a request's question. [`Line::question`] goes once every app
+    /// draws this.
+    pub card: Option<super::EventCard>,
     /// What can be done with it, which its hover bar, menu and long-press sheet offer.
     pub actions: LineActions,
     /// The key of the line it's folded under, in the agents' room: one of a run of sessions
@@ -1765,6 +1769,7 @@ impl<'a> Layout<'a> {
             card.fold(self.chat.opened(&line.key));
         }
         line.question = self.question(entry);
+        line.card = line.question.as_ref().map(super::LineQuestion::card);
         line
     }
 
@@ -1809,6 +1814,7 @@ impl<'a> Layout<'a> {
             commit: None,
             branch: None,
             question: None,
+            card: None,
             actions: LineActions::default(),
             folded_in: None,
             folds: false,
@@ -2065,6 +2071,7 @@ impl<'a> Layout<'a> {
             ..self.system(&parts, session, line.id.as_deref())
         });
         line.question = self.question(entry);
+        line.card = line.question.as_ref().map(super::LineQuestion::card);
         self.landing_fact(landing, &line);
         line
     }

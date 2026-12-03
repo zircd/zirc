@@ -217,6 +217,7 @@ fn overlap_card(overlap: &OfficeOverlap) -> EventCard {
                 },
             },
         ],
+        opens: None,
         label: overlap.label.clone(),
     }
 }

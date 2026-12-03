@@ -72,6 +72,66 @@ pub struct LineQuestion {
     pub settled: Option<String>,
 }
 
+impl LineQuestion {
+    /// The question as the one card every app draws ([`super::EventCard`]): the asking fill
+    /// and `Asked you · 4m` leading the question while it waits on the person, pressed to open
+    /// it; what each answer does, its note muted; once settled, the soft fill, how it stood
+    /// as its outcome.
+    #[must_use]
+    pub fn card(&self) -> super::EventCard {
+        use super::event_card::{
+            CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle, EventDoes,
+        };
+        let waiting = self.asked.is_some();
+        let mut lines: Vec<CardLine> = self
+            .does
+            .iter()
+            .map(|does| CardLine {
+                parts: vec![
+                    CardPart::new(&does.label, CardStyle::Strong),
+                    CardPart::new(format!(" {}", does.text), CardStyle::Body),
+                ],
+            })
+            .collect();
+        lines.extend(self.note.iter().map(|note| CardLine {
+            parts: vec![CardPart::new(note, CardStyle::Muted)],
+        }));
+        let label = [self.asked.as_deref(), Some(self.question.as_str())]
+            .into_iter()
+            .flatten()
+            .chain(self.does.iter().map(|does| does.text.as_str()))
+            .chain(self.note.as_deref())
+            .chain(self.settled.as_deref())
+            .collect::<Vec<_>>()
+            .join(". ");
+        super::EventCard {
+            key: self.key.clone(),
+            look: if waiting {
+                CardLook::asking()
+            } else {
+                CardLook::soft()
+            },
+            state: self.asked.as_ref().map(|asked| CardState {
+                mark: None,
+                words: asked.clone(),
+                tone: zirc_proto::woke::Tone::Person.role().to_owned(),
+            }),
+            lead: Some(self.question.clone()),
+            lines,
+            outcome: self.settled.as_ref().map(|settled| CardOutcome {
+                speaker: None,
+                state: None,
+                text: settled.clone(),
+            }),
+            actions: Vec::new(),
+            opens: waiting.then(|| EventDoes::Question {
+                key: self.key.clone(),
+            }),
+            label,
+        }
+    }
+}
+
 /// The card pinned at the top of Messages while something waits ([`Chat::waiting_card`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

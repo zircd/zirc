@@ -31,6 +31,9 @@ pub struct EventCard {
     pub outcome: Option<CardOutcome>,
     /// Its buttons, in one row under it, first the primary.
     pub actions: Vec<EventAction>,
+    /// What a press on the card itself does, where the whole card is its one action (a
+    /// question waiting for you opens it); `None` for a card that isn't pressed.
+    pub opens: Option<EventDoes>,
     /// What a screen reader says of it.
     pub label: String,
 }
@@ -133,6 +136,8 @@ pub enum CardStyle {
     Muted,
     /// Monospace: a name, a path, an id; the app cuts it in the middle where it must.
     Mono,
+    /// In the body's ink, semibold: a question's answer before what it does.
+    Strong,
 }
 
 impl CardPart {
@@ -183,6 +188,13 @@ pub enum EventDoes {
     Open {
         /// Its name, as the app opens conversations by.
         conversation: String,
+    },
+    /// Opens the question `key` asks, where its answers are ([`super::Chat::question`]).
+    #[serde(rename_all = "camelCase")]
+    #[ts(rename_all = "camelCase")]
+    Question {
+        /// The request's id.
+        key: String,
     },
     /// Opens `room` with `text` in its field, to finish and send.
     #[serde(rename_all = "camelCase")]
