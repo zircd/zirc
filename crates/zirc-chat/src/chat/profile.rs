@@ -258,6 +258,8 @@ pub struct Card {
     pub open_desk: Option<String>,
     /// A coworker's role brief, folded as its page folds it.
     pub brief: Option<super::RoleBrief>,
+    /// What heads the brief, as its page heads it: `Role`. `None` with no brief.
+    pub brief_heading: Option<String>,
     /// Whether Report and Block show: a person's card and a machine's. Never a coworker's,
     /// which is removed on its page, nor an agent session's.
     pub safety: bool,
@@ -339,6 +341,7 @@ impl Profile {
             last: None,
             open_desk: None,
             brief: None,
+            brief_heading: None,
             safety: true,
         }
     }

@@ -60,6 +60,10 @@ impl Chat {
         card.last = (!badge.row.words.is_empty()).then(|| badge.row.line.clone());
         card.open_desk = Some(OPEN_DESK.to_owned());
         card.brief = self.role_brief(nick);
+        card.brief_heading = card.brief.as_ref().map(|_| super::office::JOB.to_owned());
+        // Its one dot, on its picture, is its desk's, as its row and its header show it.
+        card.presence = badge.row.presence.presence();
+        card.away = card.presence == super::Presence::Away;
         card.about = if about.is_empty() {
             Vec::new()
         } else {

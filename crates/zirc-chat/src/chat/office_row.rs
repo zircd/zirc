@@ -58,6 +58,17 @@ impl RowPresence {
         }
     }
 
+    /// As a profile card's one dot says it ([`super::Presence`]): here while it's at its desk,
+    /// asking or not; away; gone while its session is.
+    #[must_use]
+    pub fn presence(self) -> super::Presence {
+        match self {
+            Self::Here | Self::Asked => super::Presence::Here,
+            Self::Away => super::Presence::Away,
+            Self::Offline => super::Presence::Gone,
+        }
+    }
+
     /// Its mark's colour, by zirc-theme's name for it.
     #[must_use]
     pub fn tone(self) -> &'static str {

@@ -927,6 +927,16 @@ mod tests {
         assert_eq!(card.open_desk.as_deref(), Some(crate::chat::OPEN_DESK));
         assert!(card.last.is_some(), "what it last did: {card:#?}");
         assert_eq!(card.about, ["In #api"]);
+        // Its one dot is its desk's, as its row in the office says it.
+        let row = chat
+            .office(utc())
+            .coworkers
+            .iter()
+            .find(|c| c.nick == "fixer")
+            .unwrap()
+            .row
+            .presence;
+        assert_eq!(card.presence, row.presence());
         // A person's card keeps its lines and its Report and Block.
         let henrik = chat.card("henrik", (chat.clock)(), |at| at.naive_utc(), utc());
         assert!(henrik.safety && henrik.job.is_none() && henrik.open_desk.is_none());
