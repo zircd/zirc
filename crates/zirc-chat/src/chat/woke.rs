@@ -81,27 +81,7 @@ impl Callout {
     }
 }
 
-/// What woke a coworker, as a chip in the head of the reply it led to, in the coworker's own
-/// conversation (the user's choice, 1 Dec 2026: no wake cards; a reply carries its cause).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct WakeChip {
-    /// Its mark, before its words: [`WAKE_MARK`].
-    pub mark: String,
-    /// What woke it: `CI · build 12582 failed on main`, `asked by Weronika`
-    /// ([`zirc_proto::woke::Woke::chip`]).
-    pub words: String,
-    /// What a screen reader says: `Woke for CI · build 12582 failed on main`.
-    pub spoken: String,
-    /// What it opens: the line that woke it, or the build; `None` where that's here.
-    pub opens: Option<WakeOpens>,
-}
-
-/// A wake's mark, on a reply's chip and a wake's own muted line.
-pub const WAKE_MARK: &str = "\u{26a1}";
-
-/// What a wake with no reply says, before what woke it: `Woke · CI · new warning`.
+/// What a line about a wake says first, before what woke it: `Woke · CI · new warning`.
 pub const WOKE: &str = zirc_proto::woke::WOKE_START;
 
 /// What a wake's card opens, its source (the user's choice, 1 Dec 2026): the line that

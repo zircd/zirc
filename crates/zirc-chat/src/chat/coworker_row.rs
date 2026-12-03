@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 
 use super::Chat;
-use super::conversation::{Entry, EntryKind, Kind, agent, agent_channel, fold};
-use super::woke::{outcome_of, woke_of};
+use super::conversation::{Entry, Kind, agent, agent_channel, fold};
+use super::woke::outcome_of;
 
 impl Chat {
     /// The role whose row the conversation called `name` folds into: the role the agent
@@ -32,56 +32,36 @@ impl Chat {
         Some(agent_channel(&holder.machine, &holder.session.session))
     }
 
-    /// The wake lines the role `role`'s conversation shows, from every room, in their
-    /// rooms' order: those it was woken for, and its holder's own since it took the role,
-    /// and what the role's nick said of what it woke for ([`zirc_proto::incident::Outcome`]);
-    /// never one a room's own message caused, which is that room's alone
-    /// ([`zirc_proto::woke::Woke::in_its_chat`]).
+    /// The wakes the role `role`'s conversation shows: those made from what was reported to
+    /// its job ([`super::reported`]), and what the role's nick said in a room of what it woke
+    /// for ([`zirc_proto::incident::Outcome`]), in time's order. zircd's own wake lines in the
+    /// rooms are read no more: it says none since 3 Dec 2026.
     pub(super) fn role_wakes(&self, role: &str) -> Vec<&Entry> {
         let role = fold(role);
-        let holder = self.role_seat(&role).and_then(|seat| seat.holder);
-        let holders = |entry: &Entry| {
-            let EntryKind::Zirc(message) = &entry.kind else {
-                return false;
-            };
-            holder.as_ref().is_some_and(|holder| {
-                entry.from.eq_ignore_ascii_case(&holder.machine)
-                    && message.session == holder.session.session
-                    && u64::try_from(entry.time.timestamp()).unwrap_or(0) >= holder.since
-            })
-        };
-        let in_rooms = self
+        let outcomes = self
             .conversations
             .iter()
             .filter(|room| room.kind == Kind::Channel)
-            .flat_map(|room| room.entries.iter().map(move |entry| (room, entry)))
-            .filter(|(room, entry)| {
-                // A report's wake is the one made from the report, in the role's own
-                // conversation ([`super::reported`]), not one zircd said.
-                woke_of(entry).is_some_and(|woke| {
-                    woke.report.is_none()
-                        && !woke.in_its_chat(&room.name)
-                        && (woke.role.as_deref().is_some_and(|of| fold(of) == role)
-                            || holders(entry))
-                }) || outcome_of(entry).is_some_and(|(outcome, _)| {
+            .flat_map(|room| &room.entries)
+            .filter(|entry| {
+                outcome_of(entry).is_some_and(|(outcome, _)| {
                     fold(&outcome.role) == role && fold(&entry.from) == role
                 })
-            })
-            .map(|(_, entry)| entry);
+            });
         let reported = self
             .conversation(&role)
             .into_iter()
             .flat_map(|own| own.entries.iter())
             .filter(|entry| super::reported::made_here(entry));
-        let mut wakes: Vec<&Entry> = in_rooms.chain(reported).collect();
+        let mut wakes: Vec<&Entry> = outcomes.chain(reported).collect();
         wakes.sort_by_key(|entry| entry.time);
         wakes
     }
 
-    /// How many wake lines the conversation called `name` shows and when the newest was:
-    /// a role's ([`Chat::role_wakes`]) or an agent session's own. Nothing for any other.
+    /// How many wakes the conversation called `name` shows and when the newest was: a role's
+    /// ([`Chat::role_wakes`]). Nothing for any other.
     pub(super) fn wakes_shown(&self, name: &str) -> Shown {
-        if !self.is_role(name) && agent(name).is_none() {
+        if !self.is_role(name) {
             return (0, None);
         }
         self.wakes_shown_all().of(self, name)
@@ -90,49 +70,7 @@ impl Chat {
     /// [`Chat::wakes_shown`] for every conversation at once, in one pass over what's held,
     /// for a list of rows: each asking its own read every wake again, as JSON.
     pub(super) fn wakes_shown_all(&self) -> WakesShown {
-        // Who holds each role, and since when: their own wakes since show as the role's.
-        let mut holders: HashMap<(String, String), Vec<(&str, u64)>> = HashMap::new();
-        for (role, (_, seat)) in &self.role_seats {
-            if let Some(holder) = &seat.holder {
-                holders
-                    .entry((fold(&holder.machine), holder.session.session.clone()))
-                    .or_default()
-                    .push((role.as_str(), holder.since));
-            }
-        }
         let mut shown = WakesShown::default();
-        for room in self
-            .conversations
-            .iter()
-            .filter(|room| room.kind == Kind::Channel)
-        {
-            for entry in &room.entries {
-                let (EntryKind::Zirc(message), Some(woke)) = (&entry.kind, woke_of(entry)) else {
-                    continue;
-                };
-                // A report's wake counts once, as the one made from the report, below.
-                if woke.report.is_some() {
-                    continue;
-                }
-                let from = (fold(&entry.from), message.session.clone());
-                if !woke.in_its_chat(&room.name) {
-                    let at = u64::try_from(entry.time.timestamp()).unwrap_or(0);
-                    let mut roles: Vec<String> =
-                        woke.role.as_deref().map(fold).into_iter().collect();
-                    for (role, since) in holders.get(&from).into_iter().flatten() {
-                        if at >= *since && !roles.iter().any(|known| known == role) {
-                            roles.push((*role).to_owned());
-                        }
-                    }
-                    for role in roles {
-                        count(shown.roles.entry(role).or_default(), entry.time);
-                    }
-                }
-                if room.joined {
-                    count(shown.sessions.entry(from).or_default(), entry.time);
-                }
-            }
-        }
         // A coworker's wakes made from what was reported to its job, in its own
         // conversation ([`super::reported`]).
         for desk in self
@@ -168,24 +106,20 @@ impl Chat {
 pub(super) type Shown = (usize, Option<DateTime<Utc>>);
 
 /// What [`Chat::wakes_shown`] says of every conversation, made in one pass
-/// ([`Chat::wakes_shown_all`]): by role, and by agent session, its machine folded.
+/// ([`Chat::wakes_shown_all`]): by role.
 #[derive(Default)]
 pub(super) struct WakesShown {
     roles: HashMap<String, Shown>,
-    sessions: HashMap<(String, String), Shown>,
 }
 
 impl WakesShown {
-    /// What the conversation called `name` shows: a role's or an agent session's, as
-    /// [`Chat::wakes_shown`] says.
+    /// What the conversation called `name` shows: a role's, as [`Chat::wakes_shown`] says;
+    /// nothing for any other.
     pub(super) fn of(&self, chat: &Chat, name: &str) -> Shown {
-        let known = if chat.is_role(name) {
-            self.roles.get(&fold(name))
-        } else if let Some((nick, session)) = agent(name) {
-            self.sessions.get(&(fold(nick), session.to_owned()))
-        } else {
-            None
-        };
+        let known = chat
+            .is_role(name)
+            .then(|| self.roles.get(&fold(name)))
+            .flatten();
         known.copied().unwrap_or((0, None))
     }
 }

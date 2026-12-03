@@ -1849,7 +1849,7 @@ fn a_coworkers_page_says_its_day_and_what_wakes_it() {
 }
 
 #[test]
-fn a_coworkers_wakes_today_and_its_last_wake_follow_the_wake_lines_as_they_come() {
+fn a_coworkers_wakes_today_are_what_the_server_says_of_its_seat() {
     let mut standing = standing();
     standing.seats[0].woke_today = 1;
     let mut scene = office();
@@ -1860,17 +1860,14 @@ fn a_coworkers_wakes_today_and_its_last_wake_follow_the_wake_lines_as_they_come(
             .clone()
     };
     assert_eq!(wakes(&scene), "1");
-    // A second wake, heard after the server said how its seat stood: counted, and its
-    // last wake's line is it (the user, 30 Nov 2026: "I've woken it twice, it still says 1").
-    let second = woke(serde_json::json!({"what": "message", "by": "person", "role": "john"}));
+    // A wake line in a room counts no more: zircd says none since 3 Dec 2026.
+    let line = woke(serde_json::json!({"what": "message", "by": "person", "role": "john"}));
     scene.hears(&[&said_at(
         "12:30",
         "henrik-mbp",
-        &Message::new("cc-1", second.event()),
+        &Message::new("cc-1", line.event()),
     )]);
-    assert_eq!(wakes(&scene), "2");
-    let page = scene.coworker_page("john", utc()).unwrap();
-    assert!(page.now_under.is_some_and(|line| line.contains("12:30")));
+    assert_eq!(wakes(&scene), "1");
 }
 
 #[test]

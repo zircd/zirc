@@ -310,8 +310,7 @@ pub use waiting::{
     WaitingItem, WaitingKind,
 };
 pub use woke::{
-    Callout, EXCERPT as WOKE_EXCERPT, WAKE_MARK, WOKE, WakeChip, WakeOpens, outcome_of, settled_of,
-    woke_of,
+    Callout, EXCERPT as WOKE_EXCERPT, WOKE, WakeOpens, outcome_of, settled_of, woke_of,
 };
 pub use words::labels;
 pub use words::{
