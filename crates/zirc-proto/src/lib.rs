@@ -88,11 +88,13 @@ pub const NO_SESSION: &str = "watcher";
 /// keeps the same.
 pub const NAME: &str = "Zirc";
 
-/// What Zirc is, in a line: zirc.dev's home headline and every app's sign-in screen, from one
-/// constant (the user's choice, 1 Dec 2026: "let's make it a shared constant"). Since 2 Dec 2026
-/// the user's idea: "give agents an office, and optionally a desk", where it said "Chat for
-/// developers and their agents". zirc.dev reads it as zirc-proto.ts's HEADLINE.
-pub const HEADLINE: &str = "Give your agents an office";
+/// What Zirc does for you, in a line: zirc.dev's home headline and every app's sign-in screen,
+/// from one constant (the user's choice, 1 Dec 2026: "let's make it a shared constant"). Since
+/// 3 Dec 2026 the user's words, the value being simple agent automation: sessions in familiar
+/// tools, which Zirc wakes; it said "Give your agents an office". The two tools are
+/// [`TOOL_NAMES`]'s, typed here as a const can't format them: a test keeps them the same.
+/// zirc.dev reads it as zirc-proto.ts's HEADLINE.
+pub const HEADLINE: &str = "Automate your Claude Code and Codex sessions";
 
 /// How far along Zirc is, in the one word the pill beside its wordmark says in capitals: on
 /// zirc.dev's header, and on each app's sign-in screen and About line (the user's choice, 2 Dec
@@ -2491,6 +2493,15 @@ mod tests {
         assert_eq!(session_name(" !? "), None);
         assert_eq!(session_tool("Claude Code").as_deref(), Some(CLAUDE_CODE));
         assert_eq!(tool_name(CLAUDE_CODE), "Claude Code");
+        // The headline names the two tools as everything else does.
+        assert_eq!(
+            HEADLINE,
+            format!(
+                "Automate your {} and {} sessions",
+                tool_name(CLAUDE_CODE),
+                tool_name(CODEX)
+            )
+        );
         assert_eq!(tool_name("aider"), "aider");
         assert_eq!(tool_said(Some(CODEX)), "Codex");
         assert_eq!(tool_said(None), "session");
