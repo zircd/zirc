@@ -560,6 +560,23 @@ pub fn packed_names() -> Vec<String> {
     names
 }
 
+/// Every still's file the apps load: each character in each pose, as a bust and whole, at each
+/// of its widths ([`still_file`]), what a cast version's stills are kept as in a bucket.
+#[must_use]
+pub fn still_files() -> Vec<String> {
+    let mut files = Vec::new();
+    for (id, ..) in CHARACTERS {
+        for pose in Pose::ALL {
+            for kind in [Kind::Bust, Kind::Full] {
+                for size in kind.sizes() {
+                    files.push(still_file(&still(id, pose), kind, size));
+                }
+            }
+        }
+    }
+    files
+}
+
 /// Pictures as one file, for a test build to carry: each as its name's length, its name,
 /// its PNG's length and its PNG, the lengths four bytes each, the low byte first.
 #[must_use]
@@ -720,6 +737,9 @@ mod tests {
             Some("char-07-working-bust-256.webp")
         );
         assert!(packed_names().contains(&"char-13-empty-full-512.webp".to_owned()));
+        // Every width of every still: 48 characters, 5 poses, 2 kinds, 2 widths.
+        assert_eq!(still_files().len(), CHARACTERS.len() * Pose::ALL.len() * 4);
+        assert!(still_files().contains(&"char-13-empty-full-256.webp".to_owned()));
         assert_eq!(packed_name("char-07.png"), None);
     }
 
