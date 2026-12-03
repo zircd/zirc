@@ -825,6 +825,34 @@ mod tests {
         from_fixer(chat, "#api", time, &took.event());
     }
 
+    #[test]
+    fn a_desk_taken_says_its_words_though_its_event_has_none() {
+        let mut chat = with_fixer();
+        chat.set_threshold("#api", zirc_proto::Level::Info);
+        let took = SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: holder(),
+            took: true,
+        };
+        let zirc_proto::Event::Custom { kind, data, .. } = took.event() else {
+            unreachable!("a seat change is a custom event")
+        };
+        let bare = zirc_proto::Event::Custom {
+            kind,
+            data,
+            text: String::new(),
+        };
+        from_fixer(&mut chat, "#api", "10:00:00", &bare);
+        let lines = chat.lines("#api", utc(), false);
+        let line = lines.last().expect("the seat's line");
+        let details = line.system.as_ref().map(|system| system.details.as_str());
+        assert!(
+            details.is_some_and(|details| details.contains("sat at")),
+            "{line:#?}"
+        );
+    }
+
     /// `event` from henrik's cc-1, said to us at `time`, or in `#api` as its zircd says a wake.
     fn from_cc1(chat: &mut Chat, to: &str, time: &str, event: zirc_proto::Event) {
         let host = zirc_proto::names::machine_host("henrik");

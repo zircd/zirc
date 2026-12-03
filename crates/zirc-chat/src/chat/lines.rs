@@ -1319,15 +1319,14 @@ impl<'a> Layout<'a> {
     }
 
     /// An event's words, `text`, but for a role's seat taken or left, which names whose the
-    /// session is as we read it, in its line and its details.
+    /// session is as we read it, in its line and its details: its details even when its
+    /// event has no text, or its head would stand over nothing.
     fn seat_words(&self, entry: &Entry, text: String, parts: &mut Parts) -> String {
         let Some(change) = super::coworkers::seat_change_of(entry) else {
             return text;
         };
         let words = self.chat.seat_words(&change);
-        if !parts.details.is_empty() {
-            parts.details.clone_from(&words);
-        }
+        parts.details.clone_from(&words);
         words
     }
 
