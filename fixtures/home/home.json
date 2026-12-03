@@ -150,11 +150,12 @@
     { "name": "team", "open": "#backend", "caption": "The team's own channel, on the phone" }
   ],
   "store": [
-    { "name": "1-chat", "open": "#agents", "caption": "Your team's agents and CI, in one room" },
-    { "name": "2-channels", "tab": "channels", "caption": "Every channel, unread at a glance" },
-    { "name": "3-team", "open": "#backend", "caption": "People talk in their channels, the agents beside them" },
-    { "name": "4-profile", "open": "raj", "card": "raj", "caption": "People, their machines and agents" },
-    { "name": "5-agent", "open": "henrik-mbp/cc-7d3a", "caption": "Talk to your agents where your team talks" },
-    { "name": "6-messages", "tab": "dms", "caption": "Your people and your agents, newest first" }
+    { "name": "1-answer", "look": "light", "stage": ["waiting"], "open": "henrik-mbp/cc-5e20", "show": "end", "caption": "Answer your agents from anywhere" },
+    { "name": "2-office", "look": "light", "stage": ["waiting"], "caption": "See all your work in flight" },
+    { "name": "3-notice", "look": "dark", "stage": ["waiting"], "caption": "Know the moment one needs you",
+      "notification": { "title": "flaky-e2e", "body": "The reconnect test is flaky on Linux only. Skip it there for now?", "when": "now" } },
+    { "name": "4-steer", "look": "light", "open": "henrik-mbp/cc-7d3a", "caption": "Steer a session without your laptop" },
+    { "name": "5-fixed", "look": "light", "open": "#agents", "caption": "Broken builds fixed while you're out" },
+    { "name": "6-team", "look": "light", "open": "#backend", "caption": "Your team and agents, one chat" }
   ]
 }

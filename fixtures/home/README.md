@@ -21,8 +21,7 @@ one story, the home page's).
 
 Screenshots made from it are retaken by hand, and nothing checks them: the home page's with
 `bazel run //web/art:home-shots` (the Mac's window in `#agents` and the iPhone's screen in
-`#backend`), the stores' with
-`bazel test //oss/apps/ios:store_69 //oss/apps/ios:store_65 //oss/apps/android:store_shots`.
+`#backend`), the stores' with `bazel run //web/art:store-gallery`.
 
 ## What it holds
 
@@ -56,9 +55,15 @@ the two agents' working sets, which zirc-chat reads as both changing, as it does
 A file's picture is beside it, as `picture` names it: `replay-p99-before-after.png`, history
 replay's p99 before and after the index the morning is about, which Raj shares in `#general`.
 
-`screens` lists the home page's two shots; `store` the stores' six (the last the Messages
-tab, `dms` as Android names it), in order, with a caption each for the store listing, which
-both phones' store shots take. The additions the tests and the design pass need (the second
+`screens` lists the home page's two shots; `store` the stores' six frames, in order, which
+both phones' store shots take and `bazel run //web/art:store-gallery` draws at each store's
+size (the user's choices, 3 Dec 2026). A frame has its `caption`, the `look` it's taken in
+(`light` or `dark`), what it opens (`open`, and `card` for a person's card), what the core
+stages first (`stage`, by the stages' names, such as `waiting`), what it then taps (`tap`,
+by test tag, which the phones share), and `show: "end"` when its last lines matter more than
+its header. `notification` is drawn over the frame, as no screenshot holds the phone's own
+notification: its words are the question the `waiting` stage asks (the mobile core's
+`stage_waiting`, which says so too). The additions the tests and the design pass need (the second
 organisation, `#general`'s picture, replay-metrics' conversation and its overlap with
 wal-compaction, Jari's silent agent, `browse`, `searches`) are outside what those shots
 show. `#clients` has no line, for the empty channel.

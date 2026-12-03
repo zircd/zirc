@@ -63,5 +63,6 @@ for agent, note in show.get("read_only", {}).items():
 # The store's screenshots (`store`) open what's there too.
 for screen in show["screens"] + show.get("store", []):
     opens = screen.get("open")
-    assert opens is None or opens in show["conversations"] or opens in show.get("activity", {}), f"{screen['name']} opens nothing"
+    # An agent's conversation is there to open before anything is said in it.
+    assert opens is None or opens in show["conversations"] or opens in show.get("activity", {}) or opens in agents, f"{screen['name']} opens nothing"
 print("home: ok")
