@@ -300,15 +300,6 @@ pub enum EventDoes {
         /// What to ask before pressing; `None` to press at once.
         confirm: Option<String>,
     },
-    /// Opens `room` with `text` in its field, to finish and send.
-    #[serde(rename_all = "camelCase")]
-    #[ts(rename_all = "camelCase")]
-    Draft {
-        /// The room.
-        room: String,
-        /// What its field starts with.
-        text: String,
-    },
 }
 
 impl EventCard {
