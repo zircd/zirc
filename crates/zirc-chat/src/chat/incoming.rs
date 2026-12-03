@@ -416,6 +416,9 @@ impl Chat {
             self.adopt_agent(from, &message.session);
         }
         self.learn_seat(from, time, &message.event);
+        if let Some(taken) = zirc_proto::job_report::Taken::of(&message.event) {
+            self.report_taken_by(taken);
+        }
         if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::onboarding::FIRST_KIND)
         {
             self.firsts_heard = self.firsts_heard.saturating_add(1);

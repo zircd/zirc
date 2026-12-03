@@ -609,6 +609,50 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     ]
 }
 
+/// The kind a report's taking is said as ([`Taken`]).
+pub const TAKEN_KIND: &str = "x-zirc/report-taken";
+
+/// Which desk the office's server woke for a report: said live, out of history, in the
+/// report's room each time it wakes one, and again to whoever joins, as a meeting of lines
+/// is ([`crate::woke::Met`]). With more than one seated desk on a signal, which one woke is
+/// the server's turn to give, so an app's card for the report follows this, never its own
+/// guess.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Taken {
+    /// The id of the report's line, as its message's `msgid`.
+    pub line: String,
+    /// The report's own id ([`JobReport::id`]).
+    pub report: String,
+    /// The nick of the desk woken for it.
+    pub desk: String,
+}
+
+impl Taken {
+    /// The taking `event` says, when it says one.
+    #[must_use]
+    pub fn of(event: &Event) -> Option<Self> {
+        match event {
+            Event::Custom { kind, data, .. } if kind == TAKEN_KIND => {
+                serde_json::from_value(data.clone()).ok()
+            }
+            _ => None,
+        }
+    }
+
+    /// Its event, whose text names the desk for plain clients.
+    ///
+    /// # Panics
+    /// Never: it always serialises.
+    #[must_use]
+    pub fn event(&self) -> Event {
+        Event::Custom {
+            kind: TAKEN_KIND.to_owned(),
+            data: serde_json::to_value(self).expect("a taking serialises"),
+            text: format!("{} took {}", self.desk, self.report),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -753,6 +797,22 @@ mod tests {
                 "new warning in build 612: warning: unused import `N` [{}] https://ci/612",
                 report.id()
             )
+        );
+    }
+
+    #[test]
+    fn a_taking_reads_back_from_its_event() {
+        let taken = Taken {
+            line: "m1".into(),
+            report: "fixer:flaky:t".into(),
+            desk: "medic".into(),
+        };
+        assert_eq!(Taken::of(&taken.event()), Some(taken));
+        assert_eq!(
+            Taken::of(&Event::Text {
+                body: "medic".into()
+            }),
+            None
         );
     }
 }

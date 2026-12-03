@@ -5,7 +5,7 @@
 //! server makes the one it sends the coworker's session ([`Woke::reported`]).
 
 use zirc_proto::Message;
-use zirc_proto::job_report::JobReport;
+use zirc_proto::job_report::{JobReport, Taken};
 use zirc_proto::woke::Woke;
 
 use super::Chat;
@@ -39,7 +39,13 @@ impl Chat {
         let Some(report) = JobReport::of(&message.event) else {
             return;
         };
-        let Some(nick) = self.taker_of(&report) else {
+        // The desk the office's server said it woke, else the one it would.
+        let taken = entry
+            .id
+            .as_ref()
+            .and_then(|id| self.kept_activity.report_taken.get(id))
+            .cloned();
+        let Some(nick) = taken.or_else(|| self.taker_of(&report)) else {
             return;
         };
         // Nobody at the desk: nobody woke. The office's server wakes its holder once for each
@@ -95,6 +101,34 @@ impl Chat {
         };
         let at = self.ensure(&nick, Kind::Query);
         self.add(at, wake);
+    }
+
+    /// The office's server said which desk it woke for a report: its card moves there, out
+    /// of whichever coworker's conversation it was guessed into.
+    pub(super) fn report_taken_by(&mut self, taken: Taken) {
+        if self.kept_activity.report_taken.get(&taken.line) == Some(&taken.desk) {
+            return;
+        }
+        let made = made_id(&taken.line);
+        for conversation in &mut self.conversations {
+            conversation
+                .entries
+                .retain(|entry| entry.id.as_deref() != Some(made.as_str()));
+        }
+        let line = taken.line.clone();
+        self.kept_activity
+            .report_taken
+            .insert(taken.line, taken.desk);
+        let report = self
+            .conversations
+            .iter()
+            .filter(|conversation| conversation.kind == Kind::Channel)
+            .flat_map(|conversation| &conversation.entries)
+            .find(|entry| entry.id.as_deref() == Some(line.as_str()))
+            .cloned();
+        if let Some(report) = report {
+            self.report_to_coworker(&report);
+        }
     }
 
     /// Tells each coworker's conversation of every report heard in a room so far: once the

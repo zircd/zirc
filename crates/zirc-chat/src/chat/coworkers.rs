@@ -1054,6 +1054,42 @@ mod tests {
         chat
     }
 
+    /// With two desks seated on a signal, the office's server picks which wakes: a report's
+    /// card follows what it says it woke, never this app's guess, and only that report's.
+    #[test]
+    fn a_reports_card_goes_to_the_desk_the_server_says_it_woke() {
+        use zirc_proto::job_report::{JobReport, Subject, Taken};
+        let mut chat = fixer_on_a_pod();
+        let medic = SeatChange {
+            role: "medic".into(),
+            repository: "monorepo".into(),
+            holder: Holder {
+                session: SessionCard {
+                    session: "cc-2".into(),
+                    ..holder().session
+                },
+                ..holder()
+            },
+            took: true,
+        };
+        let now = (chat.clock)();
+        chat.learn_seat("medic", now, &medic.event());
+        let report = JobReport::new("fixer", Subject::Container, "web/web").id();
+        let line = "r08:33:00";
+        chat.report_taken_by(Taken {
+            line: line.into(),
+            report,
+            desk: "medic".into(),
+        });
+        let has = |name: &str, id: &str| {
+            chat.conversation(name)
+                .is_some_and(|it| it.entries.iter().any(|e| e.id.as_deref() == Some(id)))
+        };
+        let made = crate::chat::reported::made_id(line);
+        assert!(has("medic", &made) && !has("fixer", &made));
+        assert!(has("fixer", &crate::chat::reported::made_id("r09:05:00")));
+    }
+
     #[test]
     fn wakes_about_one_alert_are_one_card_where_the_first_was() {
         let chat = fixer_on_a_pod();

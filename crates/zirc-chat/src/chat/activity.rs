@@ -94,6 +94,9 @@ pub(super) struct Kept {
     asked: Option<Vec<ActivityItem>>,
     /// What it said woke sessions lately, as their pages asked ([`super::recent_wakes`]).
     pub(super) wakes: super::recent_wakes::Heard,
+    /// A report's line id → the nick of the desk it said it woke for it, live
+    /// ([`zirc_proto::job_report::Taken`]): where that report's card goes.
+    pub(super) report_taken: std::collections::HashMap<String, String>,
 }
 
 /// Keeps `item` in `items`, newest first, in place of one with its id: but for a landing that
