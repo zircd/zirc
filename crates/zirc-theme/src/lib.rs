@@ -598,6 +598,10 @@ pub struct Theme {
     pub surface_chat: Rgb,
     /// Cards, inputs and chips, a tier up; in light, with a [`Theme::rule`] border.
     pub surface_raised: Rgb,
+    /// An event card's soft ground in the conversation (a commit, a branch, an incident), with
+    /// no outline (the user's choice): in light a warm tint between [`Theme::surface_chat`] and
+    /// [`Theme::surface_ground`], so it shows on the conversation; in dark the raised surface.
+    pub card_ground: Rgb,
     /// Popovers and sheets; in light, with elevation e2 ([`Design::elevation`]).
     pub surface_overlay: Rgb,
     /// The selected row's ground, with its text in [`Theme::text`] and its `#` in [`Theme::signal`].
@@ -672,7 +676,7 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 50] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 51] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
@@ -705,6 +709,7 @@ impl Theme {
             ("surface-sidebar", self.surface_sidebar),
             ("surface-chat", self.surface_chat),
             ("surface-raised", self.surface_raised),
+            ("card-ground", self.card_ground),
             ("surface-overlay", self.surface_overlay),
             ("selected", self.selected),
             ("badge", self.badge),
@@ -1508,6 +1513,7 @@ struct Colors {
     surface_sidebar: Pair,
     surface_chat: Pair,
     surface_raised: Pair,
+    card_ground: Pair,
     surface_overlay: Pair,
     selected: Pair,
     badge: Pair,
@@ -1580,6 +1586,7 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
             surface_sidebar: pick(c.surface_sidebar),
             surface_chat: pick(c.surface_chat),
             surface_raised: pick(c.surface_raised),
+            card_ground: pick(c.card_ground),
             surface_overlay: pick(c.surface_overlay),
             selected: pick(c.selected),
             badge: pick(c.badge),
@@ -2025,6 +2032,7 @@ mod tests {
                 "surface-sidebar",
                 "surface-chat",
                 "surface-raised",
+                "card-ground",
                 "surface-overlay",
             ];
             let pairs = ["text", "body", "muted", "signal"]
@@ -2094,7 +2102,13 @@ mod tests {
         // A control's boundary is a graphic too: 3:1 on whatever a control sits on.
         let mut failures = Vec::new();
         for theme in [Theme::dark(), Theme::light()] {
-            for bg in ["ground", "panel", "code-ground", "surface-raised"] {
+            for bg in [
+                "ground",
+                "panel",
+                "code-ground",
+                "surface-raised",
+                "card-ground",
+            ] {
                 let ratio = role(theme, "edge").contrast(role(theme, bg));
                 if ratio < 3.0 {
                     failures.push(format!("{:?} edge on {bg}: {ratio:.2}", theme.mode));
@@ -2105,13 +2119,14 @@ mod tests {
     }
 
     /// Where every app draws text and marks: the window's grounds, its lists and sheets.
-    const GROUNDS: [&str; 7] = [
+    const GROUNDS: [&str; 8] = [
         "ground",
         "panel",
         "surface-ground",
         "surface-sidebar",
         "surface-chat",
         "surface-raised",
+        "card-ground",
         "surface-overlay",
     ];
 

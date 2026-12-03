@@ -313,6 +313,7 @@
   --zirc-surface-sidebar: #EFE7D9;
   --zirc-surface-chat: #FFFDF8;
   --zirc-surface-raised: #FFFDF8;
+  --zirc-card-ground: #F6F1E8;
   --zirc-surface-overlay: #FFFDF8;
   --zirc-selected: #ECE4D6;
   --zirc-badge: #D93036;
@@ -375,6 +376,7 @@
     --zirc-surface-sidebar: #100F0E;
     --zirc-surface-chat: #1E1C1A;
     --zirc-surface-raised: #262420;
+    --zirc-card-ground: #262420;
     --zirc-surface-overlay: #2D2A26;
     --zirc-selected: #34302B;
     --zirc-badge: #DC3539;
@@ -437,6 +439,7 @@
   --zirc-surface-sidebar: #100F0E;
   --zirc-surface-chat: #1E1C1A;
   --zirc-surface-raised: #262420;
+  --zirc-card-ground: #262420;
   --zirc-surface-overlay: #2D2A26;
   --zirc-selected: #34302B;
   --zirc-badge: #DC3539;
