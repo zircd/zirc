@@ -2449,6 +2449,7 @@ fn as_incident(line: &mut Line, card: IncidentCard, sender: LineSpeaker) {
     line.text = card.said();
     line.callout = None;
     line.shape = RowShape::Incident;
+    line.card = Some(card.card(&line.key, &line.text));
     line.incident = Some(card);
 }
 

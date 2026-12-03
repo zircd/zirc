@@ -918,6 +918,39 @@ mod tests {
     /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,
     /// then saying, from the fixer's nick, what it's doing about it.
     #[test]
+    fn an_incident_is_the_one_event_card_its_coworkers_line_its_outcome() {
+        use crate::chat::{CardKind, CardStyle};
+        let chat = fixer_on_a_pod();
+        let lines = chat.lines("fixer", utc(), false);
+        let line = lines.iter().find(|line| line.incident.is_some()).unwrap();
+        let card = line.card.as_ref().expect("its card");
+        assert_eq!(card.look.kind, CardKind::Soft);
+        assert_eq!(
+            card.lead.as_deref(),
+            Some(line.incident.as_ref().unwrap().title.as_str())
+        );
+        // What names it in mono first, its wakes muted after.
+        assert_eq!(
+            card.lines.first().map(|l| l.parts[0].style),
+            Some(CardStyle::Mono)
+        );
+        assert_eq!(
+            card.lines.last().map(|l| l.parts[0].style),
+            Some(CardStyle::Muted)
+        );
+        // The coworker's line under the divider, how it stands first.
+        let outcome = card.outcome.as_ref().unwrap();
+        assert_eq!(
+            outcome.state.as_ref().map(|s| s.words.as_str()),
+            Some("Fixer is on it")
+        );
+        assert_eq!(
+            (card.state.is_none(), card.label.as_str()),
+            (true, line.text.as_str())
+        );
+    }
+
+    #[test]
     fn one_tools_incident_cards_in_a_row_are_one_run() {
         let chat = fixer_on_a_pod();
         let lines = chat.lines("fixer", utc(), false);

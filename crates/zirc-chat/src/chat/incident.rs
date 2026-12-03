@@ -77,6 +77,50 @@ pub struct IncidentOutcome {
 }
 
 impl IncidentCard {
+    /// The incident as the one card every app draws ([`super::EventCard`]), its line's `key`,
+    /// said as `label` to a screen reader: the soft fill, its title, then what names it in mono, its detail,
+    /// where and how often and its wakes muted, and under the divider its coworker's line,
+    /// how it stands first (the incident card's lines, the user's choice of 1 Dec 2026).
+    #[must_use]
+    pub fn card(&self, key: &str, label: &str) -> super::EventCard {
+        use super::event_card::{CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle};
+        let line = |text: &Option<String>, style| {
+            text.as_ref().map(|text| CardLine {
+                parts: vec![CardPart::new(text, style)],
+            })
+        };
+        let lines = [
+            line(&self.reference, CardStyle::Mono),
+            line(&self.detail, CardStyle::Body),
+            line(&self.place, CardStyle::Muted),
+            line(&self.wakes_line, CardStyle::Muted),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let outcome = self.outcome.as_ref().map(|outcome| CardOutcome {
+            speaker: outcome.speaker.clone(),
+            state: outcome.state_words.as_ref().map(|words| CardState {
+                mark: outcome.state_mark.clone(),
+                words: words.clone(),
+                tone: outcome.state_tone.clone().unwrap_or_default(),
+            }),
+            text: outcome.text.clone(),
+        });
+        super::EventCard {
+            key: key.to_owned(),
+            look: CardLook::soft(),
+            state: None,
+            state_apart: false,
+            lead: Some(self.title.clone()),
+            lines,
+            outcome,
+            actions: Vec::new(),
+            opens: None,
+            label: label.to_owned(),
+        }
+    }
+
     /// The card of `incident`, its coworker called `who`, times said by `clock`, and the
     /// face of whoever said its outcome.
     pub(super) fn of(
