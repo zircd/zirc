@@ -315,7 +315,7 @@ mod tests {
         dir: &Path,
     ) -> (
         Inbound,
-        tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>,
+        tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>,
     ) {
         let history = dir.join("history.db");
         let (roles, said) = Coworkers::beside(&history);
@@ -535,7 +535,7 @@ mod tests {
         let sentry = headers(&[("sentry-hook-resource", "issue")]);
         let body = include_bytes!("inbound/testdata/sentry_issue_created.json");
         take(&inbound, "oncall", SECRET, &sentry, body, 0).unwrap();
-        let outs = said.try_recv().unwrap();
+        let outs = said.try_recv().unwrap().outs();
         assert_eq!(outs[0].to, "#ops");
         // An error, said so by the sender (the user's table).
         assert_eq!(outs[0].message.level, Some(zirc_proto::Level::Error));
@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(report.tool, Some(Tool::Sentry));
         // It wakes the role, which nobody holds: its card says it waits.
         inbound.roles.reported(&report);
-        let outs = said.try_recv().unwrap();
+        let outs = said.try_recv().unwrap().outs();
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].to, zirc_proto::AGENTS_CHANNEL);
         assert_eq!(outs[0].message.repo.as_deref(), Some("server"));
@@ -575,7 +575,7 @@ mod tests {
             take(&inbound, "oncall", SECRET, &github, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        let outs = said.try_recv().unwrap();
+        let outs = said.try_recv().unwrap().outs();
         assert!(
             outs.iter().all(|out| out.to != "#ops"),
             "nothing said in #ops"
@@ -603,7 +603,7 @@ mod tests {
         dir: &Path,
     ) -> (
         Inbound,
-        tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>,
+        tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>,
     ) {
         let (inbound, said) = inbound(dir);
         let staff: Staff = serde_json::from_value(serde_json::json!({
@@ -646,7 +646,7 @@ mod tests {
             take(&inbound, "reviewer", SECRET, &pull, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        let report = carded(&direct.try_recv().unwrap()).expect("the reviewer's card");
+        let report = carded(&direct.try_recv().unwrap().outs()).expect("the reviewer's card");
         assert_eq!(report.kind, zirc_proto::job_report::Subject::PullRequest);
         assert_eq!(
             take(&inbound, "upkeep", SECRET, &pull, body, 0),
@@ -665,7 +665,7 @@ mod tests {
             take(&inbound, "upkeep", SECRET, &pull, &bump, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        assert!(carded(&direct.try_recv().unwrap()).is_some());
+        assert!(carded(&direct.try_recv().unwrap().outs()).is_some());
     }
 
     #[test]
@@ -675,7 +675,7 @@ mod tests {
         let pull = headers(&[("x-github-event", "pull_request")]);
         let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
         take(&inbound, "reviewer", SECRET, &pull, body, 0).unwrap();
-        assert!(carded(&direct.try_recv().unwrap()).is_some());
+        assert!(carded(&direct.try_recv().unwrap().outs()).is_some());
         // Pushed to: the same pull request, which woke the reviewer already.
         let pushed = include_bytes!("inbound/testdata/github_pull_request_opened.json");
         take(&inbound, "reviewer", SECRET, &pull, pushed, 0).unwrap();
@@ -706,7 +706,7 @@ mod tests {
             take(&inbound, "oncall", SECRET, &issue, body, 0),
             Ok((Tool::Github, Outcome::Reported))
         );
-        assert!(carded(&direct.try_recv().unwrap()).is_some());
+        assert!(carded(&direct.try_recv().unwrap().outs()).is_some());
         let pull = headers(&[("x-github-event", "pull_request")]);
         let body = include_bytes!("inbound/testdata/github_pull_request_opened.json");
         assert_eq!(

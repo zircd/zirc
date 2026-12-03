@@ -260,6 +260,35 @@ pub struct Out {
     pub message: Message,
 }
 
+/// What the host has the roles' nicks do, in the order it's to be done: a person's app takes
+/// a message from a desk's nick as its thinking done, so the thinking a session shows as the
+/// desk goes the same way as what it says, never ahead of a line said before it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Said {
+    /// What the nicks say.
+    Outs(Vec<Out>),
+    /// Role `role`'s nick shows `to` it's thinking, or has stopped: `state` is `+typing`'s.
+    Thinking {
+        /// The role.
+        role: String,
+        /// A person's nick, or a room.
+        to: String,
+        /// `active` or `done`.
+        state: String,
+    },
+}
+
+#[cfg(test)]
+impl Said {
+    /// What the nicks say, if it's that.
+    pub(crate) fn outs(self) -> Vec<Out> {
+        match self {
+            Self::Outs(outs) => outs,
+            Self::Thinking { .. } => Vec::new(),
+        }
+    }
+}
+
 /// Every decision about roles, from what's heard.
 #[derive(Debug, Default)]
 pub struct Brain {
@@ -468,6 +497,13 @@ impl Brain {
                 .holders
                 .iter()
                 .any(|held| held.nick == machine && held.session == session)
+        })
+    }
+
+    /// Whether `machine`'s `session` sits at role `role`'s desk at `now`.
+    fn holds(&self, role: &str, machine: &str, session: &str, now: u64) -> bool {
+        self.holder(role, now).is_some_and(|holder| {
+            holder.machine.eq_ignore_ascii_case(machine) && holder.session.session == session
         })
     }
 
@@ -1518,8 +1554,8 @@ fn keep(history: &Path, kept: &Kept) {
 pub struct Coworkers {
     brain: Arc<Mutex<Brain>>,
     history: PathBuf,
-    /// What a role's nick is to say, for the host to carry out.
-    outs: mpsc::UnboundedSender<Vec<Out>>,
+    /// What a role's nick is to say or show, for the host to carry out.
+    outs: mpsc::UnboundedSender<Said>,
     /// The roles' names now, for the host to connect each.
     names: Arc<tokio::sync::watch::Sender<BTreeSet<String>>>,
 }
@@ -1527,7 +1563,7 @@ pub struct Coworkers {
 impl Coworkers {
     /// The roles kept beside `history`, and what their nicks are to say.
     #[must_use]
-    pub fn beside(history: &Path) -> (Self, mpsc::UnboundedReceiver<Vec<Out>>) {
+    pub fn beside(history: &Path) -> (Self, mpsc::UnboundedReceiver<Said>) {
         let brain = Brain::new(kept(history), crate::now_ms());
         let names = brain.roles().iter().map(|r| r.name.clone()).collect();
         let (outs, said) = mpsc::unbounded_channel();
@@ -1551,9 +1587,34 @@ impl Coworkers {
         }
         drop(brain);
         if !outs.is_empty() {
-            let _ = self.outs.send(outs);
+            let _ = self.outs.send(Said::Outs(outs));
         }
         answer
+    }
+
+    /// A session on `machine` thinking as role `role` for `to`, a person or a room, as its
+    /// typing `TAGMSG` to the role's nick says ([`zirc_proto::typing::THINKING_FOR_TAG`]):
+    /// shown there from the role's nick if the session sits at its desk, and nothing
+    /// otherwise, so no one else can think for a desk.
+    pub fn thinking(&self, role: &str, (machine, session): (&str, &str), to: &str, state: &str) {
+        let holds = self.with(|brain| {
+            (
+                brain.holds(role, machine, session, crate::now_ms()),
+                Vec::new(),
+            )
+        });
+        if holds {
+            let _ = self.outs.send(Said::Thinking {
+                role: role.to_owned(),
+                to: to.to_owned(),
+                state: state.to_owned(),
+            });
+        } else {
+            info!(
+                role,
+                "thinking as a role by a session not holding it: refused"
+            );
+        }
     }
 
     /// How every role stands now.
@@ -1697,7 +1758,7 @@ impl Coworkers {
             message: message(&nick),
             role: nick,
         };
-        self.outs.send(vec![out]).is_ok()
+        self.outs.send(Said::Outs(vec![out])).is_ok()
     }
 
     /// Has a coworker's nick say `report` in `#ops`, where the sidecar hears it
@@ -1799,7 +1860,7 @@ use crate::nicks::connection;
 impl Host {
     /// Runs until the process ends. `account` makes sure a nick has an account, made with the
     /// derived passphrase if it has none, never one that's someone's.
-    pub async fn run<F, Fut>(self, account: F, mut said: mpsc::UnboundedReceiver<Vec<Out>>)
+    pub async fn run<F, Fut>(self, account: F, mut said: mpsc::UnboundedReceiver<Said>)
     where
         F: Fn(String) -> Fut,
         Fut: std::future::Future<Output = bool>,
@@ -1834,20 +1895,30 @@ impl Host {
                 changed = names.changed() => if changed.is_err() { return },
                 Some(heard) = heard.recv() => {
                     let asked = matches!(heard, connection::Heard::Asked);
-                    if let Some(input) = self.input(heard, &links) {
+                    if let Some((role, holder, to, state)) = self.thinking(&heard) {
+                        let (machine, session) = (holder.0.as_str(), holder.1.as_str());
+                        self.roles.thinking(&role, (machine, session), &to, &state);
+                    } else if let Some(input) = self.input(heard, &links) {
                         self.roles.heard(input);
                     }
                     if asked {
                         self.read_leases().await;
                     }
                 }
-                Some(outs) = said.recv() => {
-                    for out in outs {
-                        if let Some(link) = links.get(&out.role) {
-                            let _ = link.send(connection::Do::Say(out.to, Box::new(out.message)));
+                Some(said) = said.recv() => match said {
+                    Said::Outs(outs) => {
+                        for out in outs {
+                            if let Some(link) = links.get(&out.role) {
+                                let _ = link.send(connection::Do::Say(out.to, Box::new(out.message)));
+                            }
                         }
                     }
-                }
+                    Said::Thinking { role, to, state } => {
+                        if let Some(link) = links.get(&role) {
+                            let _ = link.send(connection::Do::Typing(to, state));
+                        }
+                    }
+                },
                 () = tokio::time::sleep(wait) => due = self.roles.tick(),
                 () = tokio::time::sleep(RETRY), if short => {}
             }
@@ -1930,6 +2001,39 @@ impl Host {
         } else {
             Sender::Person
         }
+    }
+
+    /// The thinking a machine's session at role `nick`'s desk asks the nick to show, if
+    /// `heard` is that: a typing `TAGMSG` to the nick from a machine, naming its session and
+    /// whom it's for. The role, the machine's account and the session, whom, and the state.
+    #[allow(clippy::type_complexity, reason = "one TAGMSG's parts")]
+    fn thinking(
+        &self,
+        heard: &connection::Heard,
+    ) -> Option<(String, (String, String), String, String)> {
+        use zirc_proto::typing::{SESSION_TAG, THINKING_FOR_TAG, TYPING_TAG};
+        let connection::Heard::Live { nick, line } = heard else {
+            return None;
+        };
+        if line.command != "TAGMSG" || !line.params.first()?.eq_ignore_ascii_case(nick) {
+            return None;
+        }
+        let state = line.tag(TYPING_TAG)?;
+        let to = line.tag(THINKING_FOR_TAG).filter(|to| !to.is_empty())?;
+        let session = line.tag(SESSION_TAG).filter(|s| !s.is_empty())?;
+        let account = line.tag("account").unwrap_or_default().to_lowercase();
+        if self.sender(&account) != Sender::Machine
+            || !matches!(state, "active" | "paused" | "done")
+            || to.contains([' ', ','])
+        {
+            return None;
+        }
+        Some((
+            nick.clone(),
+            (account, session.to_owned()),
+            to.to_owned(),
+            state.to_owned(),
+        ))
     }
 
     /// What `heard`, by one of the nicks, says to the roles: what came to a nick directly,

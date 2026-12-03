@@ -358,6 +358,7 @@ impl Daemon {
         let client = self.connected()?;
         zirc_core::send::send_message(client, &role, &message)
             .with_context(|| format!("couldn't send to {role}"))?;
+        self.stop_typing_as_desk(session);
         Ok(Response::Done)
     }
 
@@ -621,6 +622,25 @@ mod tests {
             at: now_ms() - leases::SETTLE - 1,
             seconds: leases::MAX_SECONDS,
         }));
+    }
+
+    #[test]
+    fn a_session_written_to_at_its_desk_thinks_there_as_the_desk() {
+        let home = tempfile::tempdir().unwrap();
+        let mut daemon = daemon(home.path());
+        sitting(&mut daemon, "cc-1", "lisa");
+        // A person's word to the desk, as its nick wakes the session with it (role_woke).
+        let wrote = Response::Direct(Direct {
+            from: "mattias".into(),
+            session: Some("cc-1".into()),
+            text: "rebase please".into(),
+            role: Some("lisa".into()),
+            ..Direct::default()
+        });
+        assert_eq!(
+            daemon.thinking_to("cc-1", zirc_core::ipc::Why::Direct, &wrote),
+            Some(("mattias".into(), Some("lisa".into())))
+        );
     }
 
     #[test]

@@ -60,6 +60,7 @@ pub mod suggestions;
 pub mod telemetry;
 pub mod thread;
 pub mod trigger;
+pub mod typing;
 pub mod uploads;
 pub mod version;
 pub mod woke;

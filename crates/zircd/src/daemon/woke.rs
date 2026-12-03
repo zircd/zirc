@@ -93,15 +93,17 @@ impl Daemon {
     /// Where `session`, woken by `response` for `why`, is shown as thinking, if it is: the
     /// chat whose person wrote to it, named it, replied to it or asked for more on what it
     /// said (❓ 🤔 👀), for it's going to answer there (the user's word, 30 Nov 2026: "Yes,
-    /// make it automatic"). Never for room chatter, an `@everyone`, another agent, CI or a
-    /// tool, a colleague's reply, a role's word or a message to the whole machine, nor while
-    /// the session is paused: nobody is going to answer those.
+    /// make it automatic"); with the desk it sits at, when that's what they wrote to, as it
+    /// answers as the desk (the user's choice, 3 Dec 2026: "Lisa is thinking…"). Never for
+    /// room chatter, an `@everyone`, another agent, CI or a tool, a colleague's reply or a
+    /// message to the whole machine, nor while the session is paused: nobody is going to
+    /// answer those.
     pub(super) fn thinking_to(
         &self,
         session: &str,
         why: Why,
         response: &Response,
-    ) -> Option<String> {
+    ) -> Option<(String, Option<String>)> {
         if self.live.paused.contains_key(session) {
             return None;
         }
@@ -110,7 +112,6 @@ impl Daemon {
                 direct.session.as_deref() == Some(session)
                     && direct.pause.is_none()
                     && !direct.colleague
-                    && direct.role.is_none()
             }
             Response::Delivery(delivery) => !self.broadcast(delivery),
             Response::Reaction(reaction) => {
@@ -132,8 +133,12 @@ impl Daemon {
         {
             return None;
         }
+        let desk = match response {
+            Response::Direct(direct) => direct.role.clone(),
+            _ => None,
+        };
         match woke.chat()? {
-            Chat::Channel(chat) | Chat::Direct(chat) => Some(chat.to_owned()),
+            Chat::Channel(chat) | Chat::Direct(chat) => Some((chat.to_owned(), desk)),
         }
     }
 

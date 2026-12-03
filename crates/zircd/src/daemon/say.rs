@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use anyhow::Result;
-use zirc_core::chat::{SESSION_TAG, TYPING_TAG};
 use zirc_core::decisions;
 use zirc_core::ipc::{Delivery, Direct, Reaction, Response, Target, Why};
 use zirc_core::project::ORG_CHANNEL;
@@ -14,6 +13,7 @@ use zirc_irc::{Client, Line};
 use zirc_proto::decision::Decision;
 use zirc_proto::telemetry as usage;
 use zirc_proto::telemetry::Event as Usage;
+use zirc_proto::typing::{SESSION_TAG, THINKING_FOR_TAG, TYPING_TAG};
 use zirc_proto::{AGENTS_CHANNEL, Event, Message};
 
 use crate::git;
@@ -228,8 +228,9 @@ impl Daemon {
         Ok(to)
     }
 
-    /// Remembers this machine's own message to `channel`, as the server echoes it with its
-    /// id, so a reaction to it can be told as its session's. Only this machine's own echo
+    /// Remembers this machine's own message to `channel`, a room or a person, as the server
+    /// echoes it with its id, so a reaction to it can be told as its session's: 👀 on a
+    /// session's answer in a person's conversation with it too. Only this machine's own echo
     /// says whose a message is: never a nick or a tag on someone else's line.
     pub(super) fn echoed(&mut self, channel: &str, from: &str, body: &str, line: &Line) {
         if let Some(id) = line.tag("msgid") {
@@ -242,7 +243,8 @@ impl Daemon {
             if let Some(sealed) = line.tag(zirc_proto::sealed::TAG) {
                 self.recent.sealed(id, sealed);
             }
-            if let Some(message) = message {
+            // Posts, decisions and requests are said in rooms.
+            if let Some(message) = message.filter(|_| channel.starts_with('#')) {
                 if matches!(message.event, Event::Text { .. }) {
                     self.post_echoed(channel, id, &message.session);
                 }
@@ -255,22 +257,6 @@ impl Daemon {
                 }
             }
         }
-    }
-
-    /// Remembers this machine's own direct message to the person `to`, as the server echoes
-    /// it with its id, so the person's reaction to it, such as 👀 on a session's answer in
-    /// their conversation with it, is told as that session's, and wakes it there. Only the
-    /// remembering: posts, decisions and requests are said in channels.
-    pub(super) fn direct_echoed(&mut self, to: &str, from: &str, body: &str, line: &Line) {
-        let Some(id) = line.tag("msgid") else {
-            return;
-        };
-        let message = zirc_proto::decode(body).ok().flatten();
-        let session = message.as_ref().map(|message| message.session.as_str());
-        let about = message
-            .as_ref()
-            .map(|message| zirc_core::ipc::Reacted::of(&Delivery::new(to, from, message.clone())));
-        self.recent.heard(id, to, from, session, about);
     }
 
     /// Tells watchers of the reaction a `TAGMSG` in `target` from `from` gives or takes back,
@@ -525,19 +511,26 @@ impl Daemon {
         Ok(said)
     }
 
-    /// Shows `to` that `session` is typing, for `seconds` at most.
-    pub(super) fn start_typing(&mut self, session: String, to: &str, seconds: u64) -> Result<()> {
+    /// Shows `to` that `session` is typing, for `seconds` at most: as the desk `desk` it sits
+    /// at, through the desk's nick, when it's one.
+    pub(super) fn start_typing(
+        &mut self,
+        session: String,
+        (to, desk): (&str, Option<String>),
+        seconds: u64,
+    ) -> Result<()> {
         anyhow::ensure!(
             is_nick(to) || (to.starts_with('#') && !to.contains([',', ' '])),
             "{to:?} isn't a person's nick or a room"
         );
-        self.send_typing(&session, to, "active")?;
+        self.send_typing(&session, (to, desk.as_deref()), "active")?;
         let now = self.clock.now();
         self.typing.insert(
             (session, to.to_owned()),
             Typing {
                 until: now + Duration::from_secs(seconds),
                 sent: now,
+                desk,
             },
         );
         Ok(())
@@ -553,11 +546,11 @@ impl Daemon {
                 done.push((session.clone(), to.clone()));
             } else if now.duration_since(typing.sent) >= TYPING_EVERY {
                 typing.sent = now;
-                again.push((session.clone(), to.clone()));
+                again.push((session.clone(), to.clone(), typing.desk.clone()));
             }
         }
-        for (session, to) in again {
-            let _ = self.send_typing(&session, &to, "active");
+        for (session, to, desk) in again {
+            let _ = self.send_typing(&session, (&to, desk.as_deref()), "active");
         }
         for (session, to) in done {
             self.stop_typing(&session, &to);
@@ -567,28 +560,34 @@ impl Daemon {
     /// Says `session` has stopped typing to `to`, if it was: it's said something there, or
     /// its time's up.
     pub(super) fn stop_typing(&mut self, session: &str, to: &str) {
-        if self
-            .typing
-            .remove(&(session.to_owned(), to.to_owned()))
-            .is_some()
-        {
-            let _ = self.send_typing(session, to, "done");
+        if let Some(typing) = self.typing.remove(&(session.to_owned(), to.to_owned())) {
+            let _ = self.send_typing(session, (to, typing.desk.as_deref()), "done");
         }
     }
 
-    /// The `TAGMSG` that tells `to` this machine's `session` is typing, or has stopped
-    /// (`state`). It names the session in [`SESSION_TAG`], so apps show it as thinking in
-    /// that session's conversation, where the person wrote to it: without it, they show the
-    /// machine thinking in the machine's own, which nobody is looking at.
-    pub(super) fn send_typing(&self, session: &str, to: &str, state: &str) -> Result<()> {
-        let client = self.connected()?;
-        let mut line = Line::new("TAGMSG", [to]);
-        line.tags = vec![
-            (TYPING_TAG.to_owned(), Some(state.to_owned())),
-            (SESSION_TAG.to_owned(), Some(session.to_owned())),
-        ];
-        client
-            .send(line)
+    /// Says `session` has stopped thinking as its desk, wherever it was: it's said something
+    /// as the desk.
+    pub(super) fn stop_typing_as_desk(&mut self, session: &str) {
+        let shown: Vec<String> = self
+            .typing
+            .iter()
+            .filter(|((typing, _), it)| typing == session && it.desk.is_some())
+            .map(|((_, to), _)| to.clone())
+            .collect();
+        for to in shown {
+            self.stop_typing(session, &to);
+        }
+    }
+
+    /// Sends [`typing_line`].
+    pub(super) fn send_typing(
+        &self,
+        session: &str,
+        (to, desk): (&str, Option<&str>),
+        state: &str,
+    ) -> Result<()> {
+        self.connected()?
+            .send(typing_line(session, (to, desk), state))
             .with_context(|| format!("couldn't tell {to}"))?;
         Ok(())
     }
@@ -769,5 +768,52 @@ impl Daemon {
             self.tell_watchers(&Response::Delivery(delivery));
         }
         Ok(())
+    }
+}
+
+/// The `TAGMSG` that tells `to` this machine's `session` is typing, or has stopped (`state`).
+/// It names the session in [`SESSION_TAG`], so apps show it as thinking in that session's
+/// conversation, where the person wrote to it: without it, they show the machine thinking in
+/// the machine's own, which nobody is looking at. As the desk `desk`, it goes to the desk's
+/// nick, naming `to` in [`THINKING_FOR_TAG`], and the server's sidecar shows it there from
+/// the desk's nick once it's checked the session sits at the desk.
+fn typing_line(session: &str, (to, desk): (&str, Option<&str>), state: &str) -> Line {
+    let mut line = Line::new("TAGMSG", [desk.unwrap_or(to)]);
+    line.tags = vec![
+        (TYPING_TAG.to_owned(), Some(state.to_owned())),
+        (SESSION_TAG.to_owned(), Some(session.to_owned())),
+    ];
+    if desk.is_some() {
+        line.tags
+            .push((THINKING_FOR_TAG.to_owned(), Some(to.to_owned())));
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_thinks_to_whom_it_answers_and_as_a_desk_through_the_desks_nick() {
+        let tags = |line: &Line| {
+            [TYPING_TAG, SESSION_TAG, THINKING_FOR_TAG].map(|tag| line.tag(tag).map(str::to_owned))
+        };
+        let own = typing_line("cc-1", ("mattias", None), "active");
+        assert_eq!(own.params, ["mattias"]);
+        assert_eq!(
+            tags(&own),
+            [Some("active".into()), Some("cc-1".into()), None]
+        );
+        let desk = typing_line("cc-1", ("mattias", Some("lisa")), "done");
+        assert_eq!(desk.params, ["lisa"]);
+        assert_eq!(
+            tags(&desk),
+            [
+                Some("done".into()),
+                Some("cc-1".into()),
+                Some("mattias".into())
+            ]
+        );
     }
 }

@@ -4496,6 +4496,13 @@ fn says_who_is_typing_until_they_stop_or_what_they_typed_arrives() {
         chat.typing_text("ci-1").as_deref(),
         Some("ci-1 is thinking…")
     );
+
+    // A desk, its seated session answering for it, thinks in our conversation with the desk.
+    feed(&mut chat, &["@+typing=active :lisa!u@role/lisa TAGMSG me"]);
+    assert_eq!(
+        chat.typing_text("lisa").as_deref(),
+        Some("lisa is thinking…")
+    );
 }
 
 #[test]

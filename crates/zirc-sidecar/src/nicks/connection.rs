@@ -17,6 +17,9 @@ use super::{RETRY, RETRY_MOST, WITHIN};
 pub enum Do {
     /// Say `message` to the channel or nick.
     Say(String, Box<Message>),
+    /// Show the channel or nick that this nick is thinking, or has stopped (`+typing`'s
+    /// state): sent at once if connected, and let go if not, as it's soon said again.
+    Typing(String, String),
 }
 
 /// What a connection heard.
@@ -76,6 +79,14 @@ pub async fn run(
                                 return;
                             }
                             Some(Do::Say(to, message)) => pending = Some((to, message, 0)),
+                            Some(Do::Typing(to, state)) => {
+                                let mut line = Line::new("TAGMSG", [to]);
+                                line.tags = vec![(
+                                    zirc_proto::typing::TYPING_TAG.to_owned(),
+                                    Some(state),
+                                )];
+                                let _ = client.send(line);
+                            }
                         },
                         line = incoming.recv() => {
                             let Some(line) = line else { break };

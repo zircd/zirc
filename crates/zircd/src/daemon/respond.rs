@@ -222,7 +222,7 @@ impl Daemon {
                 seconds,
                 ..
             } => {
-                self.start_typing(session, &to, seconds)?;
+                self.start_typing(session, (&to, None), seconds)?;
                 Response::channel(to)
             }
             Request::Intend {

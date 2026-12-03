@@ -1295,10 +1295,12 @@ const REJOIN_EVERY: Duration = Duration::from_secs(10);
 /// seconds after which apps take it that it's stopped.
 const TYPING_EVERY: Duration = Duration::from_secs(3);
 
-/// A session typing to someone, until when, and when it last said so.
+/// A session typing to someone, until when, and when it last said so; through the nick of
+/// the desk it sits at, when it's thinking as the desk.
 struct Typing {
     until: Instant,
     sent: Instant,
+    desk: Option<String>,
 }
 
 /// Which message to react to: by its id (and where it was said, if zircd may not have heard

@@ -221,15 +221,11 @@ impl Daemon {
             ("PRIVMSG", Some(target), Some(body)) if target == me && !ours => {
                 self.heard_direct(line, from, body);
             }
-            // This machine's own posts were told and kept as they were sent: one coming back,
-            // as history replayed or from another client of its account, isn't another
-            // machine's work, nor news.
-            ("PRIVMSG", Some(channel), Some(body)) if channel.starts_with('#') && ours => {
-                self.echoed(channel, from, body, line);
-            }
-            // And its own direct messages, such as a session's answer to its person.
-            ("PRIVMSG", Some(to), Some(body)) if ours && to != me => {
-                self.direct_echoed(to, from, body, line);
+            // This machine's own posts and direct messages were told and kept as they were
+            // sent: one coming back, as history replayed or from another client of its
+            // account, isn't another machine's work, nor news.
+            ("PRIVMSG", Some(target), Some(body)) if ours && target != me => {
+                self.echoed(target, from, body, line);
             }
             // An app joined, or attached to an account that's in the channel: say again what
             // we're working on, as for someone joining.

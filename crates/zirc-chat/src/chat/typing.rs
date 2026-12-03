@@ -13,13 +13,9 @@ use zirc_line::Line;
 use super::conversation::{SESSION_MARK, agent, fold, is_channel, target};
 use super::{Chat, nick_of};
 
-/// The client-only tag that says someone is typing.
-pub const TYPING_TAG: &str = "+typing";
+pub use zirc_proto::typing::{SESSION_TAG, TYPING_TAG};
 /// What clients before the tag was ratified send.
 const DRAFT_TYPING_TAG: &str = "+draft/typing";
-/// The client-only tag with which a machine says which of its agent sessions is typing:
-/// `zirc thinking` sends it with `+typing`.
-pub const SESSION_TAG: &str = "+zirc.dev/session";
 /// How often, at most, typing is said while the person types.
 pub const EVERY: Duration = Duration::seconds(3);
 /// How long someone shows as typing after they last said so.
@@ -73,7 +69,8 @@ impl Chat {
     /// Who is typing in the conversation called `name`, in words every app shows above its
     /// composer: `bob is typing…`, `cc-1531f8 is thinking…`, `bob and carol are typing…`,
     /// `bob is typing, cc-1531f8 is thinking…`. A machine, with or without a session, thinks:
-    /// it's a program at work, not a person typing. See [`typing_words`].
+    /// it's a program at work, not a person typing; so does a desk, by its shown name, as the
+    /// session sitting there answers for it (`Lisa is thinking…`). See [`typing_words`].
     #[must_use]
     pub fn typing_text(&self, name: &str) -> Option<String> {
         let (mut people, mut agents) = (Vec::new(), Vec::new());
@@ -81,6 +78,7 @@ impl Chat {
             match typist.session {
                 Some(session) => agents.push(session),
                 None if self.is_machine(&typist.nick) => agents.push(typist.nick),
+                None if self.is_role(&typist.nick) => agents.push(self.title(&typist.nick)),
                 None => people.push(self.title(&typist.nick)),
             }
         }

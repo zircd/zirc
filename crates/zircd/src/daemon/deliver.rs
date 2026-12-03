@@ -40,6 +40,10 @@ fn same_said(kept: &Response, response: &Response) -> bool {
     }
 }
 
+/// A woken session shown thinking: where, and the desk it sits at when it's thinking as the
+/// desk ([`Daemon::thinking_to`]).
+type Thinking = (String, (String, Option<String>));
+
 /// How long zircd shows a woken session as thinking, at most: `zirc thinking`'s default.
 fn thinking_seconds() -> u64 {
     zirc_core::time::duration(zirc_core::ipc::THINKING_FOR).expect("THINKING_FOR is a duration")
@@ -167,7 +171,7 @@ impl Daemon {
 
     /// Where each of the sessions `woken` by `response` is shown as thinking
     /// ([`Daemon::thinking_to`]).
-    fn thinking_for(&self, woken: &[(String, Why)], response: &Response) -> Vec<(String, String)> {
+    fn thinking_for(&self, woken: &[(String, Why)], response: &Response) -> Vec<Thinking> {
         woken
             .iter()
             .filter_map(|(session, why)| {
@@ -181,14 +185,14 @@ impl Daemon {
     fn say_wakes(
         &mut self,
         wakes: Vec<(String, Option<String>, Why)>,
-        thinking: Vec<(String, String)>,
+        thinking: Vec<Thinking>,
         response: &Response,
     ) {
         for (session, wake, why) in wakes {
             self.say_woke(&session, wake, why, response);
         }
-        for (session, to) in thinking {
-            if let Err(err) = self.start_typing(session, &to, thinking_seconds()) {
+        for (session, (to, desk)) in thinking {
+            if let Err(err) = self.start_typing(session, (&to, desk), thinking_seconds()) {
                 tracing::debug!("couldn't show a session thinking: {err:#}");
             }
         }

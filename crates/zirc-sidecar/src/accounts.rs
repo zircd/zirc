@@ -208,7 +208,7 @@ struct Ergo {
     working: Arc<crate::recorder::WorkingSets>,
     /// What the roles' nicks are to say, until [`run`] starts their host.
     roles_said:
-        std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<Vec<crate::coworkers::Out>>>>,
+        std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>>>,
 }
 
 #[derive(Default)]
