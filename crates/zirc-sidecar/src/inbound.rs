@@ -271,10 +271,9 @@ pub fn take(
             Refused::Signature => StatusCode::UNAUTHORIZED,
             Refused::Unreadable => StatusCode::UNPROCESSABLE_ENTITY,
         })?;
-    // What the job takes of what a tool sends: of GitHub's, its own kinds alone
-    // ([`zirc_proto::coworkers::Job::takes_from`]).
-    let job = inbound.roles.job(role);
-    let takes = |kind| job.as_ref().is_none_or(|job| job.takes_from(tool, kind));
+    // What the office's desks take of what a tool sends: of GitHub's, their own kinds alone
+    // ([`zirc_proto::coworkers::takes_from`]).
+    let takes = |kind| inbound.roles.takes(role, kind, tool);
     let outcome = match read {
         Read::Report(report) if !takes(report.kind) => Outcome::Ignored,
         Read::Report(report) => {
@@ -288,10 +287,10 @@ pub fn take(
         Read::Test => Outcome::Test,
         Read::Ignored => Outcome::Ignored,
         Read::Message(text) => {
-            // It names no repository: any of the job's holders takes it.
+            // It names no repository: any desk the address is for takes it.
             inbound
                 .roles
-                .wake_job(role, None, Woke::webhook(&text), &text);
+                .wake_for(role, None, Woke::webhook(&text), &text);
             Outcome::Message
         }
     };

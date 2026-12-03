@@ -4370,6 +4370,34 @@
           "minimum": 0,
           "maximum": 255,
           "description": "How many sessions may sit at it at once (the user's choice, 1 Dec 2026: one by default;\na second is refused unless the desk allows more). Its row is one row however many sit\nthere, `2 working · <the busiest's line>`."
+        },
+        "brief": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it does, its own words (the user's choice, 3 Dec 2026: a desk owns what it does\nand what wakes it; roles are templates). None for one that still does what its job\nsays ([`Staff::duty`])."
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Trigger"
+          },
+          "description": "What wakes it besides a direct message, its own: as [`Job::triggers`]."
+        },
+        "reports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Subject"
+          },
+          "description": "The kinds of report it takes, its own: as [`Job::reports`]."
+        },
+        "template": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The template it started from, by name ([`Job::name`]), where it started from one."
         }
       },
       "required": [

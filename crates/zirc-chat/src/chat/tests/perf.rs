@@ -495,6 +495,10 @@ fn seated(count: usize) -> zirc_proto::roles::Standing {
         staff: Staff {
             coworkers: (0..count)
                 .map(|n| Coworker {
+                    brief: None,
+                    triggers: Vec::new(),
+                    reports: Vec::new(),
+                    template: None,
                     name: name(n),
                     shown_name: Some(format!("Agent {n}")),
                     jobs: vec!["fixer".into()],

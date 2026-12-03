@@ -590,6 +590,10 @@ mod tests {
     fn a_desk_is_taken_by_its_one_name_or_nick() {
         use zirc_proto::coworkers::{Coworker, Staff};
         let coworker = |nick: &str, shown: &str, job: &str| Coworker {
+            brief: None,
+            triggers: Vec::new(),
+            reports: Vec::new(),
+            template: None,
             name: nick.into(),
             shown_name: Some(shown.into()),
             jobs: vec![job.into()],

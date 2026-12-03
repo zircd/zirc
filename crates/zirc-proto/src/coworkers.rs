@@ -10,6 +10,12 @@
 //! any number of coworkers, each in the repository it works in. The product offers a coworker
 //! [`JOBS_OFFERED`] job; the data allows more, so offering more is no migration.
 //!
+//! Since 3 Dec 2026 a desk owns what it does and what wakes it (the user's choices): its own
+//! words, triggers and kinds of report ([`Coworker::brief`] and beside it), a job being only
+//! the template a desk may start from. A desk with no words of its own yet does what its first
+//! job says ([`Staff::duty`]). Signals may overlap: what comes may go to every desk on it
+//! ([`Staff::on_report`], [`Staff::on_trigger`]), and the server wakes the least busy of them.
+//!
 //! An organisation's coworkers and jobs together are its [`Staff`]. To a reader that knows
 //! roles, a staff is the roles it amounts to ([`Staff::roles`]): a role for each coworker that
 //! has a repository, named as the coworker and doing what its job says.
@@ -310,6 +316,23 @@ impl JobKind {
     }
 }
 
+/// Whether what takes the kinds `reports` takes a report of `kind` that `tool` posted: any
+/// from a tool that sends one kind; from one that sends more, as GitHub does, only the kinds
+/// it takes, or for what takes none of them, the tool's first (GitHub's issues)
+/// ([`Job::takes_from`]).
+#[must_use]
+pub fn takes_from(reports: &[Subject], tool: Tool, kind: Subject) -> bool {
+    let sent = tool.subjects();
+    if sent.len() <= 1 {
+        return true;
+    }
+    if sent.iter().any(|one| reports.contains(one)) {
+        reports.contains(&kind)
+    } else {
+        sent.first() == Some(&kind)
+    }
+}
+
 /// The tools that send reports of the kinds `reports` names, in the order zirc.dev shows tools.
 #[must_use]
 pub fn tools_of(reports: &[Subject]) -> Vec<Tool> {
@@ -407,15 +430,7 @@ impl Job {
     /// own: pull requests, or Dependabot's and Renovate's (the user's choice, 28 Nov 2026).
     #[must_use]
     pub fn takes_from(&self, tool: Tool, kind: Subject) -> bool {
-        let sent = tool.subjects();
-        if sent.len() <= 1 {
-            return true;
-        }
-        if sent.iter().any(|one| self.reports.contains(one)) {
-            self.reports.contains(&kind)
-        } else {
-            sent.first() == Some(&kind)
-        }
+        takes_from(&self.reports, tool, kind)
     }
 
     /// The rules a job keeps that need nothing but itself.
@@ -575,6 +590,54 @@ pub struct Coworker {
     #[serde(default = "one_seat", skip_serializing_if = "is_one_seat")]
     #[ts(optional, as = "Option<u8>")]
     pub seats: u8,
+    /// What it does, its own words (the user's choice, 3 Dec 2026: a desk owns what it does
+    /// and what wakes it; roles are templates). None for one that still does what its job
+    /// says ([`Staff::duty`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub brief: Option<String>,
+    /// What wakes it besides a direct message, its own: as [`Job::triggers`].
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        with = "crate::lenient::known_ones"
+    )]
+    #[ts(as = "Option<Vec<Trigger>>", optional)]
+    #[schemars(with = "Vec<Trigger>")]
+    pub triggers: Vec<Trigger>,
+    /// The kinds of report it takes, its own: as [`Job::reports`].
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        with = "crate::lenient::known_ones"
+    )]
+    #[ts(as = "Option<Vec<Subject>>", optional)]
+    #[schemars(with = "Vec<Subject>")]
+    pub reports: Vec<Subject>,
+    /// The template it started from, by name ([`Job::name`]), where it started from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub template: Option<String>,
+}
+
+/// What a desk does and what wakes it ([`Staff::duty`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Duty<'a> {
+    /// What it does.
+    pub brief: &'a str,
+    /// What wakes it besides a direct message.
+    pub triggers: &'a [Trigger],
+    /// The kinds of report it takes.
+    pub reports: &'a [Subject],
+}
+
+impl Duty<'_> {
+    /// Whether it takes a report of `kind` that `tool` posted ([`takes_from`]), or that
+    /// none did, as CI's and `zirc report`'s.
+    #[must_use]
+    pub fn takes(&self, kind: Subject, tool: Option<Tool>) -> bool {
+        self.reports.contains(&kind) && tool.is_none_or(|tool| takes_from(self.reports, tool, kind))
+    }
 }
 
 impl Coworker {
@@ -672,7 +735,25 @@ impl Coworker {
         if self.hue.is_some_and(|hue| hue >= 360) {
             return Err("a desk's colour is a hue under 360 degrees".to_owned());
         }
-        Ok(())
+        if self
+            .brief
+            .as_deref()
+            .is_some_and(|brief| brief.chars().count() > roles::MAX_BRIEF)
+        {
+            return Err(format!(
+                "what a desk does is {} characters at most",
+                roles::MAX_BRIEF
+            ));
+        }
+        if self.triggers.len() > roles::MAX_TRIGGERS {
+            return Err(format!(
+                "a desk wakes on at most {} things",
+                roles::MAX_TRIGGERS
+            ));
+        }
+        self.triggers
+            .iter()
+            .try_for_each(|trigger| trigger.check().map(drop))
     }
 }
 
@@ -719,6 +800,14 @@ impl Staff {
     ///
     /// What's wrong, in words for whoever changed it.
     pub fn check_change(&self, before: Option<&Staff>) -> Result<(), String> {
+        for coworker in &self.coworkers {
+            let had = before
+                .and_then(|staff| Some(staff.duty(staff.coworker(&coworker.name)?).triggers))
+                .unwrap_or_default();
+            for trigger in &coworker.triggers {
+                trigger.check_change(had)?;
+            }
+        }
         for job in &self.jobs {
             let had = before
                 .and_then(|staff| staff.job(&job.name))
@@ -806,24 +895,21 @@ impl Staff {
             .ok_or_else(|| no_coworker(said, &self.coworkers))
     }
 
-    /// The job what's reported for `said` goes to ([`crate::job_report::JobReport::role`]):
-    /// the job named so, by its name or as people call it, else the first job of the coworker meant by it ([`Staff::meant`]),
-    /// so `zirc report John` reaches whoever holds John's job.
+    /// Whom what's reported for `said` goes to ([`crate::job_report::JobReport::role`]): the
+    /// job named so, by its name or as people call it, whose kind of report goes to the desks
+    /// that take it ([`Staff::on_report`]); else the desk meant by it ([`Staff::meant`]), by
+    /// its nick, so `zirc report John` reaches John.
     ///
     /// # Errors
     ///
-    /// Why it reaches no job: no coworker is meant so, or the one meant holds none.
+    /// Why it reaches nobody: no job is named so, nor desk meant.
     pub fn job_meant(&self, said: &str) -> Result<String, String> {
         let said = said.trim();
         if let Some(job) = self.jobs.iter().find(|job| names_job(&job.name, said)) {
             return Ok(job.name.clone());
         }
-        let coworker = self.meant(said)?;
-        coworker
-            .jobs
-            .first()
-            .cloned()
-            .ok_or_else(|| format!("{} has no role, which a report goes to", coworker.title()))
+        // A desk takes what's reported for it itself ([`Staff::on_report`]).
+        Ok(self.meant(said)?.name.clone())
     }
 
     /// The nick a coworker shown as `shown` is hired with ([`crate::names::nick_for`]): free
@@ -846,20 +932,125 @@ impl Staff {
         crate::names::nick_for(shown, |nick| taken(nick) || self.coworker(nick).is_some())
     }
 
+    /// What `coworker` does and what wakes it: its own ([`Coworker::brief`],
+    /// [`Coworker::triggers`], [`Coworker::reports`]) once it has words of its own or holds no
+    /// job, else what its first job says, as before desks owned theirs; with neither,
+    /// [`NO_JOB_BRIEF`] and nothing but a direct message.
+    #[must_use]
+    pub fn duty<'a>(&'a self, coworker: &'a Coworker) -> Duty<'a> {
+        let job = coworker
+            .jobs
+            .first()
+            .filter(|_| coworker.brief.is_none())
+            .and_then(|name| self.job(name));
+        match job {
+            Some(job) => Duty {
+                brief: &job.brief,
+                triggers: &job.triggers,
+                reports: &job.reports,
+            },
+            None => Duty {
+                brief: coworker
+                    .brief
+                    .as_deref()
+                    .filter(|brief| !brief.trim().is_empty())
+                    .unwrap_or(NO_JOB_BRIEF),
+                triggers: &coworker.triggers,
+                reports: &coworker.reports,
+            },
+        }
+    }
+
+    /// The desks a report for `role` of `kind`, posted by `tool` or by none, may go to, one
+    /// of which takes it (the user's choice, 3 Dec 2026: signals may overlap, and what comes
+    /// wakes the least busy desk on it): the desk `role` names by its nick, as `zirc report
+    /// John` does; else every desk that takes that kind ([`Duty::takes`]); else, as a report
+    /// for a job no desk took on by itself, the desks holding the job `role` names.
+    #[must_use]
+    pub fn on_report<'a>(
+        &'a self,
+        role: &'a str,
+        kind: Subject,
+        tool: Option<Tool>,
+    ) -> Vec<&'a Coworker> {
+        if let Some(desk) = self.coworker(role) {
+            return vec![desk];
+        }
+        let taking: Vec<&Coworker> = self
+            .coworkers
+            .iter()
+            .filter(|desk| self.duty(desk).takes(kind, tool))
+            .collect();
+        if taking.is_empty() {
+            self.holders(role).collect()
+        } else {
+            taking
+        }
+    }
+
+    /// The desks `role` names: the desk whose nick it is, else those holding the job it
+    /// names, as an address made for a job still says.
+    #[must_use]
+    pub fn named_by<'a>(&'a self, role: &'a str) -> Vec<&'a Coworker> {
+        match self.coworker(role) {
+            Some(desk) => vec![desk],
+            None => self.holders(role).collect(),
+        }
+    }
+
+    /// The desks with a trigger that `happened` matches, one of which it wakes, each with the
+    /// first such trigger.
+    #[must_use]
+    pub fn on_trigger(
+        &self,
+        happened: &crate::trigger::Happened<'_>,
+    ) -> Vec<(&Coworker, &Trigger)> {
+        self.coworkers
+            .iter()
+            .filter_map(|desk| {
+                let trigger = self
+                    .duty(desk)
+                    .triggers
+                    .iter()
+                    .find(|t| t.matches(happened))?;
+                Some((desk, trigger))
+            })
+            .collect()
+    }
+
+    /// Each schedule a desk wakes on, once however many desks have it, with those desks, one
+    /// of which it wakes when it comes round, in the order desks were added.
+    #[must_use]
+    pub fn schedules(&self) -> Vec<(&Trigger, Vec<&Coworker>)> {
+        let mut schedules: Vec<(&Trigger, Vec<&Coworker>)> = Vec::new();
+        for desk in &self.coworkers {
+            for trigger in self.duty(desk).triggers {
+                if trigger.schedule().ok().flatten().is_none() {
+                    continue;
+                }
+                match schedules.iter_mut().find(|(t, _)| *t == trigger) {
+                    Some((_, desks)) => desks.push(desk),
+                    None => schedules.push((trigger, vec![desk])),
+                }
+            }
+        }
+        schedules
+    }
+
     /// The role `coworker` amounts to, for a reader that knows roles: named as it is, doing
     /// what its first job says, or [`NO_JOB_BRIEF`] with no job, in its repository, which is
     /// empty until a session has sat at its desk.
     #[must_use]
     pub fn role_of(&self, coworker: &Coworker) -> Definition {
-        let job = coworker.jobs.first().and_then(|name| self.job(name));
+        let duty = self.duty(coworker);
         Definition {
             name: coworker.name.clone(),
             shown_name: coworker.shown_name.clone(),
             repository: coworker.repository.clone().unwrap_or_default(),
-            brief: job.map_or_else(|| NO_JOB_BRIEF.to_owned(), |job| job.brief.clone()),
-            triggers: job.map(|job| job.triggers.clone()).unwrap_or_default(),
+            brief: duty.brief.to_owned(),
+            triggers: duty.triggers.to_vec(),
             seats: roles::SEATS,
-            reports: job.map(|job| job.reports.clone()).unwrap_or_default(),
+            reports: duty.reports.to_vec(),
             picture: coworker.picture.clone(),
             hue: coworker.hue,
         }
@@ -880,10 +1071,9 @@ impl Staff {
     #[must_use]
     pub fn tools(&self) -> Vec<Tool> {
         let needed: BTreeSet<Tool> = self
-            .jobs
+            .coworkers
             .iter()
-            .filter(|job| self.holders(&job.name).next().is_some())
-            .flat_map(Job::tools)
+            .flat_map(|desk| tools_of(self.duty(desk).reports))
             .collect();
         Tool::ALL
             .into_iter()
@@ -1059,6 +1249,10 @@ mod tests {
 
     fn coworker(name: &str, job: Option<&str>, repository: Option<&str>) -> Coworker {
         Coworker {
+            brief: None,
+            triggers: Vec::new(),
+            reports: Vec::new(),
+            template: None,
             name: name.to_owned(),
             shown_name: None,
             jobs: job.into_iter().map(str::to_owned).collect(),
@@ -1328,15 +1522,13 @@ mod tests {
         );
         // A nick comes before a job of the same name.
         assert_eq!(staff.meant("oncall").unwrap().name, "oncall");
-        // A report goes to a job, said as such or by who holds it.
-        assert_eq!(staff.job_meant("John"), Ok("fixer".to_owned()));
+        // A report goes to a job said as such, else to the desk meant, by its nick, which
+        // takes it itself (desks own their signals since 3 Dec 2026), a desk with no role too.
         assert_eq!(staff.job_meant("On-call"), Ok("oncall".to_owned()));
-        assert_eq!(staff.job_meant("Lisa"), Ok("manager".to_owned()));
+        assert_eq!(staff.job_meant("Lisa"), Ok("lisa".to_owned()));
         staff.coworkers.push(coworker("idle", None, None));
-        assert_eq!(
-            staff.job_meant("idle").unwrap_err(),
-            "idle has no role, which a report goes to"
-        );
+        assert_eq!(staff.job_meant("idle"), Ok("idle".to_owned()));
+        assert!(staff.job_meant("nobody").is_err());
     }
 
     #[test]
@@ -1409,5 +1601,76 @@ mod tests {
         let read: Coworker = serde_json::from_str(r#"{"name":"ada"}"#).unwrap();
         assert_eq!(read.seats, 1);
         assert!(!serde_json::to_string(&read).unwrap().contains("seats"));
+    }
+
+    #[test]
+    fn a_desk_with_words_of_its_own_does_what_they_say_not_its_role() {
+        let flaky = Trigger {
+            said: Some("flaky".into()),
+            ..serde_json::from_str("{}").unwrap()
+        };
+        let own = Coworker {
+            brief: Some("Keeps the tests honest.".into()),
+            triggers: vec![flaky.clone()],
+            reports: vec![Subject::Flaky],
+            ..coworker("noor", Some("fixer"), None)
+        };
+        let staff = Staff {
+            coworkers: vec![
+                own,
+                coworker("john", Some("fixer"), None),
+                coworker("idle", None, None),
+            ],
+            jobs: vec![job("fixer", &[Subject::Flaky, Subject::Warning])],
+        };
+        let duty = |name| staff.duty(staff.coworker(name).unwrap());
+        assert_eq!(duty("noor").brief, "Keeps the tests honest.");
+        assert_eq!(duty("noor").triggers, [flaky]);
+        // Until it has words of its own, a desk does what its role says.
+        assert_eq!(duty("john").brief, "Does what fixer does.");
+        assert_eq!(duty("idle").brief, NO_JOB_BRIEF);
+        // Signals overlap: a flaky test may go to either; a warning, to john alone.
+        let names = |desks: Vec<&Coworker>| -> Vec<String> {
+            desks.iter().map(|d| d.name.clone()).collect()
+        };
+        assert_eq!(
+            names(staff.on_report("fixer", Subject::Flaky, None)),
+            ["noor", "john"]
+        );
+        assert_eq!(
+            names(staff.on_report("fixer", Subject::Warning, None)),
+            ["john"]
+        );
+        // A report for a desk is that desk's, whatever it takes.
+        assert_eq!(
+            names(staff.on_report("idle", Subject::Error, None)),
+            ["idle"]
+        );
+        // For a kind no desk takes, the desks holding the job it was for.
+        assert_eq!(
+            names(staff.on_report("fixer", Subject::Error, None)),
+            ["noor", "john"]
+        );
+    }
+
+    #[test]
+    fn a_schedule_two_desks_have_is_one_schedule() {
+        let weekly: Trigger = serde_json::from_value(serde_json::json!({
+            "every": "7d", "instruction": "post the notes"
+        }))
+        .unwrap();
+        let desk = |name: &str| Coworker {
+            brief: Some("Writes notes.".into()),
+            triggers: vec![weekly.clone()],
+            ..coworker(name, None, None)
+        };
+        let staff = Staff {
+            coworkers: vec![desk("ada"), desk("bo")],
+            jobs: Vec::new(),
+        };
+        let schedules = staff.schedules();
+        assert_eq!(schedules.len(), 1);
+        assert_eq!(schedules[0].0, &weekly);
+        assert_eq!(schedules[0].1.len(), 2);
     }
 }

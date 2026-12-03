@@ -690,28 +690,13 @@ fn what_comes_for_a_job_wakes_its_holder_in_that_repository_and_no_other() {
 }
 
 #[test]
-fn what_is_about_a_repository_no_holder_works_in_waits_for_one_to_sit_there() {
+fn what_is_about_a_repository_no_desk_on_it_works_in_goes_to_one_elsewhere() {
+    // A desk on a signal is the office's, whatever its repository (the user's choice, 3 Dec
+    // 2026): docs broke, where no fixer works, and a seated one takes it, nothing waiting.
     let (mut brain, at) = seated();
-    assert!(master_broke(&mut brain, Some("docs"), at).is_empty());
-    assert_eq!(brain.kept.pending.len(), 1);
-    assert!(
-        brain
-            .standing(at)
-            .seats
-            .iter()
-            .all(|seat| seat.waiting == 0)
-    );
-    // hedy's first session sets her repository: it's hers to take once one sits.
-    let (_, outs) = brain.sit("hedy", "docs", at).unwrap();
-    assert!(outs.is_empty());
-    assert_eq!(brain.standing(at).seats[2].waiting, 1);
-    sit_at(&mut brain, "hedy", "raj-mbp", "cc-3", at);
-    let outs = brain.tick(at + zirc_proto::leases::SETTLE);
-    let wakes: Vec<(&str, String)> = outs
-        .iter()
-        .filter_map(|out| Some((out.role.as_str(), Wake::of(&out.message.event)?.0.session)))
-        .collect();
-    assert_eq!(wakes, [("hedy", "cc-3".to_owned())]);
+    let outs = master_broke(&mut brain, Some("docs"), at);
+    assert_eq!(outs.len(), 1);
+    assert!(["ada", "grace"].contains(&outs[0].role.as_str()));
     assert!(brain.kept.pending.is_empty());
 }
 
@@ -760,16 +745,19 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
     let outs = brain.reported(&report(Some("api")), at);
     assert_eq!(outs.len(), 1);
     assert_eq!(outs[0].role, "grace");
-    // ada holds it in web, with no session at her desk: it waits for her.
-    assert!(brain.reported(&report(Some("web")), at).is_empty());
-    assert_eq!(brain.standing(at).seats[0].waiting, 1);
-    // Who says a job's report: its holder there, else a holder, else anyone.
+    // ada works in web with no session at her desk: a desk on the signal is the office's
+    // whatever its repository (the user's choice, 3 Dec 2026), so grace, seated, takes it.
+    let outs = brain.reported(&report(Some("web")), at);
+    assert_eq!(outs[0].role, "grace");
+    assert_eq!(brain.standing(at).seats[0].waiting, 0);
+    // Who says it: a desk on it working there, else the first of them, else anyone.
+    let fixers = ["ada".to_owned(), "grace".to_owned()];
     assert_eq!(
-        brain.speaker("fixer", Some("api")).as_deref(),
+        brain.speaker(&fixers, Some("api")).as_deref(),
         Some("grace")
     );
-    assert_eq!(brain.speaker("fixer", Some("docs")).as_deref(), Some("ada"));
-    assert_eq!(brain.speaker("oncall", None).as_deref(), Some("ada"));
+    assert_eq!(brain.speaker(&fixers, Some("docs")).as_deref(), Some("ada"));
+    assert_eq!(brain.speaker(&[], None).as_deref(), Some("ada"));
 }
 
 #[test]
@@ -925,6 +913,18 @@ fn whoever_hired_a_coworker_is_told_once_when_work_comes_to_its_empty_desk() {
             owner: Some("henrik".into()),
             event: LeaseEvent::Release {
                 id: format!("henrik-mbp-{LATER}-ada"),
+                at,
+            },
+        },
+        at,
+    );
+    // grace, also on the signal, leaves too, so no desk on it has a session.
+    brain.heard(
+        Input::Lease {
+            from: "henrik-mbp".into(),
+            owner: Some("henrik".into()),
+            event: LeaseEvent::Release {
+                id: format!("henrik-mbp-{LATER}-grace"),
                 at,
             },
         },
@@ -1092,5 +1092,65 @@ fn a_seated_sessions_tool_is_learnt_from_what_it_says() {
             .as_ref()
             .and_then(|holder| holder.session.tool.as_deref()),
         Some("Claude Code")
+    );
+}
+
+/// Two desks with flaky tests as their own signal, no role, both seated: noor and bo.
+fn overlapping() -> (Brain, u64) {
+    let given: Given = serde_json::from_value(serde_json::json!({
+        "staff": {
+            "coworkers": [
+                {"name": "noor", "brief": "Fixes flaky tests.", "reports": ["flaky"], "repository": "web"},
+                {"name": "bo", "brief": "Also fixes flaky tests.", "reports": ["flaky"], "repository": "web"},
+                {"name": "linus", "brief": "Writes docs."},
+            ],
+            "jobs": [],
+        },
+        "addresses": [],
+        "version": "1",
+    }))
+    .unwrap();
+    let mut brain = Brain::new(Kept::default(), START);
+    brain.set_staff(given, START).unwrap();
+    sit_at(&mut brain, "noor", "henrik-mbp", "cc-1", LATER);
+    sit_at(&mut brain, "bo", "henrik-mbp", "cc-2", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+    (brain, LATER + zirc_proto::leases::SETTLE + 1000)
+}
+
+#[test]
+fn a_signal_two_desks_are_on_wakes_one_of_them_in_turn() {
+    // The user's choice, 3 Dec 2026: signals may overlap, and each thing wakes one desk on
+    // it, the least busy, round robin.
+    let (mut brain, at) = overlapping();
+    let flaky = |key: &str| zirc_proto::job_report::JobReport {
+        repository: Some("web".into()),
+        ..zirc_proto::job_report::JobReport::new(
+            "fixer",
+            zirc_proto::job_report::Subject::Flaky,
+            key,
+        )
+    };
+    let first = brain.reported(&flaky("//a:b"), at);
+    let second = brain.reported(&flaky("//c:d"), at + 1);
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_ne!(first[0].role, second[0].role);
+    assert!(["noor", "bo"].contains(&first[0].role.as_str()));
+}
+
+#[test]
+fn a_schedule_from_before_desks_owned_theirs_comes_round_no_sooner() {
+    let mut kept = staffed().kept;
+    kept.staff.jobs[0].triggers = vec![
+        serde_json::from_value(serde_json::json!({"every": "1d", "instruction": "check"})).unwrap(),
+    ];
+    kept.fired
+        .insert("fixer".into(), [(0, LATER / 1000)].into_iter().collect());
+    let brain = Brain::new(kept, LATER);
+    assert!(brain.kept.fired.is_empty());
+    assert_eq!(
+        brain.kept.came.values().copied().collect::<Vec<_>>(),
+        [LATER / 1000]
     );
 }

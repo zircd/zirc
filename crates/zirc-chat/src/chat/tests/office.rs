@@ -27,6 +27,10 @@ fn woke(json: serde_json::Value) -> Woke {
 
 fn coworker(name: &str, shown: &str, job: Option<&str>, picture: &str) -> Coworker {
     Coworker {
+        brief: None,
+        triggers: Vec::new(),
+        reports: Vec::new(),
+        template: None,
         name: name.into(),
         shown_name: Some(shown.into()),
         jobs: job.into_iter().map(str::to_owned).collect(),
@@ -409,6 +413,10 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
     let mut scene = Scene::in_api();
     let staff = Staff {
         coworkers: vec![Coworker {
+            brief: None,
+            triggers: Vec::new(),
+            reports: Vec::new(),
+            template: None,
             name: "john".into(),
             shown_name: Some("John".into()),
             jobs: vec!["fixer".into()],
@@ -463,6 +471,10 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
 fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff() {
     // The host names each coworker's jobs but hands on none of their definitions.
     let coworker = |name: &str, job: &str| Coworker {
+        brief: None,
+        triggers: Vec::new(),
+        reports: Vec::new(),
+        template: None,
         name: name.into(),
         shown_name: None,
         jobs: vec![job.into()],
@@ -503,6 +515,10 @@ fn an_unheard_coworker_with_a_blank_shown_name_is_named_by_its_job_never_blank()
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
         coworkers: vec![Coworker {
+            brief: None,
+            triggers: Vec::new(),
+            reports: Vec::new(),
+            template: None,
             name: "john".into(),
             shown_name: Some(String::new()),
             jobs: vec!["fixer".into()],

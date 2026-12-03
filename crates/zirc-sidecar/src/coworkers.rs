@@ -36,15 +36,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tracing::{info, warn};
-use zirc_proto::coworkers::{Given, Staff};
+use zirc_proto::coworkers::{Given, Staff, takes_from};
 use zirc_proto::desk::{
     self, Came, Emptied, Handover, Holder, Say, Seat, SeatChange, Vacant, Wake,
 };
+use zirc_proto::inbound::Tool;
+use zirc_proto::job_report::Subject;
 use zirc_proto::leases::{LeaseEvent, Leases};
 use zirc_proto::roles::{Address, Definition, Listing, Standing};
 use zirc_proto::session::SessionCard;
 use zirc_proto::state::State;
-use zirc_proto::trigger::{Happened, came_round};
+use zirc_proto::trigger::{Happened, Trigger, came_round};
 use zirc_proto::woke::{By, What, Woke};
 use zirc_proto::{Event, Message};
 
@@ -94,12 +96,17 @@ pub struct Waiting {
     pub at: u64,
 }
 
-/// Something that came for a job while none of its holders was at a desk: what wakes the
-/// first of them to sit.
+/// Something that came while none of the desks it may go to had a session at it: what wakes
+/// the first of them to have one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
-    /// The job.
+    /// The job it came for, as kept before desks owned their signals: its holders may take
+    /// it where [`Pending::desks`] is empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub job: String,
+    /// The desks that may take it, by nick.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub desks: Vec<String>,
     /// The repository it's about, if it's about one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
@@ -142,9 +149,14 @@ pub struct Kept {
     /// The states that name who's on them, not yet answered ([`Brain::stands`]).
     #[serde(default)]
     pub unanswered: Vec<Unanswered>,
-    /// When each job's trigger last came round and was dealt with, by job and trigger.
-    #[serde(default)]
+    /// When each job's trigger last came round and was dealt with, by job and trigger: as
+    /// kept before desks owned their schedules, read into [`Kept::came`] once.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fired: BTreeMap<String, BTreeMap<usize, u64>>,
+    /// When each schedule last came round and was dealt with, by the schedule as JSON, the
+    /// same for every desk that has it ([`Staff::schedules`]).
+    #[serde(default)]
+    pub came: BTreeMap<String, u64>,
     /// How many times each role woke on the day it last did, by role: the day (days since
     /// 1970, UTC) and the count.
     #[serde(default)]
@@ -317,7 +329,21 @@ pub struct Brain {
 impl Brain {
     /// A brain that starts at `now` (unix milliseconds) from what was `kept`.
     #[must_use]
-    pub fn new(kept: Kept, now: u64) -> Self {
+    pub fn new(mut kept: Kept, now: u64) -> Self {
+        for (job, fired) in std::mem::take(&mut kept.fired) {
+            let Some(job) = kept.staff.job(&job) else {
+                continue;
+            };
+            for (i, at) in fired {
+                if let Some(trigger) = job.triggers.get(i) {
+                    let at = kept
+                        .came
+                        .get(&schedule_key(trigger))
+                        .map_or(at, |was| at.max(*was));
+                    kept.came.insert(schedule_key(trigger), at);
+                }
+            }
+        }
         Self {
             roles: kept.staff.desks(),
             kept,
@@ -393,6 +419,11 @@ impl Brain {
         }
         let names: BTreeSet<&str> = staff.coworkers.iter().map(|c| c.name.as_str()).collect();
         let jobs: BTreeSet<&str> = staff.jobs.iter().map(|job| job.name.as_str()).collect();
+        let schedules: BTreeSet<String> = staff
+            .schedules()
+            .into_iter()
+            .map(|(trigger, _)| schedule_key(trigger))
+            .collect();
         self.kept
             .held
             .retain(|name, _| names.contains(name.as_str()));
@@ -402,10 +433,14 @@ impl Brain {
         self.kept
             .woke_at
             .retain(|name, _| names.contains(name.as_str()));
-        self.kept.fired.retain(|job, _| jobs.contains(job.as_str()));
-        self.kept
-            .pending
-            .retain(|pending| jobs.contains(pending.job.as_str()));
+        self.kept.came.retain(|key, _| schedules.contains(key));
+        self.kept.pending.retain(|pending| {
+            pending
+                .desks
+                .iter()
+                .any(|desk| names.contains(desk.as_str()))
+                || (pending.desks.is_empty() && jobs.contains(pending.job.as_str()))
+        });
         self.kept.staff = staff;
         self.kept.addresses = addresses;
         self.kept.version = version;
@@ -661,22 +696,28 @@ impl Brain {
             outs.extend(self.state_wakes(&u.state, u.repository.as_deref(), now));
         }
         let seconds = now / 1000;
-        for job in self.held_jobs() {
-            for (i, trigger) in job.triggers.iter().enumerate() {
-                let Some(schedule) = trigger.schedule().ok().flatten() else {
-                    continue;
-                };
-                let fired = self.kept.fired.entry(job.name.clone()).or_default();
-                let Some((at, act)) = came_round(schedule, fired.get(&i).copied(), seconds) else {
-                    continue;
-                };
-                fired.insert(i, at);
-                self.changed = true;
-                if act {
-                    let woke = Woke::new(What::Other, By::Zirc);
-                    // A time is about no repository: any holder takes it.
-                    outs.extend(self.wake_job(&job.name, None, woke, &trigger.told(), now));
-                }
+        let schedules: Vec<(Trigger, Vec<String>)> = self
+            .kept
+            .staff
+            .schedules()
+            .into_iter()
+            .map(|(trigger, desks)| (trigger.clone(), names_of(&desks)))
+            .collect();
+        for (trigger, desks) in schedules {
+            let Some(schedule) = trigger.schedule().ok().flatten() else {
+                continue;
+            };
+            let key = schedule_key(&trigger);
+            let Some((at, act)) = came_round(schedule, self.kept.came.get(&key).copied(), seconds)
+            else {
+                continue;
+            };
+            self.kept.came.insert(key, at);
+            self.changed = true;
+            if act {
+                let woke = Woke::new(What::Other, By::Zirc);
+                // A time is about no repository: any desk that has it takes it.
+                outs.extend(self.wake_one(&desks, None, woke, &trigger.told(), now));
             }
         }
         outs
@@ -689,26 +730,14 @@ impl Brain {
         let seconds = now / 1000;
         self.kept
             .staff
-            .jobs
-            .iter()
-            .flat_map(|job| &job.triggers)
-            .filter_map(|trigger| trigger.schedule().ok().flatten())
+            .schedules()
+            .into_iter()
+            .filter_map(|(trigger, _)| trigger.schedule().ok().flatten())
             .map(|schedule| schedule.next(seconds) * 1000)
             .chain(self.kept.unanswered.iter().map(|u| u.since + ANSWER_WITHIN))
             .chain([now + zirc_proto::leases::SETTLE])
             .min()
             .unwrap_or(now + zirc_proto::leases::SETTLE)
-    }
-
-    /// The jobs a coworker holds: what a trigger can wake someone for.
-    fn held_jobs(&self) -> Vec<zirc_proto::coworkers::Job> {
-        let staff = &self.kept.staff;
-        staff
-            .jobs
-            .iter()
-            .filter(|job| staff.holders(&job.name).next().is_some())
-            .cloned()
-            .collect()
     }
 
     /// Counts a wake of coworker `name` at `now`.
@@ -877,41 +906,61 @@ impl Brain {
         self.tell_hirer(&role, now).into_iter().collect()
     }
 
-    /// The coworker that takes what comes for `job` about `repository` at `now`, with the
-    /// session at its desk: of the job's holders there ([`Staff::takers`]) with a session at
-    /// their desks, the one woken longest ago, the first added of those never woken.
-    fn taker(&self, job: &str, repository: Option<&str>, now: u64) -> Option<(String, Holder)> {
-        self.kept
-            .staff
-            .takers(job, repository)
-            .filter_map(|coworker| Some((coworker.name.clone(), self.holder(&coworker.name, now)?)))
-            .min_by_key(|(name, _)| self.kept.woke_at.get(name).copied().unwrap_or(0))
+    /// Of `desks`, the one that takes what comes about `repository` at `now`, with the
+    /// session at it: the least busy of those with a session at their desks (the user's
+    /// choice, 3 Dec 2026: signals may overlap, and each thing wakes one desk on it, round
+    /// robin), one working in `repository` before others, then the one woken longest ago, the
+    /// first added of those never woken.
+    fn taker(
+        &self,
+        desks: &[String],
+        repository: Option<&str>,
+        now: u64,
+    ) -> Option<(String, Holder)> {
+        desks
+            .iter()
+            .filter_map(|name| Some((name.clone(), self.holder(name, now)?)))
+            .min_by_key(|(name, _)| {
+                let elsewhere = repository.is_some()
+                    && self
+                        .kept
+                        .staff
+                        .coworker(name)
+                        .is_none_or(|desk| desk.repository.as_deref() != repository);
+                (elsewhere, self.kept.woke_at.get(name).copied().unwrap_or(0))
+            })
     }
 
-    /// Whether coworker `name` may take `pending`: it holds the job, in the repository it's
-    /// about.
+    /// The desks `pending` may go to: those it names, or, kept before desks owned their
+    /// signals, its job's holders.
+    fn desks_of(&self, pending: &Pending) -> Vec<String> {
+        if pending.desks.is_empty() {
+            names_of(&self.kept.staff.holders(&pending.job).collect::<Vec<_>>())
+        } else {
+            pending.desks.clone()
+        }
+    }
+
+    /// Whether coworker `name` may take `pending`.
     fn may_take(&self, name: &str, pending: &Pending) -> bool {
-        self.kept
-            .staff
-            .takers(&pending.job, pending.repository.as_deref())
-            .any(|coworker| coworker.name == name)
+        self.desks_of(pending).iter().any(|desk| desk == name)
     }
 
-    /// Wakes one holder of `job` with `woke` and `text`, which is about `repository` or about
-    /// none ([`Brain::taker`]); with none at a desk, keeps it for the first of them to sit:
-    /// what a trigger, a report or a tool's post does.
-    pub fn wake_job(
+    /// Wakes one of `desks` with `woke` and `text`, which is about `repository` or about none
+    /// ([`Brain::taker`]); with none of them at a desk, keeps it for the first to have a session:
+    /// what a trigger, a report or a tool's post does. Nothing with no desk to go to.
+    pub fn wake_one(
         &mut self,
-        job: &str,
+        desks: &[String],
         repository: Option<&str>,
         woke: Woke,
         text: &str,
         now: u64,
     ) -> Vec<Out> {
-        if self.kept.staff.job(job).is_none() {
+        if desks.is_empty() {
             return Vec::new();
         }
-        if let Some((name, holder)) = self.taker(job, repository, now) {
+        if let Some((name, holder)) = self.taker(desks, repository, now) {
             self.count(&name, now);
             let woke = Woke {
                 role: Some(name.clone()),
@@ -920,13 +969,9 @@ impl Brain {
             self.remember(&name, &woke, text, now / 1000);
             return vec![wake_out(&name, &holder, woke, text, now / 1000)];
         }
-        if repository.is_some() && self.kept.staff.takers(job, repository).next().is_none() {
-            info!(
-                "what came for a job waits: none of its holders works in the repository it's about"
-            );
-        }
         self.kept.pending.push(Pending {
-            job: job.to_owned(),
+            job: String::new(),
+            desks: desks.to_vec(),
             repository: repository.map(str::to_owned),
             waiting: Waiting {
                 woke,
@@ -934,31 +979,40 @@ impl Brain {
                 at: now / 1000,
             },
         });
-        let of_job = |pending: &Pending| pending.job == job;
-        if self.kept.pending.iter().filter(|p| of_job(p)).count() > MAX_WAITING
-            && let Some(oldest) = self.kept.pending.iter().position(of_job)
+        let same = |pending: &Pending| pending.desks == desks;
+        if self.kept.pending.iter().filter(|p| same(p)).count() > MAX_WAITING
+            && let Some(oldest) = self.kept.pending.iter().position(same)
         {
             self.kept.pending.remove(oldest);
         }
         self.changed = true;
-        let takers: Vec<String> = self
-            .kept
-            .staff
-            .takers(job, repository)
-            .map(|coworker| coworker.name.clone())
-            .collect();
-        takers
+        desks
             .iter()
             .filter_map(|name| self.tell_hirer(name, now))
             .collect()
     }
 
-    /// Wakes whoever can now take what waited for a job: said when a session sits, and when
-    /// the staff or a coworker's repository changes.
+    /// Wakes one desk of those `role` names ([`Staff::named_by`]): what a tool's message to a
+    /// job's address does.
+    pub fn wake_for(
+        &mut self,
+        role: &str,
+        repository: Option<&str>,
+        woke: Woke,
+        text: &str,
+        now: u64,
+    ) -> Vec<Out> {
+        let desks = names_of(&self.kept.staff.named_by(role));
+        self.wake_one(&desks, repository, woke, text, now)
+    }
+
+    /// Wakes whoever can now take what waited: said when a session sits, and when the staff
+    /// or a coworker's repository changes.
     fn deliver_pending(&mut self, now: u64) -> Vec<Out> {
         let mut outs = Vec::new();
         for pending in std::mem::take(&mut self.kept.pending) {
-            let Some((name, holder)) = self.taker(&pending.job, pending.repository.as_deref(), now)
+            let desks = self.desks_of(&pending);
+            let Some((name, holder)) = self.taker(&desks, pending.repository.as_deref(), now)
             else {
                 self.kept.pending.push(pending);
                 continue;
@@ -980,15 +1034,16 @@ impl Brain {
         outs
     }
 
-    /// The coworker whose nick says what's said for `job` about `repository`: one that takes
-    /// it, else one that holds it, else any, as someone must say it.
+    /// The coworker whose nick says what's said for `desks` about `repository`: one of them
+    /// working there, else the first of them, else any, as someone must say it.
     #[must_use]
-    pub fn speaker(&self, job: &str, repository: Option<&str>) -> Option<String> {
+    pub fn speaker(&self, desks: &[String], repository: Option<&str>) -> Option<String> {
         let staff = &self.kept.staff;
-        staff
-            .takers(job, repository)
-            .next()
-            .or_else(|| staff.holders(job).next())
+        desks
+            .iter()
+            .filter_map(|name| staff.coworker(name))
+            .find(|desk| repository.is_some() && desk.repository.as_deref() == repository)
+            .or_else(|| desks.first().and_then(|name| staff.coworker(name)))
             .or_else(|| staff.coworkers.first())
             .map(|coworker| coworker.name.clone())
     }
@@ -1038,8 +1093,14 @@ impl Brain {
             .retain(|_, last| seconds < last.saturating_add(longest));
         self.woken.insert(id, seconds);
         let repository = report.repository.as_deref();
-        let mut outs = self.wake_job(
-            &report.role,
+        let desks = names_of(
+            &self
+                .kept
+                .staff
+                .on_report(&report.role, report.kind, report.tool),
+        );
+        let mut outs = self.wake_one(
+            &desks,
             repository,
             Woke::reported(report),
             &report.told(),
@@ -1051,7 +1112,7 @@ impl Brain {
         let woken = outs.first().map(|out| out.role.clone());
         let held = woken.is_some();
         let Some(role) = woken
-            .or_else(|| self.speaker(&report.role, repository))
+            .or_else(|| self.speaker(&desks, repository))
             .and_then(|name| self.role(&name).cloned())
         else {
             return outs;
@@ -1431,30 +1492,51 @@ impl Brain {
             level: state.level,
         };
         let mut outs = Vec::new();
-        for job in self.held_jobs() {
-            let report = JobReport::state(&job.name, state, repository);
+        let on: Vec<String> = names_of(
+            &self
+                .kept
+                .staff
+                .on_trigger(&happened)
+                .into_iter()
+                .map(|(desk, _)| desk)
+                .collect::<Vec<_>>(),
+        );
+        if !on.is_empty() {
+            // Its item is said by the desk it may go to first, the same whichever takes it, so
+            // the state fine again closes it.
+            let report = JobReport::state(&on[0], state, repository);
             let id = report.id();
-            if job.triggers.iter().any(|t| t.matches(&happened)) {
-                let woke = Woke {
-                    level: Some(state.level),
-                    branch: Some(state.name.clone()),
-                    report: Some(Box::new(zirc_proto::woke::Reported {
-                        id: id.clone(),
-                        report: report.clone(),
-                    })),
-                    ..Woke::new(What::State, By::Ci)
-                };
-                // The state's own line, which names its repository, where a coworker of two
-                // couldn't tell which broke; then the item's id.
-                let told = format!("{} [{id}]", state.text());
-                self.woken.insert(id, now / 1000);
-                outs.extend(self.wake_job(&job.name, repository, woke, &told, now));
-            } else if state.level == zirc_proto::state::Level::Ok
-                && self.woken.remove(&id).is_some()
-                && let Some(role) = self
-                    .speaker(&job.name, repository)
+            let woke = Woke {
+                level: Some(state.level),
+                branch: Some(state.name.clone()),
+                report: Some(Box::new(zirc_proto::woke::Reported {
+                    id: id.clone(),
+                    report,
+                })),
+                ..Woke::new(What::State, By::Ci)
+            };
+            // The state's own line, which names its repository, where a coworker of two
+            // couldn't tell which broke; then the item's id.
+            let told = format!("{} [{id}]", state.text());
+            self.woken.insert(id, now / 1000);
+            outs.extend(self.wake_one(&on, repository, woke, &told, now));
+        } else if state.level == zirc_proto::state::Level::Ok {
+            let names = names_of(&self.kept.staff.coworkers.iter().collect::<Vec<_>>());
+            // Woken for it before, by desk or, kept from before desks owned their signals, job.
+            let jobs = self.kept.staff.jobs.iter().map(|job| job.name.clone());
+            for name in names.into_iter().chain(jobs) {
+                let report = JobReport::state(&name, state, repository);
+                let id = report.id();
+                if self.woken.remove(&id).is_none() {
+                    continue;
+                }
+                let desks = names_of(&self.kept.staff.named_by(&name));
+                let Some(role) = self
+                    .speaker(&desks, repository)
                     .and_then(|name| self.role(&name).cloned())
-            {
+                else {
+                    continue;
+                };
                 let outcome = zirc_proto::incident::Outcome {
                     role: role.name.clone(),
                     about: id,
@@ -1473,8 +1555,8 @@ impl Brain {
         outs
     }
 
-    /// Wakes one holder of each held job with a trigger `happened` matches, which is about
-    /// `repository` or about none.
+    /// Wakes one of the desks with a trigger `happened` matches, which is about `repository`
+    /// or about none, told the first such desk's trigger.
     fn triggered(
         &mut self,
         happened: &Happened<'_>,
@@ -1482,19 +1564,23 @@ impl Brain {
         repository: Option<&str>,
         now: u64,
     ) -> Vec<Out> {
-        let matched: Vec<(String, String)> = self
-            .held_jobs()
-            .iter()
-            .filter_map(|job| {
-                let trigger = job.triggers.iter().find(|t| t.matches(happened))?;
-                Some((job.name.clone(), trigger.words()))
-            })
-            .collect();
-        matched
-            .into_iter()
-            .flat_map(|(job, words)| self.wake_job(&job, repository, woke.clone(), &words, now))
-            .collect()
+        let on = self.kept.staff.on_trigger(happened);
+        let Some(words) = on.first().map(|(_, trigger)| trigger.words()) else {
+            return Vec::new();
+        };
+        let desks = names_of(&on.into_iter().map(|(desk, _)| desk).collect::<Vec<_>>());
+        self.wake_one(&desks, repository, woke.clone(), &words, now)
     }
+}
+
+/// Each of `desks` by its nick.
+fn names_of(desks: &[&zirc_proto::coworkers::Coworker]) -> Vec<String> {
+    desks.iter().map(|desk| desk.name.clone()).collect()
+}
+
+/// A schedule as [`Kept::came`] keys it.
+fn schedule_key(trigger: &Trigger) -> String {
+    serde_json::to_string(trigger).unwrap_or_default()
 }
 
 /// The repository `role` works in, as a line it says is about; none before a session has sat
@@ -1712,15 +1798,32 @@ impl Coworkers {
         self.changed(|brain| brain.sit(name, repository, crate::now_ms()))
     }
 
-    /// Wakes one holder of `job` with `woke` and `text`, about `repository` or none, or
-    /// keeps it for the first to sit ([`Brain::wake_job`]): what a tool's post does, say.
-    pub fn wake_job(&self, job: &str, repository: Option<&str>, woke: Woke, text: &str) {
+    /// Wakes one desk of those `role` names, with `woke` and `text`, about `repository` or
+    /// none, or keeps it for the first to sit ([`Brain::wake_for`]): what a tool's message
+    /// does.
+    pub fn wake_for(&self, role: &str, repository: Option<&str>, woke: Woke, text: &str) {
         self.with(|brain| {
             (
                 (),
-                brain.wake_job(job, repository, woke, text, crate::now_ms()),
+                brain.wake_for(role, repository, woke, text, crate::now_ms()),
             )
         });
+    }
+
+    /// Whether what `role`'s address is for takes a report of `kind` that `tool` posted to
+    /// it: the desk it names, as its own kinds say; a job's, as the job's do, so one tool
+    /// posting to two jobs' addresses is taken at each for its own kinds alone; any other.
+    #[must_use]
+    pub fn takes(&self, role: &str, kind: Subject, tool: Tool) -> bool {
+        self.with(|brain| {
+            let staff = brain.staff();
+            let takes = match (staff.coworker(role), staff.job(role)) {
+                (Some(desk), _) => takes_from(staff.duty(desk).reports, tool, kind),
+                (None, Some(job)) => job.takes_from(tool, kind),
+                (None, None) => true,
+            };
+            (takes, Vec::new())
+        })
     }
 
     /// The signing secrets of job `job`'s address, by tool, when `secret` opens it
@@ -1756,7 +1859,10 @@ impl Coworkers {
         repository: Option<&str>,
         message: impl FnOnce(&str) -> Message,
     ) -> bool {
-        let Some(nick) = self.with(|brain| (brain.speaker(job, repository), Vec::new())) else {
+        let Some(nick) = self.with(|brain| {
+            let desks = names_of(&brain.staff().named_by(job));
+            (brain.speaker(&desks, repository), Vec::new())
+        }) else {
             return false;
         };
         let out = Out {

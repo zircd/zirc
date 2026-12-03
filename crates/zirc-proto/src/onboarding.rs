@@ -1483,6 +1483,10 @@ mod tests {
             coworkers: held
                 .iter()
                 .map(|job| Coworker {
+                    brief: None,
+                    triggers: Vec::new(),
+                    reports: Vec::new(),
+                    template: None,
                     name: format!("{job}_holder"),
                     shown_name: None,
                     jobs: vec![(*job).to_owned()],
