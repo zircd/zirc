@@ -707,13 +707,6 @@ impl PersonRow {
     pub fn away_label(&self) -> Option<String> {
         self.person.away.as_deref().map(super::away_label)
     }
-
-    /// The pill after their name: `APP` for one of zirc's apps, never the app's own label,
-    /// which the name already says.
-    #[must_use]
-    pub fn pill(&self) -> Option<String> {
-        self.person.app.as_ref().map(|_| super::APP_TAG.to_owned())
-    }
 }
 
 impl Chat {

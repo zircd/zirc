@@ -133,7 +133,6 @@ impl Chat {
         let label = row.label();
         let presence = row.standing().presence();
         let away_label = row.away_label();
-        let pill = row.pill();
         let person = row.person;
         let detail = label
             .strip_prefix(person.name.as_str())
@@ -159,7 +158,8 @@ impl Chat {
             label,
             presence,
             away_label,
-            pill,
+            // No APP after a tool's name (the user's choice, 1 Dec 2026).
+            pill: None,
             here: row.here,
             name: person.name,
             nick: person.nick,

@@ -952,6 +952,10 @@ pub struct Design {
     pub radius: Radii,
     /// Avatar sizes by place, in points.
     pub avatar: AvatarSizes,
+    /// A message's columns and a card's padding inside it, in points ([`MessageSpace`]).
+    pub message: MessageSpace,
+    /// The fill an event card takes on each ground a conversation sits on ([`CardFill`]).
+    pub card_fill: CardFill,
     /// The office's sidebar's rhythm, in points ([`SidebarSpace`]).
     pub sidebar: SidebarSpace,
     /// A presence dot's size, as a share of its avatar's.
@@ -1101,6 +1105,61 @@ impl Radii {
             ("sheet", self.sheet),
             ("app-avatar", self.app_avatar),
             ("full", self.full),
+        ]
+    }
+}
+
+/// A message's columns and a card's padding, in points, one for every app, so a card's body lines
+/// up with a message's text (the user's choice, 1 Dec 2026, "Cards are messages: one anatomy"):
+/// the text starts a message's avatar (`avatar.desktop-message` or `phone-message`) and `gap`
+/// in, and a card's words its padding in from its edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct MessageSpace {
+    /// Between a message's avatar and its text, on a computer.
+    pub gap_desktop: u16,
+    /// The same on a phone.
+    pub gap_phone: u16,
+    /// Above and below a card's words, inside its ground.
+    pub card_pad_y: u16,
+    /// Left and right of a card's words, inside its ground.
+    pub card_pad_x: u16,
+}
+
+impl MessageSpace {
+    /// Every value, by its name in `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, u16); 4] {
+        [
+            ("gap-desktop", self.gap_desktop),
+            ("gap-phone", self.gap_phone),
+            ("card-pad-y", self.card_pad_y),
+            ("card-pad-x", self.card_pad_x),
+        ]
+    }
+}
+
+/// The fill an event card takes on each ground a conversation sits on, by role, so it shows
+/// with no outline (the user's choice, 1 Dec 2026: "soft ground, no outline"), decided here
+/// once for every app: on the conversation's own surface (the web, the Mac) the soft
+/// `card-ground`; on the darker `ground` (the phones) the raised surface.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct CardFill {
+    /// On `surface-chat`.
+    pub surface_chat: String,
+    /// On `ground`.
+    pub ground: String,
+}
+
+impl CardFill {
+    /// Each conversation ground and the role a card takes on it, by their names in
+    /// `tokens.json`.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, &str); 2] {
+        [
+            ("surface-chat", self.surface_chat.as_str()),
+            ("ground", self.ground.as_str()),
         ]
     }
 }
@@ -1768,6 +1827,12 @@ fn scales(design: &Design) -> String {
     for (name, size) in design.avatar.all() {
         let _ = writeln!(out, "  --zirc-avatar-{name}: {size}px;");
     }
+    for (name, space) in design.message.all() {
+        let _ = writeln!(out, "  --zirc-message-{name}: {space}px;");
+    }
+    for (ground, fill) in design.card_fill.all() {
+        let _ = writeln!(out, "  --zirc-card-fill-on-{ground}: var(--zirc-{fill});");
+    }
     for (name, space) in design.sidebar.all() {
         let _ = writeln!(out, "  --zirc-sidebar-{name}: {space}px;");
     }
@@ -1882,6 +1947,16 @@ mod tests {
             }
         }
         assert!(css().contains("--zirc-character-at-no-desk: 50%;"));
+    }
+
+    #[test]
+    fn a_cards_fill_is_a_role_and_shows_on_its_conversations_ground() {
+        for theme in [Theme::dark(), Theme::light()] {
+            for (ground, fill) in Design::get().card_fill.all() {
+                let (on, card) = (role(theme, ground), role(theme, fill));
+                assert_ne!(on, card, "{:?}: a card on {ground} vanishes", theme.mode);
+            }
+        }
     }
 
     #[test]

@@ -21,10 +21,6 @@ use super::{CommitCard, IncidentLink};
 pub const LANDING_MARK: &str = "●";
 /// The mark before a failed branch's state word.
 pub const FAILED_MARK: &str = "✕";
-/// The mark before a landed branch's line.
-pub const LANDED_MARK: &str = "✓";
-/// What a link at a card's head ends with: `Log ↗`, `3d8c706 ↗`.
-pub const LINK_MARK: &str = "↗";
 /// The build's page's link, from Landing on.
 pub const LOG: &str = "Log";
 /// What opens a landing's full list of steps, after its progress line.
@@ -63,7 +59,11 @@ impl BranchState {
                 zirc_proto::capitalised(FAILED),
                 Tone::Failed,
             ),
-            Self::Landed => (Some(LANDED_MARK), String::new(), Tone::Passed),
+            Self::Landed => (
+                Some(zirc_proto::incident::FIXED_MARK),
+                String::new(),
+                Tone::Passed,
+            ),
         }
     }
 }
@@ -406,13 +406,13 @@ impl Built {
     fn link(&self, ci: Option<&Ci>) -> Option<IncidentLink> {
         if let Some(ci) = ci {
             return ci.page.as_ref().map(|url| IncidentLink {
-                label: format!("{LOG} {LINK_MARK}"),
+                label: format!("{LOG} {}", zirc_proto::incident::OPENS),
                 url: url.clone(),
             });
         }
         let card = self.card.as_ref()?;
         Some(IncidentLink {
-            label: format!("{} {LINK_MARK}", card.sha),
+            label: format!("{} {}", card.sha, zirc_proto::incident::OPENS),
             url: card.sha_link.clone()?,
         })
     }

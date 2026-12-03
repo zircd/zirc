@@ -3124,10 +3124,7 @@ fn the_rows_word_the_machine_the_dot_the_pill_and_a_sessions_caption() {
     let session = &alice.machines[0].sessions[0];
     assert_eq!(alice.machines[0].name(), "alice-mbp");
     assert_eq!(alice.machines[0].away_label(), None);
-    assert_eq!(
-        (alice.pill(), alice.away_label()),
-        (None, Some("away".to_owned()))
-    );
+    assert_eq!(alice.away_label(), Some("away".to_owned()));
     assert_eq!(chat.session_both(session), None);
 }
 
@@ -3198,9 +3195,6 @@ fn a_machine_without_a_name_goes_by_its_nick_and_away_is_worded_once() {
     alice.person.away = Some("lunch".to_owned());
     assert_eq!(alice.away_label().as_deref(), Some("away: lunch"));
     assert_eq!(alice.standing().presence(), crate::chat::Presence::Away);
-    assert_eq!(alice.pill(), None);
-    alice.person.app = Some("ci".to_owned());
-    assert_eq!(alice.pill().as_deref(), Some("APP"));
 }
 
 /// What alice-mbp's session cc-1 says at `time`, as a line.

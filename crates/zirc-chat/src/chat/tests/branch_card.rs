@@ -87,6 +87,24 @@ fn room_opened(said: &[(&str, Message)], opened: &[&str]) -> Vec<lines::Line> {
 }
 
 /// The branch cards among `lines`, each with its line's sender.
+#[test]
+fn a_cards_source_link_is_at_its_head_as_a_messages_would_be() {
+    let said = room(&[commit("aaa1111", "Round half-even", Some(BODY))]);
+    let line = said.iter().find(|line| line.branch.is_some()).unwrap();
+    // The card's link, at the end of its line's head: one place every app reads it from.
+    assert_eq!(
+        line.source.as_ref().map(|link| link.label.as_str()),
+        Some("aaa1111 \u{2197}")
+    );
+    assert_eq!(line.source, line.branch.as_ref().unwrap().link);
+    // A message has none.
+    assert!(
+        said.iter()
+            .filter(|line| line.branch.is_none())
+            .all(|line| line.source.is_none())
+    );
+}
+
 fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
     lines
         .iter()

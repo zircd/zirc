@@ -240,6 +240,12 @@ pub struct Line {
     /// The first web address it has, for Copy link: a landing's page, else its build's; a
     /// shared file's own.
     pub link: Option<String>,
+    /// For a card, the source link at its head's end, after the sender's name and time, as
+    /// a message's head has them (the user's choice, 1 Dec 2026, "Cards are messages: one
+    /// anatomy"): an incident's tool, `Sentry ↗`; a branch's commit or build, `5f1c2e0 ↗`,
+    /// `Log ↗`; a commit's, `5f1c2e0 ↗`. Every app draws it there, muted-accent, and nothing at
+    /// the card's right edge. `None` for a card with no source and for every other line.
+    pub source: Option<super::IncidentLink>,
     /// Whether it names us, so it stands out: never in a one-to-one conversation, where
     /// every line is for us.
     pub mention: bool,
@@ -1066,6 +1072,7 @@ impl<'a> Layout<'a> {
         self.receipt(&mut lines);
         self.role_waiting(&mut lines);
         self.once(&mut lines);
+        sources(&mut lines);
         lines
     }
 
@@ -1806,6 +1813,7 @@ impl<'a> Layout<'a> {
             actions: LineActions::default(),
             folded_in: None,
             folds: false,
+            source: None,
         }
     }
 
@@ -2424,6 +2432,25 @@ impl Chat {
             from: quote.name,
             text: quote.text,
         })
+    }
+}
+
+/// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's,
+/// or its commit's page.
+fn sources(lines: &mut [Line]) {
+    for line in lines {
+        line.source = line
+            .incident
+            .as_ref()
+            .and_then(|card| card.link.clone())
+            .or_else(|| line.branch.as_ref().and_then(|card| card.link.clone()))
+            .or_else(|| {
+                let card = line.commit.as_ref()?;
+                Some(super::IncidentLink {
+                    label: format!("{} {}", card.sha, zirc_proto::incident::OPENS),
+                    url: card.sha_link.clone()?,
+                })
+            });
     }
 }
 

@@ -120,11 +120,11 @@ pub struct LineSpeaker {
     pub label: String,
     /// For an agent session, its id, `cc-598aa1`, whose card a click on them opens.
     pub session: Option<String>,
-    /// Whether it's one of zirc's apps, CI or Alerts, which [`super::APP_TAG`] follows.
+    /// Whether it's one of zirc's apps, CI or Alerts.
     pub app: bool,
-    /// The tag after its name, decided here for every app, which draws it as it's given:
-    /// [`super::APP_TAG`] for one of zirc's apps; none for a
-    /// person or an agent session.
+    /// The tag after its name, decided here for every app, which draws it as it's given: none
+    /// for anyone since a tool lost its APP tag (the user's choice, 1 Dec 2026: its picture and
+    /// name say it's a tool). Goes once no app reads it.
     pub tag: Option<String>,
 }
 
@@ -302,8 +302,8 @@ impl Chat {
             session,
             app: speaker.is_app,
             // A coworker has no tag: its job follows its name, muted, as its detail (the
-            // user's choice, 27 Nov 2026, in place of a ROLE tag).
-            tag: speaker.is_app.then(|| super::APP_TAG.to_owned()),
+            // user's choice, 27 Nov 2026, in place of a ROLE tag); nor has a tool.
+            tag: None,
         }
     }
 }

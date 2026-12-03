@@ -602,8 +602,6 @@ pub struct Words {
     pub spoken_name: String,
     /// The pill on an agent's name: `AGENT`.
     pub agent_tag: String,
-    /// The pill on an app's name: `APP`.
-    pub app_tag: String,
     /// While a search asks the history for more: `Searching…`.
     pub searching: String,
     /// What opens search with no conversation to look in: `Search everywhere`.
@@ -954,7 +952,6 @@ pub fn words() -> Words {
         stage: zirc_proto::STAGE.map(str::to_owned),
         spoken_name: zirc_proto::spoken_name(),
         agent_tag: speaker::AGENT_TAG.to_owned(),
-        app_tag: speaker::APP_TAG.to_owned(),
         searching: search::SEARCHING_OLDER.to_owned(),
         search_everywhere: finder::SEARCH_EVERYWHERE.to_owned(),
         no_other_channels: plain::NO_OTHER_CHANNELS.to_owned(),

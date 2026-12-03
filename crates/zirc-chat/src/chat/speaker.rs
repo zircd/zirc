@@ -39,10 +39,6 @@ pub enum Avatar {
     },
 }
 
-/// What tags one of zirc's apps after its name, CI or Alerts, in every app's rows and lists:
-/// `Alerts APP`. An app never has a presence dot.
-pub const APP_TAG: &str = "APP";
-
 /// What tags a session's own conversation in its header, after its title: `checkout · Henrik
 /// Sandberg SESSION` (the user's choice, 27 Nov 2026: a person doesn't have an "agent"; the
 /// name stays, as a session is an agent inside zirc).
@@ -60,7 +56,8 @@ pub struct Speaker {
     pub detail: Option<String>,
     /// What a screen reader says of them: `zirc-chat, mattias's Claude Code`.
     pub label: String,
-    /// Whether it's one of zirc's apps, named by the app's name and tagged [`APP_TAG`].
+    /// Whether it's one of zirc's apps, named by the app's name, with no tag: its picture and
+    /// name say it's a tool (the user's choice, 1 Dec 2026, "CI's card and the tools' pictures").
     pub is_app: bool,
 }
 
