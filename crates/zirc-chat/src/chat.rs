@@ -98,7 +98,7 @@ pub use office::{
 };
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;
-pub use office_overlap::{OfficeOverlap, OverlapSide};
+pub use office_overlap::{OfficeOverlap, OverlapSide, OverlapState};
 mod incident;
 mod org;
 mod people;

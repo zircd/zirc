@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::woke::{Settled, agreed_words};
+use zirc_proto::woke::{Settled, What, agreed_words};
 
 use super::both::BothChanging;
-use super::woke::settled_of;
+use super::woke::{settled_of, woke_of};
 use super::{Chat, agent_channel};
 
 /// What an overlap's card is tagged, in small capitals.
@@ -57,7 +57,45 @@ pub struct OfficeOverlap {
     /// Whether its sessions said what they agreed ([`OfficeOverlap::said`]): then it needs
     /// nobody, and the health chip doesn't count it ([`Chat::office_health`]).
     pub settled: bool,
+    /// How sorting it out stands, while its lines meet or once settled: `None` for one
+    /// whose lines are apart, which needs no sorting.
+    pub state: Option<OverlapState>,
+    /// [`OverlapState::words`] for [`OfficeOverlap::state`], empty for none.
+    pub state_words: String,
 }
+
+/// How an overlap's sessions stand in sorting it out, from what they said: whether a person
+/// need look (the user's choice, 3 Dec 2026, from the coordination review: half of a week's
+/// 389 wakes for lines that met showed no settle or ask within 30 minutes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum OverlapState {
+    /// Their lines met less than [`NOT_SORTED_AFTER`] ago, and nothing's said yet.
+    Met,
+    /// Their lines met [`NOT_SORTED_AFTER`] or more ago, and neither asked the other nor
+    /// settled it.
+    NotSorted,
+    /// One asked the other about it (`zirc ask`), and they haven't settled it.
+    Asked,
+    /// They said who lands first, or what else they agreed (`zirc settle`).
+    Sorted,
+}
+
+impl OverlapState {
+    /// What its card says of it: `Just met`, `Not sorted yet`, `Asked`, `Sorted`.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Met => "Just met",
+            Self::NotSorted => "Not sorted yet",
+            Self::Asked => "Asked",
+            Self::Sorted => "Sorted",
+        }
+    }
+}
+
+/// How long after two sessions' lines meet, unasked and unsettled, the overlap is not sorted.
+pub const NOT_SORTED_AFTER: chrono::Duration = chrono::Duration::minutes(15);
 
 /// One session of an overlap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -100,6 +138,31 @@ pub fn unsettled_words(same_lines: bool) -> &'static str {
         "Same lines, and nothing agreed yet."
     } else {
         zirc_proto::woke::NO_CONFLICT
+    }
+}
+
+/// How an overlap stands at `now` ([`OverlapState`]): settled or not, its lines the same or
+/// apart, when zircd first woke one of its sessions for the other's lines, if it did, and
+/// whether one asked the other since. Lines apart, unsettled, need no sorting: `None`, as for
+/// lines that met where no wake says when.
+#[must_use]
+pub fn state_of(
+    settled: bool,
+    same_lines: bool,
+    met: Option<chrono::DateTime<chrono::Utc>>,
+    asked: bool,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<OverlapState> {
+    if settled {
+        Some(OverlapState::Sorted)
+    } else if !same_lines {
+        None
+    } else if asked {
+        Some(OverlapState::Asked)
+    } else if now - met? >= NOT_SORTED_AFTER {
+        Some(OverlapState::NotSorted)
+    } else {
+        Some(OverlapState::Met)
     }
 }
 
@@ -157,6 +220,7 @@ impl Chat {
                     .collect();
                 let settled = self.settled_between(&first.who);
                 let agreed = settled.is_some();
+                let state = self.overlap_state(&first.who, same_lines, agreed);
                 let said = settled.map_or_else(
                     || unsettled_words(same_lines).to_owned(),
                     |settled| {
@@ -175,7 +239,13 @@ impl Chat {
                     .clone();
                 let title = overlap_title(sides.len(), &paths);
                 let names: Vec<&str> = sides.iter().map(|side| side.name.as_str()).collect();
+                let state_words = state.map_or("", OverlapState::words).to_owned();
                 let label = format!("{OVERLAP}, {title}, {}. {said}", names.join(" and "));
+                let label = if state_words.is_empty() {
+                    label
+                } else {
+                    format!("{label} {state_words}.")
+                };
                 Some((
                     mine,
                     OfficeOverlap {
@@ -190,6 +260,8 @@ impl Chat {
                         label,
                         sides,
                         settled: agreed,
+                        state,
+                        state_words,
                     },
                 ))
             })
@@ -197,6 +269,53 @@ impl Chat {
         // The person's own first; otherwise as found, by who's in them.
         overlaps.sort_by_key(|(mine, _)| !mine);
         overlaps.into_iter().map(|(_, overlap)| overlap).collect()
+    }
+
+    /// How `who`'s overlap stands ([`OverlapState`]): sorted once settled; else, while
+    /// their lines meet, asked once one asked another, else met or not sorted by how long
+    /// since zircd first woke one of them for another's lines. Lines apart need nothing.
+    fn overlap_state(
+        &self,
+        who: &[super::both::BothChanger],
+        same_lines: bool,
+        settled: bool,
+    ) -> Option<OverlapState> {
+        if settled || !same_lines {
+            return state_of(settled, same_lines, None, false, (self.clock)());
+        }
+        let sides: Vec<(&str, &str)> = who
+            .iter()
+            .filter_map(|c| Some((c.nick.as_str(), c.session.as_deref()?)))
+            .collect();
+        let side = |nick: &str, session: &str| {
+            sides
+                .iter()
+                .any(|(n, s)| n.eq_ignore_ascii_case(nick) && *s == session)
+        };
+        // Each wake of one of them by another: when, and what woke it.
+        let wakes: Vec<(chrono::DateTime<chrono::Utc>, What)> = self
+            .conversations
+            .iter()
+            .flat_map(|c| &c.entries)
+            .filter_map(|entry| {
+                let super::EntryKind::Zirc(message) = &entry.kind else {
+                    return None;
+                };
+                let woke = woke_of(entry)?;
+                let (from, session) = (woke.from.as_deref()?, woke.session.as_deref()?);
+                (side(&entry.from, &message.session) && side(from, session))
+                    .then_some((entry.time, woke.what))
+            })
+            .collect();
+        let met = wakes
+            .iter()
+            .filter(|(_, what)| matches!(what, What::Overlap | What::Conflict))
+            .map(|(time, _)| *time)
+            .min();
+        let asked = wakes.iter().any(|(time, what)| {
+            matches!(what, What::Asked | What::Answered) && met.is_none_or(|met| *time >= met)
+        });
+        state_of(settled, same_lines, met, asked, (self.clock)())
     }
 
     /// The latest settled overlap between two of `who`, if any of them said one.
@@ -217,5 +336,48 @@ impl Chat {
             })
             .max_by_key(|(time, _)| *time)
             .map(|(_, settled)| settled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_overlap_is_sorted_once_settled_asked_once_asked_and_not_sorted_after_a_while() {
+        let met = chrono::DateTime::parse_from_rfc3339("2026-12-03T10:00:00Z")
+            .unwrap()
+            .to_utc();
+        let at = |minutes: i64| met + chrono::Duration::minutes(minutes);
+        // Lines apart need nothing; settled is sorted, whatever else.
+        assert_eq!(state_of(false, false, Some(met), false, at(60)), None);
+        assert_eq!(
+            state_of(true, true, Some(met), false, at(60)),
+            Some(OverlapState::Sorted)
+        );
+        // Lines that met: just met, then not sorted once 15 minutes pass unasked.
+        assert_eq!(
+            state_of(false, true, Some(met), false, at(14)),
+            Some(OverlapState::Met)
+        );
+        assert_eq!(
+            state_of(false, true, Some(met), false, at(15)),
+            Some(OverlapState::NotSorted)
+        );
+        assert_eq!(
+            state_of(false, true, Some(met), true, at(60)),
+            Some(OverlapState::Asked)
+        );
+        // No wake says when: nothing to say.
+        assert_eq!(state_of(false, true, None, false, at(60)), None);
+        let words: Vec<&str> = [
+            OverlapState::Met,
+            OverlapState::NotSorted,
+            OverlapState::Asked,
+            OverlapState::Sorted,
+        ]
+        .map(OverlapState::words)
+        .to_vec();
+        assert_eq!(words, ["Just met", "Not sorted yet", "Asked", "Sorted"]);
     }
 }

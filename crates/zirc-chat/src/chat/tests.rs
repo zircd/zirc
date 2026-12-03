@@ -967,12 +967,10 @@ fn says_the_same_lines_only_when_zircd_does() {
     );
 }
 
-/// zircd names a repository by its scope, `#monorepo`, which is no channel since every
-/// repository's work is said in #agents: what it says of one shows there.
-#[test]
-fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
-    let mut chat = Scene::in_api();
-    let part = |session: &str, worktree: &str, part: [u32; 2]| Message {
+/// `session`'s working set of `a.rs` in the worktree `worktree` of the repository
+/// `monorepo`, as part `part` of zircd's two.
+fn monorepo_part(session: &str, worktree: &str, part: [u32; 2]) -> Message {
+    Message {
         repo: Some("monorepo".into()),
         ..Message::new(
             session,
@@ -986,25 +984,17 @@ fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
                 committed: Vec::new(),
             },
         )
-    };
-    let say = |message: &Message| line_from("me-mbp", "#agents", message).to_string();
-    feed(
-        &mut chat,
-        &[
-            ":me!u@h JOIN #agents",
-            &say(&part("cc-1", "api-login", [1, 2])),
-            &say(&part("cc-2", "api-hooks", [2, 2])),
-        ],
-    );
-    assert_eq!(chat.zircd_room("#monorepo"), Some("#agents"));
-    assert_eq!(chat.zircd_room("#api"), Some("#api"));
-    assert_eq!(chat.zircd_room("#nowhere"), None);
-    assert!(!chat.both_changing("#agents")[0].same_lines);
+    }
+}
+
+/// zircd's word that the worktrees `api-hooks` and `api-login` change the same lines of
+/// `a.rs` in `monorepo`.
+fn api_worktrees_meeting() -> crate::presence::LocalOverlap {
     let worktree = |name: &str| crate::presence::Worktree {
         path: format!("/src/{name}").into(),
         branch: Some(name.into()),
     };
-    chat.learn_overlap(&crate::presence::LocalOverlap {
+    crate::presence::LocalOverlap {
         channel: "#monorepo".into(),
         worktrees: [worktree("api-hooks"), worktree("api-login")],
         paths: vec!["a.rs".into()],
@@ -1012,8 +1002,80 @@ fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
         apart: Vec::new(),
         no_common_base: false,
         why: None,
-    });
+    }
+}
+
+/// zircd names a repository by its scope, `#monorepo`, which is no channel since every
+/// repository's work is said in #agents: what it says of one shows there.
+#[test]
+fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
+    let mut chat = Scene::in_api();
+    let say = |message: &Message| line_from("me-mbp", "#agents", message).to_string();
+    feed(
+        &mut chat,
+        &[
+            ":me!u@h JOIN #agents",
+            &say(&monorepo_part("cc-1", "api-login", [1, 2])),
+            &say(&monorepo_part("cc-2", "api-hooks", [2, 2])),
+        ],
+    );
+    assert_eq!(chat.zircd_room("#monorepo"), Some("#agents"));
+    assert_eq!(chat.zircd_room("#api"), Some("#api"));
+    assert_eq!(chat.zircd_room("#nowhere"), None);
+    assert!(!chat.both_changing("#agents")[0].same_lines);
+    chat.learn_overlap(&api_worktrees_meeting());
     assert!(chat.both_changing("#agents")[0].same_lines);
+}
+
+/// An overlap's card says how sorting it out stands, from the wakes zircd said for it: just
+/// met, not sorted once a quarter of an hour passes unasked, asked once one asks the other.
+#[test]
+fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
+    let mut chat = Scene::in_api();
+    let say = |message: &Message| line_from("me-mbp", "#agents", message).to_string();
+    let woke = |what: zirc_proto::woke::What, by: &str, minute: u32| {
+        let woke = zirc_proto::woke::Woke {
+            from: Some("me-mbp".into()),
+            session: Some(by.into()),
+            ..zirc_proto::woke::Woke::new(what, zirc_proto::woke::By::Agent)
+        };
+        format!(
+            "@time=2026-10-30T12:{minute:02}:00.000Z {}",
+            say(&Message::new("cc-1", woke.event()))
+        )
+    };
+    feed(
+        &mut chat,
+        &[
+            ":me!u@h JOIN #agents",
+            &say(&monorepo_part("cc-1", "api-login", [1, 2])),
+            &say(&monorepo_part("cc-2", "api-hooks", [2, 2])),
+        ],
+    );
+    chat.learn_overlap(&api_worktrees_meeting());
+    let state = |chat: &Scene| {
+        let overlaps = chat.room_overlaps("#agents");
+        let [overlap] = overlaps.as_slice() else {
+            panic!("one overlap: {overlaps:?}");
+        };
+        (overlap.state, overlap.state_words.clone())
+    };
+    feed(
+        &mut chat,
+        &[&woke(zirc_proto::woke::What::Overlap, "cc-2", 0)],
+    );
+    chat.clock = || noon() + chrono::Duration::minutes(5);
+    assert_eq!(
+        state(&chat),
+        (Some(OverlapState::Met), "Just met".to_owned())
+    );
+    chat.clock = || noon() + chrono::Duration::minutes(20);
+    assert_eq!(state(&chat).1, "Not sorted yet");
+    feed(
+        &mut chat,
+        &[&woke(zirc_proto::woke::What::Asked, "cc-2", 21)],
+    );
+    assert_eq!(state(&chat).0, Some(OverlapState::Asked));
 }
 
 #[test]
