@@ -246,8 +246,9 @@ pub struct Card {
     /// A coworker's job, muted after its name: `Fixer` (the profile sheet, the user's
     /// choice, 3 Dec 2026). `None` on anyone else's card ([`Chat::card`]).
     pub job: Option<String>,
-    /// Under a coworker's name, with its dot: where its desk stands, as its conversation's
-    /// header says it, `At desk on your m3-mac`.
+    /// Under a coworker's name, words alone: where its desk stands, as its conversation's
+    /// header says it, `At desk on your m3-mac`. No dot before it: the card's one dot is on
+    /// the picture, as in every list (the user, 3 Dec 2026).
     pub desk: Option<String>,
     /// What a coworker last did or asked, as its row in the office says it: `50m · Fixed
     /// master/e2e`.
