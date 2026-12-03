@@ -654,10 +654,10 @@ pub struct Theme {
     /// The ground of a tag after a name (APP, AGENT, ROLE), whose words are [`Theme::muted`].
     pub tag_ground: Rgb,
     /// A question card's fill while it waits for the person, on the conversation's own surface:
-    /// its card fill there ([`CardFill`]) with [`CalloutLook::tint`] of [`Theme::warning`]
+    /// the soft card fill there ([`CardFill`]) with [`CalloutLook::tint`] of [`Theme::warning`]
     /// mixed in, the warm asking fill ("Cards are messages" rule 4), decided here once.
     pub asking_fill_on_surface_chat: Rgb,
-    /// The same on the darker `ground` (the phones).
+    /// The same on the darker `ground` (the phones): the same colour, which shows there too.
     pub asking_fill_on_ground: Rgb,
     /// The top of the metal clip a coworker's office badge hangs from, the same in both modes:
     /// it shades down to [`Theme::clip_bottom`].
@@ -1701,10 +1701,10 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
                 .unwrap_or_else(|| panic!("tokens.json: card-fill names no role {fill}"));
             fill.mixed(built.warning, design.callout.tint)
         };
-        let (on_chat, on_ground) = (
-            asking(&design.card_fill.surface_chat),
-            asking(&design.card_fill.ground),
-        );
+        // From the soft card ground on either: mixed from the phones' raised fill, it all but
+        // vanished on their ground (#F3ECDF on #F6F1E8, the design review, 3 Dec 2026).
+        let on_chat = asking(&design.card_fill.surface_chat);
+        let on_ground = on_chat;
         built.asking_fill_on_surface_chat = on_chat;
         built.asking_fill_on_ground = on_ground;
         built
@@ -2000,6 +2000,16 @@ mod tests {
                 // A question waiting on the person is warmer than the card fill it's mixed from.
                 let asking = role(theme, &format!("asking-fill-on-{ground}"));
                 assert_ne!(asking, card, "{:?}: an asking card on {ground}", theme.mode);
+                // And it shows on its ground, not three steps from it.
+                let apart = [(asking.r, on.r), (asking.g, on.g), (asking.b, on.b)]
+                    .into_iter()
+                    .map(|(a, b)| u16::from(a.abs_diff(b)))
+                    .sum::<u16>();
+                assert!(
+                    apart >= 30,
+                    "{:?}: an asking card vanishes on {ground}: {apart}",
+                    theme.mode
+                );
                 // What a question card says on it reads at AA: its words, what each answer
                 // does, its note, and "Asked you" in the warning colour.
                 for words in ["text", "body", "muted", "warning"] {
