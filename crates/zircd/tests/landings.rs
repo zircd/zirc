@@ -605,6 +605,13 @@ async fn what_waits_for_a_sessions_next_wake_outlives_a_restart() {
     // lost was: nothing said before is told again.
     let at = alpha.home.path().to_owned();
     let alpha = alpha.restart_after(async { long_away(&at) }).await;
+    // In #agents again before CI says more: under load it comes back late, as `alpha_`.
+    alpha
+        .eventually(
+            |status| status.channels.iter().any(|c| c == "#agents"),
+            "joining #agents again",
+        )
+        .await;
     let mut cc1 = alpha.watch(Some("cc-1")).await;
     let failed = "cc-1: build 8 of login failed in test: //api:unit";
     ci.privmsg("#agents", failed).unwrap();

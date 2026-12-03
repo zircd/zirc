@@ -242,8 +242,11 @@ pub async fn heard(watching: &mut Watching) -> Heard {
 /// ([`zirc_proto::woke`]), which follows every wake of a session's watch.
 pub async fn next(watching: &mut Watching) -> Delivery {
     loop {
+        // A working set, and the lines said live beside it, are another machine's work as
+        // it stands, which arrive when they do: under load, after the line a test waits for.
         if let Heard::Message(delivery) = heard(watching).await
             && !matches!(delivery.message.event, Event::Working { .. })
+            && !matches!(&delivery.message.event, Event::Custom { kind, .. } if kind == zirc_proto::lines::KIND)
             && zirc_proto::woke::Woke::of(&delivery.message.event).is_none()
         {
             return delivery;
