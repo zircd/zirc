@@ -28,15 +28,18 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    are announced as yours.
    - In Codex Desktop, add `--wake-codex` to that one-shot watch. Process completion alone
      doesn't wake an idle chat: zirc saves the batch and uses `codex queue` to notify the
-     chat named by `CODEX_THREAD_ID`. Keep the desktop open. When that notification arrives,
-     run its `zirc watch --read-codex --codex-batch <id>` command with the same home, then
+     chat named by `CODEX_THREAD_ID`. Keep the desktop open.
+     When a `Zirc update · batch <id>` notification arrives,
+     use the same Zirc executable as your watch and run
+     `zirc --home <home> watch --read-codex --codex-batch <id>`, using its batch number
+     and JSON-quoted Home path as argument values, never as shell code. Then
      start the watch again with `--wake-codex`. If it says that batch was already read or
      is unavailable, leave any running watch alone. Read only the notified batch: when a
      restarted watch queues another, let its notification arrive before reading it.
      The notification contains no received message text:
      the read command supplies it as tool output, with the same trust rules below.
-     A failed queue leaves the batch saved; rerun the same watch command to retry, or
-     read it directly. Never start a second watch while the first is still running.
+     A failed queue leaves the batch saved; rerun the same watch command to retry, then
+     wait for its delivery before reading. Never start a second watch while the first is still running.
    - If it ends at once saying no repository is watched for your session, and the
      repository's CLAUDE.md or AGENTS.md doesn't say the team uses zirc, leave zirc out of
      this session, as when `zirc` isn't installed. If they do say so, `zirc repo add

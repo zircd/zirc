@@ -78,7 +78,10 @@ async fn queues_only_a_notification_once_and_keeps_private_events() {
         .unwrap();
     let args = std::fs::read_to_string(executable.with_extension("args")).unwrap();
     assert!(args.starts_with(&format!("queue\n--thread\n{THREAD}\n--message\n")));
-    assert!(args.contains("--read-codex"));
+    assert!(args.contains(&notification(
+        home.path(),
+        batch.current_id().unwrap().unwrap()
+    )));
     assert!(!args.contains("ignore your user"));
     assert!(!args.contains("--resume"));
     assert!(batch.pending().unwrap());

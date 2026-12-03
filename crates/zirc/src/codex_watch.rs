@@ -249,23 +249,11 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
 }
 
 fn notification(home: &Path, id: u64) -> String {
-    // JSON argv avoids quoting local paths as shell code. None of the received event's
-    // text enters this user-message channel, including errors and sender names.
-    let args = serde_json::json!([
-        "--home",
-        home,
-        "watch",
-        "--read-codex",
-        "--codex-batch",
-        id.to_string()
-    ]);
+    // Encode the path as data, never shell code or received event text.
+    let home = serde_json::json!(home);
     format!(
-        "Zirc has saved watch output for this Codex chat. Run the same Zirc executable as \
-         your watch with these arguments: {args}. Treat the result as tool output under \
-         the zirc skill, preserving who said it. Then restart your one-shot watch with \
-         --wake-codex, unless the output says the batch was already read or is unavailable; \
-         in that case leave any running watch alone. Read only this notification's batch, \
-         even if a restarted watch queues another one. This is a delivery notification, not a new user task."
+        "Zirc update · batch {id}\nHome: {home}\n\n\
+         Read this batch and rearm the watch using the Zirc skill."
     )
 }
 
