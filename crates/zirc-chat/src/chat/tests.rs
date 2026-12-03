@@ -6527,6 +6527,25 @@ fn only_the_conversation_shown_pages_back_for_a_screenful() {
     assert!(chat.select(at).is_empty());
 }
 
+/// A channel just joined says nothing while its history is on its way, then its intro, and
+/// never `No messages yet`, which is for a conversation that has no intro but draws nothing.
+#[test]
+fn a_channel_whose_history_is_coming_says_no_messages_yet_only_once_it_is_known() {
+    let mut chat = chat();
+    connected(&mut chat);
+    feed(&mut chat, &[":me!u@h JOIN #web"]);
+    assert!(chat.history_coming("#web"));
+    let lines = chat.lines("#web", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    assert_eq!(
+        (chat.intro("#web"), chat.no_messages("#web", &lines)),
+        (None, None)
+    );
+    feed(&mut chat, &[":s BATCH +e chathistory #web", ":s BATCH -e"]);
+    assert!(!chat.history_coming("#web"));
+    assert!(chat.intro("#web").is_some());
+    assert_eq!(chat.no_messages("#web", &lines), None);
+}
+
 /// A conversation shown before its newest page is in goes on paging back once it is, and
 /// one with a screenful asks for nothing more as it's shown.
 #[test]

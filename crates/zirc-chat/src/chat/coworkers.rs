@@ -1343,6 +1343,44 @@ mod tests {
         );
     }
 
+    /// A coworker nothing's been said with, whose conversation isn't held at all, says `No
+    /// messages yet` too: it has no intro, which is for a conversation held.
+    #[test]
+    fn a_coworker_never_written_to_says_no_messages_yet() {
+        let chat = with_fixer();
+        assert!(chat.conversation("fixer").is_none());
+        let lines = chat.lines("fixer", utc(), false);
+        assert_eq!(
+            (chat.intro("fixer"), chat.no_messages("fixer", &lines)),
+            (None, Some("No messages yet"))
+        );
+    }
+
+    /// A coworker's conversation holding only what it doesn't draw, its desk taken, says
+    /// `No messages yet` in place of a blank page (the user's choice, 3 Dec 2026); once
+    /// something's said, nothing more.
+    #[test]
+    fn a_coworkers_conversation_drawing_nothing_says_no_messages_yet() {
+        let mut chat = with_fixer();
+        let took = SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: holder(),
+            took: true,
+        };
+        from_fixer(&mut chat, "me", "08:23:00", &took.event());
+        let lines = chat.lines("fixer", utc(), false);
+        assert!(lines.is_empty(), "{lines:#?}");
+        assert_eq!(chat.intro("fixer"), None);
+        assert_eq!(chat.no_messages("fixer", &lines), Some("No messages yet"));
+        let said = zirc_proto::Event::Text {
+            body: "Back on build 11,482.".into(),
+        };
+        from_fixer(&mut chat, "me", "08:30:00", &said);
+        let lines = chat.lines("fixer", utc(), false);
+        assert_eq!(chat.no_messages("fixer", &lines), None);
+    }
+
     /// A coworker's own conversation says nothing of its desk taken or left, nor does its
     /// row: its header says where the desk stands (the user's choice, 1 Dec 2026); a room
     /// still says it.

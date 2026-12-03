@@ -170,6 +170,27 @@ impl Chat {
         Some(lines)
     }
 
+    /// What a conversation that draws none of its `lines` says, one muted line in the middle
+    /// of the page, where it has no [`Chat::intro`] (the user's choice, 3 Dec 2026: "Just a
+    /// quiet line"): [`super::sidebar::NO_MESSAGES`], as its row says. So a coworker's
+    /// conversation holding only what it doesn't draw is never a blank page. `None` while its
+    /// history is on its way, or before it's asked for (offline, and not known to go back no
+    /// further), as what it holds isn't all there is yet; and for an agent session's, which
+    /// says what it will show ([`Chat::agent_empty`]), and the server's own.
+    #[must_use]
+    pub fn no_messages(&self, name: &str, lines: &[super::lines::Line]) -> Option<&'static str> {
+        let held = self.conversation(name);
+        let known = held.map_or_else(|| self.is_role(name), |c| c.kind != Kind::Server);
+        let asked = self.link.is_some() || held.is_some_and(|c| c.beginning);
+        (lines.is_empty()
+            && known
+            && asked
+            && agent(name).is_none()
+            && !self.history_coming(name)
+            && self.intro(name).is_none())
+        .then_some(super::sidebar::NO_MESSAGES)
+    }
+
     /// What an open conversation's header says under its name, where a phone has two lines:
     /// for a session, whose it is and its tool, as its messages are headed ([`agent_name`]),
     /// `Henrik Sandberg's Claude Code` or `your session`; `None` for any other conversation.
