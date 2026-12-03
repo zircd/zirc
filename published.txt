@@ -27,6 +27,7 @@ generated
 
 # The protocol and what every program shares.
 crates/zirc-proto
+crates/zirc-cast
 crates/zirc-link
 crates/zirc-line
 crates/zirc-irc

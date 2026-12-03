@@ -1,0 +1,8 @@
+load("//bazel:rust.bzl", "zirc_rust_library")
+
+zirc_rust_library(
+    name = "zirc-cast",
+    surface = "server",
+    # The web client runs it, through zirc-proto.
+    wasm = True,
+)

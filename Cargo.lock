@@ -4295,6 +4295,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zirc-cast"
+version = "0.1.82"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "zirc-chat"
 version = "0.1.82"
 dependencies = [
@@ -4404,6 +4412,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror",
  "ts-rs",
+ "zirc-cast",
  "zirc-link",
 ]
 

@@ -1,0 +1,17 @@
+[package]
+name = "zirc-cast"
+description = "zirc's character cast: who's in it, their stills and where they're served. Apart from zirc-proto so its renderer is built again only when the cast changes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

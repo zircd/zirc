@@ -168,7 +168,7 @@ def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = 
             visibility = ["//visibility:public"],
         )
 
-def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {}, test_size = None, compile_data = [], lean_tests = [], short_tests = [], alone_tests = [], **kwargs):
+def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {}, test_size = None, compile_data = [], lean_tests = [], short_tests = [], alone_tests = [], versioned = True, **kwargs):
     """A binary crate and its tests. When it has a src/lib.rs, as Cargo allows, the library
     is `<name>_lib` and the binary is built from src/main.rs on top of it.
 
@@ -189,6 +189,8 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
             so a change to one of those doesn't rerun them (_tests).
         short_tests: files in tests/, by name without .rs, that fail at a minute (_tests).
         alone_tests: files in tests/, by name without .rs, that run alone (_tests).
+        versioned: whether it's compiled with zirc's version. False for a service that never
+            says it, so a release doesn't change its binary and redeploy it (zirc-characters).
         **kwargs: passed to rust_binary.
     """
     deps, test_deps = ZIRC_DEPS[name]["deps"], ZIRC_DEPS[name]["test_deps"]
@@ -212,7 +214,7 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
             name = name,
             srcs = ["src/main.rs"],
             deps = [":" + name + "_lib"] + all_crate_deps(normal = True) + deps,
-            version = VERSION,
+            version = VERSION if versioned else "0.0.0",
             visibility = ["//visibility:public"],
             **(common | kwargs)
         )
@@ -222,7 +224,7 @@ def zirc_rust_binary(name, surface, ergo = False, test_data = [], test_env = {},
             name = name,
             srcs = native.glob(["src/**/*.rs"]),
             deps = all_crate_deps(normal = True) + deps,
-            version = VERSION,
+            version = VERSION if versioned else "0.0.0",
             visibility = ["//visibility:public"],
             **(common | kwargs)
         )

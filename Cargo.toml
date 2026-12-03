@@ -17,6 +17,7 @@ publish = false
 
 [workspace.dependencies]
 zirc-proto = { path = "crates/zirc-proto" }
+zirc-cast = { path = "crates/zirc-cast" }
 zirc-media-worker = { path = "crates/zirc-media-worker" }
 zirc-irc = { path = "crates/zirc-irc" }
 zirc-line = { path = "crates/zirc-line" }
