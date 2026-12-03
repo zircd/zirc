@@ -278,7 +278,7 @@
   --zirc-button-height: 34px;
   --zirc-button-radius: 6px;
   --zirc-button-weight: 600;
-  --zirc-button-filled-ground: var(--zirc-signal);
+  --zirc-button-filled-ground: var(--zirc-signal-fill);
   --zirc-button-filled-text: var(--zirc-on-signal);
   --zirc-button-filled-border: transparent;
   --zirc-button-tonal-ground: var(--zirc-tonal-ground);
@@ -299,9 +299,10 @@
   --zirc-rule: #E5DCCD;
   --zirc-rule-strong: #CFC4B4;
   --zirc-edge: #8B8070;
-  --zirc-signal: #0B63C7;
+  --zirc-signal: #0063C6;
+  --zirc-signal-fill: #0073E6;
   --zirc-on-signal: #FFFFFF;
-  --zirc-channel: #0B63C7;
+  --zirc-channel: #0063C6;
   --zirc-ok: #107640;
   --zirc-warning: #8A5300;
   --zirc-error: #B3261E;
@@ -314,7 +315,7 @@
   --zirc-syntax-comment: #5B6573;
   --zirc-syntax-number: #9A4A00;
   --zirc-syntax-type: #0E6464;
-  --zirc-syntax-function: #0B63C7;
+  --zirc-syntax-function: #0063C6;
   --zirc-syntax-added: #0F7340;
   --zirc-syntax-removed: #B3261E;
   --zirc-surface-ground: #EFE8DC;
@@ -327,7 +328,7 @@
   --zirc-badge: #D93036;
   --zirc-on-badge: #FFFFFF;
   --zirc-mention-chip-ground: #DCE6F7;
-  --zirc-mention-chip-text: #0B52A3;
+  --zirc-mention-chip-text: #0054A8;
   --zirc-mention-edge: #B27900;
   --zirc-presence-here: #178A4B;
   --zirc-presence-away: #5B6573;
@@ -335,9 +336,9 @@
   --zirc-presence-gone: #808894;
   --zirc-reaction-mine-ground: #E6ECF7;
   --zirc-reaction-mine-border: #5684D5;
-  --zirc-reaction-mine-text: #0B52A3;
+  --zirc-reaction-mine-text: #0054A8;
   --zirc-tonal-ground: #E6ECF7;
-  --zirc-tonal-text: #0B52A3;
+  --zirc-tonal-text: #0054A8;
   --zirc-tag-ground: #EDE5D8;
   --zirc-asking-fill-on-surface-chat: #EBE1D1;
   --zirc-asking-fill-on-ground: #EBE1D1;
@@ -385,6 +386,7 @@
     --zirc-rule-strong: #45413C;
     --zirc-edge: #79726C;
     --zirc-signal: #7AA7FF;
+    --zirc-signal-fill: #7AA7FF;
     --zirc-on-signal: #0E1116;
     --zirc-channel: #9CC0FF;
     --zirc-ok: #5FD08A;
@@ -470,6 +472,7 @@
   --zirc-rule-strong: #45413C;
   --zirc-edge: #79726C;
   --zirc-signal: #7AA7FF;
+  --zirc-signal-fill: #7AA7FF;
   --zirc-on-signal: #0E1116;
   --zirc-channel: #9CC0FF;
   --zirc-ok: #5FD08A;

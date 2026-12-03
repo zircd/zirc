@@ -252,8 +252,8 @@ impl<T: Copy> ByMode<T> {
 /// A point on the logo's box: across from the left, down from the top.
 pub type Point = (f32, f32);
 
-/// The wordmark's braid: all its strands, across and down, in the theme's `signal` blue, as
-/// filled buttons are.
+/// The wordmark's braid: all its strands, across and down, in the theme's `signal-fill` blue,
+/// as filled buttons are.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Braid {
@@ -367,7 +367,7 @@ impl Strands {
 
 /// The tile: a rounded square in one flat colour, with a braid set in it (the user's choice,
 /// 30 Nov 2026, for the eight-sided stone in four shades it replaces). Its colour is the light
-/// theme's `signal`, in dark and light alike, as an app icon on a home screen or a dock doesn't
+/// theme's `signal-fill`, in dark and light alike, as an app icon on a home screen or a dock doesn't
 /// change with the app's theme: it has no colour of its own here, as the wordmark's braid
 /// hasn't.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -389,10 +389,10 @@ impl Tile {
         Avatar::get().corner * self.side
     }
 
-    /// Its colour: the light theme's `signal`, whatever the mode.
+    /// Its colour: the light theme's `signal-fill`, whatever the mode.
     #[must_use]
     pub fn colour() -> Rgb {
-        Theme::light().signal
+        Theme::light().signal_fill
     }
 
     /// Whether `point`, on the logo's box, is at least `margin` inside it, its rounded corners
@@ -570,10 +570,14 @@ pub struct Theme {
     /// 3:1 on what it sits on, as WCAG asks of a control's boundary; [`Theme::rule_strong`]
     /// is a divider's, and needn't be.
     pub edge: Rgb,
-    /// zirc's one accent, used sparingly: the wordmark's `#` and `_`, primary buttons,
-    /// links, mentions and the selected item.
+    /// zirc's one accent as text and lines, used sparingly: links, mentions, chips and the
+    /// selected item. A shade darker than [`Theme::signal_fill`] in light, the same hue, so it
+    /// reads at 4.5:1 on every ground.
     pub signal: Rgb,
-    /// Text on [`Theme::signal`].
+    /// zirc's one accent as a fill: the logo's tile and braid, and primary buttons, under
+    /// [`Theme::on_signal`].
+    pub signal_fill: Rgb,
+    /// Text on [`Theme::signal_fill`].
     pub on_signal: Rgb,
     /// Channel names.
     pub channel: Rgb,
@@ -735,7 +739,7 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 53] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 54] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
@@ -747,6 +751,7 @@ impl Theme {
             ("rule-strong", self.rule_strong),
             ("edge", self.edge),
             ("signal", self.signal),
+            ("signal-fill", self.signal_fill),
             ("on-signal", self.on_signal),
             ("channel", self.channel),
             ("ok", self.ok),
@@ -1553,7 +1558,7 @@ pub struct ButtonHeights {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ButtonStyles {
-    /// The one thing to do: on [`Theme::signal`].
+    /// The one thing to do: on [`Theme::signal_fill`].
     pub filled: ButtonStyle,
     /// Something to do, quieter: on [`Theme::tonal_ground`].
     pub tonal: ButtonStyle,
@@ -1615,6 +1620,7 @@ struct Colors {
     rule_strong: Pair,
     edge: Pair,
     signal: Pair,
+    signal_fill: Pair,
     on_signal: Pair,
     channel: Pair,
     ok: Pair,
@@ -1688,6 +1694,7 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
             rule_strong: pick(c.rule_strong),
             edge: pick(c.edge),
             signal: pick(c.signal),
+            signal_fill: pick(c.signal_fill),
             on_signal: pick(c.on_signal),
             channel: pick(c.channel),
             ok: pick(c.ok),
@@ -2102,7 +2109,7 @@ mod tests {
             let pairs = TEXT
                 .iter()
                 .flat_map(|text| [(*text, "ground"), (*text, "panel")])
-                .chain([("on-signal", "signal")]);
+                .chain([("on-signal", "signal-fill")]);
             for (fg, bg) in pairs {
                 let ratio = role(theme, fg).contrast(role(theme, bg));
                 if ratio < 4.5 {
@@ -2442,7 +2449,8 @@ mod tests {
         assert_eq!(logo.wordmark, "zirc");
         assert!((logo.icon_mark_side - 0.7).abs() < f32::EPSILON);
         assert_eq!(logo.tile.set.hex(), "#FFFFFF");
-        assert_eq!(Tile::colour(), Theme::light().signal);
+        assert_eq!(Tile::colour(), Theme::light().signal_fill);
+        assert_eq!(Tile::colour().hex(), "#0073E6");
     }
 
     /// Beside the name, the wordmark's upper strand across tops out where the name's `z`
