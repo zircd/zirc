@@ -227,6 +227,10 @@ impl Daemon {
             ("PRIVMSG", Some(channel), Some(body)) if channel.starts_with('#') && ours => {
                 self.echoed(channel, from, body, line);
             }
+            // And its own direct messages, such as a session's answer to its person.
+            ("PRIVMSG", Some(to), Some(body)) if ours && to != me => {
+                self.direct_echoed(to, from, body, line);
+            }
             // An app joined, or attached to an account that's in the channel: say again what
             // we're working on, as for someone joining.
             ("TAGMSG", Some(channel), _) if !ours && zirc_core::presence::asks(line) => {

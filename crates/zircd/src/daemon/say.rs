@@ -256,6 +256,22 @@ impl Daemon {
         }
     }
 
+    /// Remembers this machine's own direct message to the person `to`, as the server echoes
+    /// it with its id, so the person's reaction to it, such as 👀 on a session's answer in
+    /// their conversation with it, is told as that session's, and wakes it there. Only the
+    /// remembering: posts, decisions and requests are said in channels.
+    pub(super) fn direct_echoed(&mut self, to: &str, from: &str, body: &str, line: &Line) {
+        let Some(id) = line.tag("msgid") else {
+            return;
+        };
+        let message = zirc_proto::decode(body).ok().flatten();
+        let session = message.as_ref().map(|message| message.session.as_str());
+        let about = message
+            .as_ref()
+            .map(|message| zirc_core::ipc::Reacted::of(&Delivery::new(to, from, message.clone())));
+        self.recent.heard(id, to, from, session, about);
+    }
+
     /// Tells watchers of the reaction a `TAGMSG` in `target` from `from` gives or takes back,
     /// if it's one.
     pub(super) fn reacted(&mut self, target: &str, from: &str, line: &Line) {

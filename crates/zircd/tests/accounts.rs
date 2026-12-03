@@ -338,6 +338,176 @@ async fn a_session_the_owner_writes_to_or_names_shows_as_thinking_until_it_answe
     );
 }
 
+/// The owner's app: its chat over its own connection, as every app keeps one.
+struct App {
+    client: zirc_irc::Client,
+    incoming: zirc_irc::Incoming,
+    chat: zirc_core::chat::Chat,
+}
+
+impl App {
+    /// mattias's app, logged in and in `#agents`.
+    async fn of_mattias(ergo: &Ergo) -> Self {
+        register(ergo, "mattias", "a-passphrase").await;
+        let mut config = zirc_irc::Config {
+            sasl: Some(Credentials {
+                account: "mattias".into(),
+                password: "a-passphrase".into(),
+            }),
+            ..zirc_test_irc::config(ergo, "mattias")
+        };
+        config.caps.extend(
+            zirc_core::connection::APP_CAPS
+                .iter()
+                .map(|&c| c.to_owned()),
+        );
+        let (client, incoming) = zirc_irc::connect(&config).await.unwrap();
+        let mut chat = zirc_core::chat::Chat::new(
+            "mattias",
+            "ergo",
+            vec!["#agents".to_owned()],
+            zirc_core::chat::Options::default(),
+        );
+        let lines = chat.connected(zirc_core::connection::link(&client));
+        let mut app = Self {
+            client,
+            incoming,
+            chat,
+        };
+        app.send(lines);
+        app
+    }
+
+    fn send(&mut self, lines: Vec<Line>) {
+        for line in lines {
+            self.client.send(line).unwrap();
+        }
+    }
+
+    /// Takes in what the server sends until `done` says the chat shows what's waited for.
+    async fn until(&mut self, what: &str, done: impl Fn(&zirc_core::chat::Chat) -> bool) {
+        tokio::time::timeout(WAIT, async {
+            while !done(&self.chat) {
+                let line = self.incoming.recv().await.expect("connection ended");
+                let replies = self.chat.receive(line);
+                self.send(replies);
+            }
+        })
+        .await
+        .unwrap_or_else(|_| {
+            let shown: Vec<_> = self
+                .chat
+                .conversations()
+                .iter()
+                .map(|c| (&c.name, self.chat.typing_text(&c.name), c.entries.len()))
+                .collect();
+            panic!("the app never showed {what}: {shown:#?}")
+        });
+    }
+}
+
+/// What an app shows above its composer in the conversation with mattias-mbp's cc-1531f8.
+fn thinking_shown(chat: &zirc_core::chat::Chat) -> Option<String> {
+    chat.typing_text("mattias-mbp/cc-1531f8")
+}
+
+/// A machine of mattias's, the server saying so, with session `cc-1531f8` watching, and
+/// mattias's app in `#agents` beside it.
+async fn app_and_watching_session(
+    ergo: &Ergo,
+) -> (
+    TempDir,
+    tokio::task::JoinHandle<anyhow::Result<zircd::Ended>>,
+    TempDir,
+    ipc::Watching,
+    App,
+) {
+    register(ergo, "mattias-mbp", "right-horse").await;
+    // The machine is mattias's as the server says it: what the app trusts its agents by.
+    host_machine(ergo, "mattias-mbp", "mattias").await;
+    let (home, daemon) = machine(&config(ergo, "mattias-mbp", "right-horse", ""));
+    connected(home.path()).await;
+    let repo = zirc_test_ergo::git::clone("git@github.com:zirc/api.git");
+    let add = Request::RepoAdd {
+        path: repo.path().to_owned(),
+        session: Some("cc-1531f8".to_owned()),
+    };
+    ipc::request(&paths::socket(home.path()), &add)
+        .await
+        .unwrap();
+    let session = watching(home.path(), "cc-1531f8").await;
+    let mut app = App::of_mattias(ergo).await;
+    app.until("the machine in #agents", |chat| {
+        chat.people("#agents")
+            .iter()
+            .any(|person| person.nick == "mattias-mbp")
+    })
+    .await;
+
+    (home, daemon, repo, session, app)
+}
+
+/// The whole way, as the person sees it: they write to a session from the app, and the
+/// app shows it thinking in that conversation until its answer arrives; they ask for more
+/// on that answer with 👀, and it thinks again. Each piece has its own test; this one
+/// fails when they stop meeting, as when the app's words to a session or the tags zircd
+/// sends change shape.
+#[tokio::test]
+async fn the_owners_app_shows_a_session_thinking_where_they_wrote_to_it() {
+    let ergo = require_ergo!();
+    let (home, _daemon, _repo, mut session, mut app) = app_and_watching_session(&ergo).await;
+
+    // Written to from the session's conversation, as the composer sends it.
+    let opened = app.chat.open("mattias-mbp/cc-1531f8");
+    app.send(opened);
+    let said = app
+        .chat
+        .say("mattias-mbp/cc-1531f8", "rebase on main please", false);
+    app.send(said);
+    assert_eq!(
+        next_direct(&mut session).await.session.as_deref(),
+        Some("cc-1531f8")
+    );
+    app.until("cc-1531f8 thinking", |chat| {
+        thinking_shown(chat).as_deref() == Some("cc-1531f8 is thinking…")
+    })
+    .await;
+
+    // Its answer ends it.
+    let answer = Request::Dm {
+        session: "cc-1531f8".into(),
+        text: "on it".into(),
+        to: None,
+    };
+    ipc::request(&paths::socket(home.path()), &answer)
+        .await
+        .unwrap();
+    let answered = |chat: &zirc_core::chat::Chat| {
+        chat.conversation("mattias-mbp/cc-1531f8")
+            .and_then(|conversation| {
+                conversation
+                    .entries
+                    .iter()
+                    .rev()
+                    .find(|entry| entry.from == "mattias-mbp")
+            })
+            .and_then(|entry| entry.id.clone())
+    };
+    app.until("the answer", |chat| answered(chat).is_some())
+        .await;
+    app.until("no more thinking", |chat| thinking_shown(chat).is_none())
+        .await;
+
+    // 👀 on the answer: asked for more, it thinks again.
+    let id = answered(&app.chat).unwrap();
+    let react = app.chat.react("mattias-mbp/cc-1531f8", &id, "👀");
+    app.send(react);
+    app.until("cc-1531f8 thinking again", |chat| {
+        thinking_shown(chat).as_deref() == Some("cc-1531f8 is thinking…")
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn room_chatter_ci_and_a_paused_session_show_no_thinking() {
     let ergo = require_ergo!();
