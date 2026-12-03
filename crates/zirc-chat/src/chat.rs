@@ -55,7 +55,12 @@ mod copied;
 mod correcting;
 mod coworker_row;
 mod coworker_sheet;
+mod event_card;
 pub use coworker_sheet::OPEN_DESK;
+pub use event_card::{
+    CardKind, CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle, EventAction,
+    EventCard, EventDoes,
+};
 mod coworkers;
 mod describe;
 mod details;

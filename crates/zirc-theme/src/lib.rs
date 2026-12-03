@@ -695,6 +695,42 @@ impl Theme {
         self.roles()
             .into_iter()
             .find_map(|(role, colour)| (role == name).then_some(colour))
+            .or_else(|| {
+                self.callouts()
+                    .into_iter()
+                    .find_map(|(role, colour)| (role == name).then_some(colour))
+            })
+    }
+
+    /// A callout card's fill and edge in each tone on each ground a conversation sits on,
+    /// opaque, worked out here once from [`CalloutLook`] so no app mixes them ("Cards are
+    /// messages", one card, 3 Dec 2026): `callout-warning-on-ground`, the ground with
+    /// [`CalloutLook::tint`] of the tone; `callout-edge-warning-on-ground`, with
+    /// [`CalloutLook::border`] of it. Every app reads them as roles.
+    #[must_use]
+    pub fn callouts(&self) -> Vec<(String, Rgb)> {
+        let design = Design::get();
+        let look = design.callout;
+        let mut out = Vec::new();
+        for (ground, _) in design.card_fill.all() {
+            let on = self.role(ground).unwrap_or(self.ground);
+            for tone in CALLOUT_TONES {
+                let colour = self
+                    .roles()
+                    .into_iter()
+                    .find_map(|(role, colour)| (role == tone).then_some(colour))
+                    .unwrap_or(self.muted);
+                out.push((
+                    format!("callout-{tone}-on-{ground}"),
+                    on.mixed(colour, look.tint),
+                ));
+                out.push((
+                    format!("callout-edge-{tone}-on-{ground}"),
+                    on.mixed(colour, look.border),
+                ));
+            }
+        }
+        out
     }
 
     /// Every role, by its name in `tokens.json`, and its colour.
@@ -1184,6 +1220,9 @@ impl CardFill {
         ]
     }
 }
+
+/// The tones a callout card is drawn in, by their roles: zirc-proto's `woke::Tone::role`s.
+pub const CALLOUT_TONES: [&str; 5] = ["ok", "warning", "error", "agent", "muted"];
 
 /// The office's sidebar's rhythm, in points, one for every app's sidebar (the user's word, 30 Nov
 /// 2026: rows hugging, a section's last line against the next heading).
@@ -1778,6 +1817,9 @@ pub fn css() -> String {
                 let _ = writeln!(out, "{indent}--zirc-{role}: {};", rgb.hex());
                 out
             });
+        for (role, rgb) in theme.callouts() {
+            let _ = writeln!(out, "{indent}--zirc-{role}: {};", rgb.hex());
+        }
         out.push_str(&hued_css(theme.mode, indent));
         for (name, shadow) in design.elevation.all() {
             let colour = shadow.colour(theme.mode);
@@ -1989,6 +2031,35 @@ mod tests {
             }
         }
         assert!(css().contains("--zirc-character-at-no-desk: 50%;"));
+    }
+
+    #[test]
+    fn a_callouts_fill_reads_and_its_edge_shows_on_each_ground() {
+        for theme in [Theme::dark(), Theme::light()] {
+            for (ground, _) in Design::get().card_fill.all() {
+                for tone in CALLOUT_TONES {
+                    let fill = theme.role(&format!("callout-{tone}-on-{ground}")).unwrap();
+                    let edge = theme
+                        .role(&format!("callout-edge-{tone}-on-{ground}"))
+                        .unwrap();
+                    let on = role(theme, ground);
+                    assert_ne!(
+                        edge, on,
+                        "{:?}: a {tone} callout's edge on {ground}",
+                        theme.mode
+                    );
+                    // Its words, a card's lines, read at AA on its fill.
+                    for words in ["text", "body"] {
+                        let ratio = role(theme, words).contrast(fill);
+                        assert!(
+                            ratio >= 4.5,
+                            "{:?} {words} on a {tone} callout on {ground}: {ratio:.2}",
+                            theme.mode
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

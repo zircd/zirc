@@ -11,6 +11,10 @@ use ts_rs::TS;
 use zirc_proto::woke::{Settled, Tone, What, agreed_words};
 
 use super::both::BothChanging;
+use super::event_card::{
+    CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle, EventAction, EventCard,
+    EventDoes,
+};
 use super::woke::{settled_of, woke_of};
 use super::{Chat, agent_channel};
 
@@ -65,13 +69,18 @@ pub struct OfficeOverlap {
     pub state_words: String,
     /// The mark before them, in their tone: `✓` sorted, `●` not sorted; none otherwise.
     pub state_mark: Option<String>,
+    /// The overlap as the one card every app draws ([`EventCard`]): a callout toned by its
+    /// state, its title, its sides on one line, then its state first with what was said, and
+    /// Message both and Open. Its other fields go once every app draws this.
+    pub card: EventCard,
     /// The theme role the mark and words are drawn in ([`zirc_proto::woke::Tone::role`]):
     /// `ok` sorted, `warning` not sorted, else `muted`, never the asking colour, which is a
     /// question waiting for the person. Empty for none.
     pub state_tone: String,
     /// The theme role the card's callout, its tinted fill and edge, is drawn in
     /// ([`OverlapState::callout_tone`]): `warning` while not sorted, else `muted` (the user's
-    /// choice, 3 Dec 2026, through design review: "Callout, toned by state").
+    /// choice, 3 Dec 2026, through design review: "Callout, toned by state"). The card's
+    /// look says it too ([`OfficeOverlap::card`]); this goes once every app draws the card.
     pub callout_tone: String,
 }
 
@@ -160,6 +169,58 @@ fn joined(sides: Vec<OverlapSide>) -> Vec<OverlapSide> {
         .collect()
 }
 
+/// `overlap` as the one card every app draws ([`OfficeOverlap::card`]).
+fn overlap_card(overlap: &OfficeOverlap) -> EventCard {
+    let sides = overlap
+        .sides
+        .iter()
+        .flat_map(|side| {
+            [
+                (!side.before.is_empty()).then(|| CardPart::new(&side.before, CardStyle::Body)),
+                Some(CardPart::new(&side.name, CardStyle::Mono)),
+                (!side.whose.is_empty())
+                    .then(|| CardPart::new(format!(" {}", side.whose), CardStyle::Muted)),
+            ]
+        })
+        .flatten()
+        .collect();
+    let state = (!overlap.state_words.is_empty()).then(|| CardState {
+        mark: overlap.state_mark.clone(),
+        words: overlap.state_words.clone(),
+        tone: overlap.state_tone.clone(),
+    });
+    EventCard {
+        key: format!("overlap:{}", overlap.opens),
+        look: CardLook::callout(OverlapState::callout_tone(overlap.state)),
+        state: None,
+        lead: Some(overlap.title.clone()),
+        lines: vec![CardLine { parts: sides }],
+        outcome: Some(CardOutcome {
+            speaker: None,
+            state,
+            text: overlap.said.clone(),
+        }),
+        actions: vec![
+            EventAction {
+                label: overlap.message_both.clone(),
+                primary: true,
+                does: EventDoes::Draft {
+                    room: overlap.message_in.clone(),
+                    text: overlap.draft.clone(),
+                },
+            },
+            EventAction {
+                label: overlap.open.clone(),
+                primary: false,
+                does: EventDoes::Open {
+                    conversation: overlap.opens.clone(),
+                },
+            },
+        ],
+        label: overlap.label.clone(),
+    }
+}
+
 /// `n` as a word, for a heading: `Two`, `Three`, else the digits.
 fn count_word(n: usize) -> String {
     match n {
@@ -229,6 +290,31 @@ impl Chat {
         overlaps
     }
 
+    /// The sessions changing an overlap's files, `who`, as its card names them, with the words
+    /// between them.
+    fn overlap_sides(&self, who: &[super::both::BothChanger]) -> Vec<OverlapSide> {
+        let sides: Vec<OverlapSide> = who
+            .iter()
+            .filter_map(|c| {
+                let session = c.session.as_deref()?;
+                let whose = self.whose(&c.nick).map_or_else(String::new, |(owner, _)| {
+                    if owner.eq_ignore_ascii_case(self.me()) || self.ours(&c.nick) {
+                        zirc_proto::hot_desks::YOURS.to_owned()
+                    } else {
+                        zirc_proto::possessive(&self.owner_name(&owner))
+                    }
+                });
+                Some(OverlapSide {
+                    before: String::new(),
+                    name: self.session_label(session),
+                    whose,
+                    conversation: agent_channel(&c.nick, session),
+                })
+            })
+            .collect();
+        joined(sides)
+    }
+
     /// Every overlap among agent sessions, the person's own first.
     pub(super) fn overlaps(&self) -> Vec<OfficeOverlap> {
         // By the sessions changing them, each overlap's files together.
@@ -253,27 +339,7 @@ impl Chat {
                 let same_lines = items.iter().any(|item| item.same_lines);
                 let mut paths: Vec<String> = items.iter().map(|item| item.path.clone()).collect();
                 paths.dedup();
-                let sides: Vec<OverlapSide> = first
-                    .who
-                    .iter()
-                    .filter_map(|c| {
-                        let session = c.session.as_deref()?;
-                        let whose = self.whose(&c.nick).map_or_else(String::new, |(owner, _)| {
-                            if owner.eq_ignore_ascii_case(self.me()) || self.ours(&c.nick) {
-                                zirc_proto::hot_desks::YOURS.to_owned()
-                            } else {
-                                zirc_proto::possessive(&self.owner_name(&owner))
-                            }
-                        });
-                        Some(OverlapSide {
-                            before: String::new(),
-                            name: self.session_label(session),
-                            whose,
-                            conversation: agent_channel(&c.nick, session),
-                        })
-                    })
-                    .collect();
-                let sides = joined(sides);
+                let sides = self.overlap_sides(&first.who);
                 let settled = self.settled_between(&first.who);
                 let agreed = settled.is_some();
                 let (state, asked) = self.overlap_state(&first.who, same_lines, agreed);
@@ -326,13 +392,20 @@ impl Chat {
                         state_mark,
                         state_tone,
                         callout_tone,
+                        card: EventCard::default(),
                     },
                 ))
             })
             .collect();
         // The person's own first; otherwise as found, by who's in them.
         overlaps.sort_by_key(|(mine, _)| !mine);
-        overlaps.into_iter().map(|(_, overlap)| overlap).collect()
+        overlaps
+            .into_iter()
+            .map(|(_, overlap)| OfficeOverlap {
+                card: overlap_card(&overlap),
+                ..overlap
+            })
+            .collect()
     }
 
     /// What a card says of `state`: its words, who asked whom (`asked`) for

@@ -1263,6 +1263,66 @@ fn an_overlap_among_sessions_is_a_card_atop_the_office() {
 }
 
 #[test]
+fn an_overlap_is_the_one_event_card_a_callout_toned_by_how_it_stands() {
+    use crate::chat::{CardKind, CardStyle, EventDoes};
+    let office = overlapping().office(utc());
+    let card = &office.overlaps[0].card;
+    // A callout, calm while nothing needs sorting (the user's choice, 3 Dec 2026).
+    assert_eq!(
+        (card.look.kind, card.look.tone.as_deref()),
+        (CardKind::Callout, Some("muted"))
+    );
+    assert_eq!(
+        card.lead.as_deref(),
+        Some("Two sessions in api/payments.rs")
+    );
+    // Its sides on one line: names in mono, whose muted, the core's words between.
+    let parts: Vec<(&str, CardStyle)> = card.lines[0]
+        .parts
+        .iter()
+        .map(|p| (p.text.as_str(), p.style))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("cc-2", CardStyle::Mono),
+            (" henrik's", CardStyle::Muted),
+            (" and ", CardStyle::Body),
+            ("cc-9", CardStyle::Mono),
+            (" Yours", CardStyle::Muted)
+        ]
+    );
+    // What was said is its outcome; its buttons are what they do, as data.
+    assert_eq!(
+        card.outcome.as_ref().map(|o| o.text.as_str()),
+        Some("Different lines, no conflict.")
+    );
+    assert_eq!(
+        card.actions
+            .iter()
+            .map(|a| (a.label.as_str(), a.primary, &a.does))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "Message both",
+                true,
+                &EventDoes::Draft {
+                    room: "#agents".into(),
+                    text: "cc-2, cc-9: ".into()
+                }
+            ),
+            (
+                "Open",
+                false,
+                &EventDoes::Open {
+                    conversation: "me-mbp/cc-9".into()
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
     let mut scene = overlapping();
     let push = Event::Push {
