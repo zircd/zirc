@@ -32,11 +32,10 @@ fn codex(home: &Path) -> PathBuf {
 fn only_one_watch_per_chat_but_other_chats_are_independent() {
     let home = tempfile::tempdir().unwrap();
     let batch = Batch::open(home.path(), THREAD).unwrap();
-    let producer = batch.producer().unwrap();
-    assert!(batch.producer().is_err());
-    assert!(Batch::open(home.path(), OTHER).unwrap().producer().is_ok());
-    drop(producer);
-    assert!(batch.producer().is_ok());
+    assert!(Batch::open(home.path(), THREAD).is_err());
+    assert!(Batch::open(home.path(), OTHER).is_ok());
+    drop(batch);
+    assert!(Batch::open(home.path(), THREAD).is_ok());
     for invalid in [
         "",
         "../events",
@@ -240,85 +239,4 @@ async fn retry_delivers_the_saved_batch_without_starting_a_new_watch() {
         .read(&mut events)
         .unwrap();
     assert_eq!(events, b"saved before interruption\n");
-}
-
-#[test]
-fn a_delayed_notification_cannot_read_a_newer_batch() {
-    let home = tempfile::tempdir().unwrap();
-    let batch = saved(home.path(), "first\n");
-    batch.publish().unwrap();
-    let first = batch.current_id().unwrap().unwrap();
-    batch.read_batch(Some(first), &mut Vec::new()).unwrap();
-    drop(batch);
-    let batch = saved(home.path(), "second\n");
-    batch.publish().unwrap();
-    let second = batch.current_id().unwrap().unwrap();
-    assert_ne!(first, second);
-    let mut stale = Vec::new();
-    batch.read_batch(Some(first), &mut stale).unwrap();
-    assert!(String::from_utf8(stale).unwrap().contains("already read"));
-    assert!(batch.pending().unwrap());
-    let mut output = Vec::new();
-    batch.read_batch(Some(second), &mut output).unwrap();
-    assert_eq!(output, b"second\n");
-}
-
-#[test]
-fn a_reader_can_acknowledge_while_the_producer_is_still_queueing() {
-    let home = tempfile::tempdir().unwrap();
-    let batch = saved(home.path(), "ready\n");
-    let _producer = batch.producer().unwrap();
-    batch.publish().unwrap();
-    let id = batch.current_id().unwrap().unwrap();
-    let mut output = Vec::new();
-    batch.read_batch(Some(id), &mut output).unwrap();
-    assert_eq!(output, b"ready\n");
-    // Queue exits after the awakened reader: its success must not resurrect the marker.
-    batch.mark_queued(id).unwrap();
-    assert!(!batch.queued.exists());
-    assert!(!batch.pending().unwrap());
-    batch.read_batch(Some(id), &mut Vec::new()).unwrap();
-}
-
-#[test]
-fn an_old_notifier_cannot_mark_a_new_batch_as_delivered() {
-    let home = tempfile::tempdir().unwrap();
-    let batch = saved(home.path(), "first\n");
-    batch.publish().unwrap();
-    let first = batch.current_id().unwrap().unwrap();
-    batch.read_batch(Some(first), &mut Vec::new()).unwrap();
-    let batch = saved(home.path(), "second\n");
-    batch.publish().unwrap();
-    batch.mark_queued(first).unwrap();
-    assert!(!batch.queued.exists());
-    assert!(batch.pending().unwrap());
-}
-
-#[test]
-fn in_progress_output_is_not_read_and_can_be_recovered_after_exit() {
-    let home = tempfile::tempdir().unwrap();
-    let batch = Batch::open(home.path(), THREAD).unwrap();
-    let producer = batch.producer().unwrap();
-    paths::write_private(&batch.events.with_extension("writing"), "partial\n").unwrap();
-    batch.read_batch(Some(1), &mut Vec::new()).unwrap();
-    assert!(!batch.pending().unwrap());
-    drop(producer);
-    batch.publish().unwrap();
-    let mut output = Vec::new();
-    batch
-        .read_batch(batch.current_id().unwrap(), &mut output)
-        .unwrap();
-    assert_eq!(output, b"partial\n");
-}
-
-#[test]
-fn legacy_read_refuses_an_old_producers_in_progress_output() {
-    let home = tempfile::tempdir().unwrap();
-    let batch = saved(home.path(), "old producer still writing\n");
-    let producer = batch.producer().unwrap();
-    assert!(batch.read(&mut Vec::new()).is_err());
-    drop(producer);
-    let mut output = Vec::new();
-    batch.read(&mut output).unwrap();
-    assert_eq!(output, b"old producer still writing\n");
 }

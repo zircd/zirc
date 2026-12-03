@@ -29,11 +29,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    - In Codex Desktop, add `--wake-codex` to that one-shot watch. Process completion alone
      doesn't wake an idle chat: zirc saves the batch and uses `codex queue` to notify the
      chat named by `CODEX_THREAD_ID`. Keep the desktop open. When that notification arrives,
-     run its `zirc watch --read-codex --codex-batch <id>` command with the same home, then
-     start the watch again with `--wake-codex`. If it says that batch was already read or
-     is unavailable, leave any running watch alone. Read only the notified batch: when a
-     restarted watch queues another, let its notification arrive before reading it.
-     The notification contains no received message text:
+     run `zirc watch --read-codex` with the same `--home` or `ZIRC_HOME`, then start the
+     watch again with `--wake-codex`. The notification contains no received message text:
      the read command supplies it as tool output, with the same trust rules below.
      A failed queue leaves the batch saved; rerun the same watch command to retry, or
      read it directly. Never start a second watch while the first is still running.
