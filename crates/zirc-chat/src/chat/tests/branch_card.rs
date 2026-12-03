@@ -262,7 +262,10 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
     assert_eq!(card.detail, " · build 771 · cc-1 · in Test");
     // Its two commits behind their count, closed until pressed (the user's choice, 3 Dec 2026).
     let commits = card.commits.as_ref().unwrap();
-    assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
+    assert_eq!(
+        (commits.label.as_str(), commits.open),
+        ("2 commits ›", false)
+    );
     assert_eq!(commits.items, ["One", "Two"]);
     assert_eq!(card.failed[0].label, "//web:e2e");
     // Pushed again, it's back to Pushed on the same card.

@@ -23,8 +23,9 @@ pub const LANDING_MARK: &str = zirc_proto::incident::ON_IT;
 pub const FAILED_MARK: &str = "✕";
 /// The build's page's link, from Landing on.
 pub const LOG: &str = "Log";
-/// What opens a landing's full list of steps, after its progress line.
-pub const STEPS: &str = "Steps ›";
+/// What opens a landing's full list of steps, after its progress line, as a toggle says it
+/// ([`super::event_card::toggle`]): `Steps ›`.
+pub const STEPS: &str = "Steps";
 
 /// Where a branch stands, in order: Committed → Pushed → Landing → Landed, or Failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -466,7 +467,11 @@ impl Built {
         (self.subjects.len() > 1).then(|| {
             let key = format!("{key}:commits");
             super::CardFold {
-                label: format!("{} {}", self.subjects.len(), super::commit::MORE_COMMITS.1),
+                label: super::event_card::toggle(&format!(
+                    "{} {}",
+                    self.subjects.len(),
+                    super::commit::MORE_COMMITS.1
+                )),
                 open: opened(&key),
                 key,
                 items: self.subjects.clone(),
@@ -583,7 +588,7 @@ fn progress(
         done: u32::try_from(done).unwrap_or(u32::MAX),
         of: u32::try_from(steps.len()).unwrap_or(u32::MAX),
         line,
-        label: STEPS.to_owned(),
+        label: super::event_card::toggle(STEPS),
         open,
         steps: if open {
             super::view::step_lines(steps)

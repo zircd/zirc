@@ -11,6 +11,16 @@ use ts_rs::TS;
 
 use super::LineSpeaker;
 
+/// The mark after what opens more of a card in place, a toggle: `Steps ›`, `3 commits ›` (the
+/// user's choice, 3 Dec 2026, one mark for every such toggle, open or shut).
+pub const OPENS_MARK: &str = "›";
+
+/// `words` as a toggle that opens more of a card in place says them: `Steps ›`.
+#[must_use]
+pub fn toggle(words: &str) -> String {
+    format!("{words} {OPENS_MARK}")
+}
+
 /// One event card, as every app draws it with one view.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

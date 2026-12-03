@@ -3173,7 +3173,7 @@ pub(in crate::chat) mod tests {
             .commits
             .as_ref()
             .expect("its commits behind their count");
-        assert_eq!(commits.label, "3 commits");
+        assert_eq!(commits.label, "3 commits ›");
     }
 
     #[expect(clippy::too_many_lines, reason = "one story, told step by step")]
