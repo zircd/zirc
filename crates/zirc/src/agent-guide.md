@@ -123,6 +123,18 @@ give replaces what that desk had, and no other desk changes. Desks may wake on t
 which then wakes one of them, the least busy; the line it says in `#agents` names who shares
 one. A desk someone sits at isn't removed: ask that session to leave.
 
+### Resource leases
+
+For build or device leases, retry with the same session id. An acquisition error or timeout
+doesn't prove the request was cancelled. When the work ends or is abandoned, `zirc lease
+release <name> --session <session>` gives back a held lease and cancels waiting, including
+requests held for machine capacity. Let a wrapper that manages the lease finish its cleanup;
+if acquisition failed, check afterward instead of assuming it cleaned up. Before declaring
+the work done, use `zirc leases` to confirm none of your requests remain held or pending;
+release any that do, including under other session ids you used in retries. Release only
+your own requests. On a late grant notification, check current state and release any lease
+the work no longer needs.
+
 ### Waiting
 
 For a landing or a deploy you can name, start `zirc wait landed <branch or build>` or `zirc
