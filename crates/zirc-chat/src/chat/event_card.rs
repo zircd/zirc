@@ -351,6 +351,37 @@ impl EventCard {
     }
 }
 
+impl EventCard {
+    /// The event card of `report`, a tool's report to a desk, from `card`, the card the desk's
+    /// nick posted of it ([`zirc_proto::inbound::card`]): as [`EventCard::posted`], but its
+    /// details (a file and line) a mono line of their own and its footer only which tool and
+    /// whom it woke, `Sentry · woke oncall` (design review, 3 Dec 2026: the details sat in the
+    /// muted footer's sans).
+    #[must_use]
+    pub fn reported(
+        card: &zirc_proto::card::Card,
+        report: &zirc_proto::job_report::JobReport,
+        key: &str,
+        label: &str,
+    ) -> Self {
+        let mut event = Self::posted(card, key, label);
+        let held = !card
+            .fields
+            .iter()
+            .any(|field| field.label == zirc_proto::inbound::TAKE_IT);
+        let details = report
+            .details
+            .iter()
+            .map(|details| CardLine::of(vec![CardPart::new(details.clone(), CardStyle::Mono)]));
+        event.lines = details.chain(event.lines).collect();
+        event.footer = vec![CardLine::of(vec![CardPart::new(
+            zirc_proto::inbound::card_head(report, held),
+            CardStyle::Muted,
+        )])];
+        event
+    }
+}
+
 /// The link a posted `card` opens from its line's head: its first, as `Sentry ↗`.
 #[must_use]
 pub fn posted_source(card: &zirc_proto::card::Card) -> Option<super::IncidentLink> {

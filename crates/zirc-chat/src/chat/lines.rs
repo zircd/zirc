@@ -1919,14 +1919,7 @@ impl<'a> Layout<'a> {
         if let Some(question) = &line.question {
             line.card = Some(question.card());
         }
-        // A tool's report to a desk is the one event card, under the desk's head (design
-        // review, 3 Dec 2026), its link the head's source.
-        if landing.kind == zirc_proto::job_report::KIND
-            && let Some(card) = &landing.card
-        {
-            line.card = Some(super::EventCard::posted(card, &line.key, &line.text));
-            line.source = super::event_card::posted_source(card);
-        }
+        report_card(landing, &mut line);
         self.landing_fact(landing, &line);
         line
     }
@@ -2220,6 +2213,26 @@ fn drop_wakes(lines: &mut Vec<Line>, wakes: &[Woken]) {
     let keys: std::collections::HashSet<&str> =
         wakes.iter().map(|wake| wake.key.as_str()).collect();
     lines.retain(|line| !keys.contains(line.key.as_str()));
+}
+
+/// A tool's report to a desk as the one event card, under the desk's head (design review, 3 Dec
+/// 2026), its link the head's source: `line`, said of `landing`, takes it when it is one.
+fn report_card(landing: &Landing<'_>, line: &mut Line) {
+    if landing.kind == zirc_proto::job_report::KIND
+        && let Some(card) = &landing.card
+    {
+        let report = match &landing.entry.kind {
+            super::EntryKind::Zirc(message) => {
+                zirc_proto::job_report::JobReport::of(&message.event)
+            }
+            _ => None,
+        };
+        line.card = Some(match &report {
+            Some(report) => super::EventCard::reported(card, report, &line.key, &line.text),
+            None => super::EventCard::posted(card, &line.key, &line.text),
+        });
+        line.source = super::event_card::posted_source(card);
+    }
 }
 
 /// Whether `text` has `word` as a word of its own, as a branch's name is in a card's line:

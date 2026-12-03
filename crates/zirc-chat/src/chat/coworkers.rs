@@ -1267,20 +1267,25 @@ mod tests {
         assert!(!card.continues, "it heads its own row");
     }
 
-    #[test]
-    fn a_tools_report_is_the_roles_card_in_the_room_naming_the_tool() {
+    /// A Sentry error reported to the fixer in `#api`, as its line there.
+    fn sentry_report_line() -> crate::chat::lines::Line {
         use zirc_proto::inbound::{Tool, card_event};
         use zirc_proto::job_report::{JobReport, Subject};
         let mut chat = with_fixer();
         let report = JobReport {
             tool: Some(Tool::Sentry),
             summary: "TypeError in web: Cannot read properties of undefined".into(),
+            details: Some("web/src/app/orgs/[slug]/page.tsx:41".into()),
             link: Some("https://zirc.sentry.io/issues/7/".into()),
             ..JobReport::new("fixer", Subject::Error, "sentry:7")
         };
         from_fixer(&mut chat, "#api", "10:00:00", &card_event(&report, true));
-        let lines = chat.lines("#api", utc(), false);
-        let line = lines.last().unwrap();
+        chat.lines("#api", utc(), false).pop().expect("its line")
+    }
+
+    #[test]
+    fn a_tools_report_is_the_roles_card_in_the_room_naming_the_tool() {
+        let line = sentry_report_line();
         assert_eq!(line.shape, RowShape::System);
         assert_eq!(line.from, "fixer");
         // No tag after a coworker's name, as an app has: its job follows it, when known.
@@ -1304,11 +1309,19 @@ mod tests {
             [
                 "TypeError in web: Cannot read properties of undefined",
                 "Open in Sentry",
-                "Sentry · woke fixer",
+                "Sentry · woke fixer · web/src/app/orgs/[slug]/page.tsx:41",
             ]
         );
-        // The one event card under the desk's head (design review, 3 Dec 2026): what was
-        // reported its lead, which tool and whom it woke muted under it, its link the head's.
+        let source = line.source.as_ref().expect("its link in the head");
+        assert_eq!(source.url, "https://zirc.sentry.io/issues/7/");
+    }
+
+    /// The one event card under the desk's head (design review, 3 Dec 2026): what was
+    /// reported its lead, its file and line a mono line of their own, which tool and whom it
+    /// woke muted under it.
+    #[test]
+    fn a_tools_report_card_leads_with_the_error_its_file_in_mono() {
+        let line = sentry_report_line();
         let card = line.card.as_ref().expect("a report's event card");
         assert_eq!(
             card.lead.as_deref(),
@@ -1320,8 +1333,14 @@ mod tests {
             .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
             .collect();
         assert_eq!(footer, ["Sentry · woke fixer"]);
-        let source = line.source.as_ref().expect("its link in the head");
-        assert_eq!(source.url, "https://zirc.sentry.io/issues/7/");
+        let details = &card.lines[0].parts[0];
+        assert_eq!(
+            (details.text.as_str(), details.style),
+            (
+                "web/src/app/orgs/[slug]/page.tsx:41",
+                crate::chat::CardStyle::Mono
+            )
+        );
     }
 
     /// A coworker's own conversation says nothing of its desk taken or left, nor does its
