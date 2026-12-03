@@ -472,9 +472,19 @@ impl Chat {
 /// A one-time note's callout.
 fn once(note: Note, agent: &str, what: &str) -> Callout {
     let (title, body) = woke::note_words(note, agent, what);
+    // The agent's name in bold and kept whole on its line, as callouts name agents (design
+    // review, 3 Dec 2026: "retry-banner" broke at its hyphen, unbolded).
+    let spans = match body.split_once(agent).filter(|_| !agent.is_empty()) {
+        Some((before, after)) => vec![
+            text(before),
+            bold(super::rich::kept_whole(agent)),
+            text(after),
+        ],
+        None => vec![text(body)],
+    };
     Callout {
         label: title.to_owned(),
-        spans: vec![text(body)],
+        spans,
         tone: woke::Tone::Quiet.role().to_owned(),
         button: Some(woke::GOT_IT.to_owned()),
         action: Some(note_id(note)),
@@ -652,6 +662,14 @@ mod tests {
             "{}",
             note.said()
         );
+        // The agent's name in bold, kept whole (design review, 3 Dec 2026).
+        let named: Vec<&str> = note
+            .spans
+            .iter()
+            .filter(|span| span.bold)
+            .map(|span| span.text.as_str())
+            .collect();
+        assert_eq!(named, ["checkout"]);
         assert_eq!(note.button.as_deref(), Some("Got it"));
         assert_eq!(
             chat.see_note(note.action.as_deref().unwrap()),

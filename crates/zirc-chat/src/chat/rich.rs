@@ -925,15 +925,21 @@ const CHIP_SPACE: char = '\u{00A0}';
 /// after "Jun". [`unchipped`] is what copying them gives back.
 #[must_use]
 pub fn chip_words(text: &str) -> String {
-    let joined: String = text
-        .chars()
+    format!("{CHIP_PAD}{}{CHIP_PAD}", kept_whole(text))
+}
+
+/// `text` kept whole on its line, as a chip's words are but unpadded: each hyphen a
+/// non-breaking one, each space a no-break space, so `retry-banner` never breaks after
+/// `retry-`. [`unchipped`] is what copying it gives back.
+#[must_use]
+pub fn kept_whole(text: &str) -> String {
+    text.chars()
         .map(|c| match c {
             '-' => CHIP_HYPHEN,
             ' ' => CHIP_SPACE,
             c => c,
         })
-        .collect();
-    format!("{CHIP_PAD}{joined}{CHIP_PAD}")
+        .collect()
 }
 
 /// `text` without what [`chip_words`] adds: what copying drawn words gives.
@@ -1012,6 +1018,7 @@ mod tests {
     fn a_chip_stays_whole_and_copies_as_written() {
         let drawn = chip_words("cc-ae9ec0");
         assert_eq!(drawn, "\u{202F}cc\u{2011}ae9ec0\u{202F}");
+        assert_eq!(kept_whole("retry-banner"), "retry\u{2011}banner");
         assert_eq!(
             unchipped(&format!("on it: {drawn}, x")),
             "on it: cc-ae9ec0, x"
