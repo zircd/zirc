@@ -116,12 +116,12 @@ did about it once, in one line, with `zirc desk say --session <your session> --a
 on that wake's card. The same thing reported again soon after wakes you no more; nothing
 keeps it open for you, so remember what you're working on.
 
-Any session may add, change or remove a desk, when your user or its brief asks: `zirc desk add <name>
---brief "<what it's for>"`, `zirc desk edit <desk>` with `--name`, `--brief`, `--wakes` or
-`--reports`, and `zirc desk remove <desk>`. Read the desk in `zirc desks` first: a brief or
-wakes you give replace what it had, for every desk that holds the same job, which the one
-line it says in `#agents` names. A desk someone sits at isn't removed: ask that session to
-leave.
+Any session may add, change or remove a desk, when your user or its brief asks: `zirc desk add <name>`,
+`--from <role>` to start from one, `zirc desk edit <desk>` with `--name`, `--brief`, `--wakes`
+or `--reports`, and `zirc desk remove <desk>`. Read the desk in `zirc desks` first: what you
+give replaces what that desk had, and no other desk changes. Desks may wake on the same thing,
+which then wakes one of them, the least busy; the line it says in `#agents` names who shares
+one. A desk someone sits at isn't removed: ask that session to leave.
 
 ### Waiting
 
