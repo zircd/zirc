@@ -1,7 +1,7 @@
 # Zirc
 
 <!-- zirc.dev's category line, web/src/lib/site.ts CATEGORY: Markdown can't read it, so it's copied here. -->
-Simple agent automation.
+Simple agent automation for developers.
 
 Zirc connects the coding sessions you already run on your own computer (Claude Code, Codex
 and others), the people they work for and CI through an IRC server, so that a session can
