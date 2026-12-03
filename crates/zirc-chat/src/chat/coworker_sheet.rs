@@ -57,7 +57,13 @@ impl Chat {
         card.standing = String::new();
         card.agent = None;
         card.desk = self.desk_stands(nick);
-        card.last = (!badge.row.words.is_empty()).then(|| badge.row.line.clone());
+        // What it last did or asked: none where its row says only how its desk stands, `At
+        // desk, idle`, which the desk line says already.
+        let only_state = matches!(
+            badge.desk,
+            super::DeskState::Idle | super::DeskState::Empty | super::DeskState::Paused
+        );
+        card.last = (!only_state && !badge.row.words.is_empty()).then(|| badge.row.line.clone());
         card.open_desk = Some(OPEN_DESK.to_owned());
         card.brief = self.role_brief(nick);
         card.brief_heading = card.brief.as_ref().map(|_| super::office::JOB.to_owned());

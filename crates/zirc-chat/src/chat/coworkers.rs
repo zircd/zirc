@@ -955,7 +955,8 @@ mod tests {
         assert!(card.standing.is_empty() && !card.safety);
         assert_eq!(card.desk.as_deref(), Some("At desk on henrik's mbp"));
         assert_eq!(card.open_desk.as_deref(), Some(crate::chat::OPEN_DESK));
-        assert!(card.last.is_some(), "what it last did: {card:#?}");
+        // At its desk, idle: its row says only that, which the desk line says, so no last line.
+        assert_eq!(card.last, None, "{card:#?}");
         assert_eq!(card.about, ["In #api"]);
         // Its one dot is its desk's, as its row in the office says it.
         let row = chat
