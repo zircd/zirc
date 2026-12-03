@@ -1211,6 +1211,34 @@ mod tests {
         assert!(callout.said().contains("zirc desk take fixer"));
     }
 
+    /// A report's card right after its desk's own seat line, both its nick's: the card heads a
+    /// row of its own, so its source shows in its head (the web's e2e, 3 Dec 2026: under the
+    /// seat line's head it lost its link).
+    #[test]
+    fn a_report_card_after_its_desks_seat_line_heads_its_own_row() {
+        use zirc_proto::inbound::{Tool, card_event};
+        use zirc_proto::job_report::{JobReport, Subject};
+        let mut chat = with_fixer();
+        let seat = SeatChange {
+            role: "fixer".into(),
+            repository: "monorepo".into(),
+            holder: holder(),
+            took: true,
+        };
+        from_fixer(&mut chat, "#api", "09:59:00", &seat.event());
+        let report = JobReport {
+            tool: Some(Tool::Sentry),
+            summary: "TypeError in web".into(),
+            link: Some("https://zirc.sentry.io/issues/7/".into()),
+            ..JobReport::new("fixer", Subject::Error, "sentry:7")
+        };
+        from_fixer(&mut chat, "#api", "10:00:00", &card_event(&report, true));
+        let lines = chat.lines("#api", utc(), false);
+        let card = lines.last().unwrap();
+        assert!(card.card.is_some() && card.source.is_some());
+        assert!(!card.continues, "it heads its own row");
+    }
+
     #[test]
     fn a_tools_report_is_the_roles_card_in_the_room_naming_the_tool() {
         use zirc_proto::inbound::{Tool, card_event};

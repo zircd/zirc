@@ -2356,7 +2356,9 @@ pub(in crate::chat) fn card_runs(lines: &mut [Line]) {
 }
 
 /// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's,
-/// or its commit's page.
+/// its commit's page or a posted card's first link. A card with one heads a row of its own, as
+/// only a head shows it (the web's e2e, 3 Dec 2026: a report card under its desk's seat line
+/// lost its link); runs of one incident's cards are made after ([`card_runs`]).
 fn sources(lines: &mut [Line]) {
     for line in lines {
         let posted = line.source.take();
@@ -2373,6 +2375,9 @@ fn sources(lines: &mut [Line]) {
                 })
             })
             .or(posted);
+        if line.card.is_some() && line.source.is_some() {
+            line.continues = false;
+        }
     }
 }
 
