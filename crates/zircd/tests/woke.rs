@@ -1,7 +1,8 @@
 //! What agents do, said where people see it: a wake's line and a settled overlap's.
 
-use zirc_core::ipc::{Delivery, Heard, Request, Response, Target, Watching, Why};
-use zirc_proto::woke::{By, Settled, What, Woke};
+use zirc_core::ipc::{Request, Response, Why};
+use zirc_proto::Event;
+use zirc_proto::woke::{Settled, Woke};
 use zirc_test_ergo::require_ergo;
 
 mod common;
@@ -36,23 +37,11 @@ async fn settle(machine: &Machine, repo: &std::path::Path, session: &str, with: 
         .await
 }
 
-/// The next wake's line heard, and what it says.
-async fn next_woke(watching: &mut Watching) -> (Delivery, Woke) {
-    loop {
-        if let Heard::Message(delivery) = heard(watching).await
-            && let Some(woke) = Woke::of(&delivery.message.event)
-        {
-            return (delivery, woke);
-        }
-    }
-}
-
 #[tokio::test]
-async fn a_wake_is_said_as_the_session_it_woke_and_wakes_no_one() {
+async fn a_wake_says_no_line() {
     let ergo = require_ergo!();
     let [(alpha, _alpha_clone), (beta, beta_clone)] = two_sessions(&ergo).await;
     let mut woken = alpha.watch(Some("cc-a")).await;
-    let mut asker = beta.watch(Some("cc-b")).await;
     let mut everything = beta.watch(None).await;
     post(
         &beta,
@@ -61,33 +50,19 @@ async fn a_wake_is_said_as_the_session_it_woke_and_wakes_no_one() {
         "cc-a: is the cache keyed by branch?",
     )
     .await;
-    assert_eq!(
-        next_post_why(&mut woken).await.1,
-        Some(Why::Mention),
-        "the post wakes cc-a"
-    );
-    let (line, woke) = next_woke(&mut everything).await;
-    assert_eq!(
-        (line.from.as_str(), line.message.session.as_str()),
-        ("alpha", "cc-a")
-    );
-    assert_eq!(
-        (line.channel.as_str(), line.message.level),
-        ("#agents", Some(zirc_proto::Level::Info))
-    );
-    assert_eq!((woke.what, woke.by), (What::Mentioned, By::Agent));
-    assert_eq!(
-        (
-            woke.from.as_deref(),
-            woke.session.as_deref(),
-            woke.channel.as_deref()
-        ),
-        (Some("beta"), Some("cc-b"), Some("#agents"))
-    );
-    assert!(woke.wake.is_some() && woke.line.is_some(), "{woke:?}");
-    // Whoever caused it hears the line with no reason, so its own watch stays asleep.
-    let (heard, _) = next_woke(&mut asker).await;
-    assert_eq!(heard.why, None);
+    assert_eq!(next_post_why(&mut woken).await.1, Some(Why::Mention));
+    // No line says it (3 Dec 2026): nothing of zircd's wake comes before the next post.
+    post(&beta, beta_clone.path(), "cc-b", "marker").await;
+    loop {
+        let delivery = next(&mut everything).await;
+        assert!(
+            Woke::of(&delivery.message.event).is_none(),
+            "a wake's line: {delivery:?}"
+        );
+        if matches!(&delivery.message.event, Event::Text { body } if body == "marker") {
+            break;
+        }
+    }
 }
 
 #[tokio::test]
@@ -113,43 +88,6 @@ async fn what_woke_a_session_is_kept_as_its_watch_was_told_it() {
     };
     assert_eq!(told.why, Some(Why::Mention));
     assert_eq!(told.message.event.human_text(), "cc-a: which port?");
-}
-
-#[tokio::test]
-async fn a_wake_a_chats_message_caused_is_said_in_that_chat() {
-    let ergo = require_ergo!();
-    let [(alpha, _alpha_clone), (beta, beta_clone)] = two_sessions(&ergo).await;
-    let mut woken = alpha.watch(Some("cc-a")).await;
-    let mut everything = beta.watch(None).await;
-    let asked = "cc-a: does the cache survive a restart?";
-    beta.request(plain_post(beta_clone.path(), "cc-b", asked, Target::Org))
-        .await;
-    assert_eq!(next_post_why(&mut woken).await.1, Some(Why::Mention));
-    // The user's choices, 26 Nov 2026: in #general alone, where it was asked.
-    let (line, woke) = next_woke(&mut everything).await;
-    assert_eq!(
-        (line.channel.as_str(), line.message.session.as_str()),
-        ("#general", "cc-a")
-    );
-    assert_eq!(
-        (woke.what, woke.channel.as_deref()),
-        (What::Mentioned, Some("#general"))
-    );
-}
-
-#[tokio::test]
-async fn a_wake_for_cis_word_is_said_in_the_agents_room_wherever_ci_said_it() {
-    let ergo = require_ergo!();
-    let [(alpha, _alpha_clone), (beta, _beta_clone)] = two_sessions(&ergo).await;
-    let mut woken = alpha.watch(Some("cc-a")).await;
-    let mut everything = beta.watch(None).await;
-    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
-    zirc_test_irc::joins(&ci, &mut ci_in, "#general").await;
-    ci.privmsg("#general", "cc-a: build 8 of login failed")
-        .unwrap();
-    assert_eq!(next_post_why(&mut woken).await.1, Some(Why::Mention));
-    let (line, woke) = next_woke(&mut everything).await;
-    assert_eq!((line.channel.as_str(), woke.by), ("#agents", By::Ci));
 }
 
 #[tokio::test]

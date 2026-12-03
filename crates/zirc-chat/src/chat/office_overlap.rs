@@ -8,14 +8,14 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::woke::{Settled, Tone, What, agreed_words};
+use zirc_proto::woke::{Settled, Tone, agreed_words};
 
 use super::both::BothChanging;
 use super::event_card::{
     CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle, EventAction, EventCard,
     EventDoes,
 };
-use super::woke::{settled_of, woke_of};
+use super::woke::settled_of;
 use super::{Chat, agent_channel};
 
 /// What an overlap's card is tagged, in small capitals.
@@ -287,10 +287,6 @@ pub fn state_of(
     }
 }
 
-/// A wake of one of an overlap's sessions by another: when, what woke it, the woken session
-/// and the other.
-type Wake = (chrono::DateTime<chrono::Utc>, What, String, String);
-
 impl Chat {
     /// The overlaps among agent sessions for the Office: those with one of the person's own
     /// sessions first, at most [`OVERLAPS_SHOWN`].
@@ -459,62 +455,18 @@ impl Chat {
             .iter()
             .filter_map(|c| Some((c.nick.as_str(), c.session.as_deref()?)))
             .collect();
-        let side = |nick: &str, session: &str| {
-            sides
-                .iter()
-                .any(|(n, s)| n.eq_ignore_ascii_case(nick) && *s == session)
-        };
-        let wakes: Vec<Wake> = self
-            .conversations
-            .iter()
-            .flat_map(|c| &c.entries)
-            .filter_map(|entry| {
-                let super::EntryKind::Zirc(message) = &entry.kind else {
-                    return None;
-                };
-                let woke = woke_of(entry)?;
-                let (from, session) = (woke.from.as_deref()?, woke.session.as_deref()?);
-                (side(&entry.from, &message.session) && side(from, session)).then(|| {
-                    (
-                        entry.time,
-                        woke.what,
-                        message.session.clone(),
-                        session.to_owned(),
-                    )
-                })
-            })
-            .collect();
         // What their machines said of it, live: when their lines first met, and who asked whom.
         let said = sides.iter().enumerate().find_map(|(at, a)| {
             sides[at + 1..]
                 .iter()
                 .find_map(|b| self.presence.met_between(*a, *b))
         });
-        let said_at = said
+        let met = said
             .and_then(|met| i64::try_from(met.at).ok())
             .and_then(|at| chrono::DateTime::from_timestamp(at, 0));
-        let met = wakes
-            .iter()
-            .filter(|(_, what, ..)| matches!(what, What::Overlap | What::Conflict))
-            .map(|(time, ..)| *time)
-            .chain(said_at)
-            .min();
-        // Who asked whom first since: their machine says, else asked wakes the one asked,
-        // answered the asker.
-        let asked = said.and_then(|met| met.asked.clone()).or_else(|| {
-            wakes
-                .iter()
-                .filter(|(time, ..)| met.is_none_or(|met| *time >= met))
-                .filter_map(|(time, what, woken, other)| match what {
-                    What::Asked => Some((*time, (other.clone(), woken.clone()))),
-                    What::Answered => Some((*time, (woken.clone(), other.clone()))),
-                    _ => None,
-                })
-                .min_by_key(|(time, _)| *time)
-                .map(|(_, pair)| pair)
-        });
-        // zircd wakes them for each other's work only where their lines meet: a wake says so
-        // where this machine couldn't compare them, as for two other machines' sessions.
+        let asked = said.and_then(|met| met.asked.clone());
+        // zircd says they met only where their lines meet: that says so where this machine
+        // couldn't compare them, as for two other machines' sessions.
         let same_lines = same_lines || met.is_some();
         let state = state_of(settled, same_lines, met, asked.is_some(), (self.clock)());
         (state, asked)

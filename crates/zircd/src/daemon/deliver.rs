@@ -104,13 +104,12 @@ impl Daemon {
         let automatic = wakes::automatic(response);
         let line = wakes::Line::of(response, self.owner.as_deref());
         // Each wake's line where people see it, said once every watcher has heard what woke it.
-        let mut wakes = Vec::new();
+        // Each wake counted and recorded, and said nowhere: no line says a wake (the user's
+        // choice, 3 Dec 2026: "the message line itself is not needed"); `zirc wakes
+        // --session` and an agent's page list them.
         let thinking = self.thinking_for(&woken, response);
         for (session, why) in woken {
-            let wake = self.woke(&session, why, automatic, line.clone());
-            if wake.is_some() || says_its_own_line(response) {
-                wakes.push((session.clone(), wake, why));
-            }
+            self.woke(&session, why, automatic, line.clone());
             self.heard_now(&session, response);
         }
         self.awaits_heard(response);
@@ -167,7 +166,7 @@ impl Daemon {
         self.keep_missed(response, &stale, away);
         self.broadcast_told(response);
         self.say_trips();
-        self.say_wakes(wakes, thinking, response);
+        self.show_thinking(thinking);
     }
 
     /// Keeps what woke each session, as its watch is told it (`dressed`, by `reasons`), for
@@ -192,17 +191,8 @@ impl Daemon {
             .collect()
     }
 
-    /// Says each of `wakes`' lines, then shows each of `thinking`'s sessions as thinking: a
-    /// wake's line, said as the session in that chat, would end it.
-    fn say_wakes(
-        &mut self,
-        wakes: Vec<(String, Option<String>, Why)>,
-        thinking: Vec<Thinking>,
-        response: &Response,
-    ) {
-        for (session, wake, why) in wakes {
-            self.say_woke(&session, wake, why, response);
-        }
+    /// Shows each of `thinking`'s sessions as thinking, where it's going to answer.
+    fn show_thinking(&mut self, thinking: Vec<Thinking>) {
         for (session, (to, desk)) in thinking {
             if let Err(err) = self.start_typing(session, (&to, desk), thinking_seconds()) {
                 tracing::debug!("couldn't show a session thinking: {err:#}");
@@ -891,13 +881,6 @@ pub(super) fn names_branch(text: &str, branch: &str) -> bool {
         })
 }
 
-/// Whether `response` says its wake's line though it came with another wake, and counts as
-/// part of it: what woke a role, which people read in their conversation with the role, so a
-/// tool's report and a webhook a second apart each say what they were.
-fn says_its_own_line(response: &Response) -> bool {
-    matches!(response, Response::Direct(direct) if direct.woke.is_some())
-}
-
 impl Daemon {
     /// Says what `response` was told to whom, the `woken` sessions each with why
     /// ([`crate::activity`]): an overlap once for all it woke, else for each session a
@@ -1020,18 +1003,6 @@ mod tests {
             daemon.activity.said.last().map(String::as_str),
             Some("cc-1 left")
         );
-    }
-
-    #[test]
-    fn what_woke_a_role_says_its_own_line_and_a_plain_message_doesnt() {
-        let direct = |woke: Option<zirc_proto::woke::Woke>| {
-            let said =
-                serde_json::json!({"from": "oncall", "text": "the backup finished", "woke": woke});
-            Response::Direct(serde_json::from_value(said).unwrap())
-        };
-        let webhook = zirc_proto::woke::Woke::webhook("the backup finished");
-        assert!(says_its_own_line(&direct(Some(webhook))));
-        assert!(!says_its_own_line(&direct(None)));
     }
 
     /// CI's landing for `session` on `machine`, or naming no machine, as an older CI's does.

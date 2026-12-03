@@ -483,16 +483,15 @@ impl Conversation {
         let seat_change = self.kind == Kind::Query
             && fold(&entry.from) == fold(&self.name)
             && super::coworkers::seat_change_of(entry).is_some();
-        !seat_change && !self.repeats_taking(entry) && !self.reported_by_zircd(entry)
+        !seat_change && !self.repeats_taking(entry) && !Self::woke_line(entry)
     }
 
-    /// Whether `entry` is a wake for a report that zircd said in a coworker's conversation:
-    /// one made here from the report is there in its place ([`super::reported`]), so each
-    /// report is one wake until zircd says none (3 Dec 2026).
-    fn reported_by_zircd(&self, entry: &Entry) -> bool {
-        self.kind == Kind::Query
-            && !super::reported::made_here(entry)
-            && super::woke_of(entry).is_some_and(|woke| woke.report.is_some())
+    /// Whether `entry` is a wake's line zircd said, as it did until 3 Dec 2026, when the user
+    /// chose none ("the message line itself is not needed"): never shown, as history still
+    /// holds some. A wake made here from a report is a desk's incident card
+    /// ([`super::reported`]).
+    fn woke_line(entry: &Entry) -> bool {
+        !super::reported::made_here(entry) && super::woke_of(entry).is_some()
     }
 
     /// Whether `entry` is a session's intent that says again what its `taking:` said just

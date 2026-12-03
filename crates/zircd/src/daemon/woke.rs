@@ -1,95 +1,16 @@
-//! What a wake says where people see it ([`zirc_proto::woke`]): for each wake of a
-//! session's watch, one line from the session saying what happened and whose doing it was,
-//! never what anyone said. A wake a chat's message caused is said in that chat alone
-//! ([`Woke::chat`]): the channel, or to the person who wrote, through the role's nick when
-//! they wrote to the role. Any other is said in the room the session's posts go to, where
-//! apps show it in the session's own conversation. It wakes no watch
-//! ([`zirc_proto::woke::is_kind`]).
+//! What woke a session's watch, put as a [`Woke`]: whose doing it was and what happened, never
+//! what anyone said, for where it's shown as thinking. No line says a wake any more (the
+//! user's choice, 3 Dec 2026: "the message line itself is not needed"): each is counted and
+//! recorded ([`super::wakes`]), `zirc wakes --session` lists them, and an agent's page asks
+//! the office's server for them.
 
 use zirc_core::ipc::{Delivery, Direct, Response, Why};
 use zirc_proto::woke::{By, Chat, What, Woke};
-use zirc_proto::{AGENTS_CHANNEL, Event, Message, ci};
+use zirc_proto::{Event, ci};
 
 use super::{Daemon, WATCHER_SESSION};
 
 impl Daemon {
-    /// Says, as `session`, that its watch woke on `response` for `why`: the wake `id`
-    /// ([`Daemon::woke`]), or none for a role's wake that came with another. In the chat
-    /// whose message caused it ([`Woke::chat`]), when this machine can say it there; else
-    /// in the scope of the repository the line was said in when the session works there,
-    /// else of one it works in; nowhere for a session in none, which has no room to say it
-    /// in.
-    pub(super) fn say_woke(
-        &mut self,
-        session: &str,
-        id: Option<String>,
-        why: Why,
-        response: &Response,
-    ) {
-        let woke = Woke {
-            wake: id,
-            ..self.woke_by(session, why, response)
-        };
-        let message = Message {
-            level: Some(zirc_proto::Level::Info),
-            ..self.signed(session, woke.event())
-        };
-        match woke.chat() {
-            // The agents' room is the repository's scope, said below.
-            Some(Chat::Channel(channel))
-                if channel != AGENTS_CHANNEL && self.joined.contains(channel) =>
-            {
-                return self.publish_message(channel, message);
-            }
-            // A person's word to the role goes back through the role's nick, which says it
-            // to them as the role (zirc-sidecar's roles), so it's in their chat with the role.
-            Some(Chat::Direct(nick)) => {
-                let to = woke.role.as_deref().unwrap_or(nick);
-                if let Some(client) = &self.client
-                    && let Err(err) = zirc_core::send::send_message(client, to, &message)
-                {
-                    tracing::warn!("couldn't say a wake to {to}: {err:#}");
-                }
-                return;
-            }
-            _ => {}
-        }
-        let said_in = match response {
-            Response::Delivery(delivery) => Some(delivery.scope()),
-            Response::Overlap(overlap) => Some(overlap.channel.clone()),
-            Response::LocalOverlap(overlap) => Some(overlap.channel.clone()),
-            _ => None,
-        };
-        let scopes: Vec<&str> = self
-            .repos
-            .values()
-            .filter(|watched| watched.is_of(session))
-            .map(|watched| watched.scope.as_str())
-            .collect();
-        let Some(scope) = scopes
-            .iter()
-            .find(|scope| said_in.as_deref() == Some(**scope))
-            .or_else(|| scopes.first())
-            .map(|scope| (*scope).to_owned())
-        else {
-            return;
-        };
-        // A role holder's own line about a build waits for its role's ([`super::woke_held`]).
-        let Some(woke) = self.hold_or_take_woke(session, &scope, woke) else {
-            return;
-        };
-        self.publish_woke(session, &scope, &woke);
-    }
-
-    /// Says, as `session`, the wake `woke` in `scope`, as [`Daemon::say_woke`] decided.
-    pub(super) fn publish_woke(&mut self, session: &str, scope: &str, woke: &Woke) {
-        let message = Message {
-            level: Some(zirc_proto::Level::Info),
-            ..self.signed(session, woke.event())
-        };
-        self.publish_message(scope, message);
-    }
-
     /// Where `session`, woken by `response` for `why`, is shown as thinking, if it is: the
     /// chat whose person wrote to it, named it, replied to it or asked for more on what it
     /// said (❓ 🤔 👀), for it's going to answer there (the user's word, 30 Nov 2026: "Yes,

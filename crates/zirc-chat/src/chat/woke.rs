@@ -513,8 +513,8 @@ mod tests {
 
     use super::*;
     use crate::chat::RowShape;
+    use crate::chat::lines::Line;
     use crate::chat::lines::tests::{at, chat, feed, named, utc, zirc};
-    use crate::chat::lines::{Line, LineActions};
 
     const AGENTS: &str = zirc_proto::AGENTS_CHANNEL;
     const OURS: &str = "me-mbp/cc-1";
@@ -580,103 +580,6 @@ mod tests {
         entry.from = nick.into();
         entry.kind = EntryKind::Zirc(Message::new(session, settled.event()));
         chat.conversations[at].entries.push(entry);
-    }
-
-    /// The wakes `lines` draw, as they say them.
-    fn wakes(lines: &[Line]) -> Vec<&str> {
-        shaped(lines, RowShape::Woke)
-            .into_iter()
-            .map(|line| line.text.as_str())
-            .collect()
-    }
-
-    #[test]
-    fn a_wake_a_chats_message_caused_is_drawn_in_that_chat_alone() {
-        // The user's choices, 26 Nov 2026: where the conversation happened, not the agent's
-        // own conversation, and saying the line it names, though not the chat it's in.
-        let chat = woken();
-        let said = "checkout woke: alice replied: the old listener lingers 200 ms";
-        assert_eq!(wakes(&chat.lines(AGENTS, utc(), false)), [said]);
-        assert!(wakes(&chat.agent_lines(OURS, utc())).is_empty());
-        let api = woken_in("#api", "#api");
-        assert_eq!(wakes(&api.lines("#api", utc(), false)), [said]);
-        assert!(wakes(&api.lines(AGENTS, utc(), false)).is_empty());
-        assert!(wakes(&api.agent_lines(OURS, utc())).is_empty());
-    }
-
-    #[test]
-    fn an_older_zircds_wake_for_another_rooms_line_is_the_agents_own() {
-        let chat = woken_in("#api", AGENTS);
-        let woke: Vec<Woke> = chat
-            .agent_activity(OURS)
-            .iter()
-            .filter_map(|line| woke_of(&line.entry))
-            .collect();
-        assert_eq!(woke, [reply_in("#api")]);
-        let callout = chat.woke_callout(&woke[0], "me-mbp", "cc-1", OURS);
-        // Who woke first, then what (the user's choice, 25 Nov 2026).
-        assert_eq!(
-            callout.said(),
-            "checkout woke: alice replied in #api: the old listener lingers 200 ms"
-        );
-        assert_eq!(callout.tone, "warning");
-        // A line said where we aren't is named, never quoted.
-        let elsewhere = Woke {
-            channel: Some("#secret".into()),
-            ..reply()
-        };
-        assert_eq!(
-            chat.woke_words(&elsewhere, OURS),
-            "alice replied in #secret"
-        );
-        // The agents' room, where it was said, shows it as every line (the user's choice, 1
-        // Dec 2026 evening); the room that caused it doesn't hold it.
-        assert!(!wakes(&chat.lines(AGENTS, utc(), false)).is_empty());
-        assert!(wakes(&chat.lines("#api", utc(), false)).is_empty());
-    }
-
-    #[test]
-    fn a_wake_counts_nothing_unread_and_is_no_lists_preview_wherever_it_shows() {
-        let mut chat = woken();
-        let shown = |chat: &Chat, room: &str| {
-            let room = chat.conversation(room).unwrap();
-            let entries = room.entries.iter();
-            entries
-                .map(|entry| (room.shows(entry), room.counts(entry, "me")))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            shown(&chat, AGENTS),
-            [(true, true), (true, false), (true, true)]
-        );
-        let agents = chat.conversation(AGENTS).unwrap();
-        assert!(!agents.entries[1].is_shown_in_list());
-        // One said in the agents' room for what another room caused shows, as every line,
-        // and counts nothing there.
-        let older = woken_in("#api", AGENTS);
-        assert_eq!(shown(&older, AGENTS), [(true, false), (true, true)]);
-        // A person's word to the agent: said to them, in their conversation with it.
-        let wrote = Woke {
-            from: Some("me".into()),
-            line: Some("d1".into()),
-            ..Woke::new(What::Wrote, By::Person)
-        };
-        feed(
-            &mut chat,
-            &[&at("10:01:00", Some("w2"), &ours("me", &wrote.event()))],
-        );
-        assert_eq!(
-            wakes(&chat.agent_lines(OURS, utc())),
-            ["checkout woke: you wrote to it"]
-        );
-        let direct = chat.conversation(OURS).expect("our agent's conversation");
-        assert!(
-            direct
-                .entries
-                .iter()
-                .all(|entry| !direct.counts(entry, "me"))
-        );
-        assert_eq!(wakes(&chat.lines(AGENTS, utc(), false)).len(), 1);
     }
 
     #[test]
@@ -809,44 +712,6 @@ mod tests {
     }
 
     #[test]
-    fn a_wake_is_a_row_of_its_own_and_its_answer_heads_a_new_run() {
-        let chat = woken_in("#api", AGENTS);
-        let lines = chat.agent_lines(OURS, utc());
-        let [woke] = shaped(&lines, RowShape::Woke)[..] else {
-            panic!("one wake: {lines:#?}");
-        };
-        assert_eq!(
-            woke.text,
-            "checkout woke: alice replied in #api: the old listener lingers 200 ms"
-        );
-        assert_eq!(
-            woke.callout.as_ref().map(|callout| callout.tone.as_str()),
-            Some("warning")
-        );
-        assert_eq!(
-            (woke.speaker.as_ref(), woke.actions),
-            (None, LineActions::default())
-        );
-        let answer = lines.last().unwrap();
-        assert_eq!(
-            (answer.text.as_str(), answer.continues),
-            ("checkout: binding port 0 instead", false)
-        );
-        // In the chat it was caused in, it's a row there, headed by no one.
-        let chat = woken();
-        let room = chat.lines(AGENTS, utc(), false);
-        let [woke] = shaped(&room, RowShape::Woke)[..] else {
-            panic!("one wake: {room:#?}");
-        };
-        assert_eq!(
-            (woke.speaker.as_ref(), woke.actions),
-            (None, LineActions::default())
-        );
-        let answer = room.last().unwrap();
-        assert!(!answer.continues, "{answer:#?}");
-    }
-
-    #[test]
     fn a_settled_overlap_is_a_row_in_the_room_and_in_each_agents_conversation() {
         let mut chat = woken();
         settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
@@ -863,47 +728,5 @@ mod tests {
             let lines = chat.agent_lines(agent, utc());
             assert_eq!(shaped(&lines, RowShape::Settled).len(), 1, "{agent}");
         }
-    }
-
-    /// The one-time notes among `lines`, and the shape of the row each is under.
-    fn once(lines: &[Line]) -> Vec<(RowShape, &Line)> {
-        (1..lines.len())
-            .filter(|at| lines[*at].shape == RowShape::Once)
-            .map(|at| (lines[at - 1].shape, &lines[at]))
-            .collect()
-    }
-
-    #[test]
-    fn each_one_time_note_is_a_row_under_the_newest_line_its_about() {
-        let mut chat = woken_in("#api", AGENTS);
-        settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
-        assert!(once(&chat.agent_lines(OURS, utc())).is_empty());
-        chat.set_notes_seen([]);
-        let ours = chat.agent_lines(OURS, utc());
-        let [(under, note)] = once(&ours)[..] else {
-            panic!("the first wake's note: {ours:#?}");
-        };
-        assert_eq!(under, RowShape::Woke);
-        let reply = reply_in("#api");
-        assert_eq!(note.callout, chat.first_wake_note("me-mbp", "cc-1", &reply));
-        // The agents' room, which shows every line now, the wake's among them, has the first
-        // overlap's note under the settled overlap.
-        let room = chat.lines(AGENTS, utc(), false);
-        let notes = once(&room);
-        let Some((_, note)) = notes.iter().find(|(under, _)| *under == RowShape::Settled) else {
-            panic!("the first overlap's note: {room:#?}");
-        };
-        assert_eq!(note.callout, chat.first_overlap_note(&settled()));
-        // A wake in the chat it was caused in has it there, as does an overlap settled.
-        let mut chat = woken();
-        settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
-        chat.set_notes_seen([]);
-        let room = chat.lines(AGENTS, utc(), false);
-        let under: Vec<RowShape> = once(&room).iter().map(|(under, _)| *under).collect();
-        assert_eq!(under, [RowShape::Woke, RowShape::Settled]);
-        chat.see_note("first_wake");
-        chat.see_note("first_overlap");
-        assert!(once(&chat.agent_lines(OURS, utc())).is_empty());
-        assert!(once(&chat.lines(AGENTS, utc(), false)).is_empty());
     }
 }

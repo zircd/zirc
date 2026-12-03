@@ -1033,16 +1033,25 @@ fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
 fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
     let mut chat = Scene::in_api();
     let say = |message: &Message| line_from("me-mbp", "#agents", message).to_string();
-    let woke = |what: zirc_proto::woke::What, by: &str, minute: u32| {
-        let woke = zirc_proto::woke::Woke {
-            from: Some("me-mbp".into()),
-            session: Some(by.into()),
-            ..zirc_proto::woke::Woke::new(what, zirc_proto::woke::By::Agent)
+    // What zircd says of the two, live: when their lines met, and who asked whom.
+    let met = |asked: Option<(&str, &str)>| {
+        let side = |session: &str| zirc_proto::woke::Side {
+            machine: "me-mbp".into(),
+            session: session.into(),
+            name: None,
         };
-        format!(
-            "@time=2026-10-30T12:{minute:02}:00.000Z {}",
-            say(&Message::new("cc-1", woke.event()))
-        )
+        let met = zirc_proto::woke::Met {
+            first: side("cc-1"),
+            second: side("cc-2"),
+            paths: vec!["a.rs".into()],
+            at: u64::try_from(noon().timestamp()).unwrap(),
+            asked: asked.map(|(by, to)| (by.to_owned(), to.to_owned())),
+        };
+        say(&Message {
+            live: true,
+            level: Some(zirc_proto::Level::Debug),
+            ..Message::new("cc-1", met.event())
+        })
     };
     feed(
         &mut chat,
@@ -1060,10 +1069,7 @@ fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
         };
         (overlap.state, overlap.state_words.clone())
     };
-    feed(
-        &mut chat,
-        &[&woke(zirc_proto::woke::What::Overlap, "cc-2", 0)],
-    );
+    feed(&mut chat, &[&met(None)]);
     chat.clock = || noon() + chrono::Duration::minutes(5);
     assert_eq!(
         state(&chat),
@@ -1071,10 +1077,7 @@ fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
     );
     chat.clock = || noon() + chrono::Duration::minutes(20);
     assert_eq!(state(&chat).1, "Not sorted yet");
-    feed(
-        &mut chat,
-        &[&woke(zirc_proto::woke::What::Asked, "cc-2", 21)],
-    );
+    feed(&mut chat, &[&met(Some(("cc-2", "cc-1")))]);
     assert_eq!(state(&chat).1, "cc-2 asked cc-1");
 }
 
