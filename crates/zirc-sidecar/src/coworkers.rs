@@ -1223,9 +1223,17 @@ impl Brain {
                 return vec![out];
             }
         }
-        if sender != Sender::Person {
-            return Vec::new();
-        }
+        // Another coworker's nick passing on what its session said to this one
+        // ([`Self::say_as`]) wakes the session here as a person's word does, from that
+        // coworker: signed in as that coworker's own account, which only the sidecar holds.
+        let a_coworker = account.eq_ignore_ascii_case(from)
+            && !from.eq_ignore_ascii_case(role)
+            && self.role(from).is_some();
+        let by = match sender {
+            Sender::Person => By::Person,
+            Sender::Other if a_coworker => By::Agent,
+            _ => return Vec::new(),
+        };
         let text = match message.map(|m| m.event) {
             Some(Event::Text { body }) => body,
             Some(_) => return Vec::new(),
@@ -1237,7 +1245,7 @@ impl Brain {
         let woke = Woke {
             from: Some(from.to_owned()),
             line: id.clone(),
-            ..Woke::new(What::Wrote, By::Person)
+            ..Woke::new(What::Wrote, by)
         };
         let mut outs = self.wake(role, woke, &text, now);
         if outs.is_empty() {
