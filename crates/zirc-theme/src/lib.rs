@@ -1427,6 +1427,9 @@ pub struct AvatarSizes {
     pub members: u16,
     /// In a phone's conversation list.
     pub phone_list: u16,
+    /// In a conversation's header: as tall as its two lines, the name's and the one under it
+    /// on a phone, so the picture's top and bottom meet theirs (the user's ask, 3 Dec 2026).
+    pub header: u16,
     /// Beside a message on the desktop.
     pub desktop_message: u16,
     /// Beside a message on a phone.
@@ -1441,13 +1444,14 @@ pub struct AvatarSizes {
 impl AvatarSizes {
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 9] {
+    pub fn all(&self) -> [(&'static str, u16); 10] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
             ("desktop-list", self.desktop_list),
             ("members", self.members),
             ("phone-list", self.phone_list),
+            ("header", self.header),
             ("desktop-message", self.desktop_message),
             ("phone-message", self.phone_message),
             ("profile", self.profile),
@@ -2260,6 +2264,16 @@ mod tests {
         assert!((design.elevation.e2.colour(Mode::Dark).alpha - 0.5).abs() < f32::EPSILON);
         assert_eq!(design.motion.fast_ms, 120);
         assert_eq!(design.motion.reveal_hold_ms, 3000);
+    }
+
+    #[test]
+    fn a_headers_picture_is_as_tall_as_its_two_lines() {
+        let design = Design::get();
+        let text = &design.text;
+        assert_eq!(
+            design.avatar.header,
+            text.list_title.on_phone().line + text.secondary.on_phone().line
+        );
     }
 
     #[test]
