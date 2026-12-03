@@ -39,7 +39,7 @@ impl Chat {
         let Some(report) = JobReport::of(&message.event) else {
             return;
         };
-        let Some(nick) = self.taker_of(&report.role, report.repository.as_deref()) else {
+        let Some(nick) = self.taker_of(&report) else {
             return;
         };
         // Nobody at the desk: nobody woke. The office's server wakes its holder once for each

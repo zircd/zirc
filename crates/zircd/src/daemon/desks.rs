@@ -383,7 +383,7 @@ impl Daemon {
         mut change: Change,
     ) -> Result<String> {
         anyhow::ensure!(
-            how != How::Edit || change.name.is_some() || change.changes_job(),
+            how != How::Edit || change.name.is_some() || change.changes_duty(),
             "{}",
             zirc_proto::desk_edit::NOTHING
         );
@@ -436,7 +436,40 @@ impl Daemon {
             },
             How::Remove => Made::Removed,
         };
-        Ok(zirc_proto::desk_edit::line(&changed, &made))
+        // Which desks now share a signal with it, as the office's server says once it has the
+        // change, which zirc.dev made only once it did.
+        let shares = match how {
+            How::Remove => Vec::new(),
+            How::Add | How::Edit => self.sharing(&changed.desk).await,
+        };
+        Ok(zirc_proto::desk_edit::line(&changed, &made, &shares))
+    }
+
+    /// The other desks on a signal desk `nick` is on, by the names people call them, as the
+    /// office's server says: none where it can't be asked.
+    async fn sharing(&self, nick: &str) -> Vec<String> {
+        let Some(server) = self.content_server() else {
+            return Vec::new();
+        };
+        let Ok(standing) = server.roles().await else {
+            return Vec::new();
+        };
+        let staff = &standing.staff;
+        let mut shares: Vec<String> = Vec::new();
+        for signal in zirc_proto::signals::of(staff) {
+            if signal.fixed || !signal.desks.iter().any(|desk| desk == nick) {
+                continue;
+            }
+            for other in signal.desks.iter().filter(|desk| *desk != nick) {
+                let shown = staff
+                    .coworker(other)
+                    .map_or_else(|| other.clone(), |desk| desk.shown().to_owned());
+                if !shares.contains(&shown) {
+                    shares.push(shown);
+                }
+            }
+        }
+        shares
     }
 
     /// What role `role`'s nick, `from` with `account`, sent this machine, as the line for its

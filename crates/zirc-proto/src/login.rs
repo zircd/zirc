@@ -510,6 +510,7 @@ pub fn typescript() -> String {
     .chain(crate::inbound::typescript(&config))
     .chain(crate::coworkers::typescript(&config))
     .chain(crate::desk_edit::typescript(&config))
+    .chain(crate::signals::typescript(&config))
     .chain(crate::hints::typescript(&config))
     .chain(crate::gotchas::typescript(&config))
     .chain(crate::push::typescript(&config))

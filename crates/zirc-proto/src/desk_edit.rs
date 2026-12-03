@@ -4,10 +4,10 @@
 //! its desks, and only its own office's: zirc.dev knows the office by the machine's account
 //! (the user's choice, "everything, freely", 3 Dec 2026).
 //!
-//! A desk is a coworker ([`crate::coworkers`]), and what it's for and what wakes it are its
-//! job's. Added here, a desk always gets a job of its own; a change to its brief or wakes
-//! changes its job, for every desk that holds it, and says which (the user's choices, 3 Dec
-//! 2026).
+//! A desk owns what it's for and what wakes it ([`crate::coworkers::Coworker::brief`]), and
+//! may start from a template, a ready-made role or one of the office's own; a change changes
+//! that desk alone. Signals may overlap, and the line says which desks now share one with it
+//! ([`crate::signals`]); what comes wakes one of them (the user's choices, 3 Dec 2026).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,13 +31,17 @@ pub struct Change {
     /// The name people call it by: a new desk's, or a desk's new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// What it's for, its job's brief.
+    /// The template a new desk starts from, by name: a ready-made role (`fixer`) or one of
+    /// the office's own; what else the change says replaces what it fills in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// What it's for, its own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
-    /// What wakes it besides a direct message, its job's triggers, all of them.
+    /// What wakes it besides a direct message, all of its triggers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggers: Option<Vec<Trigger>>,
-    /// The kinds of report it takes, its job's, all of them.
+    /// The kinds of report it takes, all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reports: Option<Vec<Subject>>,
     /// The session asking, kept with zirc.dev's record of the change.
@@ -45,9 +49,9 @@ pub struct Change {
 }
 
 impl Change {
-    /// Whether it changes what the desk's job says: its brief, wakes or reports.
+    /// Whether it changes what the desk does or wakes on: its brief, wakes or reports.
     #[must_use]
-    pub const fn changes_job(&self) -> bool {
+    pub const fn changes_duty(&self) -> bool {
         self.brief.is_some() || self.triggers.is_some() || self.reports.is_some()
     }
 }
@@ -60,11 +64,6 @@ pub struct Changed {
     pub desk: String,
     /// The name people call it by, now (or, removed, until then).
     pub shown: String,
-    /// The other desks that hold the job it changed, by the names people call them: they
-    /// changed with it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<String>>", optional)]
-    pub also: Vec<String>,
 }
 
 /// Why a desk someone sits at isn't removed: `{desk}`, `{session}` and `{machine}` filled in
@@ -80,9 +79,6 @@ pub fn seated(desk: &str, session: &str, machine: &str) -> String {
         .replace("{session}", session)
         .replace("{machine}", machine)
 }
-
-/// Why a desk with no job isn't given wakes or reports without a brief: `{desk}` filled in.
-pub const NEEDS_BRIEF: &str = "{desk} has no job yet: give it a brief too, with --brief";
 
 /// Why a change that says nothing isn't made.
 pub const NOTHING: &str = "say what to change: --name, --brief, --wakes or --reports";
@@ -111,12 +107,12 @@ pub enum Made<'a> {
 /// The longest a brief is quoted in the agents' room, in characters.
 const QUOTED: usize = 120;
 
-/// The line a desk's change is said in, in the agents' room, by the session that made it:
+/// The line a desk's change is said in, in the agents' room, by the session that made it,
+/// `shares` being the other desks now on a signal it's on, by the names people call them:
 /// `added a desk, Grace: Keeps the changelog`, `changed Grace's desk: its brief, what wakes
-/// it (someone says "release"), and Ada's with it, which holds the same job`,
-/// `removed Grace's desk`.
+/// it (someone says "release"), sharing a signal with Ada`, `removed Grace's desk`.
 #[must_use]
-pub fn line(changed: &Changed, made: &Made<'_>) -> String {
+pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
     let shown = &changed.shown;
     let line = match made {
         Made::Added { brief } => {
@@ -145,12 +141,12 @@ pub fn line(changed: &Changed, made: &Made<'_>) -> String {
         }
         Made::Removed => format!("removed {shown}'s desk"),
     };
-    match changed.also.as_slice() {
+    match shares {
         [] => line,
-        [one] => format!("{line}, and {one}'s with it, which holds the same job"),
-        many => format!(
-            "{line}, and {}'s with it, which hold the same job",
-            many.join("'s, ")
+        [one] => format!("{line}, sharing a signal with {one}"),
+        [many @ .., last] => format!(
+            "{line}, sharing signals with {} and {last}",
+            many.join(", ")
         ),
     }
 }
@@ -163,7 +159,6 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Changed::decl(config),
         format!("const DESKS_CLI_PATH = {PATH:?};"),
         format!("const DESK_SEATED = {SEATED:?};"),
-        format!("const DESK_NEEDS_BRIEF = {NEEDS_BRIEF:?};"),
         format!("const DESK_NOTHING = {NOTHING:?};"),
     ]
 }
@@ -172,11 +167,10 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn changed(also: &[&str]) -> Changed {
+    fn grace() -> Changed {
         Changed {
             desk: "grace".into(),
             shown: "Grace".into(),
-            also: also.iter().map(|&a| a.to_owned()).collect(),
         }
     }
 
@@ -184,37 +178,40 @@ mod tests {
     fn each_change_is_one_line_naming_the_desk_and_what_changed() {
         assert_eq!(
             line(
-                &changed(&[]),
+                &grace(),
                 &Made::Added {
                     brief: "Keeps the changelog.\nEvery Friday."
-                }
+                },
+                &[],
             ),
             "added a desk, Grace: Keeps the changelog.…"
         );
         assert_eq!(
             line(
-                &changed(&["Ada"]),
+                &grace(),
                 &Made::Edited {
                     was: Some("Gracie"),
                     brief: true,
                     wakes: Some("someone says \"release\"".into()),
-                }
+                },
+                &["Ada".into()],
             ),
             "changed Grace's desk: renamed it from Gracie, its brief, what wakes it (someone \
-             says \"release\"), and Ada's with it, which holds the same job"
+             says \"release\"), sharing a signal with Ada"
         );
         assert_eq!(
             line(
-                &changed(&["Ada", "Bo"]),
+                &grace(),
                 &Made::Edited {
                     was: None,
                     brief: true,
                     wakes: None,
-                }
+                },
+                &["Ada".into(), "Bo".into(), "Cy".into()],
             ),
-            "changed Grace's desk: its brief, and Ada's, Bo's with it, which hold the same job"
+            "changed Grace's desk: its brief, sharing signals with Ada, Bo and Cy"
         );
-        assert_eq!(line(&changed(&[]), &Made::Removed), "removed Grace's desk");
+        assert_eq!(line(&grace(), &Made::Removed, &[]), "removed Grace's desk");
     }
 
     #[test]

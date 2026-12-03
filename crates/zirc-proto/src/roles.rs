@@ -386,6 +386,11 @@ pub struct StandingShown {
     /// every role that takes its kinds. Empty from a server older than it.
     #[serde(default)]
     pub reporters: Vec<crate::inbound::HeardReporter>,
+    /// Every signal the office's desks may wake on, with the desks on each
+    /// ([`crate::signals::of`]): what Add a desk and a desk's page list. Empty from a server
+    /// older than it.
+    #[serde(default)]
+    pub signals: Vec<crate::signals::Signal>,
 }
 
 impl Standing {

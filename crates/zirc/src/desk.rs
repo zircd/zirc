@@ -84,16 +84,22 @@ pub(crate) enum DeskCommand {
         /// The desk, by its name, such as Fixer.
         role: String,
     },
-    /// Add a desk to the office, with a job of its own: what it's for and what wakes it.
+    /// Add a desk to the office: its name, what it's for and what wakes it, its own.
     ///
-    /// Said in #agents, and kept in the office's changes on zirc.dev. A session takes it with
-    /// `zirc desk take`, and the first to sit there sets its repository.
+    /// A name is enough; --from fills the rest in from a template, a ready-made role such as
+    /// fixer or one of the office's own, and what else you give replaces what it fills in.
+    /// Said in #agents, with any desk it now shares a signal with, and kept in the office's
+    /// changes on zirc.dev. A session takes it with `zirc desk take`, and the first to sit
+    /// there sets its repository.
     Add {
         /// What people call it, such as Grace.
         name: String,
+        /// The template it starts from, such as fixer.
+        #[arg(long, value_name = "TEMPLATE")]
+        from: Option<String>,
         /// What it's for: what its agent does, given to each session that sits there.
         #[arg(long)]
-        brief: String,
+        brief: Option<String>,
         #[command(flatten)]
         wakes: Wakes,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
@@ -102,8 +108,9 @@ pub(crate) enum DeskCommand {
     },
     /// Change a desk's name, what it's for or what wakes it.
     ///
-    /// A desk's brief and wakes are its job's: every desk holding the same job changes with
-    /// it, which the line in #agents names. `zirc desks` shows each as it stands.
+    /// It changes that desk alone. Signals may overlap: the line in #agents names any desk it
+    /// now shares one with, and what comes wakes one of them. `zirc desks` shows each desk as
+    /// it stands.
     Edit {
         /// The desk, by its name, such as Fixer.
         role: String,
@@ -121,8 +128,7 @@ pub(crate) enum DeskCommand {
     },
     /// Remove a desk from the office, unless a session sits there.
     ///
-    /// Refused while one does, naming it to ask to leave. Its job stays the office's, on
-    /// zirc.dev's Jobs page.
+    /// Refused while one does, naming it to ask to leave.
     Remove {
         /// The desk, by its name, such as Fixer.
         role: String,
@@ -167,13 +173,15 @@ async fn change_desk(socket: &Path, command: DeskCommand, out: &mut impl Write) 
     let (how, mut change, wakes) = match command {
         DeskCommand::Add {
             name,
+            from,
             brief,
             wakes,
             session,
         } => {
             let change = Change {
                 name: Some(name),
-                brief: Some(brief),
+                from,
+                brief,
                 session: session_or_user(session),
                 ..Change::default()
             };

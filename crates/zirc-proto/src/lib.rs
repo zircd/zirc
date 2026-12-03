@@ -55,6 +55,7 @@ pub mod sealed;
 pub mod search;
 pub mod session;
 pub mod setup;
+pub mod signals;
 pub mod standing;
 pub mod state;
 pub mod suggestions;

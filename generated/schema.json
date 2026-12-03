@@ -412,12 +412,19 @@
           ],
           "description": "The name people call it by: a new desk's, or a desk's new one."
         },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The template a new desk starts from, by name: a ready-made role (`fixer`) or one of\nthe office's own; what else the change says replaces what it fills in."
+        },
         "brief": {
           "type": [
             "string",
             "null"
           ],
-          "description": "What it's for, its job's brief."
+          "description": "What it's for, its own words."
         },
         "triggers": {
           "type": [
@@ -427,7 +434,7 @@
           "items": {
             "$ref": "#/$defs/Trigger"
           },
-          "description": "What wakes it besides a direct message, its job's triggers, all of them."
+          "description": "What wakes it besides a direct message, all of its triggers."
         },
         "reports": {
           "type": [
@@ -437,7 +444,7 @@
           "items": {
             "$ref": "#/$defs/Subject"
           },
-          "description": "The kinds of report it takes, its job's, all of them."
+          "description": "The kinds of report it takes, all of them."
         },
         "session": {
           "type": "string",

@@ -864,6 +864,7 @@ async fn roles_shown(State(ergo): State<Arc<Ergo>>) -> Response {
     drop(profiles);
     Json(zirc_proto::roles::StandingShown {
         listing: standing.listing,
+        signals: zirc_proto::signals::of(&standing.staff),
         staff: standing.staff,
         seats,
         reporters: reporters_heard(&ergo).await,

@@ -1488,22 +1488,34 @@ impl Chat {
         self.reports_to_coworkers();
     }
 
-    /// The nick of the coworker that takes what comes for job `job` about `repository`: a
-    /// role seated under the job's own name, as a desk's seat says it, else the one the
-    /// office's staff says ([`Staff::takers`]).
-    pub(super) fn taker_of(&self, job: &str, repository: Option<&str>) -> Option<String> {
+    /// The nick of the desk that takes `report`: a role seated under the report's own name, as
+    /// a desk's seat says it, else of the desks on its signal ([`Staff::on_report`], as the
+    /// office's server picks), one with a session at it, working in the repository it's about
+    /// before others, else the first of them.
+    pub(super) fn taker_of(&self, report: &zirc_proto::job_report::JobReport) -> Option<String> {
+        let job = &report.role;
         if self
             .role_seat(job)
             .is_some_and(|seat| seat.holder.is_some())
         {
             return Some(fold(job));
         }
-        self.office
+        let on = self
+            .office
             .staff
             .as_ref()?
-            .takers(job, repository)
-            .next()
-            .map(|coworker| coworker.name.clone())
+            .on_report(job, report.kind, report.tool);
+        let seated = |desk: &&Coworker| {
+            self.role_seat(&desk.name)
+                .is_some_and(|seat| seat.holder.is_some())
+        };
+        let here =
+            |desk: &&Coworker| report.repository.is_some() && desk.repository == report.repository;
+        on.iter()
+            .find(|desk| seated(desk) && here(desk))
+            .or_else(|| on.iter().find(|desk| seated(desk)))
+            .or_else(|| on.first())
+            .map(|desk| desk.name.clone())
     }
 
     /// Whether the coworkers drawn are the host's, before the office's server has said who's
