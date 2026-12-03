@@ -111,7 +111,7 @@ pub struct BranchCard {
     /// Line 2's start, in monospace, muted.
     pub branch: String,
     /// The rest of line 2, muted, after the branch, its separators the core's: ` · build
-    /// 13285 · web-chat · after fix-a lands · 3 commits · in Test`; empty for none.
+    /// 13285 · web-chat · after fix-a lands · in Test`; empty for none.
     pub detail: String,
     /// The link at its head's end: `3d8c706 ↗` while Committed or Pushed, `Log ↗` from
     /// Landing on.
@@ -128,6 +128,9 @@ pub struct BranchCard {
     pub key: String,
     /// While landing, how far it got.
     pub progress: Option<BranchProgress>,
+    /// Its commits' subjects behind their count ([`super::CardFold`]): `3 commits ›`, closed
+    /// until pressed; `None` for one.
+    pub commits: Option<super::CardFold>,
     /// Once failed, the targets that failed, in monospace, each linking its results.
     pub failed: Vec<IncidentLink>,
     /// Once failed, Retry, for the session's owner: the landing card's buttons.
@@ -135,6 +138,78 @@ pub struct BranchCard {
     /// Once landed, the line's words after its mark, which open the build ([`Line::link`]):
     /// `web-chat · web-incident-lines landed · build 13285`.
     pub landed: Option<String>,
+}
+
+impl BranchCard {
+    /// The branch as the one card every app draws ([`super::EventCard`]), said as `label`:
+    /// the soft fill; its state first on its subject's line; its branch in mono with what
+    /// else is known muted; its body and what unfolds it; a landing's progress; a failed
+    /// build's targets, each a link to its log; CI's buttons as presses. `None` once landed:
+    /// a line, not a card ([`BranchCard::landed`]).
+    #[must_use]
+    pub fn card(&self, label: &str) -> Option<super::EventCard> {
+        use super::event_card::{
+            CardLine, CardLook, CardMore, CardPart, CardState, CardStyle, EventAction, EventDoes,
+        };
+        if self.landed.is_some() {
+            return None;
+        }
+        let actions = self
+            .buttons
+            .iter()
+            .flat_map(|buttons| {
+                buttons.actions.iter().map(|action| EventAction {
+                    label: action.label.clone(),
+                    primary: action.primary,
+                    does: EventDoes::Press {
+                        sender: buttons.sender.clone(),
+                        card: buttons.card.clone(),
+                        key: buttons.key.clone(),
+                        action: action.id.clone(),
+                        confirm: action.confirm.clone(),
+                    },
+                })
+            })
+            .collect();
+        Some(super::EventCard {
+            key: self.key.clone(),
+            look: CardLook::soft(),
+            state: Some(CardState {
+                mark: self.state_mark.clone(),
+                words: self.state_words.clone(),
+                tone: self.state_tone.clone(),
+            }),
+            state_apart: false,
+            lead: self.subject.clone(),
+            lines: vec![CardLine::of(vec![
+                CardPart::new(&self.branch, CardStyle::Mono),
+                CardPart::new(&self.detail, CardStyle::Muted),
+            ])],
+            body: self.body.clone(),
+            more: self.body_more.as_ref().map(|more| CardMore {
+                label: more.clone(),
+                key: self.key.clone(),
+                open: self.body_open,
+            }),
+            progress: self.progress.clone(),
+            fold: self.commits.clone(),
+            footer: self
+                .failed
+                .iter()
+                .map(|failed| {
+                    CardLine::of(vec![CardPart::link(
+                        &failed.label,
+                        CardStyle::Mono,
+                        &failed.url,
+                    )])
+                })
+                .collect(),
+            outcome: None,
+            actions,
+            opens: None,
+            label: label.to_owned(),
+        })
+    }
 }
 
 /// What a commit's, a push's or a landing's line says of its branch, by its line's key, as
@@ -164,6 +239,8 @@ pub(super) enum Said {
     Commits {
         pushed: bool,
         commits: usize,
+        /// The subjects it named, oldest first.
+        subjects: Vec<String>,
         card: Box<CommitCard>,
     },
     /// CI said how its landing stands.
@@ -210,6 +287,8 @@ struct Built {
     at: usize,
     repo: Option<String>,
     commits: usize,
+    /// The subjects of its commits, oldest first, each once.
+    subjects: Vec<String>,
     pushed: bool,
     card: Option<CommitCard>,
     ci: Option<Ci>,
@@ -259,6 +338,7 @@ pub(super) fn branch_cards(
             // 2026); the landed line is quiet and may.
             line.continues = false;
         }
+        line.card = card.card(&line.text);
         line.branch = Some(card);
         kept.push(Some(line));
     }
@@ -321,12 +401,18 @@ impl Built {
             Said::Commits {
                 pushed,
                 commits,
+                subjects,
                 card,
             } => {
                 // A push after a landing failed takes it back to Pushed, on the same card.
                 self.ci = None;
                 self.pushed = *pushed;
                 self.commits += commits;
+                for subject in subjects {
+                    if !self.subjects.contains(subject) {
+                        self.subjects.push(subject.clone());
+                    }
+                }
                 self.card = Some((**card).clone());
             }
             Said::Ci(ci) => self.ci = Some((**ci).clone()),
@@ -356,7 +442,7 @@ impl Built {
                 .and_then(|card| card.subject.clone())
                 .or_else(|| ci.and_then(|ci| ci.subject.clone())),
             branch: branch.to_owned(),
-            detail: self.detail(ci),
+            detail: Self::detail(ci),
             link: self.link(ci),
             body: Vec::new(),
             body_more: None,
@@ -366,6 +452,7 @@ impl Built {
                 .and_then(|ci| progress(&ci.steps, &key, opened)),
             failed: ci.map(|ci| ci.failed.clone()).unwrap_or_default(),
             buttons: ci.and_then(|ci| ci.buttons.clone()),
+            commits: self.commits_fold(&key, opened),
             landed: (state == BranchState::Landed).then(|| self.landed(branch)),
             key,
         };
@@ -374,9 +461,22 @@ impl Built {
         card
     }
 
-    /// Line 2 after the branch: ` · build 13285 · web-chat · after fix-a lands · 3 commits ·
-    /// in Test`.
-    fn detail(&self, ci: Option<&Ci>) -> String {
+    /// Its commits' subjects behind their count, closed until pressed; none for one.
+    fn commits_fold(&self, key: &str, opened: &dyn Fn(&str) -> bool) -> Option<super::CardFold> {
+        (self.subjects.len() > 1).then(|| {
+            let key = format!("{key}:commits");
+            super::CardFold {
+                label: format!("{} {}", self.subjects.len(), super::commit::MORE_COMMITS.1),
+                open: opened(&key),
+                key,
+                items: self.subjects.clone(),
+            }
+        })
+    }
+
+    /// Line 2 after the branch: ` · build 13285 · web-chat · after fix-a lands · in Test`;
+    /// its commits are behind their count ([`BranchCard::commits`]).
+    fn detail(ci: Option<&Ci>) -> String {
         let mut parts: Vec<String> = Vec::new();
         if let Some(ci) = ci {
             parts.extend(ci.build.as_ref().map(|build| format!("build {build}")));
@@ -386,13 +486,6 @@ impl Built {
                     .iter()
                     .map(|branch| format!("after {branch} lands")),
             );
-        }
-        if self.commits > 1 {
-            parts.push(format!(
-                "{} {}",
-                self.commits,
-                super::commit::MORE_COMMITS.1
-            ));
         }
         if let Some(step) = ci.and_then(|ci| ci.failed_in.as_ref()) {
             parts.push(format!("in {step}"));

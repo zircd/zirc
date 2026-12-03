@@ -86,6 +86,7 @@ impl IncidentCard {
         use super::event_card::{CardLine, CardLook, CardOutcome, CardPart, CardState, CardStyle};
         let line = |text: &Option<String>, style| {
             text.as_ref().map(|text| CardLine {
+                glyph: None,
                 parts: vec![CardPart::new(text, style)],
             })
         };
@@ -117,6 +118,11 @@ impl IncidentCard {
             outcome,
             actions: Vec::new(),
             opens: None,
+            body: Vec::new(),
+            more: None,
+            progress: None,
+            footer: Vec::new(),
+            fold: None,
             label: label.to_owned(),
         }
     }

@@ -195,7 +195,10 @@ fn overlap_card(overlap: &OfficeOverlap) -> EventCard {
         state: None,
         state_apart: false,
         lead: Some(overlap.title.clone()),
-        lines: vec![CardLine { parts: sides }],
+        lines: vec![CardLine {
+            glyph: None,
+            parts: sides,
+        }],
         outcome: Some(CardOutcome {
             speaker: None,
             state,
@@ -218,6 +221,11 @@ fn overlap_card(overlap: &OfficeOverlap) -> EventCard {
                 },
             },
         ],
+        body: Vec::new(),
+        more: None,
+        progress: None,
+        footer: Vec::new(),
+        fold: None,
         opens: None,
         label: overlap.label.clone(),
     }

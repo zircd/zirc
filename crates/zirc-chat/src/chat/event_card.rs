@@ -32,6 +32,18 @@ pub struct EventCard {
     pub lead: Option<String>,
     /// Its lines under the lead, in order, each in parts with their own style.
     pub lines: Vec<CardLine>,
+    /// Under them, Markdown drawn: a commit's message.
+    pub body: Vec<super::RichBlock>,
+    /// Under the body, what shows the rest or folds it again.
+    pub more: Option<CardMore>,
+    /// How far a landing has got, with its steps behind their own control.
+    pub progress: Option<super::BranchProgress>,
+    /// Lines under the body and progress, before the outcome: a failed build's targets.
+    pub footer: Vec<CardLine>,
+    /// A count at the end of its first line that opens its items in place, one muted line
+    /// each, closed until pressed: a push's commits, `3 commits ›` (the user's choice, 3 Dec
+    /// 2026, "Count that opens"). `None` for one item or none.
+    pub fold: Option<CardFold>,
     /// Under a divider: who said what of it, its state first.
     pub outcome: Option<CardOutcome>,
     /// Its buttons, in one row under it, first the primary.
@@ -68,6 +80,8 @@ pub enum CardKind {
     Asking,
     /// A callout: tinted by its tone, with an edge in it.
     Callout,
+    /// No surface: a one-line event, said as a line ("Cards are messages" rule 3).
+    Plain,
 }
 
 impl CardLook {
@@ -85,6 +99,15 @@ impl CardLook {
     pub fn asking() -> Self {
         Self {
             kind: CardKind::Asking,
+            tone: None,
+        }
+    }
+
+    /// No surface.
+    #[must_use]
+    pub fn plain() -> Self {
+        Self {
+            kind: CardKind::Plain,
             tone: None,
         }
     }
@@ -117,8 +140,18 @@ pub struct CardState {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct CardLine {
+    /// A theme glyph before it, by name, in its first part's colour: a commit's mark.
+    pub glyph: Option<String>,
     /// Its parts, drawn one after another as they are.
     pub parts: Vec<CardPart>,
+}
+
+impl CardLine {
+    /// A line of `parts`, no glyph.
+    #[must_use]
+    pub fn of(parts: Vec<CardPart>) -> Self {
+        Self { glyph: None, parts }
+    }
 }
 
 /// A run of a card line's words in one style.
@@ -130,6 +163,8 @@ pub struct CardPart {
     pub text: String,
     /// How they're drawn.
     pub style: CardStyle,
+    /// Where they open, in a new tab: a failed target's log; `None` for plain words.
+    pub url: Option<String>,
 }
 
 /// How a card part is drawn.
@@ -152,8 +187,46 @@ impl CardPart {
         Self {
             text: text.into(),
             style,
+            url: None,
         }
     }
+
+    /// `text` in `style`, opening `url`.
+    #[must_use]
+    pub fn link(text: impl Into<String>, style: CardStyle, url: impl Into<String>) -> Self {
+        Self {
+            url: Some(url.into()),
+            ..Self::new(text, style)
+        }
+    }
+}
+
+/// What shows the rest of a card's body, or folds it again ([`super::Chat::toggle_more`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct CardMore {
+    /// What it says: [`super::SHOW_ALL`], [`super::SHOW_LESS`].
+    pub label: String,
+    /// What `toggle_more` takes.
+    pub key: String,
+    /// Whether the body shows whole now.
+    pub open: bool,
+}
+
+/// A count that opens its items in place ([`EventCard::fold`]), as Steps open a landing's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct CardFold {
+    /// What it says: `3 commits`.
+    pub label: String,
+    /// What [`super::Chat::toggle_more`] takes.
+    pub key: String,
+    /// Whether its items show.
+    pub open: bool,
+    /// Its items, oldest first: the commits' subjects.
+    pub items: Vec<String>,
 }
 
 /// Under a card's divider: who said what of it, its state first.
@@ -200,6 +273,22 @@ pub enum EventDoes {
     Question {
         /// The request's id.
         key: String,
+    },
+    /// Presses the button `action` of the card `card` that `sender` posted, as its version
+    /// `key` showed it, asking `confirm` first when it has one (a CI card's Retry).
+    #[serde(rename_all = "camelCase")]
+    #[ts(rename_all = "camelCase")]
+    Press {
+        /// Who posted the card.
+        sender: String,
+        /// The card's id.
+        card: String,
+        /// Its version, as shown.
+        key: String,
+        /// The button's id.
+        action: String,
+        /// What to ask before pressing; `None` to press at once.
+        confirm: Option<String>,
     },
     /// Opens `room` with `text` in its field, to finish and send.
     #[serde(rename_all = "camelCase")]

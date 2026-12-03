@@ -105,6 +105,55 @@ fn a_cards_source_link_is_at_its_head_as_a_messages_would_be() {
     );
 }
 
+#[test]
+fn a_branch_is_the_one_event_card_its_failed_targets_last_and_landed_a_line() {
+    use crate::chat::{CardKind, CardStyle};
+    let failed = serde_json::json!({
+        "failed": [{"target": "//web:e2e", "results": "https://zirc.dev/r/1"}],
+        "steps": [{"name": "Build", "state": "passed"}, {"name": "Test", "state": "failed"}],
+    });
+    let lines = room(&[
+        push(&["One", "Two"], "bbb2222"),
+        landing("771", "failed", failed),
+    ]);
+    let line = lines.iter().find(|line| line.branch.is_some()).unwrap();
+    let card = line.card.as_ref().expect("its card");
+    assert_eq!(card.look.kind, CardKind::Soft);
+    // Its state first on its subject's line, then its branch in mono and what's known muted.
+    assert_eq!(
+        (
+            card.state.as_ref().map(|s| s.words.as_str()),
+            card.state_apart
+        ),
+        (Some("Failed"), false)
+    );
+    let branch: Vec<CardStyle> = card.lines[0].parts.iter().map(|p| p.style).collect();
+    assert_eq!(branch, [CardStyle::Mono, CardStyle::Muted]);
+    // Its failed target last, a link to its log.
+    let target = &card.footer[0].parts[0];
+    assert_eq!(
+        (target.text.as_str(), target.url.as_deref()),
+        ("//web:e2e", Some("https://zirc.dev/r/1"))
+    );
+}
+
+#[test]
+fn a_commit_that_says_no_more_than_its_subject_is_a_plain_card_its_state_first() {
+    use crate::chat::{CardKind, CardStyle};
+    let lines = room_opened(&[commit("aaa1111", "Round half-even", None)], &[]);
+    // In a room it's the branch's card; out of one, the commit's own: built the same way here.
+    let commit = lines.iter().find_map(|line| line.commit.clone()).unwrap();
+    let card = commit.card("k", "label");
+    assert_eq!(card.look.kind, CardKind::Plain);
+    // `Committed Round half-even`, then its branch: no `Committed on` line before it.
+    assert_eq!(
+        card.state.as_ref().map(|s| s.words.as_str()),
+        Some("Committed")
+    );
+    assert_eq!(card.lead.as_deref(), Some("Round half-even"));
+    assert_eq!(card.lines[0].parts[0].style, CardStyle::Mono);
+}
+
 fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
     lines
         .iter()
@@ -210,7 +259,11 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         (card.state, card.state_mark.as_deref()),
         (BranchState::Failed, Some("✕"))
     );
-    assert_eq!(card.detail, " · build 771 · cc-1 · 2 commits · in Test");
+    assert_eq!(card.detail, " · build 771 · cc-1 · in Test");
+    // Its two commits behind their count, closed until pressed (the user's choice, 3 Dec 2026).
+    let commits = card.commits.as_ref().unwrap();
+    assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
+    assert_eq!(commits.items, ["One", "Two"]);
     assert_eq!(card.failed[0].label, "//web:e2e");
     // Pushed again, it's back to Pushed on the same card.
     said.push(push(&["Three"], "ccc3333"));

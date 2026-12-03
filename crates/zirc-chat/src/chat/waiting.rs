@@ -87,6 +87,7 @@ impl LineQuestion {
             .does
             .iter()
             .map(|does| CardLine {
+                glyph: None,
                 parts: vec![
                     CardPart::new(&does.label, CardStyle::Strong),
                     CardPart::new(format!(" {}", does.text), CardStyle::Body),
@@ -94,6 +95,7 @@ impl LineQuestion {
             })
             .collect();
         lines.extend(self.note.iter().map(|note| CardLine {
+            glyph: None,
             parts: vec![CardPart::new(note, CardStyle::Muted)],
         }));
         let label = [self.asked.as_deref(), Some(self.question.as_str())]
@@ -125,6 +127,11 @@ impl LineQuestion {
                 text: settled.clone(),
             }),
             actions: Vec::new(),
+            body: Vec::new(),
+            more: None,
+            progress: None,
+            footer: Vec::new(),
+            fold: None,
             opens: waiting.then(|| EventDoes::Question {
                 key: self.key.clone(),
             }),

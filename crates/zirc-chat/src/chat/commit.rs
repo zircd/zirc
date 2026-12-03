@@ -30,6 +30,9 @@ pub const GLYPH: &str = "commit";
 pub struct CommitCard {
     /// Its mark, zirc-theme's glyph by name ([`GLYPH`]), in the muted tone.
     pub glyph: String,
+    /// How it stands, its card's first word, muted: `Committed`, `Pushed`, `Force-pushed`
+    /// (the design review, 3 Dec 2026: a card's state is its first word).
+    pub state_words: String,
     /// What comes before the branch, muted: [`COMMITTED_ON`], or [`FORCE_PUSHED_TO`].
     pub lead: String,
     /// The branch, in monospace after the lead.
@@ -107,9 +110,62 @@ fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::Ri
 }
 
 impl CommitCard {
+    /// The commit, or a push and its commits, as the one card every app draws
+    /// ([`super::EventCard`]), its line's `key`, said as `label`: how it stands first,
+    /// `Committed`, then its subject; its branch in mono, a link to its page; how many more,
+    /// muted; its body and what unfolds it. One that says no more than its lead and subject is a line,
+    /// no surface (the user's rule).
+    #[must_use]
+    pub fn card(&self, key: &str, label: &str) -> super::EventCard {
+        use super::event_card::{CardLine, CardLook, CardMore, CardPart, CardState, CardStyle};
+        let branch = match &self.branch_link {
+            Some(url) => CardPart::link(&self.branch, CardStyle::Mono, url),
+            None => CardPart::new(&self.branch, CardStyle::Mono),
+        };
+        let mut lines = vec![CardLine::of(vec![branch])];
+        lines.extend(
+            self.more
+                .iter()
+                .map(|more| CardLine::of(vec![CardPart::new(more, CardStyle::Muted)])),
+        );
+        let plain = self.body.is_empty() && self.more.is_none();
+        super::EventCard {
+            key: key.to_owned(),
+            look: if plain {
+                CardLook::plain()
+            } else {
+                CardLook::soft()
+            },
+            state: Some(CardState {
+                mark: None,
+                words: self.state_words.clone(),
+                tone: zirc_proto::woke::Tone::Quiet.role().to_owned(),
+            }),
+            state_apart: false,
+            lead: self.subject.clone(),
+            lines,
+            body: self.body.clone(),
+            more: self.body_more.as_ref().map(|more| CardMore {
+                label: more.clone(),
+                key: key.to_owned(),
+                open: self.body_open,
+            }),
+            progress: None,
+            footer: Vec::new(),
+            fold: None,
+            outcome: None,
+            actions: Vec::new(),
+            opens: None,
+            label: label.to_owned(),
+        }
+    }
+}
+
+impl CommitCard {
     /// The card for `event`, when it's a commit or a push.
     #[must_use]
     pub fn of(event: &Event) -> Option<Self> {
+        let pushed = matches!(event, Event::Push { .. });
         let (branch, sha, forced, subjects, paths, repo, body) = match event {
             Event::Commit {
                 branch,
@@ -151,8 +207,16 @@ impl CommitCard {
             let (subject, body) = subject_and_body(subject, body);
             (Some(subject), body)
         });
+        let state_words = if forced {
+            FORCE_PUSHED_TO.trim_end_matches(" to").to_owned()
+        } else if pushed {
+            zirc_proto::capitalised(super::repo_tree::PUSHED)
+        } else {
+            zirc_proto::capitalised(super::repo_tree::COMMITTED)
+        };
         Some(Self {
             glyph: GLYPH.to_owned(),
+            state_words,
             lead: if forced {
                 FORCE_PUSHED_TO
             } else {

@@ -1768,6 +1768,9 @@ impl<'a> Layout<'a> {
         if let Some(card) = &mut line.commit {
             card.fold(self.chat.opened(&line.key));
         }
+        if let Some(commit) = &line.commit {
+            line.card = Some(commit.card(&line.key, &line.text));
+        }
         line.question = self.question(entry);
         line.card = line.question.as_ref().map(super::LineQuestion::card);
         line
@@ -2084,9 +2087,13 @@ impl<'a> Layout<'a> {
         else {
             return;
         };
-        let (pushed, commits, repo) = match &message.event {
-            zirc_proto::Event::Commit { repo, .. } => (false, 1, repo),
-            zirc_proto::Event::Push { subjects, repo, .. } => (true, subjects.len().max(1), repo),
+        let (pushed, commits, subjects, repo) = match &message.event {
+            zirc_proto::Event::Commit { repo, subject, .. } => {
+                (false, 1, vec![subject.clone()], repo)
+            }
+            zirc_proto::Event::Push { subjects, repo, .. } => {
+                (true, subjects.len().max(1), subjects.clone(), repo)
+            }
             _ => return,
         };
         self.branches.push(super::branch::Fact {
@@ -2098,6 +2105,7 @@ impl<'a> Layout<'a> {
             said: super::branch::Said::Commits {
                 pushed,
                 commits,
+                subjects,
                 card: Box::new(card.clone()),
             },
         });
@@ -3159,7 +3167,13 @@ pub(in crate::chat) mod tests {
         assert!(line(&lines, "halfway there").commit.is_none());
         assert_eq!(lines.len(), 3, "{lines:#?}");
         let branch = lines[2].branch.as_ref().expect("the branch's card");
-        assert_eq!(branch.detail, " · 3 commits");
+        // Its count is its commits' fold now, which opens their subjects (3 Dec 2026).
+        assert_eq!(branch.detail, "");
+        let commits = branch
+            .commits
+            .as_ref()
+            .expect("its commits behind their count");
+        assert_eq!(commits.label, "3 commits");
     }
 
     #[expect(clippy::too_many_lines, reason = "one story, told step by step")]
