@@ -1381,10 +1381,16 @@ fn fold_live<'a>(
     }
     if let EntryKind::Zirc(message) = &entry.kind
         && let Some(update) = landing(entry, message, false)
-        && let Some(at) = update.key().and_then(|key| landings.get(&key).copied())
-        && let Some(Item::Landing(card)) = items.get_mut(at)
     {
-        card.absorb(update);
+        // No card yet: its start was said live too, as CI says it since 3 Dec 2026 (the
+        // user's choice: 1,606 of a week's #agents lines were "landing started"), so this
+        // update is the card, until how it ends is said.
+        let Some(at) = update.key().and_then(|key| landings.get(&key).copied()) else {
+            return false;
+        };
+        if let Some(Item::Landing(card)) = items.get_mut(at) {
+            card.absorb(update);
+        }
     }
     true
 }

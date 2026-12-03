@@ -7328,6 +7328,25 @@ fn a_cards_steps_show_each_on_its_line_and_fold_once_its_done() {
     assert!(!spoken_blocks(&landed.rich).contains("Fast-forward master"));
 }
 
+/// A landing whose start was said live too, as CI says it since 3 Dec 2026: its latest update
+/// is its card, running, with nothing unread.
+#[test]
+fn a_landing_said_live_from_its_start_is_a_running_card() {
+    let mut chat = chat();
+    feed(&mut chat, &[":me!u@h JOIN #api"]);
+    let unread = chat.conversation("#api").unwrap().unread;
+    feed(&mut chat, &[&posted(&stepped("running", 5, true))]);
+    let cards = landing_cards(&chat);
+    let [card] = cards.as_slice() else {
+        panic!("one card: {cards:?}");
+    };
+    assert_eq!(
+        card.card.as_ref().map(|card| card.state),
+        Some(zirc_proto::card::State::Running)
+    );
+    assert_eq!(chat.conversation("#api").unwrap().unread, unread);
+}
+
 #[test]
 fn a_cards_live_updates_fold_into_it_quietly_and_only_the_latest_is_kept() {
     let mut chat = chat();
@@ -7361,13 +7380,6 @@ fn a_cards_live_updates_fold_into_it_quietly_and_only_the_latest_is_kept() {
     );
     let kept = chat.conversation("#api").unwrap().entries.iter();
     assert_eq!(kept.filter(|entry| entry.live_card().is_some()).count(), 1);
-    // A live update of a card that isn't here is nothing.
-    let mut other = stepped("running", 5, true);
-    if let Event::Custom { data, .. } = &mut other.event {
-        data["card"]["id"] = "monorepo/8".into();
-    }
-    feed(&mut chat, &[&posted(&other)]);
-    assert_eq!(landing_cards(&chat).len(), 1);
     // How it ends is said in history, and is in the trail.
     feed(&mut chat, &[&posted(&stepped("passed", 214, false))]);
     let cards = landing_cards(&chat);
