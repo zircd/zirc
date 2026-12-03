@@ -230,14 +230,21 @@ that an agent ran. The CLI is `CODEX_APP_RUNTIME_CLI_PATH` when supplied by the 
 otherwise `codex` on PATH. There is no dependency on an app-server control socket or
 `--resume`, and no change to zircd.
 
-The queued message is a fixed delivery notification with the local home path, never the
-received text. `zirc watch --read-codex`, using the same home and thread, prints the saved
+The queued message is a fixed delivery notification with the local home path and a batch
+number, never the received text. `zirc watch --read-codex --codex-batch <id>`, using the
+same home and thread, prints only that saved batch. A delayed notification for an old batch
+cannot read a newer batch, and says to leave any running watch alone. The read command prints
 events as tool output and removes them only after writing and flushing successfully.
-Then start the one-shot watch again. One watch or reader per chat holds a local file lock;
-another watch can't replace an unread batch. A confirmed notification isn't queued again.
+Then start the one-shot watch again. A producer lock allows one watch per chat; a separate,
+short-lived state lock lets a reader acknowledge a published batch even before `codex queue`
+exits. Restarting gives that producer up to 16 seconds to exit. Output still being written
+is never read as a completed batch. Batch numbers persist across restarts and acknowledgements.
+Another watch can't replace an unread batch. A confirmed notification isn't queued again.
 A queue failure retains the batch and the next watch invocation retries it before taking
 new events. If queue acceptance is uncertain (for example, a timeout), retrying may notify
-twice; the second read simply reports no saved output. Empty timeouts and orphan shutdowns
+twice; both notifications identify the same batch and the second read is harmless.
+`--read-codex` without a batch number remains available for manual recovery and older
+notifications, but cannot distinguish stale notifications. Empty timeouts and orphan shutdowns
 don't queue a notification. Watch errors are saved for the agent to read.
 
 One-shot delivery preserves the existing desk lifecycle: the agent restarts its watch after
