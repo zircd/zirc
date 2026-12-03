@@ -1321,7 +1321,7 @@ impl IconSizes {
 /// 2026: "It blends with the rest, just a shadow underneath"; look A, the design review's pick):
 /// the row sits on the raised surface (`surface-raised`) with the small lift (`elevation.e1`),
 /// a thin outline in `rule-strong` at `outline` of its strength, `outline-width` wide, and a
-/// bar in the accent (`signal`) at the sidebar's edge beside it, `bar` wide, inset `bar-inset`
+/// bar in the accent as a fill (`signal-fill`) at the sidebar's edge beside it, `bar` wide, inset `bar-inset`
 /// from the row's top and bottom, its inner corners rounded by `bar-radius`. A lit heading
 /// takes the card without the bar. Names keep their weight: bold is for unread alone. Phones
 /// show no selection in their list.
