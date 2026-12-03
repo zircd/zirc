@@ -72,7 +72,7 @@ pub struct OfficeHealth {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct HealthRow {
-    /// What it is: `master`, `Office server`, `Waiting for you`, `Overlaps`, `Working`.
+    /// What it is: `master`, `Office server`, `Waiting for you`, `Working`.
     pub label: String,
     /// How it stands: `Fine`, `Broken · build 431 fails`, `Open`, `2 questions`, `None`,
     /// `7 working`.
@@ -251,12 +251,6 @@ impl Chat {
         } else {
             wrong.push((Level::Broken, SERVER.to_owned()));
         }
-        // An overlap its sessions settled needs nobody.
-        match office.overlaps.iter().filter(|o| !o.settled).count() {
-            0 => {}
-            1 => wrong.push((Level::Warning, "1 overlap".to_owned())),
-            n => wrong.push((Level::Warning, format!("{n} overlaps"))),
-        }
         // The broken first.
         wrong.sort_by_key(|(level, _)| std::cmp::Reverse(*level));
         let working = office.working.clone();
@@ -374,17 +368,6 @@ impl Chat {
                 HealthTone::Fine
             },
             opens: None,
-        });
-        let open = office.overlaps.iter().filter(|o| !o.settled).count();
-        rows.push(HealthRow {
-            label: Signal::Overlaps.label().to_owned(),
-            text: counted(open, "open", "open"),
-            tone: if open > 0 {
-                HealthTone::Warning
-            } else {
-                HealthTone::Fine
-            },
-            opens: (open > 0).then(|| zirc_proto::AGENTS_CHANNEL.to_owned()),
         });
         rows.push(HealthRow {
             label: super::office::WORKING.to_owned(),

@@ -1254,91 +1254,6 @@ fn overlapping() -> Scene {
 }
 
 #[test]
-fn an_overlap_among_sessions_is_a_card_atop_the_office() {
-    let office = overlapping().office(utc());
-    let [overlap] = office.overlaps.as_slice() else {
-        panic!("one overlap: {:?}", office.overlaps);
-    };
-    assert_eq!(overlap.tag, "Overlap");
-    assert_eq!(overlap.title, "Two sessions in api/payments.rs");
-    let sides: Vec<(&str, &str)> = overlap
-        .sides
-        .iter()
-        .map(|s| (s.name.as_str(), s.whose.as_str()))
-        .collect();
-    assert_eq!(sides, [("cc-2", "henrik's"), ("cc-9", "Yours")]);
-    // The words between them are the core's, so no app joins them: `cc-2 and cc-9`.
-    let befores: Vec<&str> = overlap.sides.iter().map(|s| s.before.as_str()).collect();
-    assert_eq!(befores, ["", " and "]);
-    assert_eq!(overlap.said, "Different lines, no conflict.");
-    // Open opens the person's own session; Message both writes to both in #agents.
-    assert_eq!(overlap.opens, "me-mbp/cc-9");
-    assert_eq!(overlap.message_in, "#agents");
-    assert_eq!(overlap.draft, "cc-2, cc-9: ");
-    assert_eq!(overlap.message_both, "Message both");
-}
-
-#[test]
-fn an_overlap_is_the_one_event_card_a_callout_toned_by_how_it_stands() {
-    use crate::chat::{CardKind, CardStyle, EventDoes};
-    let office = overlapping().office(utc());
-    let card = &office.overlaps[0].card;
-    // A callout, calm while nothing needs sorting (the user's choice, 3 Dec 2026).
-    assert_eq!(
-        (card.look.kind, card.look.tone.as_deref()),
-        (CardKind::Callout, Some("muted"))
-    );
-    assert_eq!(
-        card.lead.as_deref(),
-        Some("Two sessions in api/payments.rs")
-    );
-    // Its sides on one line: names in mono, whose muted, the core's words between.
-    let parts: Vec<(&str, CardStyle)> = card.lines[0]
-        .parts
-        .iter()
-        .map(|p| (p.text.as_str(), p.style))
-        .collect();
-    assert_eq!(
-        parts,
-        [
-            ("cc-2", CardStyle::Mono),
-            (" henrik's", CardStyle::Muted),
-            (" and ", CardStyle::Body),
-            ("cc-9", CardStyle::Mono),
-            (" Yours", CardStyle::Muted)
-        ]
-    );
-    // What was said is its outcome; its buttons are what they do, as data.
-    assert_eq!(
-        card.outcome.as_ref().map(|o| o.text.as_str()),
-        Some("Different lines, no conflict.")
-    );
-    assert_eq!(
-        card.actions
-            .iter()
-            .map(|a| (a.label.as_str(), a.primary, &a.does))
-            .collect::<Vec<_>>(),
-        [
-            (
-                "Message both",
-                true,
-                &EventDoes::Draft {
-                    room: "#agents".into(),
-                    text: "cc-2, cc-9: ".into()
-                }
-            ),
-            (
-                "Open",
-                false,
-                &EventDoes::Open {
-                    conversation: "me-mbp/cc-9".into()
-                }
-            ),
-        ]
-    );
-}
-
-#[test]
 fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
     let mut scene = overlapping();
     let push = Event::Push {
@@ -1381,7 +1296,7 @@ fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_
         "{rows:?}"
     );
     assert_eq!(page.landing_tone.as_deref(), Some("ok"));
-    // Henrik's cc-2 in the same file, as the Office's overlap says it, and it opens.
+    // Henrik's cc-2 in the same file, and how the two stand, and it opens.
     let [meet] = page.meets.as_slice() else {
         panic!("one session met: {:?}", page.meets);
     };
@@ -1394,19 +1309,16 @@ fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_
 }
 
 #[test]
-fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
+fn the_office_counts_who_is_working_and_a_desk_says_what_an_overlap_agreed() {
     let mut scene = overlapping();
     let office = scene.office(utc());
-    // Both online and on something: the header and the hot desks count them.
+    // Both online and on something: the header and the hot desks count them. An overlap
+    // is no health warning: no app shows a notice of one (the user's word, 3 Dec 2026).
     assert_eq!(office.working.as_deref(), Some("2 working"));
     assert_eq!(office.hot_desks_count.as_deref(), Some("2 working"));
-    assert!(!office.overlaps[0].settled);
-    assert_eq!(
-        scene.office_health(&office).line,
-        "Needs a look · 1 overlap · 2 working"
-    );
+    assert!(!scene.office_health(&office).line.contains("overlap"));
 
-    // One of them says they settled it: the card says what they agreed.
+    // One of them says they settled it: the desk's page says what they agreed.
     let settled = zirc_proto::woke::Settled {
         first: zirc_proto::woke::Side {
             machine: "henrik-mbp".into(),
@@ -1428,14 +1340,13 @@ fn the_office_counts_who_is_working_and_says_what_an_overlap_agreed() {
     entry.from = "me-mbp".into();
     entry.kind = EntryKind::Zirc(Message::new("cc-9", settled.event()));
     scene.conversations[at].entries.push(entry);
+    let Some(Context::Desk { page, .. }) = scene.context("me-mbp/cc-9", utc()) else {
+        panic!("our cc-9 is a hot desk");
+    };
     assert_eq!(
-        scene.office(utc()).overlaps[0].said,
+        page.meets[0].under,
         "Agreed: cc-2 lands first; cc-9 rebases onto it."
     );
-    // Settled, it needs nobody: the health chip doesn't count it.
-    let office = scene.office(utc());
-    assert!(office.overlaps[0].settled);
-    assert!(!scene.office_health(&office).line.contains("overlap"));
 }
 
 #[test]
@@ -1452,7 +1363,7 @@ fn an_empty_desks_row_offers_seat_and_every_coworker_has_its_menu() {
     let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
     assert!(john.seat.is_none() && john.menu.is_some());
     // Nothing's on anything yet.
-    assert!(office.working.is_none() && office.overlaps.is_empty());
+    assert!(office.working.is_none());
 }
 
 #[test]

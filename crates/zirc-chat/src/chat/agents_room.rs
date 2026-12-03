@@ -1,12 +1,10 @@
-//! The agents' room as every app draws it (the user's choices, 28 Nov 2026, #agents: settle
-//! first, CI folded): overlaps among sessions atop it, as on the Office
-//! ([`Chat::room_overlaps`]); a landing still running as one line, which opens to its card
+//! The agents' room as every app draws it (the user's choices, 28 Nov 2026, #agents: CI
+//! folded; no overlap pinned atop it since 3 Dec 2026): a landing still running as one line, which opens to its card
 //! ([`landing_brief`]); and sessions that started work one after another as one line,
 //! `3 sessions started work: tls-rotation, flaky-e2e, replay-metrics`, which opens to show
 //! each ([`fold_started_work`]). What's said there is drawn as it was.
 
 use super::lines::Line;
-use super::office_overlap::OfficeOverlap;
 use super::{Chat, Icon, fold};
 
 /// What a landing still running says, as one line: `replay-index landing · build 1419`.
@@ -96,16 +94,5 @@ impl Chat {
     #[must_use]
     pub fn is_agents_room(name: &str) -> bool {
         fold(name) == zirc_proto::AGENTS_CHANNEL
-    }
-
-    /// The overlap among agent sessions atop the conversation `name`, the one the Office shows
-    /// them: the agents' room's alone, none anywhere else.
-    #[must_use]
-    pub fn room_overlaps(&self, name: &str) -> Vec<OfficeOverlap> {
-        if Self::is_agents_room(name) {
-            self.office_overlaps()
-        } else {
-            Vec::new()
-        }
     }
 }

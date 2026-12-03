@@ -45,7 +45,7 @@ fn the_chats_tab_is_the_rooms_then_the_people() {
 }
 
 #[test]
-fn the_health_column_has_a_row_for_the_server_the_questions_the_overlaps_and_who_works() {
+fn the_health_column_has_a_row_for_the_server_the_questions_and_who_works() {
     let scene = tls_asks();
     let office = scene.office(utc());
     let health = scene.office_health(&office);
@@ -60,8 +60,9 @@ fn the_health_column_has_a_row_for_the_server_the_questions_the_overlaps_and_who
         rows[1],
         ("Waiting for you", "1 question", HealthTone::Warning)
     );
-    assert_eq!(rows[2], ("Overlaps", "None", HealthTone::Fine));
-    assert_eq!(rows[3].0, "Working");
+    // No overlap row: no app shows overlaps (the user's choice, 3 Dec 2026: "Drop the row").
+    assert_eq!(rows[2].0, "Working");
+    assert_eq!(rows.len(), 3);
 }
 
 #[test]

@@ -200,10 +200,10 @@ impl Chat {
     }
 
     /// The sessions changing the same files as the one whose conversation is `conversation`,
-    /// as the Office's overlaps say them: a row for each other side.
+    /// as the agents' room's overlaps say them: a row for each other side.
     fn desk_meets(&self, conversation: &str) -> Vec<MeetRow> {
         let mut rows: Vec<MeetRow> = Vec::new();
-        for overlap in self.office_overlaps() {
+        for overlap in self.overlaps() {
             if !overlap
                 .sides
                 .iter()

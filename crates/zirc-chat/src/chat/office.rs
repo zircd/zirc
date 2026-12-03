@@ -23,7 +23,6 @@ use zirc_proto::desk::{Came, Handover, Seat};
 use zirc_proto::roles::{Look, Standing};
 
 use super::face::Face;
-use super::office_overlap::OfficeOverlap;
 use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::woke::WOKE;
@@ -285,9 +284,6 @@ pub struct Office {
     /// Beside the office's name in its header: how many of its rows are on something,
     /// `4 working` ([`working`]). `None` while none are.
     pub working: Option<String>,
-    /// Atop everything else, overlaps among agent sessions to watch, the person's own
-    /// first ([`OfficeOverlap`]): nothing else is pinned there.
-    pub overlaps: Vec<OfficeOverlap>,
     /// What heads the office's people, above its coworkers: [`PEOPLE`].
     pub people_heading: String,
     /// A row per other person in the office (in `#agents`), those here, then those away, by
@@ -2330,7 +2326,6 @@ impl Chat {
         Office {
             name: self.office_name(),
             working: working(busy),
-            overlaps: self.office_overlaps(),
             people_heading: PEOPLE.to_owned(),
             invite: people.is_empty(),
             people_none: people.is_empty().then(|| NONE_YET.to_owned()),

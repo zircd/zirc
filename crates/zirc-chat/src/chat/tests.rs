@@ -1030,58 +1030,6 @@ fn what_zircd_says_of_a_repositorys_scope_shows_in_the_agents_room() {
 /// An overlap's card says how sorting it out stands, from the wakes zircd said for it: just
 /// met, not sorted once a quarter of an hour passes unasked, asked once one asks the other.
 #[test]
-fn an_overlaps_card_says_whether_its_sessions_sorted_it_out() {
-    let mut chat = Scene::in_api();
-    let say = |message: &Message| line_from("me-mbp", "#agents", message).to_string();
-    // What zircd says of the two, live: when their lines met, and who asked whom.
-    let met = |asked: Option<(&str, &str)>| {
-        let side = |session: &str| zirc_proto::woke::Side {
-            machine: "me-mbp".into(),
-            session: session.into(),
-            name: None,
-        };
-        let met = zirc_proto::woke::Met {
-            first: side("cc-1"),
-            second: side("cc-2"),
-            paths: vec!["a.rs".into()],
-            at: u64::try_from(noon().timestamp()).unwrap(),
-            asked: asked.map(|(by, to)| (by.to_owned(), to.to_owned())),
-        };
-        say(&Message {
-            live: true,
-            level: Some(zirc_proto::Level::Debug),
-            ..Message::new("cc-1", met.event())
-        })
-    };
-    feed(
-        &mut chat,
-        &[
-            ":me!u@h JOIN #agents",
-            &say(&monorepo_part("cc-1", "api-login", [1, 2])),
-            &say(&monorepo_part("cc-2", "api-hooks", [2, 2])),
-        ],
-    );
-    chat.learn_overlap(&api_worktrees_meeting());
-    let state = |chat: &Scene| {
-        let overlaps = chat.room_overlaps("#agents");
-        let [overlap] = overlaps.as_slice() else {
-            panic!("one overlap: {overlaps:?}");
-        };
-        (overlap.state, overlap.state_words.clone())
-    };
-    feed(&mut chat, &[&met(None)]);
-    chat.clock = || noon() + chrono::Duration::minutes(5);
-    assert_eq!(
-        state(&chat),
-        (Some(OverlapState::Met), "Just met".to_owned())
-    );
-    chat.clock = || noon() + chrono::Duration::minutes(20);
-    assert_eq!(state(&chat).1, "Not sorted yet");
-    feed(&mut chat, &[&met(Some(("cc-2", "cc-1")))]);
-    assert_eq!(state(&chat).1, "cc-2 asked cc-1");
-}
-
-#[test]
 fn a_caption_names_one_file_or_counts_several() {
     let mut chat = Scene::in_api();
     feed_all(

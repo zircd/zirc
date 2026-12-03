@@ -736,7 +736,7 @@ impl Side {
 }
 
 /// Two sessions whose lines met, and whether one has asked the other about it since: what an
-/// overlap's card says while they haven't settled it (zirc-chat's `OverlapState`). A machine
+/// overlap's card said while they hadn't settled it, until no app pinned one (3 Dec 2026). A machine
 /// says it of its own sessions, live, out of history, when their lines first meet, when one
 /// asks the other, and again to whoever joins; once wake lines went (the user's choice, 3 Dec
 /// 2026), it was the one place this is said.
