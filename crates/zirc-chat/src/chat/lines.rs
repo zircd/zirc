@@ -1073,6 +1073,7 @@ impl<'a> Layout<'a> {
         self.role_waiting(&mut lines);
         self.once(&mut lines);
         sources(&mut lines);
+        card_runs(&mut lines);
         lines
     }
 
@@ -2454,6 +2455,23 @@ fn reported_by(incident: &zirc_proto::incident::Incident, woke: &zirc_proto::wok
         },
         str::to_lowercase,
     )
+}
+
+/// One tool's incident cards one after another are one run, as one sender's messages are:
+/// its picture and name once, each card after it with its time in the gutter ("Cards are
+/// messages": a card sits in the message run as a line does).
+pub(in crate::chat) fn card_runs(lines: &mut [Line]) {
+    for at in 1..lines.len() {
+        let (before, line) = (&lines[at - 1], &lines[at]);
+        let same = before.incident.is_some()
+            && line.incident.is_some()
+            && line.day.is_none()
+            && before.speaker.as_ref().map(|it| &it.name)
+                == line.speaker.as_ref().map(|it| &it.name);
+        if same {
+            lines[at].continues = true;
+        }
+    }
 }
 
 /// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's,

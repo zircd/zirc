@@ -918,6 +918,25 @@ mod tests {
     /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,
     /// then saying, from the fixer's nick, what it's doing about it.
     #[test]
+    fn one_tools_incident_cards_in_a_row_are_one_run() {
+        let chat = fixer_on_a_pod();
+        let lines = chat.lines("fixer", utc(), false);
+        let card = lines.iter().find(|line| line.incident.is_some()).unwrap();
+        // Later the same day: no day line before it.
+        let next = crate::chat::lines::Line {
+            day: None,
+            ..card.clone()
+        };
+        let mut ci = next.clone();
+        ci.speaker.as_mut().unwrap().name = "CI".into();
+        let mut cards = vec![card.clone(), next, ci];
+        crate::chat::lines::card_runs(&mut cards);
+        // The same tool's next card carries its run on; another tool's starts its own.
+        let runs: Vec<bool> = cards.iter().map(|line| line.continues).collect();
+        assert_eq!(runs, [false, true, false]);
+    }
+
+    #[test]
     fn an_incident_card_is_said_by_the_tool_that_reported_it() {
         let chat = fixer_on_a_pod();
         let lines = chat.lines("fixer", utc(), false);
