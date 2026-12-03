@@ -170,10 +170,14 @@ impl Chat {
         Some(lines)
     }
 
-    /// What a conversation that draws none of its `lines` says, one muted line in the middle
-    /// of the page, where it has no [`Chat::intro`] (the user's choice, 3 Dec 2026: "Just a
-    /// quiet line"): [`super::sidebar::NO_MESSAGES`], as its row says. So a coworker's
-    /// conversation holding only what it doesn't draw is never a blank page. `None` while its
+    /// What a conversation that shows none of its `lines` says, one muted line in the middle
+    /// of the page, where it has no [`Chat::intro`] (the user's choices, 3 Dec 2026: "Just a
+    /// quiet line", and wherever nothing is shown): [`super::sidebar::NO_MESSAGES`], as its
+    /// row says. Nothing shown is no line, or each folded into another that isn't there
+    /// ([`super::lines::Line::folded_in`]): what it holds hidden (wake lines, a desk's seat
+    /// in its own conversation, a blocked sender's) never makes a line. So a conversation
+    /// holding only what it doesn't show is never a blank page. Apps draw it whenever it's
+    /// said, in place of the lines. `None` while its
     /// history is on its way, or before it's asked for (offline, and not known to go back no
     /// further), as what it holds isn't all there is yet; and for an agent session's, which
     /// says what it will show ([`Chat::agent_empty`]), and the server's own.
@@ -182,7 +186,8 @@ impl Chat {
         let held = self.conversation(name);
         let known = held.map_or_else(|| self.is_role(name), |c| c.kind != Kind::Server);
         let asked = self.link.is_some() || held.is_some_and(|c| c.beginning);
-        (lines.is_empty()
+        let shown = lines.iter().any(|line| line.folded_in.is_none());
+        (!shown
             && known
             && asked
             && agent(name).is_none()

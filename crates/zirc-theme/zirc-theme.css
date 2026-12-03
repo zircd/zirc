@@ -236,6 +236,8 @@
   --zirc-avatar-sheet: 72px;
   --zirc-message-gap-desktop: 12px;
   --zirc-message-gap-phone: 10px;
+  --zirc-message-time-desktop: 32px;
+  --zirc-message-time-phone: 32px;
   --zirc-message-card-pad-y: 8px;
   --zirc-message-card-pad-x: 12px;
   --zirc-message-card-max: 640px;

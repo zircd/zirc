@@ -1343,6 +1343,23 @@ mod tests {
         );
     }
 
+    /// A direct message with one coworker draws no pictures, its text where the time column
+    /// ends; a room draws its speakers' (the user's choice, 3 Dec 2026: "No pictures in DMs").
+    #[test]
+    fn a_coworkers_direct_message_draws_no_pictures_and_a_room_does() {
+        let mut chat = with_fixer();
+        let said = zirc_proto::Event::Text {
+            body: "Back on build 11,482.".into(),
+        };
+        from_fixer(&mut chat, "me", "08:00:00", &said);
+        from_fixer(&mut chat, "#api", "08:00:00", &said);
+        let direct = chat.lines("fixer", utc(), false);
+        assert!(!direct.is_empty() && direct.iter().all(|line| !line.pictured));
+        let room = chat.lines("#api", utc(), false);
+        assert!(room.iter().any(|line| line.text.contains("Back on build")));
+        assert!(room.iter().all(|line| line.pictured));
+    }
+
     /// A coworker nothing's been said with, whose conversation isn't held at all, says `No
     /// messages yet` too: it has no intro, which is for a conversation held.
     #[test]
@@ -1377,8 +1394,12 @@ mod tests {
             body: "Back on build 11,482.".into(),
         };
         from_fixer(&mut chat, "me", "08:30:00", &said);
-        let lines = chat.lines("fixer", utc(), false);
+        let mut lines = chat.lines("fixer", utc(), false);
         assert_eq!(chat.no_messages("fixer", &lines), None);
+        // Folded into a line that isn't shown, it's still nothing shown (the user's choice,
+        // 3 Dec 2026: "nothing shown" decides it).
+        lines[0].folded_in = Some("elsewhere".into());
+        assert_eq!(chat.no_messages("fixer", &lines), Some("No messages yet"));
     }
 
     /// A coworker's own conversation says nothing of its desk taken or left, nor does its

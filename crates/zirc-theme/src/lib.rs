@@ -1210,6 +1210,12 @@ pub struct MessageSpace {
     pub gap_desktop: u16,
     /// The same on a phone.
     pub gap_phone: u16,
+    /// A message's column for its time, where it draws no picture, on a computer: a direct
+    /// message's (the user's choices, 3 Dec 2026: "No pictures in DMs", "Narrow time
+    /// column"), as wide as `23:08`, its text `gap` past it.
+    pub time_desktop: u16,
+    /// The same on a phone.
+    pub time_phone: u16,
     /// Above and below a card's words, inside its ground.
     pub card_pad_y: u16,
     /// Left and right of a card's words, inside its ground.
@@ -1221,10 +1227,12 @@ pub struct MessageSpace {
 impl MessageSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 5] {
+    pub fn all(&self) -> [(&'static str, u16); 7] {
         [
             ("gap-desktop", self.gap_desktop),
             ("gap-phone", self.gap_phone),
+            ("time-desktop", self.time_desktop),
+            ("time-phone", self.time_phone),
             ("card-pad-y", self.card_pad_y),
             ("card-pad-x", self.card_pad_x),
             ("card-max", self.card_max),

@@ -297,6 +297,12 @@ pub struct Line {
     /// Whether it's such a line, one brief line for the run under it, which a tap opens and
     /// closes, rather than opening itself in full.
     pub folds: bool,
+    /// Whether its gutter draws its speaker's picture: not in a direct message with one
+    /// person or coworker, where who's speaking is plain (the user's choice, 3 Dec 2026: "No
+    /// pictures in DMs"). Without one, its run's head keeps its name and time, each line's time
+    /// sits in a narrow column ([`zirc_theme`]'s `message.time-desktop` and `time-phone`), and
+    /// its text moves left. A group's, a room's and an agent session's keep them.
+    pub pictured: bool,
 }
 
 /// What can be done with a line, which every app's hover bar, right-click menu and
@@ -999,6 +1005,8 @@ struct Layout<'a> {
     /// What each commit's, push's and landing's line in a room says of its branch
     /// ([`super::branch::branch_cards`]).
     branches: Vec<super::branch::Fact>,
+    /// Whether its lines draw their speakers' pictures ([`Line::pictured`]).
+    pictured: bool,
 }
 
 impl<'a> Layout<'a> {
@@ -1018,6 +1026,10 @@ impl<'a> Layout<'a> {
             wakes: Vec::new(),
             outcomes: Vec::new(),
             branches: Vec::new(),
+            pictured: !matches!(
+                chat.direct_kind(&conversation.name),
+                Some(super::DirectKind::Person)
+            ),
         }
     }
 
@@ -1650,6 +1662,7 @@ impl<'a> Layout<'a> {
             actions: LineActions::default(),
             folded_in: None,
             folds: false,
+            pictured: self.pictured,
             source: None,
         }
     }
