@@ -110,7 +110,9 @@ const QUOTED: usize = 120;
 /// The line a desk's change is said in, in the agents' room, by the session that made it,
 /// `shares` being the other desks now on a signal it's on, by the names people call them:
 /// `added a desk, Grace: Keeps the changelog`, `changed Grace's desk: its brief, what wakes
-/// it (someone says "release"), sharing a signal with Ada`, `removed Grace's desk`.
+/// it (someone says "release"). It shares a signal with Ada`, `removed Grace's desk`. What it
+/// shares is a sentence of its own, the desk its subject, so it never reads as the brief's
+/// (the design review, 3 Dec 2026).
 #[must_use]
 pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
     let shown = &changed.shown;
@@ -141,11 +143,16 @@ pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
         }
         Made::Removed => format!("removed {shown}'s desk"),
     };
+    let ends = if line.ends_with(['.', '!', '?', '…']) {
+        " "
+    } else {
+        ". "
+    };
     match shares {
         [] => line,
-        [one] => format!("{line}, sharing a signal with {one}"),
+        [one] => format!("{line}{ends}It shares a signal with {one}"),
         [many @ .., last] => format!(
-            "{line}, sharing signals with {} and {last}",
+            "{line}{ends}It shares signals with {} and {last}",
             many.join(", ")
         ),
     }
@@ -197,7 +204,7 @@ mod tests {
                 &["Ada".into()],
             ),
             "changed Grace's desk: renamed it from Gracie, its brief, what wakes it (someone \
-             says \"release\"), sharing a signal with Ada"
+             says \"release\"). It shares a signal with Ada"
         );
         assert_eq!(
             line(
@@ -209,9 +216,20 @@ mod tests {
                 },
                 &["Ada".into(), "Bo".into(), "Cy".into()],
             ),
-            "changed Grace's desk: its brief, sharing signals with Ada, Bo and Cy"
+            "changed Grace's desk: its brief. It shares signals with Ada, Bo and Cy"
         );
         assert_eq!(line(&grace(), &Made::Removed, &[]), "removed Grace's desk");
+        // A brief that ends its sentence isn't given a second full stop.
+        assert_eq!(
+            line(
+                &grace(),
+                &Made::Added {
+                    brief: "Keeps the changelog."
+                },
+                &["Ada".into()]
+            ),
+            "added a desk, Grace: Keeps the changelog. It shares a signal with Ada"
+        );
     }
 
     #[test]
