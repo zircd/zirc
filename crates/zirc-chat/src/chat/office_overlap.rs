@@ -193,6 +193,7 @@ fn overlap_card(overlap: &OfficeOverlap) -> EventCard {
         key: format!("overlap:{}", overlap.opens),
         look: CardLook::callout(OverlapState::callout_tone(overlap.state)),
         state: None,
+        state_apart: false,
         lead: Some(overlap.title.clone()),
         lines: vec![CardLine { parts: sides }],
         outcome: Some(CardOutcome {

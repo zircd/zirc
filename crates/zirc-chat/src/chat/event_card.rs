@@ -23,6 +23,11 @@ pub struct EventCard {
     /// How it stands, as the first words of its lead line (a branch, a question); `None` where
     /// its state leads its outcome instead ([`CardOutcome::state`]: an incident, an overlap).
     pub state: Option<CardState>,
+    /// Whether [`EventCard::state`] has a line of its own above the lead (a question:
+    /// `Asked you · 4m` over the question), else first on the lead's line (a branch:
+    /// `● Landing Reindex …`), as each card is drawn today (design review, 3 Dec 2026), so no
+    /// app decides it by the card's look.
+    pub state_apart: bool,
     /// Its lead line, semibold: a subject, a question, a title.
     pub lead: Option<String>,
     /// Its lines under the lead, in order, each in parts with their own style.

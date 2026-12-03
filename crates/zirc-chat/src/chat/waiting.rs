@@ -116,6 +116,7 @@ impl LineQuestion {
                 words: asked.clone(),
                 tone: zirc_proto::woke::Tone::Person.role().to_owned(),
             }),
+            state_apart: true,
             lead: Some(self.question.clone()),
             lines,
             outcome: self.settled.as_ref().map(|settled| CardOutcome {

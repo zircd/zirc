@@ -522,6 +522,8 @@ fn a_requests_line_is_the_one_event_card_asking_then_soft_once_settled() {
     assert_eq!(card.look.kind, CardKind::Asking);
     let state = card.state.as_ref().unwrap();
     assert!(state.words.starts_with("Asked you · ") && state.tone == "warning");
+    // On its own line above the question, as today.
+    assert!(card.state_apart);
     assert_eq!(
         card.lead.as_deref(),
         Some("Revoke last month's certificate now?")
