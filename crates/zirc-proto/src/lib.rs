@@ -553,6 +553,18 @@ pub fn auto_intent(files: &[&str], branch: Option<&str>) -> String {
     }
 }
 
+/// What goes before the item at `at` of `of` listed in a sentence, as every app joins names
+/// and paths: nothing before the first, ` and ` before the last, `, ` between the rest:
+/// `checkout-form, search-index and tls-rotation`.
+#[must_use]
+pub fn joiner(at: usize, of: usize) -> &'static str {
+    match at {
+        0 => "",
+        _ if at + 1 == of => " and ",
+        _ => ", ",
+    }
+}
+
 /// An intent's `summary` in a few words, where a row has one line for it (the design review of
 /// 30 Nov 2026: a badge's strip, a sidebar row): zircd's own ([`auto_intent`]) as its first file
 /// by its name, how many more and the branch, `Changing db.ts and 1 more on oncall-steps`; any
@@ -1943,6 +1955,18 @@ pub fn from_payload(payload: &str) -> Result<Message, Error> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_list_is_joined_with_commas_and_a_last_and() {
+        let joined = |of: usize| -> String {
+            (0..of)
+                .flat_map(|at| [super::joiner(at, of).to_owned(), at.to_string()])
+                .collect()
+        };
+        assert_eq!(joined(1), "0");
+        assert_eq!(joined(2), "0 and 1");
+        assert_eq!(joined(3), "0, 1 and 2");
+    }
+
     #[test]
     fn a_question_ends_in_a_question_mark() {
         assert!(super::asks("Can we make web deployment automatic?"));

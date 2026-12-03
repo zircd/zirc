@@ -135,12 +135,29 @@ pub const NOT_SORTED_AFTER: chrono::Duration = chrono::Duration::minutes(15);
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct OverlapSide {
+    /// What comes before it where the sides are one line, in the body's words: nothing before
+    /// the first, ` and ` before the last, `, ` between ([`zirc_proto::joiner`]), so no app
+    /// joins them itself.
+    pub before: String,
     /// Its name, in mono: `checkout-form`.
     pub name: String,
     /// Whose it is, muted after it: `Yours`, `Raj's`.
     pub whose: String,
     /// Its conversation, `raj-laptop/cc-5earch`.
     pub conversation: String,
+}
+
+/// `sides` with the words before each where they're one line ([`OverlapSide::before`]).
+fn joined(sides: Vec<OverlapSide>) -> Vec<OverlapSide> {
+    let of = sides.len();
+    sides
+        .into_iter()
+        .enumerate()
+        .map(|(at, side)| OverlapSide {
+            before: zirc_proto::joiner(at, of).to_owned(),
+            ..side
+        })
+        .collect()
 }
 
 /// `n` as a word, for a heading: `Two`, `Three`, else the digits.
@@ -249,12 +266,14 @@ impl Chat {
                             }
                         });
                         Some(OverlapSide {
+                            before: String::new(),
                             name: self.session_label(session),
                             whose,
                             conversation: agent_channel(&c.nick, session),
                         })
                     })
                     .collect();
+                let sides = joined(sides);
                 let settled = self.settled_between(&first.who);
                 let agreed = settled.is_some();
                 let (state, asked) = self.overlap_state(&first.who, same_lines, agreed);
@@ -276,9 +295,13 @@ impl Chat {
                     .clone();
                 let title = overlap_title(sides.len(), &paths);
                 let names: Vec<&str> = sides.iter().map(|side| side.name.as_str()).collect();
+                let listed: String = sides
+                    .iter()
+                    .flat_map(|side| [side.before.as_str(), side.name.as_str()])
+                    .collect();
                 let (state_words, state_mark, state_tone) = self.state_said(state, asked);
                 let callout_tone = OverlapState::callout_tone(state).role().to_owned();
-                let label = format!("{OVERLAP}, {title}, {}. {said}", names.join(" and "));
+                let label = format!("{OVERLAP}, {title}, {listed}. {said}");
                 let label = if state_words.is_empty() {
                     label
                 } else {

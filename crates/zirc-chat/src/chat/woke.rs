@@ -403,7 +403,7 @@ impl Chat {
         let last = shown.len() + usize::from(more.is_some());
         for (at, path) in shown.into_iter().enumerate() {
             if at > 0 {
-                spans.push(text(if at + 1 == last { " and " } else { ", " }));
+                spans.push(text(zirc_proto::joiner(at, last)));
             }
             spans.push(code(path));
         }

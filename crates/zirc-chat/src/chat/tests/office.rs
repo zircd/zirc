@@ -1251,6 +1251,9 @@ fn an_overlap_among_sessions_is_a_card_atop_the_office() {
         .map(|s| (s.name.as_str(), s.whose.as_str()))
         .collect();
     assert_eq!(sides, [("cc-2", "henrik's"), ("cc-9", "Yours")]);
+    // The words between them are the core's, so no app joins them: `cc-2 and cc-9`.
+    let befores: Vec<&str> = overlap.sides.iter().map(|s| s.before.as_str()).collect();
+    assert_eq!(befores, ["", " and "]);
     assert_eq!(overlap.said, "Different lines, no conflict.");
     // Open opens the person's own session; Message both writes to both in #agents.
     assert_eq!(overlap.opens, "me-mbp/cc-9");
