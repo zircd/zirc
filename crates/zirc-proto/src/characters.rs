@@ -408,8 +408,8 @@ pub fn of_coworkers<'a>(
     all
 }
 
-/// Where zirc.dev serves the characters' stills, as `<still>-bust-<side>.png` (128 and 256) and
-/// `<still>-full-<width>.png` (256 and 512), `<still>` a character in a pose ([`still`]), and
+/// Where zirc.dev serves the characters' stills, as `<still>-bust-<side>.webp` (128 and 256) and
+/// `<still>-full-<width>.webp` (256 and 512), `<still>` a character in a pose ([`still`]), and
 /// where both web apps load them from, the web chat
 /// embedded in zirc.dev's pages and alone: names that stay from build to build, so a page from
 /// one build still finds them on a server of the next, as it didn't when the web chat bundled
@@ -500,8 +500,21 @@ impl Tokens {
     }
 }
 
+/// How every still's picture is kept and served (the user's choice, 3 Dec 2026: WebP, drawn
+/// losslessly, so it looks as the PNGs did): its files' extension.
+pub const STILL_EXTENSION: &str = "webp";
+
+/// [`STILL_EXTENSION`]'s media type, as it's served.
+pub const STILL_TYPE: &str = "image/webp";
+
+/// The file of `still`'s picture as `kind`, `size` pixels wide: `char-07-working-bust-256.webp`.
+#[must_use]
+pub fn still_file(still: &str, kind: Kind, size: u32) -> String {
+    format!("{still}-{}-{size}.{STILL_EXTENSION}", kind.name())
+}
+
 /// Where zirc.dev serves `still` (a character in a pose, [`still`]) as `kind`, `size` pixels
-/// wide, from its address: `/characters/v<token>/char-07-working-bust-256.png`, its
+/// wide, from its address: `/characters/v<token>/char-07-working-bust-256.webp`, its
 /// character's token from `tokens` ([`Tokens::of`]), drawn by zirc-characters when it's first
 /// asked for and kept for ever after, as the address changes with the character. Every app
 /// loads it from there: the web apps by [`still_typescript`], the others through zirc-app's
@@ -509,23 +522,26 @@ impl Tokens {
 #[must_use]
 pub fn still_path(still: &str, kind: Kind, size: u32, tokens: &Tokens) -> String {
     format!(
-        "{STILLS_PATH}/v{}/{still}-{}-{size}.png",
+        "{STILLS_PATH}/v{}/{}",
         tokens.of(still),
-        kind.name()
+        still_file(still, kind, size)
     )
 }
 
 /// The file of a still's picture as tests have it, whatever width `file` asks for
-/// (`char-07-working-bust-128.png`): the widest of its kind, `char-07-working-bust-256.png`,
+/// (`char-07-working-bust-128.webp`): the widest of its kind, `char-07-working-bust-256.webp`,
 /// which [`packed_names`] lists and the apps scale as they draw. `None` for a name that's no
 /// picture's.
 #[must_use]
 pub fn packed_name(file: &str) -> Option<String> {
-    let (rest, _) = file.strip_suffix(".png")?.rsplit_once('-')?;
+    let (rest, _) = file
+        .strip_suffix(&format!(".{STILL_EXTENSION}"))?
+        .rsplit_once('-')?;
     let kind = [Kind::Bust, Kind::Full]
         .into_iter()
         .find(|kind| rest.ends_with(&format!("-{}", kind.name())))?;
-    Some(format!("{rest}-{}.png", kind.sizes()[1]))
+    let still = rest.strip_suffix(&format!("-{}", kind.name()))?;
+    Some(still_file(still, kind, kind.sizes()[1]))
 }
 
 /// Every still's picture tests are given, drawn once when they're built by zirc-characters
@@ -537,8 +553,7 @@ pub fn packed_names() -> Vec<String> {
     for (id, ..) in CHARACTERS {
         for pose in Pose::ALL {
             for kind in [Kind::Bust, Kind::Full] {
-                let file = format!("{}-{}-0.png", still(id, pose), kind.name());
-                names.extend(packed_name(&file));
+                names.push(still_file(&still(id, pose), kind, kind.sizes()[1]));
             }
         }
     }
@@ -589,7 +604,7 @@ pub fn still_typescript() -> Vec<String> {
         "let characterTokens: Readonly<Record<string, string>> = {};".to_owned(),
         "function setCharacterTokens(tokens: Readonly<Record<string, string>>): void { characterTokens = tokens; }".to_owned(),
         format!(
-            "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.png`; }}",
+            "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.{STILL_EXTENSION}`; }}",
             len = CAST_VERSION.len()
         ),
     ]
@@ -659,14 +674,14 @@ mod tests {
         let none = Tokens::default();
         assert_eq!(
             still_path("char-07-working", Kind::Bust, 256, &none),
-            format!("/characters/v{CAST_VERSION}/char-07-working-bust-256.png")
+            format!("/characters/v{CAST_VERSION}/char-07-working-bust-256.webp")
         );
         let tokens: Tokens =
             serde_json::from_str(r#"{"tokens": {"char-07": "0123456789", "char-08": "../x"}}"#)
                 .unwrap();
         assert_eq!(
             still_path("char-07-working", Kind::Full, 512, &tokens),
-            "/characters/v0123456789/char-07-working-full-512.png"
+            "/characters/v0123456789/char-07-working-full-512.webp"
         );
         assert_eq!(tokens.of("char-07"), "0123456789");
         assert_eq!(tokens.of("char-08-asked"), CAST_VERSION);
@@ -674,7 +689,7 @@ mod tests {
         let typescript = still_typescript().join("\n");
         assert!(typescript.contains(&format!("still.slice(0, {ID_LENGTH})")));
         assert!(typescript.contains(&format!(
-            "{CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.png"
+            "{CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.webp"
         )));
         assert!(typescript.contains(TOKENS_PATH));
     }
@@ -701,10 +716,10 @@ mod tests {
         assert_eq!(packed(&file[..file.len() - 3]).len(), 1);
         assert_eq!(packed_names().len(), CHARACTERS.len() * Pose::ALL.len() * 2);
         assert_eq!(
-            packed_name("char-07-working-bust-128.png").as_deref(),
-            Some("char-07-working-bust-256.png")
+            packed_name("char-07-working-bust-128.webp").as_deref(),
+            Some("char-07-working-bust-256.webp")
         );
-        assert!(packed_names().contains(&"char-13-empty-full-512.png".to_owned()));
+        assert!(packed_names().contains(&"char-13-empty-full-512.webp".to_owned()));
         assert_eq!(packed_name("char-07.png"), None);
     }
 
