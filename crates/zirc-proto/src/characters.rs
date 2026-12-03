@@ -445,7 +445,8 @@ impl Kind {
         }
     }
 
-    /// The widths it's drawn at, in pixels, the smaller first: zirc-characters' too.
+    /// The widths it's drawn at, in pixels, the smaller first: zirc-characters' too, and
+    /// imgproxy's presets for them (deploy/media/imgproxy.yaml), a copy its config can't avoid.
     #[must_use]
     pub const fn sizes(self) -> [u32; 2] {
         match self {
@@ -571,6 +572,40 @@ pub fn packed_names() -> Vec<String> {
     names
 }
 
+/// What a still's file is made from (the user's choice, 3 Dec 2026: one drawn image per still,
+/// resized by imgproxy): its master's file ([`Kind::master`]), the width asked and the format,
+/// `webp`, or `png` as apps from before WebP ask. `None` for a name that's no still's file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// The master's file: `char-07-working-bust-512.webp`.
+    pub master: String,
+    /// The width asked for.
+    pub width: u32,
+    /// `webp` or `png`.
+    pub format: &'static str,
+}
+
+/// [`Made`] of the still's file `file`: `char-07-working-bust-128.png` is
+/// `char-07-working-bust-512.webp` at 128 as `png`.
+#[must_use]
+pub fn made_from(file: &str) -> Option<Made> {
+    let (stem, format) = match file.strip_suffix(&format!(".{STILL_EXTENSION}")) {
+        Some(stem) => (stem, STILL_EXTENSION),
+        None => (file.strip_suffix(".png")?, "png"),
+    };
+    let (rest, width) = stem.rsplit_once('-')?;
+    let width: u32 = width.parse().ok()?;
+    let kind = [Kind::Bust, Kind::Full]
+        .into_iter()
+        .find(|kind| rest.ends_with(&format!("-{}", kind.name())))?;
+    let still = rest.strip_suffix(&format!("-{}", kind.name()))?;
+    (kind.sizes().contains(&width) || width == kind.master()).then(|| Made {
+        master: still_file(still, kind, kind.master()),
+        width,
+        format,
+    })
+}
+
 /// Every still's master ([`Kind::master`]): each character in each pose, as a bust and whole, one
 /// drawing each ([`still_file`]), what a cast version's stills are kept as in a bucket.
 #[must_use]
@@ -629,6 +664,15 @@ pub fn still_typescript() -> Vec<String> {
         format!("const CHARACTER_TOKENS_KEPT_SECONDS = {TOKENS_KEPT_SECONDS};"),
         "let characterTokens: Readonly<Record<string, string>> = {};".to_owned(),
         "function setCharacterTokens(tokens: Readonly<Record<string, string>>): void { characterTokens = tokens; }".to_owned(),
+        format!(
+            "function characterMade(file: string): {{ master: string; width: number; format: \"{STILL_EXTENSION}\" | \"png\" }} | null {{ const asked = /^(.+)-(bust|full)-(\\d+)\\.({STILL_EXTENSION}|png)$/.exec(file); if (!asked) return null; const [, still, kind, width, format] = asked; const sizes: Record<string, number[]> = {{ bust: [{b0}, {b1}], full: [{f0}, {f1}] }}; const master: Record<string, number> = {{ bust: {bm}, full: {fm} }}; if (!sizes[kind].includes(Number(width)) && Number(width) !== master[kind]) return null; return {{ master: `${{still}}-${{kind}}-${{master[kind]}}.{STILL_EXTENSION}`, width: Number(width), format: format as \"{STILL_EXTENSION}\" | \"png\" }}; }}",
+            b0 = Kind::Bust.sizes()[0],
+            b1 = Kind::Bust.sizes()[1],
+            f0 = Kind::Full.sizes()[0],
+            f1 = Kind::Full.sizes()[1],
+            bm = Kind::Bust.master(),
+            fm = Kind::Full.master(),
+        ),
         format!(
             "function characterStill(still: string, kind: \"bust\" | \"full\", size: 128 | 256 | 512): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.{STILL_EXTENSION}`; }}",
             len = CAST_VERSION.len()
@@ -746,11 +790,29 @@ mod tests {
             Some("char-07-working-bust-256.webp")
         );
         assert!(packed_names().contains(&"char-13-empty-full-512.webp".to_owned()));
+        assert_eq!(packed_name("char-07.png"), None);
+    }
+
+    #[test]
+    fn each_still_is_made_from_its_one_master() {
         // One master of each still: 48 characters, 5 poses, 2 kinds.
         assert_eq!(master_files().len(), CHARACTERS.len() * Pose::ALL.len() * 2);
         assert!(master_files().contains(&"char-13-empty-full-1024.webp".to_owned()));
         assert!(master_files().contains(&"char-13-empty-bust-512.webp".to_owned()));
-        assert_eq!(packed_name("char-07.png"), None);
+        // A file any app asks for is made from its master, as WebP or, as apps from before ask, PNG.
+        assert_eq!(
+            made_from("char-07-working-bust-128.png"),
+            Some(Made {
+                master: "char-07-working-bust-512.webp".to_owned(),
+                width: 128,
+                format: "png",
+            })
+        );
+        assert_eq!(
+            made_from("char-07-full-512.webp").map(|m| m.master),
+            Some("char-07-full-1024.webp".to_owned())
+        );
+        assert_eq!(made_from("char-07-bust-4096.webp"), None);
     }
 
     #[test]
