@@ -124,6 +124,20 @@ impl OverlapState {
         }
     }
 
+    /// Where an overlap in `state` sits among the office's, most in need of a person first
+    /// (design review, 3 Dec 2026): not sorted, then asked, then just met, then sorted, and
+    /// lines apart last, needing nothing.
+    #[must_use]
+    pub const fn need(state: Option<Self>) -> u8 {
+        match state {
+            Some(Self::NotSorted) => 0,
+            Some(Self::Asked) => 1,
+            Some(Self::Met) => 2,
+            Some(Self::Sorted) => 3,
+            None => 4,
+        }
+    }
+
     /// Its mark and the tone it and its words are drawn in (design review, 3 Dec 2026: a
     /// card's state is the first word of its line, coloured by tone, and the core says both).
     #[must_use]
@@ -288,8 +302,8 @@ pub fn state_of(
 }
 
 impl Chat {
-    /// The overlaps among agent sessions for the Office: those with one of the person's own
-    /// sessions first, at most [`OVERLAPS_SHOWN`].
+    /// The overlaps among agent sessions for the Office: most in need first
+    /// ([`OverlapState::need`]), at most [`OVERLAPS_SHOWN`].
     pub(super) fn office_overlaps(&self) -> Vec<OfficeOverlap> {
         let mut overlaps = self.overlaps();
         overlaps.truncate(OVERLAPS_SHOWN);
@@ -403,8 +417,9 @@ impl Chat {
                 ))
             })
             .collect();
-        // The person's own first; otherwise as found, by who's in them.
-        overlaps.sort_by_key(|(mine, _)| !mine);
+        // Most in need first ([`OverlapState::need`]), the person's own first within each;
+        // otherwise as found, by who's in them.
+        overlaps.sort_by_key(|(mine, overlap)| (OverlapState::need(overlap.state), !mine));
         overlaps
             .into_iter()
             .map(|(_, overlap)| OfficeOverlap {
@@ -557,5 +572,27 @@ mod tests {
         ]
         .map(|state| OverlapState::callout_tone(state).role());
         assert_eq!(callouts, ["muted", "muted", "warning", "muted"]);
+    }
+
+    #[test]
+    fn overlaps_most_in_need_of_a_person_come_first() {
+        let mut found = [
+            None,
+            Some(OverlapState::Sorted),
+            Some(OverlapState::Met),
+            Some(OverlapState::Asked),
+            Some(OverlapState::NotSorted),
+        ];
+        found.sort_by_key(|state| OverlapState::need(*state));
+        assert_eq!(
+            found,
+            [
+                Some(OverlapState::NotSorted),
+                Some(OverlapState::Asked),
+                Some(OverlapState::Met),
+                Some(OverlapState::Sorted),
+                None,
+            ]
+        );
     }
 }
