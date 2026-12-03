@@ -91,6 +91,31 @@ async fn a_wake_is_said_as_the_session_it_woke_and_wakes_no_one() {
 }
 
 #[tokio::test]
+async fn what_woke_a_session_is_kept_as_its_watch_was_told_it() {
+    let ergo = require_ergo!();
+    let [(alpha, _alpha_clone), (beta, beta_clone)] = two_sessions(&ergo).await;
+    let mut woken = alpha.watch(Some("cc-a")).await;
+    post(&beta, beta_clone.path(), "cc-b", "cc-a: which port?").await;
+    assert_eq!(next_post_why(&mut woken).await.1, Some(Why::Mention));
+    let Response::RecentWakes { wakes } = alpha
+        .request(Request::RecentWakes {
+            session: "cc-a".into(),
+        })
+        .await
+    else {
+        panic!("not its recent wakes");
+    };
+    let [wake] = wakes.as_slice() else {
+        panic!("one wake: {wakes:?}");
+    };
+    let Response::Delivery(told) = wake.told.as_ref() else {
+        panic!("a message: {wake:?}");
+    };
+    assert_eq!(told.why, Some(Why::Mention));
+    assert_eq!(told.message.event.human_text(), "cc-a: which port?");
+}
+
+#[tokio::test]
 async fn a_wake_a_chats_message_caused_is_said_in_that_chat() {
     let ergo = require_ergo!();
     let [(alpha, _alpha_clone), (beta, beta_clone)] = two_sessions(&ergo).await;

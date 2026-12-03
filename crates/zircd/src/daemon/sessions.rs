@@ -117,6 +117,7 @@ impl Daemon {
         self.book.forget_old(now);
         let book = self.book.clone();
         self.forget_tasks();
+        self.recent_wakes.retain(|session| book.knows(session));
         self.carded.retain(|session, _| book.knows(session));
         self.last_posts.retain(|session, _| book.knows(session));
         self.later_told.retain(|session, _| book.knows(session));

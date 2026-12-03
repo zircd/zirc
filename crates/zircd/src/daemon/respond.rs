@@ -258,6 +258,9 @@ impl Daemon {
                 counts: self.wake_counts(days),
                 breaker: Some(self.breaker.state(self.clock.now())),
             },
+            Request::RecentWakes { session } => Response::RecentWakes {
+                wakes: self.recent_wakes.of(&session),
+            },
             Request::Task { session, landing } => Response::Task {
                 task: if landing {
                     Some(self.task_landed(&session))

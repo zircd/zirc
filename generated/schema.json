@@ -2843,6 +2843,731 @@
       ],
       "description": "How often sessions' watches woke on one day for one reason, and how often the session\nthen acted within [`WAKE_ACTED_SECS`]: posted, committed, pushed, or asked zircd to do\nsomething. Kept on the machine, never sent anywhere."
     },
+    "RecentWake": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "When, in seconds since the Unix epoch."
+        },
+        "told": {
+          "$ref": "#/$defs/Response",
+          "description": "The line, as the session's watch was told it: a message, an overlap, a reaction or\nan answer, saying why it concerned the session."
+        }
+      },
+      "required": [
+        "at",
+        "told"
+      ],
+      "description": "A line that woke a session's watch ([`Response::RecentWakes`])."
+    },
+    "Response": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Status",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "status"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The answer to [`Request::Status`].",
+          "title": "StatusResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "repos"
+            },
+            "repos": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Repo"
+              },
+              "description": "The repositories being watched, sorted by path."
+            }
+          },
+          "required": [
+            "kind",
+            "repos"
+          ],
+          "description": "The answer to [`Request::RepoList`], and to adding or removing one.",
+          "title": "ReposResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "done"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "Done, with nothing to say.",
+          "title": "DoneResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "channel"
+            },
+            "channel": {
+              "type": "string",
+              "description": "Its name."
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The post's own link, which opens it in every app\n([`zirc_proto::link::conversation_link`]), once the server's echo gave its id."
+            }
+          },
+          "required": [
+            "kind",
+            "channel"
+          ],
+          "description": "The channel a post, join or leave was about.",
+          "title": "ChannelResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "who"
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChannelPresence"
+              },
+              "description": "Each joined channel's working sets, sorted by channel."
+            }
+          },
+          "required": [
+            "kind",
+            "channels"
+          ],
+          "description": "The answer to [`Request::Who`].",
+          "title": "WhoResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "stacks"
+            },
+            "stacks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Stack"
+              },
+              "description": "The branches it's stacked on, oldest first."
+            }
+          },
+          "required": [
+            "kind",
+            "stacks"
+          ],
+          "description": "A session's stacks: the answer to [`Request::Stack`].",
+          "title": "StacksResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "awaits"
+            },
+            "on": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Sessions, branches and builds by their number."
+            }
+          },
+          "required": [
+            "kind",
+            "on"
+          ],
+          "description": "What a session waits on: the answer to [`Request::WaitFor`].",
+          "title": "AwaitsResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "messages"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Delivery"
+              },
+              "description": "The messages, oldest first."
+            }
+          },
+          "required": [
+            "kind",
+            "messages"
+          ],
+          "description": "The answer to [`Request::Read`].",
+          "title": "MessagesResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "conversations"
+            },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The nicks of the people and machines each conversation is with."
+            }
+          },
+          "required": [
+            "kind",
+            "targets"
+          ],
+          "description": "The answer to [`Request::Conversations`].",
+          "title": "ConversationsResponse"
+        },
+        {
+          "$ref": "#/$defs/Delivery",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "delivery"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "One message, while watching.",
+          "title": "DeliveryResponse"
+        },
+        {
+          "$ref": "#/$defs/Answered",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "answered"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "While watching: this machine's owner answered a session's request.",
+          "title": "AnsweredResponse"
+        },
+        {
+          "$ref": "#/$defs/Direct",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "direct"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "While watching: a message sent to this machine's nick rather than to a channel.",
+          "title": "DirectResponse"
+        },
+        {
+          "$ref": "#/$defs/Reaction",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reaction"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "While watching: someone reacted to a message, or took a reaction back.",
+          "title": "ReactionResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "live-sessions"
+            },
+            "live": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The sessions live now, sorted."
+            },
+            "gone": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Those seen live since zircd started that no longer are, sorted."
+            }
+          },
+          "required": [
+            "kind",
+            "live",
+            "gone"
+          ],
+          "description": "The answer to [`Request::LiveSessions`].",
+          "title": "LiveSessionsResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "local-sessions"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LocalSession"
+              },
+              "description": "Each session given a name, a title or a link here."
+            }
+          },
+          "required": [
+            "kind",
+            "sessions"
+          ],
+          "description": "The answer to [`Request::LocalSessions`], by session.",
+          "title": "LocalSessionsResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wakes"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/WakeCount"
+              },
+              "description": "A count for each day and reason a watch woke."
+            },
+            "breaker": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BreakerState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The circuit breaker on wakes, from a zircd that has one."
+            }
+          },
+          "required": [
+            "kind",
+            "counts"
+          ],
+          "description": "The answer to [`Request::Wakes`], oldest day first.",
+          "title": "WakesResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "recent-wakes"
+            },
+            "wakes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RecentWake"
+              },
+              "description": "Each line that woke the session, oldest first, at most [`RECENT_WAKES`]."
+            }
+          },
+          "required": [
+            "kind",
+            "wakes"
+          ],
+          "description": "The answer to [`Request::RecentWakes`].",
+          "title": "RecentWakesResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "task"
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's id, while the session is on one."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The answer to [`Request::Task`].",
+          "title": "TaskResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "requested"
+            },
+            "id": {
+              "type": "string",
+              "description": "The request's id, which its answer names."
+            },
+            "channel": {
+              "type": "string",
+              "description": "Where it was asked."
+            },
+            "taken": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DecisionAnswer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The answer taken at once, the session's own recommendation, on a machine set to\ntake them (`accept_recommended`): the session acts on it now, and hears on its\nwatch if its person later says otherwise."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "channel"
+          ],
+          "description": "The answer to [`Request::AskOwner`].",
+          "title": "RequestedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "decided"
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The channels it was posted to."
+            }
+          },
+          "required": [
+            "kind",
+            "channels"
+          ],
+          "description": "The answer to [`Request::Decide`].",
+          "title": "DecidedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "noted"
+            },
+            "to": {
+              "type": "string",
+              "description": "Where it went: `<machine>/<session>`."
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ],
+          "description": "The answer to [`Request::Note`], and to a [`Request::Post`] addressed to one agent\nsession, which goes to it as a note.",
+          "title": "NotedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "settled"
+            },
+            "text": {
+              "type": "string",
+              "description": "The line, as it's said in the agents' room."
+            },
+            "said": {
+              "type": "boolean",
+              "description": "Whether this request said it: not when the other side had said the same already."
+            },
+            "apart": {
+              "type": "boolean",
+              "description": "Not said because the two change every one of those files in different parts, as\nzircd last saw: they merge on their own, and there's nothing to settle (the\nuser's choice, 3 Dec 2026: 46 of a week's 166 settles said \"different lines\")."
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "said"
+          ],
+          "description": "The answer to [`Request::Settle`].",
+          "title": "SettledResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "asked"
+            },
+            "id": {
+              "type": "string",
+              "description": "The query's id, which its answers name."
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The machines it went to: this one's own nick among them when it was for its\nown sessions."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "to"
+          ],
+          "description": "The answer to [`Request::Ask`].",
+          "title": "AskedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "queries"
+            },
+            "queries": {
+              "$ref": "#/$defs/Queries",
+              "description": "Who may query this machine's agents."
+            },
+            "colleagues_kept_out": {
+              "type": "boolean",
+              "description": "Whether the organisation keeps other members' agents out whatever this machine\nsays, so `anyone` takes only its owner's own (`zirc_proto::colleagues`)."
+            }
+          },
+          "required": [
+            "kind",
+            "queries"
+          ],
+          "description": "The answer to [`Request::Queries`].",
+          "title": "QueriesResponse"
+        },
+        {
+          "$ref": "#/$defs/Overlap",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "overlap"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "While watching: someone else started changing paths this machine has changed too.",
+          "title": "OverlapResponse"
+        },
+        {
+          "$ref": "#/$defs/LocalOverlap",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "local-overlap"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "While watching: two worktrees on this machine started changing the same paths.",
+          "title": "LocalOverlapResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unsealed"
+            },
+            "value": {
+              "type": "string",
+              "description": "What was sealed."
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "description": "The answer to [`Request::Unseal`]: the part's value.",
+          "title": "UnsealedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "leases"
+            },
+            "leases": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Lease"
+              },
+              "description": "The leases, by name."
+            }
+          },
+          "required": [
+            "kind",
+            "leases"
+          ],
+          "description": "The answer to [`Request::Lease`], [`Request::LeaseRelease`] and [`Request::Leases`].",
+          "title": "LeasesResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "role-taken"
+            },
+            "role": {
+              "$ref": "#/$defs/Definition",
+              "description": "The role."
+            },
+            "seat": {
+              "$ref": "#/$defs/Seat",
+              "description": "Its seat."
+            },
+            "handover": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handover"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What its desk hands the session ([`zirc_proto::desk`]): none where the server\ncouldn't say."
+            },
+            "added_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who added the coworker, by nick ([`zirc_proto::coworkers::Coworker::added_by`]),\nwhom its brief may say to keep up to date: none where the server doesn't know."
+            }
+          },
+          "required": [
+            "kind",
+            "role",
+            "seat"
+          ],
+          "description": "The answer to [`Request::RoleTake`]: the role, whose brief its holder is given, and\nhow it stood when taken, its last holder among it.",
+          "title": "RoleTakenResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "role-freed"
+            },
+            "role": {
+              "type": "string",
+              "description": "The role."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that held it."
+            }
+          },
+          "required": [
+            "kind",
+            "role",
+            "session"
+          ],
+          "description": "The answer to [`Request::RoleFree`]: the desk freed, and the session it was freed from.",
+          "title": "RoleFreedResponse"
+        },
+        {
+          "$ref": "#/$defs/Standing",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "role-standing"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The answer to [`Request::RoleStanding`].",
+          "title": "RoleStandingResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "error"
+            },
+            "message": {
+              "type": "string",
+              "description": "Why, for a person to read."
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ],
+          "description": "The request failed.",
+          "title": "ErrorResponse"
+        }
+      ],
+      "description": "What zircd answers."
+    },
     "Overlap": {
       "type": "object",
       "properties": {
@@ -4982,6 +5707,25 @@
           "properties": {
             "op": {
               "type": "string",
+              "const": "recent-wakes"
+            },
+            "session": {
+              "type": "string",
+              "description": "The session."
+            }
+          },
+          "required": [
+            "op",
+            "session"
+          ],
+          "description": "What woke `session`'s watch lately, each line as it was told, oldest first: answered\nwith [`Response::RecentWakes`]. Kept in zircd's memory alone, as no line says a wake\nany more (the user's choice, 3 Dec 2026: \"a way of accessing recent wakes, and seeing\nthe messages they were woken up with\").",
+          "title": "RecentWakesRequest"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
               "const": "task"
             },
             "session": {
@@ -5336,689 +6080,6 @@
         }
       ],
       "description": "What a client asks zircd."
-    },
-    "Response": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/Status",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "status"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "The answer to [`Request::Status`].",
-          "title": "StatusResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "repos"
-            },
-            "repos": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/Repo"
-              },
-              "description": "The repositories being watched, sorted by path."
-            }
-          },
-          "required": [
-            "kind",
-            "repos"
-          ],
-          "description": "The answer to [`Request::RepoList`], and to adding or removing one.",
-          "title": "ReposResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "done"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "Done, with nothing to say.",
-          "title": "DoneResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "channel"
-            },
-            "channel": {
-              "type": "string",
-              "description": "Its name."
-            },
-            "link": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "The post's own link, which opens it in every app\n([`zirc_proto::link::conversation_link`]), once the server's echo gave its id."
-            }
-          },
-          "required": [
-            "kind",
-            "channel"
-          ],
-          "description": "The channel a post, join or leave was about.",
-          "title": "ChannelResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "who"
-            },
-            "channels": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/ChannelPresence"
-              },
-              "description": "Each joined channel's working sets, sorted by channel."
-            }
-          },
-          "required": [
-            "kind",
-            "channels"
-          ],
-          "description": "The answer to [`Request::Who`].",
-          "title": "WhoResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "stacks"
-            },
-            "stacks": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/Stack"
-              },
-              "description": "The branches it's stacked on, oldest first."
-            }
-          },
-          "required": [
-            "kind",
-            "stacks"
-          ],
-          "description": "A session's stacks: the answer to [`Request::Stack`].",
-          "title": "StacksResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "awaits"
-            },
-            "on": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Sessions, branches and builds by their number."
-            }
-          },
-          "required": [
-            "kind",
-            "on"
-          ],
-          "description": "What a session waits on: the answer to [`Request::WaitFor`].",
-          "title": "AwaitsResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "messages"
-            },
-            "messages": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/Delivery"
-              },
-              "description": "The messages, oldest first."
-            }
-          },
-          "required": [
-            "kind",
-            "messages"
-          ],
-          "description": "The answer to [`Request::Read`].",
-          "title": "MessagesResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "conversations"
-            },
-            "targets": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The nicks of the people and machines each conversation is with."
-            }
-          },
-          "required": [
-            "kind",
-            "targets"
-          ],
-          "description": "The answer to [`Request::Conversations`].",
-          "title": "ConversationsResponse"
-        },
-        {
-          "$ref": "#/$defs/Delivery",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "delivery"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "One message, while watching.",
-          "title": "DeliveryResponse"
-        },
-        {
-          "$ref": "#/$defs/Answered",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "answered"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "While watching: this machine's owner answered a session's request.",
-          "title": "AnsweredResponse"
-        },
-        {
-          "$ref": "#/$defs/Direct",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "direct"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "While watching: a message sent to this machine's nick rather than to a channel.",
-          "title": "DirectResponse"
-        },
-        {
-          "$ref": "#/$defs/Reaction",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "reaction"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "While watching: someone reacted to a message, or took a reaction back.",
-          "title": "ReactionResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "live-sessions"
-            },
-            "live": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The sessions live now, sorted."
-            },
-            "gone": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Those seen live since zircd started that no longer are, sorted."
-            }
-          },
-          "required": [
-            "kind",
-            "live",
-            "gone"
-          ],
-          "description": "The answer to [`Request::LiveSessions`].",
-          "title": "LiveSessionsResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "local-sessions"
-            },
-            "sessions": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/LocalSession"
-              },
-              "description": "Each session given a name, a title or a link here."
-            }
-          },
-          "required": [
-            "kind",
-            "sessions"
-          ],
-          "description": "The answer to [`Request::LocalSessions`], by session.",
-          "title": "LocalSessionsResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "wakes"
-            },
-            "counts": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/WakeCount"
-              },
-              "description": "A count for each day and reason a watch woke."
-            },
-            "breaker": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/BreakerState"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The circuit breaker on wakes, from a zircd that has one."
-            }
-          },
-          "required": [
-            "kind",
-            "counts"
-          ],
-          "description": "The answer to [`Request::Wakes`], oldest day first.",
-          "title": "WakesResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "task"
-            },
-            "task": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "The task's id, while the session is on one."
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "The answer to [`Request::Task`].",
-          "title": "TaskResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "requested"
-            },
-            "id": {
-              "type": "string",
-              "description": "The request's id, which its answer names."
-            },
-            "channel": {
-              "type": "string",
-              "description": "Where it was asked."
-            },
-            "taken": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/DecisionAnswer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The answer taken at once, the session's own recommendation, on a machine set to\ntake them (`accept_recommended`): the session acts on it now, and hears on its\nwatch if its person later says otherwise."
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "channel"
-          ],
-          "description": "The answer to [`Request::AskOwner`].",
-          "title": "RequestedResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "decided"
-            },
-            "channels": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The channels it was posted to."
-            }
-          },
-          "required": [
-            "kind",
-            "channels"
-          ],
-          "description": "The answer to [`Request::Decide`].",
-          "title": "DecidedResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "noted"
-            },
-            "to": {
-              "type": "string",
-              "description": "Where it went: `<machine>/<session>`."
-            }
-          },
-          "required": [
-            "kind",
-            "to"
-          ],
-          "description": "The answer to [`Request::Note`], and to a [`Request::Post`] addressed to one agent\nsession, which goes to it as a note.",
-          "title": "NotedResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "settled"
-            },
-            "text": {
-              "type": "string",
-              "description": "The line, as it's said in the agents' room."
-            },
-            "said": {
-              "type": "boolean",
-              "description": "Whether this request said it: not when the other side had said the same already."
-            },
-            "apart": {
-              "type": "boolean",
-              "description": "Not said because the two change every one of those files in different parts, as\nzircd last saw: they merge on their own, and there's nothing to settle (the\nuser's choice, 3 Dec 2026: 46 of a week's 166 settles said \"different lines\")."
-            }
-          },
-          "required": [
-            "kind",
-            "text",
-            "said"
-          ],
-          "description": "The answer to [`Request::Settle`].",
-          "title": "SettledResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "asked"
-            },
-            "id": {
-              "type": "string",
-              "description": "The query's id, which its answers name."
-            },
-            "to": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The machines it went to: this one's own nick among them when it was for its\nown sessions."
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "to"
-          ],
-          "description": "The answer to [`Request::Ask`].",
-          "title": "AskedResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "queries"
-            },
-            "queries": {
-              "$ref": "#/$defs/Queries",
-              "description": "Who may query this machine's agents."
-            },
-            "colleagues_kept_out": {
-              "type": "boolean",
-              "description": "Whether the organisation keeps other members' agents out whatever this machine\nsays, so `anyone` takes only its owner's own (`zirc_proto::colleagues`)."
-            }
-          },
-          "required": [
-            "kind",
-            "queries"
-          ],
-          "description": "The answer to [`Request::Queries`].",
-          "title": "QueriesResponse"
-        },
-        {
-          "$ref": "#/$defs/Overlap",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "overlap"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "While watching: someone else started changing paths this machine has changed too.",
-          "title": "OverlapResponse"
-        },
-        {
-          "$ref": "#/$defs/LocalOverlap",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "local-overlap"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "While watching: two worktrees on this machine started changing the same paths.",
-          "title": "LocalOverlapResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "unsealed"
-            },
-            "value": {
-              "type": "string",
-              "description": "What was sealed."
-            }
-          },
-          "required": [
-            "kind",
-            "value"
-          ],
-          "description": "The answer to [`Request::Unseal`]: the part's value.",
-          "title": "UnsealedResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "leases"
-            },
-            "leases": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/Lease"
-              },
-              "description": "The leases, by name."
-            }
-          },
-          "required": [
-            "kind",
-            "leases"
-          ],
-          "description": "The answer to [`Request::Lease`], [`Request::LeaseRelease`] and [`Request::Leases`].",
-          "title": "LeasesResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "role-taken"
-            },
-            "role": {
-              "$ref": "#/$defs/Definition",
-              "description": "The role."
-            },
-            "seat": {
-              "$ref": "#/$defs/Seat",
-              "description": "Its seat."
-            },
-            "handover": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Handover"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "What its desk hands the session ([`zirc_proto::desk`]): none where the server\ncouldn't say."
-            },
-            "added_by": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "Who added the coworker, by nick ([`zirc_proto::coworkers::Coworker::added_by`]),\nwhom its brief may say to keep up to date: none where the server doesn't know."
-            }
-          },
-          "required": [
-            "kind",
-            "role",
-            "seat"
-          ],
-          "description": "The answer to [`Request::RoleTake`]: the role, whose brief its holder is given, and\nhow it stood when taken, its last holder among it.",
-          "title": "RoleTakenResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "role-freed"
-            },
-            "role": {
-              "type": "string",
-              "description": "The role."
-            },
-            "session": {
-              "type": "string",
-              "description": "The session that held it."
-            }
-          },
-          "required": [
-            "kind",
-            "role",
-            "session"
-          ],
-          "description": "The answer to [`Request::RoleFree`]: the desk freed, and the session it was freed from.",
-          "title": "RoleFreedResponse"
-        },
-        {
-          "$ref": "#/$defs/Standing",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "role-standing"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "description": "The answer to [`Request::RoleStanding`].",
-          "title": "RoleStandingResponse"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "error"
-            },
-            "message": {
-              "type": "string",
-              "description": "Why, for a person to read."
-            }
-          },
-          "required": [
-            "kind",
-            "message"
-          ],
-          "description": "The request failed.",
-          "title": "ErrorResponse"
-        }
-      ],
-      "description": "What zircd answers."
     },
     "Card": {
       "type": "object",

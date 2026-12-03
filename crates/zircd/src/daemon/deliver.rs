@@ -120,6 +120,7 @@ impl Daemon {
             .zip(&reasons)
             .map(|(watcher, why)| self.dressed(response, *why, watcher.session.as_deref()))
             .collect();
+        self.keep_recent_wakes(&reasons, &dressed);
         let reasons = reasons.into_iter().zip(dressed);
         // A watcher that can't keep up misses messages rather than stalling the daemon.
         for (watcher, (why, dressed)) in self.watchers.iter().zip(reasons) {
@@ -167,6 +168,17 @@ impl Daemon {
         self.broadcast_told(response);
         self.say_trips();
         self.say_wakes(wakes, thinking, response);
+    }
+
+    /// Keeps what woke each session, as its watch is told it (`dressed`, by `reasons`), for
+    /// `zirc wakes --session`.
+    fn keep_recent_wakes(&mut self, reasons: &[Option<Why>], dressed: &[Response]) {
+        let now = super::now();
+        for (watcher, (why, told)) in self.watchers.iter().zip(reasons.iter().zip(dressed)) {
+            if let (Some(session), Some(_)) = (&watcher.session, why) {
+                self.recent_wakes.keep(session, now, told.clone());
+            }
+        }
     }
 
     /// Where each of the sessions `woken` by `response` is shown as thinking

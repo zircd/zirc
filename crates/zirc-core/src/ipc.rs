@@ -496,6 +496,14 @@ pub enum Request {
     /// Let wakes through again at once, the circuit breaker on them being open, and count
     /// afresh: answered with [`Response::Wakes`].
     WakesResume,
+    /// What woke `session`'s watch lately, each line as it was told, oldest first: answered
+    /// with [`Response::RecentWakes`]. Kept in zircd's memory alone, as no line says a wake
+    /// any more (the user's choice, 3 Dec 2026: "a way of accessing recent wakes, and seeing
+    /// the messages they were woken up with").
+    RecentWakes {
+        /// The session.
+        session: String,
+    },
     /// The task `session` is on, the id zircd gave it when it posted `taking:` or, on none,
     /// stated an intent ([`zirc_proto::Message::task`]): answered with [`Response::Task`].
     Task {
@@ -744,6 +752,11 @@ pub enum Response {
         /// The circuit breaker on wakes, from a zircd that has one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         breaker: Option<BreakerState>,
+    },
+    /// The answer to [`Request::RecentWakes`].
+    RecentWakes {
+        /// Each line that woke the session, oldest first, at most [`RECENT_WAKES`].
+        wakes: Vec<RecentWake>,
     },
     /// The answer to [`Request::Task`].
     Task {
@@ -1317,6 +1330,19 @@ pub struct BreakerState {
 /// How soon after a wake a session's action counts as acting on it, in seconds.
 pub const WAKE_ACTED_SECS: u64 = 15 * 60;
 
+/// How many of a session's latest wake lines zircd keeps ([`Request::RecentWakes`]).
+pub const RECENT_WAKES: usize = 20;
+
+/// A line that woke a session's watch ([`Response::RecentWakes`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentWake {
+    /// When, in seconds since the Unix epoch.
+    pub at: u64,
+    /// The line, as the session's watch was told it: a message, an overlap, a reaction or
+    /// an answer, saying why it concerned the session.
+    pub told: Box<Response>,
+}
+
 /// [`Request::Wakes`]'s days, unless said.
 fn a_week() -> u32 {
     7
@@ -1501,6 +1527,26 @@ pub enum Heard {
     LocalOverlap(LocalOverlap),
 }
 
+impl Heard {
+    /// What a watch hears in `response`, or `response` back when it's no line a watch is
+    /// told.
+    ///
+    /// # Errors
+    ///
+    /// `response` itself, when a watch isn't told such a thing.
+    pub fn of(response: Response) -> Result<Self, Box<Response>> {
+        Ok(match response {
+            Response::Delivery(delivery) => Self::Message(delivery),
+            Response::Direct(direct) => Self::Direct(direct),
+            Response::Reaction(reaction) => Self::Reaction(reaction),
+            Response::Answered(answered) => Self::Answered(answered),
+            Response::Overlap(overlap) => Self::Overlap(overlap),
+            Response::LocalOverlap(overlap) => Self::LocalOverlap(overlap),
+            other => return Err(Box::new(other)),
+        })
+    }
+}
+
 /// A stream of what's heard, from [`watch`].
 pub struct Watching {
     lines: BufReader<OwnedReadHalf>,
@@ -1533,14 +1579,10 @@ impl Watching {
 
     async fn next_line(&mut self) -> Result<Option<Heard>, Error> {
         match receive(&mut self.lines).await? {
-            Some(Response::Delivery(delivery)) => Ok(Some(Heard::Message(delivery))),
-            Some(Response::Direct(direct)) => Ok(Some(Heard::Direct(direct))),
-            Some(Response::Reaction(reaction)) => Ok(Some(Heard::Reaction(reaction))),
-            Some(Response::Answered(answered)) => Ok(Some(Heard::Answered(answered))),
-            Some(Response::Overlap(overlap)) => Ok(Some(Heard::Overlap(overlap))),
-            Some(Response::LocalOverlap(overlap)) => Ok(Some(Heard::LocalOverlap(overlap))),
             Some(Response::Error { message }) => Err(Error::Daemon(message)),
-            Some(other) => Err(Error::Daemon(format!("{UNEXPECTED}{other:?}"))),
+            Some(response) => Heard::of(response)
+                .map(Some)
+                .map_err(|other| Error::Daemon(format!("{UNEXPECTED}{other:?}"))),
             None => Ok(None),
         }
     }

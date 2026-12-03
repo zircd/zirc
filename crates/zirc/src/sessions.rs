@@ -476,6 +476,10 @@ pub(crate) struct TaskArgs {
 pub(crate) struct WakesArgs {
     #[command(subcommand)]
     pub(crate) action: Option<WakesAction>,
+    /// Instead of counts, what woke this session's watch lately, each line as its watch
+    /// printed it, oldest first, with when: the last 20, kept by zircd while it runs.
+    #[arg(long)]
+    pub(crate) session: Option<String>,
     /// How many days back, today included.
     #[arg(long, default_value_t = 7)]
     pub(crate) days: u32,
@@ -700,10 +704,14 @@ pub(crate) async fn task(socket: &Path, args: TaskArgs, out: &mut impl Write) ->
 pub(crate) async fn wakes(socket: &Path, args: WakesArgs, out: &mut impl Write) -> Result<()> {
     let WakesArgs {
         action,
+        session,
         days,
         json,
         org,
     } = args;
+    if let Some(session) = session {
+        return recent_wakes(socket, &session, json, org, out).await;
+    }
     let (request, org) = match action {
         Some(WakesAction::Resume { org }) => (Request::WakesResume, org),
         None => (Request::Wakes { days }, org),
@@ -725,6 +733,42 @@ pub(crate) async fn wakes(socket: &Path, args: WakesArgs, out: &mut impl Write) 
         }
         if let Some(breaker) = &breaker {
             write!(out, "{}", breaker_text(breaker))?;
+        }
+    }
+    Ok(())
+}
+
+/// `zirc wakes --session`: what woke `session` lately, as its watch printed each.
+async fn recent_wakes(
+    socket: &Path,
+    session: &str,
+    json: bool,
+    org: OrgArg,
+    out: &mut impl Write,
+) -> Result<()> {
+    let org = org_here(socket, org).await?;
+    let request = Request::RecentWakes {
+        session: session.to_owned(),
+    };
+    let Response::RecentWakes { wakes } = waits(socket, org.as_deref(), request).await? else {
+        return Err(crate::client::unexpected());
+    };
+    if wakes.is_empty() && !json {
+        writeln!(out, "nothing has woken {session} since zircd started")?;
+    }
+    for wake in wakes {
+        let Ok(heard) = zirc_core::ipc::Heard::of(*wake.told) else {
+            continue;
+        };
+        if json {
+            let mut value = crate::watch::heard_json(&heard)?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert("at".to_owned(), wake.at.into());
+            }
+            writeln!(out, "{value}")?;
+        } else {
+            let at = zirc_core::time::tag(wake.at);
+            writeln!(out, "{at} {}", crate::watch::heard_line(&heard))?;
         }
     }
     Ok(())

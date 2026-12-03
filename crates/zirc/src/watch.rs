@@ -370,28 +370,25 @@ pub(crate) fn print_heard(heard: Heard, how: &How<'_>, out: &mut impl Write) -> 
             }
             writeln!(out, "{value}")?;
         }
-        (Heard::Message(delivery), false) => writeln!(out, "{}", one_line(&line(delivery)))?,
-        (Heard::Direct(direct), false) => {
-            writeln!(out, "{}", one_line(&direct_line(direct)))?;
-        }
-        (Heard::Overlap(overlap), false) => {
-            writeln!(out, "{}", one_line(&overlap_line(overlap)))?;
-        }
-        (Heard::LocalOverlap(overlap), false) => {
-            writeln!(out, "{}", one_line(&local_overlap_line(overlap)))?;
-        }
-        (Heard::Reaction(reaction), false) => {
-            writeln!(out, "{}", one_line(&reaction_line(reaction)))?;
-        }
-        (Heard::Answered(answered), false) => {
-            writeln!(out, "{}", one_line(&answered_line(answered)))?;
-        }
+        (heard, false) => writeln!(out, "{}", heard_line(heard))?,
     }
     if let Some(hint) = hint.filter(|_| !json) {
         writeln!(out, "{}", hint_line(&hint))?;
     }
     out.flush()?;
     Ok(true)
+}
+
+/// `heard` as one line, as `zirc watch` prints it.
+pub(crate) fn heard_line(heard: &Heard) -> String {
+    one_line(&match heard {
+        Heard::Message(delivery) => line(delivery),
+        Heard::Direct(direct) => direct_line(direct),
+        Heard::Overlap(overlap) => overlap_line(overlap),
+        Heard::LocalOverlap(overlap) => local_overlap_line(overlap),
+        Heard::Reaction(reaction) => reaction_line(reaction),
+        Heard::Answered(answered) => answered_line(answered),
+    })
 }
 
 /// A watch again, once a restarting zircd is back: on a socket other than `before`, the old

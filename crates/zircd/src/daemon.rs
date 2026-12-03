@@ -51,6 +51,7 @@ mod ops_kept;
 mod pausing;
 mod queries;
 mod receipts;
+mod recent_wakes;
 mod replay;
 mod repos;
 mod requests;
@@ -636,6 +637,8 @@ pub struct Daemon {
     auto_intents: auto_intents::AutoIntents,
     /// How sessions' watches woke, and whether they acted on it.
     wakes: wakes::Wakes,
+    /// The lines that woke each session's watch lately ([`recent_wakes`]).
+    recent_wakes: recent_wakes::RecentWakes,
     /// Wake lines of role holders waiting for their role's own line ([`woke_held`]).
     woke_held: woke_held::Held,
     /// The overlaps sessions settled lately ([`settled`]).
@@ -815,6 +818,7 @@ impl Daemon {
             requests: requests::Requests::default(),
             auto_intents: auto_intents::AutoIntents::default(),
             wakes: wakes::Wakes::default(),
+            recent_wakes: recent_wakes::RecentWakes::default(),
             woke_held: woke_held::Held::default(),
             settled_lately: settled::SettledLately::default(),
             watching_told: BTreeSet::new(),
