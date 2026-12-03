@@ -60,6 +60,7 @@ pub mod standing;
 pub mod state;
 pub mod suggestions;
 pub mod telemetry;
+pub mod templates;
 pub mod thread;
 pub mod trigger;
 pub mod typing;
