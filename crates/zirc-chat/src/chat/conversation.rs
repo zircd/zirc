@@ -441,6 +441,10 @@ pub struct Conversation {
 /// debug, so they never make the room bold.
 pub const COMMITS_AND_PUSHES_SHOW_AT: Level = Level::Debug;
 
+/// How long after a session's `taking:` its intent saying the same words is the same news
+/// ([`Conversation::repeats_taking`]): `zirc intend` says the two a moment apart.
+const TAKING_THEN_INTENT_SECS: i64 = 30;
+
 /// The threshold every conversation has until the person picks one: info, which shows what
 /// people say and what agents and CI say that isn't debug. `#ops` was warn until 29 Nov 2026,
 /// which hid what a person typed there, even from its writer (the user's choice: "let's
@@ -476,9 +480,43 @@ impl Conversation {
         // A coworker's desk taken or left goes unsaid in its own conversation, whose header
         // and profile say where the desk stands (the user's choice, 1 Dec 2026: "header
         // only"); a room still says it.
-        !(self.kind == Kind::Query
+        let seat_change = self.kind == Kind::Query
             && fold(&entry.from) == fold(&self.name)
-            && super::coworkers::seat_change_of(entry).is_some())
+            && super::coworkers::seat_change_of(entry).is_some();
+        !seat_change && !self.repeats_taking(entry)
+    }
+
+    /// Whether `entry` is a session's intent that says again what its `taking:` said just
+    /// before, word for word: `zirc intend` with paths says both, the `taking:` first, as
+    /// 293 of a week's 352 intents did (26 Nov to 3 Dec 2026). The `taking:` is the one line
+    /// (the user's choice, 3 Dec 2026); the intent still tells `zirc who` and the Office
+    /// which paths, from presence.
+    fn repeats_taking(&self, entry: &Entry) -> bool {
+        let EntryKind::Zirc(message) = &entry.kind else {
+            return false;
+        };
+        let zirc_proto::Event::Intent {
+            summary,
+            auto: false,
+            ..
+        } = &message.event
+        else {
+            return false;
+        };
+        let from = entry.time - chrono::Duration::seconds(TAKING_THEN_INTENT_SECS);
+        let start = self.entries.partition_point(|said| said.time < from);
+        let end = self.entries.partition_point(|said| said.time <= entry.time);
+        self.entries[start..end].iter().any(|said| {
+            let EntryKind::Zirc(taking) = &said.kind else {
+                return false;
+            };
+            let zirc_proto::Event::Text { body } = &taking.event else {
+                return false;
+            };
+            fold(&said.from) == fold(&entry.from)
+                && taking.session == message.session
+                && zirc_proto::taken(body.trim()) == Some(summary.trim())
+        })
     }
 
     /// Whether `entry`, shown, is worth the conversation's row: what makes it unread and
@@ -1149,6 +1187,43 @@ mod tests {
         assert!(!agents.notable(&push) && agents.notable(&taking));
         // Its own conversation has an agent's work whole.
         assert!(Conversation::new("ada-mbp/cc-1", Kind::Query).notable(&push));
+    }
+
+    #[test]
+    fn an_intent_saying_its_sessions_taking_again_is_one_line() {
+        let entry = |minute: u32, session: &str, event: zirc_proto::Event| Entry {
+            from: "ada-mbp".into(),
+            kind: EntryKind::Zirc(zirc_proto::Message::new(session, event)),
+            ..at(minute, None, "")
+        };
+        let intent = |minute: u32, session: &str, summary: &str| {
+            entry(
+                minute,
+                session,
+                zirc_proto::Event::Intent {
+                    summary: summary.into(),
+                    paths: vec!["web/login.ts".into()],
+                    expires: None,
+                    lasts: None,
+                    auto: false,
+                },
+            )
+        };
+        let mut agents = Conversation::new("#web/agents", Kind::Channel);
+        let taking = entry(
+            0,
+            "cc-1",
+            zirc_proto::Event::Text {
+                body: "taking: login retries".into(),
+            },
+        );
+        agents.insert(taking.clone(), 100);
+        assert!(agents.shows(&taking));
+        assert!(!agents.shows(&intent(0, "cc-1", "login retries")));
+        // Other words, another session or later on: news of its own.
+        assert!(agents.shows(&intent(0, "cc-1", "login retries and the error page")));
+        assert!(agents.shows(&intent(0, "cc-2", "login retries")));
+        assert!(agents.shows(&intent(5, "cc-1", "login retries")));
     }
 
     #[test]
