@@ -14,6 +14,12 @@ use super::conversation::{Entry, EntryKind, Kind};
 /// What starts the id of a wake made here from a report, before the report's own id.
 pub const FROM_REPORT: &str = "report:";
 
+/// The id of the wake made here from the report whose line's id is `id`.
+#[must_use]
+pub fn made_id(id: &str) -> String {
+    format!("{FROM_REPORT}{id}")
+}
+
 /// Whether `entry` is a wake made here from a report ([`Chat::report_to_coworker`]).
 #[must_use]
 pub fn made_here(entry: &Entry) -> bool {
@@ -43,23 +49,44 @@ impl Chat {
             return;
         };
         let id = report.id();
-        let once_for = i64::try_from(report.kind.wakes_once_for()).unwrap_or(i64::MAX);
-        let woke_lately = self.conversation(&nick).is_some_and(|own| {
-            own.entries.iter().any(|earlier| {
+        let at = |entry: &Entry| u64::try_from(entry.time.timestamp()).unwrap_or(0);
+        let made = entry.id.as_deref().map(made_id);
+        // The last wake made here for it before this one, unless its coworker said it's done
+        // with it since, which its waker forgets the last wake for.
+        let last = self
+            .conversation(&nick)
+            .into_iter()
+            .flat_map(|own| own.entries.iter())
+            .filter(|earlier| {
                 made_here(earlier)
+                    && earlier.id != made
+                    && earlier.time <= entry.time
                     && super::woke_of(earlier)
                         .and_then(|woke| woke.report)
                         .is_some_and(|reported| reported.id == id)
-                    && (entry.time - earlier.time).num_seconds().abs() < once_for
-                    && earlier.id != entry.id.as_ref().map(|id| format!("{FROM_REPORT}{id}"))
             })
+            .map(|earlier| earlier.time)
+            .max();
+        let done_since = last.is_some_and(|last| {
+            self.conversations
+                .iter()
+                .flat_map(|c| &c.entries)
+                .any(|said| {
+                    said.time > last
+                        && said.time <= entry.time
+                        && super::woke::outcome_of(said)
+                            .is_some_and(|(outcome, _)| outcome.done && outcome.about == id)
+                })
         });
-        if woke_lately {
+        let last = last
+            .filter(|_| !done_since)
+            .map(|last| u64::try_from(last.timestamp()).unwrap_or(0));
+        if !report.kind.wakes_again(last, at(entry)) {
             return;
         }
         let session = holder.session.session;
         let wake = Entry {
-            id: entry.id.as_ref().map(|id| format!("{FROM_REPORT}{id}")),
+            id: made,
             from: nick.clone(),
             mention: false,
             reply_to: None,

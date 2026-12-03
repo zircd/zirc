@@ -1018,7 +1018,6 @@ impl Brain {
     pub fn reported(&mut self, report: &zirc_proto::job_report::JobReport, now: u64) -> Vec<Out> {
         let id = report.id();
         let seconds = now / 1000;
-        let window = report.kind.wakes_once_for();
         let waits = self.kept.pending.iter().any(|pending| {
             pending
                 .waiting
@@ -1028,10 +1027,9 @@ impl Brain {
                 .is_some_and(|reported| reported.id == id)
         });
         if waits
-            || self
-                .woken
-                .get(&id)
-                .is_some_and(|last| seconds < last.saturating_add(window))
+            || !report
+                .kind
+                .wakes_again(self.woken.get(&id).copied(), seconds)
         {
             return Vec::new();
         }

@@ -252,6 +252,19 @@ impl Subject {
             Self::PullRequest => 4 * 60 * 60,
         }
     }
+
+    /// Whether a report of something at `now` wakes its job's holder again, it having last
+    /// woken them for it at `last`, if it did, in seconds since the Unix epoch: once
+    /// [`Subject::wakes_once_for`] has passed. One the holder said it's done with since wakes
+    /// them whenever it comes, as if it never had: its waker forgets the last wake then. The
+    /// office's server wakes by it, and the apps' core makes a desk's wakes by it.
+    #[must_use]
+    pub const fn wakes_again(self, last: Option<u64>, now: u64) -> bool {
+        match last {
+            Some(last) => now >= last.saturating_add(self.wakes_once_for()),
+            None => true,
+        }
+    }
 }
 
 /// A report to a role: what an [`Event::Custom`] of [`KIND`] carries.

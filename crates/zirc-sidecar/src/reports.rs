@@ -307,7 +307,7 @@ pub async fn follow(history: PathBuf, coworkers: Coworkers) {
                     let Ok(report) = report.checked() else {
                         continue;
                     };
-                    if now < at.saturating_add(report.kind.wakes_once_for()) {
+                    if !report.kind.wakes_again(Some(at), now) {
                         coworkers.reported(&report);
                     }
                 }
