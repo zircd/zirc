@@ -237,6 +237,7 @@
   --zirc-message-gap-phone: 10px;
   --zirc-message-card-pad-y: 8px;
   --zirc-message-card-pad-x: 12px;
+  --zirc-message-card-max: 640px;
   --zirc-card-fill-on-surface-chat: var(--zirc-card-ground);
   --zirc-card-fill-on-ground: var(--zirc-surface-raised);
   --zirc-sidebar-section: 14px;
@@ -338,6 +339,8 @@
   --zirc-tonal-ground: #E6ECF7;
   --zirc-tonal-text: #0B52A3;
   --zirc-tag-ground: #EDE5D8;
+  --zirc-asking-fill-on-surface-chat: #EBE1D1;
+  --zirc-asking-fill-on-ground: #F3ECDF;
   --zirc-clip-top: #C9CDD3;
   --zirc-clip-bottom: #9EA4AC;
   --zirc-name-saturation: 55%;
@@ -401,6 +404,8 @@
     --zirc-tonal-ground: #2A3342;
     --zirc-tonal-text: #E6EAF0;
     --zirc-tag-ground: #34302B;
+    --zirc-asking-fill-on-surface-chat: #3A3324;
+    --zirc-asking-fill-on-ground: #3A3324;
     --zirc-clip-top: #C9CDD3;
     --zirc-clip-bottom: #9EA4AC;
     --zirc-name-saturation: 55%;
@@ -464,6 +469,8 @@
   --zirc-tonal-ground: #2A3342;
   --zirc-tonal-text: #E6EAF0;
   --zirc-tag-ground: #34302B;
+  --zirc-asking-fill-on-surface-chat: #3A3324;
+  --zirc-asking-fill-on-ground: #3A3324;
   --zirc-clip-top: #C9CDD3;
   --zirc-clip-bottom: #9EA4AC;
   --zirc-name-saturation: 55%;

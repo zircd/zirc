@@ -437,6 +437,23 @@ pub struct Rgb {
 }
 
 impl Rgb {
+    /// `self` with `share` of `other` mixed in, channel by channel in sRGB, as CSS's
+    /// `color-mix(in srgb, …)` mixes them: opaque.
+    #[must_use]
+    pub fn mixed(self, other: Rgb, share: f32) -> Rgb {
+        let mix = |own: u8, theirs: u8| {
+            Rgb::byte(
+                f64::from(own) / 255. * f64::from(1. - share)
+                    + f64::from(theirs) / 255. * f64::from(share),
+            )
+        };
+        Rgb {
+            r: mix(self.r, other.r),
+            g: mix(self.g, other.g),
+            b: mix(self.b, other.b),
+        }
+    }
+
     /// A part of a colour or an opacity, from 0 to 1, as the byte that writes it: 0 to 255,
     /// rounded, and clamped for what's outside.
     #[must_use]
@@ -636,6 +653,12 @@ pub struct Theme {
     pub tonal_text: Rgb,
     /// The ground of a tag after a name (APP, AGENT, ROLE), whose words are [`Theme::muted`].
     pub tag_ground: Rgb,
+    /// A question card's fill while it waits for the person, on the conversation's own surface:
+    /// its card fill there ([`CardFill`]) with [`CalloutLook::tint`] of [`Theme::warning`]
+    /// mixed in, the warm asking fill ("Cards are messages" rule 4), decided here once.
+    pub asking_fill_on_surface_chat: Rgb,
+    /// The same on the darker `ground` (the phones).
+    pub asking_fill_on_ground: Rgb,
     /// The top of the metal clip a coworker's office badge hangs from, the same in both modes:
     /// it shades down to [`Theme::clip_bottom`].
     pub clip_top: Rgb,
@@ -676,7 +699,7 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 51] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 53] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
@@ -727,6 +750,11 @@ impl Theme {
             ("tonal-ground", self.tonal_ground),
             ("tonal-text", self.tonal_text),
             ("tag-ground", self.tag_ground),
+            (
+                "asking-fill-on-surface-chat",
+                self.asking_fill_on_surface_chat,
+            ),
+            ("asking-fill-on-ground", self.asking_fill_on_ground),
             ("clip-top", self.clip_top),
             ("clip-bottom", self.clip_bottom),
         ]
@@ -908,18 +936,8 @@ impl Character {
     /// mixed [`Self::at_no_desk`] of the way toward the page's ground.
     #[must_use]
     pub fn at_no_desk_colour(&self, mode: Mode, hue: f32) -> Rgb {
-        let (own, page) = (self.colour(mode, hue), Theme::of(mode).ground);
-        let mix = |own: u8, page: u8| {
-            Rgb::byte(
-                f64::from(own) / 255. * f64::from(1. - self.at_no_desk)
-                    + f64::from(page) / 255. * f64::from(self.at_no_desk),
-            )
-        };
-        Rgb {
-            r: mix(own.r, page.r),
-            g: mix(own.g, page.g),
-            b: mix(own.b, page.b),
-        }
+        self.colour(mode, hue)
+            .mixed(Theme::of(mode).ground, self.at_no_desk)
     }
 }
 
@@ -1124,17 +1142,20 @@ pub struct MessageSpace {
     pub card_pad_y: u16,
     /// Left and right of a card's words, inside its ground.
     pub card_pad_x: u16,
+    /// The widest a card grows in a wide conversation.
+    pub card_max: u16,
 }
 
 impl MessageSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 4] {
+    pub fn all(&self) -> [(&'static str, u16); 5] {
         [
             ("gap-desktop", self.gap_desktop),
             ("gap-phone", self.gap_phone),
             ("card-pad-y", self.card_pad_y),
             ("card-pad-x", self.card_pad_x),
+            ("card-max", self.card_max),
         ]
     }
 }
@@ -1616,7 +1637,7 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
             Mode::Dark => pair.dark,
             Mode::Light => pair.light,
         };
-        Theme {
+        let mut built = Theme {
             mode,
             ground: pick(c.ground),
             panel: pick(c.panel),
@@ -1669,7 +1690,24 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
             tag_ground: pick(c.tag_ground),
             clip_top: pick(c.clip_top),
             clip_bottom: pick(c.clip_bottom),
-        }
+            // Worked out below, from the card fills and the warning.
+            asking_fill_on_surface_chat: pick(c.warning),
+            asking_fill_on_ground: pick(c.warning),
+        };
+        let design = &TOKENS_PARSED.design;
+        let asking = |fill: &str| {
+            let fill = built
+                .role(fill)
+                .unwrap_or_else(|| panic!("tokens.json: card-fill names no role {fill}"));
+            fill.mixed(built.warning, design.callout.tint)
+        };
+        let (on_chat, on_ground) = (
+            asking(&design.card_fill.surface_chat),
+            asking(&design.card_fill.ground),
+        );
+        built.asking_fill_on_surface_chat = on_chat;
+        built.asking_fill_on_ground = on_ground;
+        built
     };
     (theme(Mode::Dark), theme(Mode::Light))
 });
@@ -1959,6 +1997,19 @@ mod tests {
             for (ground, fill) in Design::get().card_fill.all() {
                 let (on, card) = (role(theme, ground), role(theme, fill));
                 assert_ne!(on, card, "{:?}: a card on {ground} vanishes", theme.mode);
+                // A question waiting on the person is warmer than the card fill it's mixed from.
+                let asking = role(theme, &format!("asking-fill-on-{ground}"));
+                assert_ne!(asking, card, "{:?}: an asking card on {ground}", theme.mode);
+                // What a question card says on it reads at AA: its words, what each answer
+                // does, its note, and "Asked you" in the warning colour.
+                for words in ["text", "body", "muted", "warning"] {
+                    let ratio = role(theme, words).contrast(asking);
+                    assert!(
+                        ratio >= 4.5,
+                        "{:?} {words} on asking-fill-on-{ground}: {ratio:.2}",
+                        theme.mode
+                    );
+                }
             }
         }
     }
