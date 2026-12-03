@@ -1870,6 +1870,44 @@ fn a_coworkers_wakes_today_are_what_the_server_says_of_its_seat() {
     assert_eq!(wakes(&scene), "1");
 }
 
+/// A coworker's day counts every wake its Recent wakes lists, once the office's server has said
+/// them: its seat's count leaves out what zircd woke it for itself, as being named in a post
+/// (design review, 3 Dec 2026: "N wakes today" read fewer than the list beside it).
+#[test]
+fn a_coworkers_wakes_today_count_what_its_recent_wakes_list() {
+    use zirc_proto::push::{PUSHER, Said, TAG, WakeSeen};
+    let mut standing = standing();
+    standing.seats[0].woke_today = 1;
+    let mut scene = office();
+    scene.learn_standing(standing);
+    let now = (scene.clock)().timestamp_millis();
+    let wake = |n: usize, why: &str, minutes: i64| WakeSeen {
+        at_ms: now - minutes * 60_000,
+        wake: zirc_proto::activity::Wake {
+            id: format!("w{n}"),
+            why: why.into(),
+            kind: "text".into(),
+            level: None,
+            line: None,
+            automatic: false,
+            desk: None,
+            wrote: None,
+        },
+    };
+    let said = Said::Wakes {
+        machine: "henrik-mbp".into(),
+        session: "cc-1".into(),
+        wakes: vec![
+            wake(1, "mention", 1),
+            wake(2, "direct", 2),
+            wake(3, "overlap", 3),
+        ],
+    };
+    scene.hears(&[&format!("@{TAG}={} :{PUSHER}!u@h TAGMSG me", said.tag())]);
+    let page = scene.coworker_page("john", utc()).unwrap();
+    assert_eq!(page.today[0].count, "3");
+}
+
 #[test]
 fn a_coworkers_work_is_what_its_session_took_on_and_how_each_ended() {
     let mut scene = office();

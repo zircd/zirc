@@ -2693,12 +2693,14 @@ impl Chat {
             seat.as_ref()
                 .is_some_and(|seat| Self::seat_asked(seat, &waiting).is_some()),
         );
+        // Every wake of today, as its Recent wakes lists them, once the server has said them:
+        // the seat's count leaves out what zircd wakes it for itself (named, lines meeting).
+        let counted_today = seat.as_ref().map_or(0, |seat| seat.woke_today) + heard;
+        let woke_today = self
+            .wakes_today(nick, offset, now)
+            .map_or(counted_today, |listed| listed.max(counted_today));
         let today = vec![
-            counted(
-                seat.as_ref().map_or(0, |seat| seat.woke_today) + heard,
-                "wake today",
-                "wakes today",
-            ),
+            counted(woke_today, "wake today", "wakes today"),
             counted(asked, "question to you", "questions to you"),
         ];
         let in_flight = seat

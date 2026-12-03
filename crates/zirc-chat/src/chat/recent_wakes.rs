@@ -173,6 +173,27 @@ impl Chat {
             .insert((fold(machine), session), wakes);
     }
 
+    /// How many of the wakes the office's server said of the agent session of the conversation
+    /// `name` came today, on a clock `offset` from UTC: the same records its page's
+    /// [`Chat::recent_wakes`] lists, so its day's count and that list agree (design review,
+    /// 3 Dec 2026). `None` before the server has said any.
+    pub(super) fn wakes_today(
+        &self,
+        name: &str,
+        offset: chrono::FixedOffset,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Option<u32> {
+        let (machine, session) = self.session_of_page(name)?;
+        let wakes = self.kept_activity.wakes.0.get(&(fold(&machine), session))?;
+        let today = now.with_timezone(&offset).date_naive();
+        let count = wakes
+            .iter()
+            .filter_map(|seen| chrono::DateTime::from_timestamp_millis(seen.at_ms))
+            .filter(|at| at.with_timezone(&offset).date_naive() == today)
+            .count();
+        Some(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
     /// The machine and session of the conversation `name`: an agent session's own, or the
     /// session holding a coworker's desk.
     fn session_of_page(&self, name: &str) -> Option<(String, String)> {
