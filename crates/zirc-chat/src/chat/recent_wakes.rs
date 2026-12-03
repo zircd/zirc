@@ -21,12 +21,28 @@ pub struct RecentWake {
     /// When, in milliseconds since the Unix epoch.
     #[ts(type = "number")]
     pub at_ms: i64,
+    /// When, as every app says it: the clock today, else the day and the clock.
+    pub when: String,
     /// What woke it, in a few words: `Named in a post`, `Its lines met another's`.
     pub why: String,
     /// The message that woke it, as one line, when this app has it.
     pub said: Option<String>,
     /// The conversation that message is in, to open there.
     pub opens: Option<String>,
+}
+
+/// The heading over an agent's recent wakes on its page.
+pub const RECENT_WAKES: &str = "Recent wakes";
+
+/// An agent's recent wakes as its page lists them ([`Chat::recent_wakes`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RecentWakes {
+    /// The section's heading: [`RECENT_WAKES`].
+    pub heading: String,
+    /// The wakes, newest first.
+    pub wakes: Vec<RecentWake>,
 }
 
 /// Each session's wakes, as the office's server last said them, by its machine (folded) and
@@ -72,16 +88,19 @@ impl Chat {
     }
 
     /// What the office's server said woke the agent session of the conversation `name`
-    /// lately, newest first, each with its message where this app has it.
+    /// lately, newest first, each with its message where this app has it, times on a clock
+    /// `offset` from UTC.
     #[must_use]
-    pub fn recent_wakes(&self, name: &str) -> Vec<RecentWake> {
-        let Some((machine, session)) = self.session_of_page(name) else {
-            return Vec::new();
-        };
-        let Some(wakes) = self.kept_activity.wakes.0.get(&(fold(&machine), session)) else {
-            return Vec::new();
-        };
-        wakes
+    pub fn recent_wakes(&self, name: &str, offset: chrono::FixedOffset) -> RecentWakes {
+        let now = (self.clock)();
+        let wakes = self
+            .session_of_page(name)
+            .and_then(|(machine, session)| {
+                self.kept_activity.wakes.0.get(&(fold(&machine), session))
+            })
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let wakes = wakes
             .iter()
             .map(|seen| {
                 let found = seen.wake.line.as_deref().and_then(|id| {
@@ -93,8 +112,10 @@ impl Chat {
                             .map(|entry| (conversation.name.clone(), entry))
                     })
                 });
+                let at = chrono::DateTime::from_timestamp_millis(seen.at_ms).unwrap_or_default();
                 RecentWake {
                     at_ms: seen.at_ms,
+                    when: super::office::when(at, now, offset),
                     why: why_words(&seen.wake.why).to_owned(),
                     said: found
                         .as_ref()
@@ -102,7 +123,11 @@ impl Chat {
                     opens: found.map(|(name, _)| name),
                 }
             })
-            .collect()
+            .collect();
+        RecentWakes {
+            heading: RECENT_WAKES.to_owned(),
+            wakes,
+        }
     }
 
     /// Keeps what the office's server said woke `session` on `machine`.

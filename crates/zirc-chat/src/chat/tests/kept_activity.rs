@@ -379,8 +379,11 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
             wakes: vec![push::WakeSeen { at_ms: 1, wake }],
         })],
     );
-    let [row] = chat.recent_wakes("ada-mbp/cc-1").try_into().unwrap();
+    let listed = chat.recent_wakes("ada-mbp/cc-1", utc());
+    assert_eq!(listed.heading, "Recent wakes");
+    let [row] = listed.wakes.try_into().unwrap();
     assert_eq!(row.why, "Named in a post");
     assert_eq!(row.said.as_deref(), Some("<bob> cc-1: which port?"));
     assert_eq!(row.opens.as_deref(), Some("#api"));
+    assert!(!row.when.is_empty());
 }

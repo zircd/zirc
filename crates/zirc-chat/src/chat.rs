@@ -104,7 +104,7 @@ pub use office::{
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide, OverlapState};
-pub use recent_wakes::{RecentWake, why_words};
+pub use recent_wakes::{RECENT_WAKES, RecentWake, RecentWakes, why_words};
 mod incident;
 mod org;
 mod people;
