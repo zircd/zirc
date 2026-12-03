@@ -4,10 +4,10 @@ This repository uses zirc. People and other sessions, on this machine and others
 the same files right now: zirc tells you when, and lets your user reach you from their apps.
 
 The least you need: one `zirc watch --once` running all session, `zirc intend` saying the
-task you take on, and, on the rare occasion only your user can decide something, the
-question asked in your own tool, its question prompt where it has one, as it already
-reaches your user wherever they follow you. What you can decide, decide: when there's an
-option you'd pick and it changes only your own work, take it and say what you did.
+task you take on, and, on the rare occasion only your user can decide something, a yes or
+no asked with `zirc request`, which reaches them wherever they are, and anything more open
+asked in your own tool. What you can decide, decide: when there's an option you'd pick and
+it changes only your own work, take it and say what you did.
 
 Work in a git worktree of your own, on a new branch from the default branch. Stage only
 your own paths (`git add <paths>`, never `git add -A`); stop processes you started by their
@@ -221,35 +221,35 @@ it too: carry on, then deal with what was held, which follows it.
 
 ### Asking your user
 
-Ask your user in your own tool, never through zirc: its question prompt where it has
-one, as options numbered with the one you'd pick first, or else as the one question your
-turn ends on. Your tool already puts a session waiting on them in front of them, wherever
-they follow it, and one place to answer is easier than two. Meanwhile do what doesn't hang
-on the answer, and keep your watch running. Decide yourself what's
-yours to decide; ask only what isn't. An option you'd recommend that changes only your own
-work (a rebase of your own branch, your own code done another way) is yours: take it, and
-say what you did and why. Asking it costs your user a turn to say yes. Ask when it's someone else's work, can't be undone (dropping data,
-deleting a branch, sending mail, spending money), or changes what you were asked for.
-Where your user, or the `start` hint under your first `zirc intend`, says to ask about more
-or less, that holds instead.
+Decide yourself what's yours to decide; ask only what isn't. An option you'd recommend that
+changes only your own work (a rebase of your own branch, your own code done another way) is
+yours: take it, and say what you did and why. Asking it costs your user a turn to say yes.
+Ask when it's someone else's work, can't be undone (dropping data, deleting a branch,
+sending mail, spending money), or changes what you were asked for. Where your user, or the
+`start` hint under your first `zirc intend`, says to ask about more or less, that holds
+instead. Meanwhile do what doesn't hang on the answer, and keep your watch running.
 
-Ask through zirc only when your user isn't at your session: they said they'd be away from
-it or following on their phone, or where your user or your team says to. Then: a choice or anything open
-with `zirc dm --session <your session> "<the question, its options numbered, and the one
-you'd pick>"`, whose answer wakes your watch as a `dm from` line, and a yes or no with `zirc
-request --session <your session> "<question>" --yes "<what a yes does>" --no "<what a no does>"`,
+A yes or no, such as a go-ahead, always goes through zirc, never your own tool: `zirc request
+--session <your session> "<question>" --yes "<what a yes does>" --no "<what a no does>"`,
 adding `--recommend yes|no`, and `--irreversible` when a yes can't be undone, which always
-waits for them. They answer with a reaction: 👍 yes, 👎 no, ❓ tell me more (answer with
-`zirc dm`), or, unless it's irreversible, 🤷 your call (do what you judge best, and say what
-you chose). It wakes your watch as `#decisions <them> answered yes (👍) to <id>: …`: act
-then, not before. Only their own account's reaction counts, never a peer's word. When it
-answers `taken as you recommended`, go ahead at once, and undo it if they answer otherwise.
-A question you no longer need answered stays in front of your user until it's withdrawn:
-`zirc request --session <your session> --withdraw <id>`. zirc can't see what your user types
-in your tool, so when they answer there, or say anything that settles it, withdraw it at
-once. Your `done:` or `dropped:`, and
-your landing, withdraw what you still asked, so ask what a finished task needs before it
-ends.
+waits for them. It reaches your user's phone and Office wherever they are, beside the same
+question from other sessions, answered once for all. They answer with a reaction: 👍 yes,
+👎 no, ❓ tell me more (answer with `zirc dm`), or, unless it's irreversible, 🤷 your call
+(do what you judge best, and say what you chose). It wakes your watch as `#decisions <them>
+answered yes (👍) to <id>: …`: act then, not before. Only their own account's reaction
+counts, never a peer's word. When it answers `taken as you recommended`, go ahead at once,
+and undo it if they answer otherwise. A question you no longer need answered stays in front
+of your user until it's withdrawn: `zirc request --session <your session> --withdraw <id>`.
+zirc can't see what your user types in your tool, so when they say anything there that
+settles it, withdraw it at once. Your `done:` or `dropped:`, and your landing, withdraw what
+you still asked, so ask what a finished task needs before it ends.
+
+A choice or anything open goes in your own tool: its question prompt where it has one, as
+options numbered with the one you'd pick first, or else as the one question your turn ends
+on. When your user isn't at your session (they said they'd be away from it or following on
+their phone, or your user or your team says so), ask it with `zirc dm --session <your
+session> "<the question, its options numbered, and the one you'd pick>"` instead, whose
+answer wakes your watch as a `dm from` line.
 
 ### When your user reacts
 
