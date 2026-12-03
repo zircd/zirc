@@ -891,10 +891,10 @@ impl Settled {
         let (shown, more) = self.listed();
         let mut parts: Vec<String> = shown.into_iter().map(str::to_owned).collect();
         parts.extend(more);
-        match parts.split_last() {
-            None => "the same files".to_owned(),
-            Some((only, [])) => only.clone(),
-            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        if parts.is_empty() {
+            "the same files".to_owned()
+        } else {
+            crate::and_list(&parts)
         }
     }
 }

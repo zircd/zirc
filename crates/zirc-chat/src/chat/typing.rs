@@ -40,7 +40,7 @@ pub fn typing_words(people: &[String], agents: &[String]) -> Option<String> {
     let said = |names: &[String], verb: &str| match names {
         [] => None,
         [one] => Some(format!("{one} is {verb}")),
-        [rest @ .., last] => Some(format!("{} and {last} are {verb}", rest.join(", "))),
+        many => Some(format!("{} are {verb}", zirc_proto::and_list(many))),
     };
     if people.len() + agents.len() > 3 {
         return Some("Several people are typing…".to_owned());

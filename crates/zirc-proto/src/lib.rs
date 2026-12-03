@@ -601,6 +601,24 @@ pub fn short_intent(summary: &str, auto: bool) -> Option<String> {
     })
 }
 
+/// `items` as a sentence lists them: `a`, `a and b`, `a, b and c`; nothing for none. Every
+/// list zirc says in words joins this way.
+#[must_use]
+pub fn and_list<S: AsRef<str>>(items: &[S]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.as_ref().to_owned(),
+        [rest @ .., last] => format!(
+            "{} and {}",
+            rest.iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<_>>()
+                .join(", "),
+            last.as_ref()
+        ),
+    }
+}
+
 /// The first `shown` of `items`, between them `sep`, then how many more there are: `a, b, c
 /// and 4 more`. Every list zirc cuts short says it this way.
 #[must_use]
@@ -2037,6 +2055,12 @@ mod tests {
         assert_eq!(super::some_of(&some(0), 3, ", "), "");
         assert_eq!(super::some_of(&some(3), 3, ", "), "p1, p2, p3");
         assert_eq!(super::some_of(&some(5), 3, ", "), "p1, p2, p3 and 2 more");
+        // A list in words: one, two, then commas until the last.
+        let none: [&str; 0] = [];
+        assert_eq!(super::and_list(&none), "");
+        assert_eq!(super::and_list(&["a"]), "a");
+        assert_eq!(super::and_list(&["a", "b"]), "a and b");
+        assert_eq!(super::and_list(&["a", "b", "c"]), "a, b and c");
         assert_eq!(super::some_of(&["a", "b"], 1, "; "), "a and 1 more");
     }
 

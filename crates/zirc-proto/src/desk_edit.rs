@@ -151,9 +151,9 @@ pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
     match shares {
         [] => line,
         [one] => format!("{line}{ends}It shares a signal with {one}"),
-        [many @ .., last] => format!(
-            "{line}{ends}It shares signals with {} and {last}",
-            many.join(", ")
+        many => format!(
+            "{line}{ends}It shares signals with {}",
+            crate::and_list(many)
         ),
     }
 }

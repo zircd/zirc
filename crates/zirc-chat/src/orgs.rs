@@ -479,15 +479,6 @@ pub enum SignOutPlace {
     Browser,
 }
 
-/// `names` as a sentence list: `a`, `a and b`, `a, b and c`.
-fn sentence(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
-    }
-}
-
 /// How many organisations the sheet for signing out of everything names before `N more`.
 const NAMED: usize = 3;
 
@@ -514,7 +505,7 @@ pub fn sign_out_everything_sheet(
     };
     SignOutSheet {
         title: format!("{SIGN_OUT_EVERYTHING_NAME}?"),
-        body: format!("Signs you out of {} {place}.", sentence(&said)),
+        body: format!("Signs you out of {} {place}.", zirc_proto::and_list(&said)),
         confirm: SIGN_OUT_EVERYTHING_NAME.to_owned(),
     }
 }

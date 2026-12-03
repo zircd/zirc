@@ -41,9 +41,13 @@ impl fmt::Display for Unpicked {
             Self::NotIn { name, orgs } => write!(
                 f,
                 "this machine isn't signed in to {name}, only to {}",
-                and(orgs)
+                zirc_proto::and_list(orgs)
             ),
-            Self::Several(orgs) => write!(f, "this machine is in {}: {SAY_WHICH}", and(orgs)),
+            Self::Several(orgs) => write!(
+                f,
+                "this machine is in {}: {SAY_WHICH}",
+                zirc_proto::and_list(orgs)
+            ),
             Self::None => write!(
                 f,
                 "this machine isn't signed in to an organisation: run `zirc login`"
@@ -53,15 +57,6 @@ impl fmt::Display for Unpicked {
 }
 
 impl std::error::Error for Unpicked {}
-
-/// "zirc", "zirc and globex", "zirc, globex and initech".
-fn and(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
 
 /// The organisations a command that names none may be for: the machine's own, or all of
 /// them when it has none of its own.

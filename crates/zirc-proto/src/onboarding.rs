@@ -636,7 +636,7 @@ fn after_label(after: &[u8]) -> String {
     let numbers: Vec<String> = after.iter().map(u8::to_string).collect();
     match numbers.split_last() {
         Some((last, [])) => format!("After step {last}"),
-        Some((last, rest)) => format!("After steps {} and {last}", rest.join(", ")),
+        Some(_) => format!("After steps {}", crate::and_list(&numbers)),
         None => AVAILABLE_LABEL.to_owned(),
     }
 }
