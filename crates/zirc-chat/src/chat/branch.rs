@@ -18,7 +18,7 @@ use super::lines::{CardButtons, Line};
 use super::{CommitCard, IncidentLink};
 
 /// The mark before a landing branch's state word.
-pub const LANDING_MARK: &str = "●";
+pub const LANDING_MARK: &str = zirc_proto::incident::ON_IT;
 /// The mark before a failed branch's state word.
 pub const FAILED_MARK: &str = "✕";
 /// The build's page's link, from Landing on.
