@@ -651,6 +651,18 @@ pub enum Request {
     /// How the organisation's roles stand, from its server. Answered with
     /// [`Response::RoleStanding`].
     RoleStanding,
+    /// Add, change or remove a desk of the office ([`zirc_proto::desk_edit`]), as asked
+    /// by `change.session`, which then says so in the agents' room. A desk changed or removed
+    /// is named as people call it, which zircd reads as the desk's nick. Answered with
+    /// [`Response::DeskChanged`].
+    DeskChange {
+        /// Anywhere inside a watched repository, as [`Request::Post`]'s.
+        repo: PathBuf,
+        /// Whether it's added, changed or removed.
+        how: crate::desk_edit::How,
+        /// The change.
+        change: zirc_proto::desk_edit::Change,
+    },
 }
 
 /// Which channel a post goes to.
@@ -855,6 +867,11 @@ pub enum Response {
     },
     /// The answer to [`Request::RoleStanding`].
     RoleStanding(zirc_proto::roles::Standing),
+    /// The answer to [`Request::DeskChange`]: the line said in the agents' room.
+    DeskChanged {
+        /// The line.
+        line: String,
+    },
     /// The request failed.
     Error {
         /// Why, for a person to read.

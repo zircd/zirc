@@ -10,6 +10,7 @@ pub mod channels;
 pub mod clashes;
 pub mod connection;
 pub mod decisions;
+pub mod desk_edit;
 pub mod device_key;
 pub mod editor;
 /// Emoji, for pickers and the composer: zirc-chat's, which the browser shares.

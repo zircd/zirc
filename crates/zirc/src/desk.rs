@@ -7,10 +7,12 @@ use std::path::Path;
 
 use anyhow::Result;
 use clap::Subcommand;
+use zirc_core::desk_edit;
 use zirc_core::ipc::{Request, Response};
 use zirc_proto::PROGRAM;
 use zirc_proto::coworkers::Coworker;
 use zirc_proto::desk::{Holder, Seat};
+use zirc_proto::desk_edit::Change;
 use zirc_proto::roles::Standing;
 
 use crate::args::session_or_user;
@@ -82,6 +84,136 @@ pub(crate) enum DeskCommand {
         /// The desk, by its name, such as Fixer.
         role: String,
     },
+    /// Add a desk to the office, with a job of its own: what it's for and what wakes it.
+    ///
+    /// Said in #agents, and kept in the office's changes on zirc.dev. A session takes it with
+    /// `zirc desk take`, and the first to sit there sets its repository.
+    Add {
+        /// What people call it, such as Grace.
+        name: String,
+        /// What it's for: what its agent does, given to each session that sits there.
+        #[arg(long)]
+        brief: String,
+        #[command(flatten)]
+        wakes: Wakes,
+        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        #[arg(long, env = "ZIRC_SESSION")]
+        session: Option<String>,
+    },
+    /// Change a desk's name, what it's for or what wakes it.
+    ///
+    /// A desk's brief and wakes are its job's: every desk holding the same job changes with
+    /// it, which the line in #agents names. `zirc desks` shows each as it stands.
+    Edit {
+        /// The desk, by its name, such as Fixer.
+        role: String,
+        /// Its new name.
+        #[arg(long)]
+        name: Option<String>,
+        /// What it's for, in place of what it says now.
+        #[arg(long)]
+        brief: Option<String>,
+        #[command(flatten)]
+        wakes: Wakes,
+        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        #[arg(long, env = "ZIRC_SESSION")]
+        session: Option<String>,
+    },
+    /// Remove a desk from the office, unless a session sits there.
+    ///
+    /// Refused while one does, naming it to ask to leave. Its job stays the office's, on
+    /// zirc.dev's Jobs page.
+    Remove {
+        /// The desk, by its name, such as Fixer.
+        role: String,
+        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        #[arg(long, env = "ZIRC_SESSION")]
+        session: Option<String>,
+    },
+}
+
+/// What wakes a desk, besides a direct message: each given replaces what it had.
+#[derive(Debug, clap::Args)]
+pub(crate) struct Wakes {
+    /// What wakes it, one trigger each time it's given, as TOML: `{ said = "refund" }`,
+    /// `{ landed = ["server"] }`, `{ reaction = "🐛" }`, `{ state = "master", level = "broken" }`,
+    /// `{ every = "1d", at = "09:00", instruction = "post the day's notes" }`. A schedule says
+    /// what to do. `none` for nothing.
+    #[arg(long = "wakes", value_name = "TRIGGER")]
+    triggers: Vec<String>,
+    /// The kinds of report that wake it, comma-separated, such as `error,incident`; a kind
+    /// that isn't one is answered with those that are. `none` for none.
+    #[arg(long, value_name = "KINDS")]
+    reports: Option<String>,
+}
+
+impl Wakes {
+    /// Sets in `change` the triggers and kinds of report given, leaving what isn't.
+    fn set(&self, change: &mut Change) -> Result<()> {
+        if !self.triggers.is_empty() {
+            change.triggers =
+                Some(desk_edit::triggers(&self.triggers).map_err(anyhow::Error::msg)?);
+        }
+        if let Some(reports) = &self.reports {
+            change.reports = Some(desk_edit::reports(reports).map_err(anyhow::Error::msg)?);
+        }
+        Ok(())
+    }
+}
+
+/// `zirc desk add`, `edit` or `remove`: zircd asked to make the change, and the line it said
+/// in #agents printed.
+async fn change_desk(socket: &Path, command: DeskCommand, out: &mut impl Write) -> Result<()> {
+    let (how, mut change, wakes) = match command {
+        DeskCommand::Add {
+            name,
+            brief,
+            wakes,
+            session,
+        } => {
+            let change = Change {
+                name: Some(name),
+                brief: Some(brief),
+                session: session_or_user(session),
+                ..Change::default()
+            };
+            (desk_edit::How::Add, change, Some(wakes))
+        }
+        DeskCommand::Edit {
+            role,
+            name,
+            brief,
+            wakes,
+            session,
+        } => {
+            let change = Change {
+                desk: Some(role),
+                name,
+                brief,
+                session: session_or_user(session),
+                ..Change::default()
+            };
+            (desk_edit::How::Edit, change, Some(wakes))
+        }
+        DeskCommand::Remove { role, session } => {
+            let change = Change {
+                desk: Some(role),
+                session: session_or_user(session),
+                ..Change::default()
+            };
+            (desk_edit::How::Remove, change, None)
+        }
+        _ => return Err(unexpected()),
+    };
+    if let Some(wakes) = wakes {
+        wakes.set(&mut change)?;
+    }
+    let repo = std::env::current_dir()?;
+    let request = Request::DeskChange { repo, how, change };
+    let Response::DeskChanged { line } = ask(socket, request).await? else {
+        return Err(unexpected());
+    };
+    Ok(writeln!(out, "{line}")?)
 }
 
 /// How long `zirc desk take` waits for the office's server to show the session at the desk
@@ -177,6 +309,9 @@ pub(crate) async fn desk(
             let to = to.as_deref().unwrap_or(zirc_proto::AGENTS_CHANNEL);
             Ok(writeln!(out, "said to {to}")?)
         }
+        command @ (DeskCommand::Add { .. }
+        | DeskCommand::Edit { .. }
+        | DeskCommand::Remove { .. }) => change_desk(socket, command, out).await,
         DeskCommand::Last { role } => {
             let standing = standing(socket).await?;
             let seat = seat_of(&standing, &role)?;
@@ -207,7 +342,10 @@ async fn roles(socket: &Path, out: &mut impl Write) -> Result<()> {
 /// [`roles`], from how the coworkers stand.
 fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
     if standing.listing.roles.is_empty() {
-        writeln!(out, "no desks: add one on zirc.dev")?;
+        writeln!(
+            out,
+            "no desks: add one with {PROGRAM} desk add, or on zirc.dev"
+        )?;
         return Ok(());
     }
     for seat in &standing.seats {
@@ -226,6 +364,14 @@ fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
             writeln!(out, "  nick {}: {held}", seat.role)?;
         } else {
             writeln!(out, "  nick {} ({}): {held}", seat.role, seat.repository)?;
+        }
+        // What it's for, so an agent reads it before it changes it with `zirc desk edit`.
+        if let Some(role) = standing.listing.roles.iter().find(|r| r.name == seat.role) {
+            writeln!(
+                out,
+                "  brief: {}",
+                role.brief.trim().replace('\n', "\n    ")
+            )?;
         }
         writeln!(out, "  wakes on: {}", seat.wakes_on.join("; "))?;
         if seat.holder.is_none() {
@@ -384,8 +530,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn desks_are_listed_by_their_one_name_then_nick() {
+    /// John at the fixer's desk, and Mary Jane's desk empty.
+    fn two_desks() -> Standing {
         use zirc_proto::coworkers::Staff;
         let coworker = |nick: &str, shown: &str, job: &str| Coworker {
             name: nick.into(),
@@ -424,23 +570,34 @@ mod tests {
                 tool: None,
             },
         };
-        let standing = Standing {
+        Standing {
             listing: zirc_proto::roles::Listing {
                 roles: staff.desks(),
                 ..Default::default()
             },
             seats: vec![seat("fixer", Some(holder)), seat("mary_jane", None)],
             staff,
-        };
+        }
+    }
+
+    #[test]
+    fn desks_are_listed_by_their_one_name_then_nick() {
         let mut out = Vec::new();
-        listed(&standing, &mut out).unwrap();
+        listed(&two_desks(), &mut out).unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  wakes on: a \
-             direct message\nMary Jane\n  nick mary_jane (monorepo): Empty, in \
-             monorepo\n  wakes on: a direct message\n  sit there: zirc desk take 'Mary Jane'\n"
+            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  brief: No role \
+             yet: does what it's asked in a direct message.\n  wakes on: a direct message\nMary \
+             Jane\n  nick mary_jane (monorepo): Empty, in monorepo\n  brief: No role yet: does \
+             what it's asked in a direct message.\n  wakes on: a direct message\n  sit there: \
+             zirc desk take 'Mary Jane'\n"
         );
-        // `zirc desk last` finds the desk by its one name or nick, never a role.
+    }
+
+    /// `zirc desk last` finds the desk by its one name or nick, never a role.
+    #[test]
+    fn desks_are_found_by_their_one_name_or_nick() {
+        let standing = two_desks();
         assert_eq!(seat_of(&standing, "john").unwrap().role, "fixer");
         assert_eq!(seat_of(&standing, "Mary Jane").unwrap().role, "mary_jane");
         assert!(seat_of(&standing, "noor").is_err());

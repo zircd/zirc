@@ -297,6 +297,14 @@ impl Daemon {
                 text,
             } => self.role_say(&session, (to, reply_to), (about, done), &text)?,
             Request::RoleStanding => self.role_standing().await?,
+            Request::DeskChange { repo, how, change } => {
+                let session = change.session.clone();
+                let line = self.desk_change(&repo, how, change).await?;
+                let said = (line.clone(), Vec::new());
+                self.say(&repo, session, said, Target::Agents, None, false)
+                    .await?;
+                Response::DeskChanged { line }
+            }
             Request::Watch { .. } => anyhow::bail!("watching is its own kind of connection"),
             Request::Trim { .. } | Request::Read { .. } | Request::Conversations { .. } => {
                 anyhow::bail!("this waits on the server, and is answered when it says")

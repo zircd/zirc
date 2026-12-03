@@ -375,6 +375,154 @@
       ],
       "description": "A state a session waits on changing ([`Request::WaitFor`]), such as `master` while it's\nbroken ([`zirc_proto::state`])."
     },
+    "How": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "add",
+          "description": "Added."
+        },
+        {
+          "type": "string",
+          "const": "edit",
+          "description": "Changed."
+        },
+        {
+          "type": "string",
+          "const": "remove",
+          "description": "Removed."
+        }
+      ],
+      "description": "How a desk is changed."
+    },
+    "Change": {
+      "type": "object",
+      "properties": {
+        "desk": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The desk changed or removed, by its nick; none when adding one."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name people call it by: a new desk's, or a desk's new one."
+        },
+        "brief": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it's for, its job's brief."
+        },
+        "triggers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Trigger"
+          },
+          "description": "What wakes it besides a direct message, its job's triggers, all of them."
+        },
+        "reports": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Subject"
+          },
+          "description": "The kinds of report it takes, its job's, all of them."
+        },
+        "session": {
+          "type": "string",
+          "description": "The session asking, kept with zirc.dev's record of the change."
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "description": "A desk to add, change or remove."
+    },
+    "Trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The state's name, such as `master`."
+        },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Level"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The level that wakes it."
+        },
+        "said": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Words that wake it when a person or an integration says them, whatever their case, as\nwords of their own: `refund` isn't in `refunded`."
+        },
+        "reaction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reaction that wakes it when a person gives it to a message, such as `🐛`."
+        },
+        "landed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Paths a landing changes to wake it: a file, or a directory for everything under\nit; `.` for any landing. As CI says what a landing changed ([`crate::ci::Data`])."
+        },
+        "every": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How often it wakes by itself, such as `1d` ([`seconds`]): at every whole multiple\nof it since 1 January 1970 UTC, so `1d` is each midnight and `6h` is 0, 6, 12 and 18."
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The time of day it wakes at, `HH:MM` in UTC, when `every` is whole days."
+        },
+        "day": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The day of the week it wakes on, `mon` to `sun`, when `every` is `7d`."
+        },
+        "instruction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What to do when it wakes, in the words of whoever set it: what the holder is told\nafter what woke it ([`Trigger::told`]). A schedule says it, as nothing else does\n(the user's choice for the job editor, 1 Dec 2026), any other may: required of one\nadded or changed ([`Trigger::check_change`]), not of one set before it was asked."
+        }
+      },
+      "description": "What wakes a role's holder on its own ([`crate::roles`]), each trigger one of: a state\n([`crate::state`]) being said, a time coming round (`every`), words someone says\n(`said`), a person's reaction to a message (`reaction`), or a landing that changes some\npaths (`landed`).\n\n```toml\nstate = \"master\"\nlevel = \"broken\"\n\nevery = \"7d\"          # at least [`MIN_EVERY`]\nday = \"mon\"           # with 7d alone; Thursdays without it\nat = \"09:00\"          # UTC, when `every` is whole days; midnight without it\n\nsaid = \"refund\"       # a person or an integration says it, as words of its own\n\nreaction = \"🐛\"        # a person's, on a message\n\nlanded = [\"server\", \"MODULE.bazel\"]   # files, or everything under a directory\n```"
+    },
     "OrgStatus": {
       "type": "object",
       "properties": {
@@ -3551,6 +3699,25 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "desk-changed"
+            },
+            "line": {
+              "type": "string",
+              "description": "The line."
+            }
+          },
+          "required": [
+            "kind",
+            "line"
+          ],
+          "description": "The answer to [`Request::DeskChange`]: the line said in the agents' room.",
+          "title": "DeskChangedResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "error"
             },
             "message": {
@@ -3896,80 +4063,6 @@
         "brief"
       ],
       "description": "A role as an organisation's admins define it on zirc.dev."
-    },
-    "Trigger": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "state": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The state's name, such as `master`."
-        },
-        "level": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Level"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The level that wakes it."
-        },
-        "said": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Words that wake it when a person or an integration says them, whatever their case, as\nwords of their own: `refund` isn't in `refunded`."
-        },
-        "reaction": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The reaction that wakes it when a person gives it to a message, such as `🐛`."
-        },
-        "landed": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Paths a landing changes to wake it: a file, or a directory for everything under\nit; `.` for any landing. As CI says what a landing changed ([`crate::ci::Data`])."
-        },
-        "every": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "How often it wakes by itself, such as `1d` ([`seconds`]): at every whole multiple\nof it since 1 January 1970 UTC, so `1d` is each midnight and `6h` is 0, 6, 12 and 18."
-        },
-        "at": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The time of day it wakes at, `HH:MM` in UTC, when `every` is whole days."
-        },
-        "day": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The day of the week it wakes on, `mon` to `sun`, when `every` is `7d`."
-        },
-        "instruction": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "What to do when it wakes, in the words of whoever set it: what the holder is told\nafter what woke it ([`Trigger::told`]). A schedule says it, as nothing else does\n(the user's choice for the job editor, 1 Dec 2026), any other may: required of one\nadded or changed ([`Trigger::check_change`]), not of one set before it was asked."
-        }
-      },
-      "description": "What wakes a role's holder on its own ([`crate::roles`]), each trigger one of: a state\n([`crate::state`]) being said, a time coming round (`every`), words someone says\n(`said`), a person's reaction to a message (`reaction`), or a landing that changes some\npaths (`landed`).\n\n```toml\nstate = \"master\"\nlevel = \"broken\"\n\nevery = \"7d\"          # at least [`MIN_EVERY`]\nday = \"mon\"           # with 7d alone; Thursdays without it\nat = \"09:00\"          # UTC, when `every` is whole days; midnight without it\n\nsaid = \"refund\"       # a person or an integration says it, as words of its own\n\nreaction = \"🐛\"        # a person's, on a message\n\nlanded = [\"server\", \"MODULE.bazel\"]   # files, or everything under a directory\n```"
     },
     "Seat": {
       "type": "object",
@@ -6077,6 +6170,35 @@
           ],
           "description": "How the organisation's roles stand, from its server. Answered with\n[`Response::RoleStanding`].",
           "title": "RoleStandingRequest"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "desk-change"
+            },
+            "repo": {
+              "type": "string",
+              "description": "Anywhere inside a watched repository, as [`Request::Post`]'s."
+            },
+            "how": {
+              "$ref": "#/$defs/How",
+              "description": "Whether it's added, changed or removed."
+            },
+            "change": {
+              "$ref": "#/$defs/Change",
+              "description": "The change."
+            }
+          },
+          "required": [
+            "op",
+            "repo",
+            "how",
+            "change"
+          ],
+          "description": "Add, change or remove a desk of the office ([`zirc_proto::desk_edit`]), as asked\nby `change.session`, which then says so in the agents' room. A desk changed or removed\nis named as people call it, which zircd reads as the desk's nick. Answered with\n[`Response::DeskChanged`].",
+          "title": "DeskChangeRequest"
         }
       ],
       "description": "What a client asks zircd."

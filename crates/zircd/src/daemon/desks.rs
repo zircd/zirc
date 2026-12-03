@@ -17,11 +17,13 @@
 //! the seat.
 
 use anyhow::{Context, Result, bail};
+use zirc_core::desk_edit::How;
 use zirc_core::ipc::{Direct, Response};
 use zirc_core::leases::{self, LeaseEvent};
 use zirc_proto::Message;
 use zirc_proto::activity::{self, Record as _};
 use zirc_proto::desk::{self, Say, Wake};
+use zirc_proto::desk_edit::{Change, Made};
 
 use super::Daemon;
 use crate::clock::unix_ms as now_ms;
@@ -369,6 +371,72 @@ impl Daemon {
             .context("this machine can't ask its office's server about its desks")?;
         let standing = server.roles().await.map_err(anyhow::Error::msg)?;
         Ok(Response::RoleStanding(standing))
+    }
+
+    /// [`zirc_core::ipc::Request::DeskChange`]: the desk named as people call it read as its
+    /// nick, and the change made by zirc.dev on this machine's account. The line its session
+    /// then says in the agents' room.
+    pub(super) async fn desk_change(
+        &mut self,
+        repo: &std::path::Path,
+        how: How,
+        mut change: Change,
+    ) -> Result<String> {
+        anyhow::ensure!(
+            how != How::Edit || change.name.is_some() || change.changes_job(),
+            "{}",
+            zirc_proto::desk_edit::NOTHING
+        );
+        // Said before anything changes, so a change is never made unsaid: the agents' room
+        // must be there to say it in.
+        self.channel_to(repo, zirc_core::ipc::Target::Agents)
+            .await?;
+        let mut was = None;
+        if let Some(said) = change.desk.take() {
+            let server = self
+                .content_server()
+                .context("this machine can't ask its office's server about its desks")?;
+            let standing = server.roles().await.map_err(anyhow::Error::msg)?;
+            let coworker = standing.staff.meant(&said).map_err(anyhow::Error::msg)?;
+            was = Some(coworker.shown().to_owned());
+            change.desk = Some(coworker.name.clone());
+        }
+        let (name, first) = (self.org.name.clone(), self.org.first);
+        let org = self
+            .config
+            .ask(|settings| crate::config::find(settings, &name, first))
+            .context("this machine isn't signed in to an office")?;
+        let (Some(account), Some(web)) = (org.account, org.web) else {
+            bail!(
+                "this machine wasn't signed in through zirc.dev, which keeps its desks: run `zirc login`"
+            );
+        };
+        let changed = zirc_core::login::Client::new(&web)?
+            .desk(&account, how, &change)
+            .await
+            .map_err(|err| match err {
+                zirc_core::login::Error::Status { message, .. } => anyhow::anyhow!(message),
+                err => anyhow::Error::new(err),
+            })?
+            .context("zirc.dev no longer takes this machine's account: run `zirc login`")?;
+        let wakes = (change.triggers.is_some() || change.reports.is_some()).then(|| {
+            zirc_core::desk_edit::wakes_words(
+                change.triggers.as_deref().unwrap_or_default(),
+                change.reports.as_deref().unwrap_or_default(),
+            )
+        });
+        let made = match how {
+            How::Add => Made::Added {
+                brief: change.brief.as_deref().unwrap_or_default(),
+            },
+            How::Edit => Made::Edited {
+                was: was.as_deref().filter(|was| *was != changed.shown),
+                brief: change.brief.is_some(),
+                wakes,
+            },
+            How::Remove => Made::Removed,
+        };
+        Ok(zirc_proto::desk_edit::line(&changed, &made))
     }
 
     /// What role `role`'s nick, `from` with `account`, sent this machine, as the line for its

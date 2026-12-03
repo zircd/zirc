@@ -21,6 +21,7 @@ pub mod coworkers;
 pub mod decision;
 pub mod desired;
 pub mod desk;
+pub mod desk_edit;
 pub mod device_key;
 pub mod files;
 pub mod gotchas;
