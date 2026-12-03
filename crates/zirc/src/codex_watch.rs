@@ -199,10 +199,7 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
 fn notification(home: &Path) -> String {
     // Encode the path as data, never shell code or received event text.
     let home = serde_json::json!(home);
-    format!(
-        "Zirc update\nHome: {home}\n\n\
-         Read pending output and rearm the watch using the Zirc skill."
-    )
+    format!("Zirc update · Home: {home} · read and rearm via the Zirc skill.")
 }
 
 /// Fail before opening a watch if this CLI doesn't implement queue. Checking this each
