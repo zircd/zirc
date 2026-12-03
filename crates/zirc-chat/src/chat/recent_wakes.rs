@@ -21,7 +21,8 @@ pub struct RecentWake {
     /// When, in milliseconds since the Unix epoch.
     #[ts(type = "number")]
     pub at_ms: i64,
-    /// When, as every app says it: the clock today, else the day and the clock.
+    /// When, as a list from several days says it ([`super::profile::list_when`]): `14:05`
+    /// today, `Mon 14:05` this week, `3 Nov` before.
     pub when: String,
     /// What woke it, in a few words: `Named in a post`, `Its lines met another's`.
     pub why: String,
@@ -92,7 +93,9 @@ impl Chat {
     /// `offset` from UTC.
     #[must_use]
     pub fn recent_wakes(&self, name: &str, offset: chrono::FixedOffset) -> RecentWakes {
-        let now = (self.clock)();
+        // A list that may reach back days, worded as every such list is (the user's choice,
+        // 17 Nov 2026).
+        let now = (self.clock)().with_timezone(&offset).naive_local();
         let wakes = self
             .session_of_page(name)
             .and_then(|(machine, session)| {
@@ -112,10 +115,13 @@ impl Chat {
                             .map(|entry| (conversation.name.clone(), entry))
                     })
                 });
-                let at = chrono::DateTime::from_timestamp_millis(seen.at_ms).unwrap_or_default();
+                let at = chrono::DateTime::from_timestamp_millis(seen.at_ms)
+                    .unwrap_or_default()
+                    .with_timezone(&offset)
+                    .naive_local();
                 RecentWake {
                     at_ms: seen.at_ms,
-                    when: super::office::when(at, now, offset),
+                    when: super::profile::list_when(at, now),
                     why: why_words(&seen.wake.why).to_owned(),
                     said: found
                         .as_ref()
