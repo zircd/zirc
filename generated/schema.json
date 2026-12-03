@@ -5782,6 +5782,10 @@
             "said": {
               "type": "boolean",
               "description": "Whether this request said it: not when the other side had said the same already."
+            },
+            "apart": {
+              "type": "boolean",
+              "description": "Not said because the two change every one of those files in different parts, as\nzircd last saw: they merge on their own, and there's nothing to settle (the\nuser's choice, 3 Dec 2026: 46 of a week's 166 settles said \"different lines\")."
             }
           },
           "required": [

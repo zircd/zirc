@@ -780,6 +780,11 @@ pub enum Response {
         text: String,
         /// Whether this request said it: not when the other side had said the same already.
         said: bool,
+        /// Not said because the two change every one of those files in different parts, as
+        /// zircd last saw: they merge on their own, and there's nothing to settle (the
+        /// user's choice, 3 Dec 2026: 46 of a week's 166 settles said "different lines").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        apart: bool,
     },
     /// The answer to [`Request::Ask`].
     Asked {

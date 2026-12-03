@@ -17,6 +17,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use zirc_core::fit::Shared;
 use zirc_core::ipc::Response;
 use zirc_core::presence;
 use zirc_proto::Message;
@@ -153,6 +154,9 @@ impl Daemon {
         } else {
             anyhow::bail!("--first is me, them, or one of the two sessions: not {first:?}");
         };
+        if let Some(apart) = self.apart_settled(session, &them, &paths, (same_lines, agreed)) {
+            return Ok(apart);
+        }
         let (first, second) = if i_first { (mine, them) } else { (them, mine) };
         let sides = (
             (first.machine.as_str(), first.session.as_str()),
@@ -162,6 +166,7 @@ impl Daemon {
             return Ok(Response::Settled {
                 text: said.event().human_text(),
                 said: false,
+                apart: false,
             });
         }
         let settled = Settled {
@@ -179,7 +184,37 @@ impl Daemon {
         };
         self.publish_out(&scope, message, None, None)
             .context("the line wasn't said")?;
-        Ok(Response::Settled { text, said: true })
+        Ok(Response::Settled {
+            text,
+            said: true,
+            apart: false,
+        })
+    }
+
+    /// What a settle by `session` with `them` of `paths` answers when it settles nothing: an
+    /// order between files the two change apart, as last seen here, which merge on their
+    /// own, and for which zircd wakes neither of them. Said to nobody.
+    fn apart_settled(
+        &self,
+        session: &str,
+        them: &Side,
+        paths: &[String],
+        (same_lines, agreed): (bool, zirc_proto::woke::Agreed),
+    ) -> Option<Response> {
+        let apart = !same_lines
+            && agreed == zirc_proto::woke::Agreed::Order
+            && paths.iter().all(|path| {
+                self.shared_between(session, (&them.machine, &them.session), path) == Shared::Apart
+            });
+        apart.then(|| Response::Settled {
+            text: format!(
+                "{session} and {} change {} in different parts",
+                them.session,
+                zirc_proto::some_of(paths, 3, ", "),
+            ),
+            said: false,
+            apart: true,
+        })
     }
 
     /// Remembers the settled overlap `response` says, if it's one, heard or said here; and

@@ -175,10 +175,15 @@ pub(crate) async fn settle(socket: &Path, args: SettleArgs, out: &mut impl Write
         same_lines,
         agreed,
     };
-    let Response::Settled { text, said } = ask(socket, request).await? else {
+    let Response::Settled { text, said, apart } = ask(socket, request).await? else {
         return Err(crate::client::unexpected());
     };
-    if said {
+    if apart {
+        writeln!(
+            out,
+            "nothing said: {text}, which merge on their own. Nothing to settle: land when ready"
+        )?;
+    } else if said {
         writeln!(out, "said in #agents: {text}")?;
     } else {
         writeln!(out, "already said in #agents, so not again: {text}")?;

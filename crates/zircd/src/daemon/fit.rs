@@ -294,34 +294,14 @@ impl Daemon {
             .filter(|intent| intent.nick == me && intent.session == session)
             .flat_map(|intent| intent.paths)
             .collect();
-        let worktrees = |of: &str| -> Vec<PathBuf> {
-            self.repos
-                .iter()
-                .filter(|(_, watched)| watched.is_of(of))
-                .map(|(root, _)| root.clone())
-                .collect()
-        };
-        let (ours, others) = (worktrees(session), worktrees(sender));
         let shared = theirs
             .iter()
             .filter(|path| mine.contains(path) || planned.contains(*path))
             .map(|path| {
-                let how = if !mine.contains(path) {
-                    Shared::Unknown
-                } else if local {
-                    ours.iter()
-                        .flat_map(|a| others.iter().map(move |b| (a, b)))
-                        .map(|(a, b)| self.predictions.shared(a, b, path))
-                        .find(|how| *how != Shared::Unknown)
-                        .unwrap_or(Shared::Unknown)
+                let how = if mine.contains(path) {
+                    self.shared_between(session, (&delivery.from, sender), path)
                 } else {
-                    ours.iter()
-                        .map(|root| {
-                            self.predictions
-                                .shared_remote(root, &delivery.from, sender, path)
-                        })
-                        .find(|how| *how != Shared::Unknown)
-                        .unwrap_or(Shared::Unknown)
+                    Shared::Unknown
                 };
                 (path.clone(), how)
             })
@@ -332,6 +312,40 @@ impl Daemon {
             shared,
             named,
         })
+    }
+
+    /// How `session` here and `sender` on the machine `from`, this one's or another's, both
+    /// change `path`, as last predicted of their worktrees.
+    pub(super) fn shared_between(
+        &self,
+        session: &str,
+        (from, sender): (&str, &str),
+        path: &str,
+    ) -> Shared {
+        let worktrees = |of: &str| -> Vec<PathBuf> {
+            self.repos
+                .iter()
+                .filter(|(_, watched)| watched.is_of(of))
+                .map(|(root, _)| root.clone())
+                .collect()
+        };
+        let local = self
+            .client
+            .as_ref()
+            .is_some_and(|client| client.nick().eq_ignore_ascii_case(from));
+        let (ours, others) = (worktrees(session), worktrees(sender));
+        if local {
+            ours.iter()
+                .flat_map(|a| others.iter().map(move |b| (a, b)))
+                .map(|(a, b)| self.predictions.shared(a, b, path))
+                .find(|how| *how != Shared::Unknown)
+                .unwrap_or(Shared::Unknown)
+        } else {
+            ours.iter()
+                .map(|root| self.predictions.shared_remote(root, from, sender, path))
+                .find(|how| *how != Shared::Unknown)
+                .unwrap_or(Shared::Unknown)
+        }
     }
 
     /// Predicts again, in a task of its own, each pair of worktrees in `channel` here that

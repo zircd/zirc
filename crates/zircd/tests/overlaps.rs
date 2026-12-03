@@ -160,6 +160,60 @@ async fn two_clones_on_one_machine_are_told_whether_their_lines_meet() {
 }
 
 #[tokio::test]
+async fn settling_files_both_change_apart_says_nothing() {
+    let ergo = require_ergo!();
+    let machine = Machine::start(&ergo, "solo").await;
+    let (first, second) = (clone(), clone());
+    let _remote = share_lines(&first, &second);
+    for (clone, session) in [(&first, "cc-1"), (&second, "cc-2")] {
+        let path = clone.path().to_owned();
+        let session = Some(session.to_owned());
+        machine.request(Request::RepoAdd { path, session }).await;
+    }
+    let mut hears = machine.watch(None).await;
+    let settle = || Request::Settle {
+        repo: first.path().to_owned(),
+        session: "cc-1".into(),
+        with: "cc-2".into(),
+        first: "me".into(),
+        paths: vec![first.path().join("lines.txt")],
+        same_lines: false,
+        agreed: zirc_proto::woke::Agreed::Order,
+    };
+    std::fs::write(first.path().join("lines.txt"), ten_lines(1, "first's")).unwrap();
+    std::fs::write(second.path().join("lines.txt"), ten_lines(10, "second's")).unwrap();
+    assert_eq!(next_local_overlap(&mut hears).await.apart, ["lines.txt"]);
+    // Apart, they merge on their own: nothing to settle, and nothing said.
+    let settled = machine.request(settle()).await;
+    assert!(
+        matches!(
+            settled,
+            Response::Settled {
+                said: false,
+                apart: true,
+                ..
+            }
+        ),
+        "{settled:?}"
+    );
+    // Once their lines meet, it's said.
+    std::fs::write(second.path().join("lines.txt"), ten_lines(1, "second's")).unwrap();
+    assert!(!next_local_overlap(&mut hears).await.same_lines.is_empty());
+    let settled = machine.request(settle()).await;
+    assert!(
+        matches!(
+            settled,
+            Response::Settled {
+                said: true,
+                apart: false,
+                ..
+            }
+        ),
+        "{settled:?}"
+    );
+}
+
+#[tokio::test]
 async fn worktrees_whose_changes_come_to_meet_are_told_again() {
     let ergo = require_ergo!();
     let (machine, _main, main_root, login_root) = machine_with_a_session_worktree(&ergo).await;

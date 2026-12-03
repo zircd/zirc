@@ -137,7 +137,7 @@ async fn a_settled_overlap_is_said_once_and_wakes_no_one() {
     let mut hears = alpha.watch(None).await;
     post(&beta, beta_clone.path(), "cc-b", "still on the cache").await;
     next_post(&mut hears).await;
-    let Response::Settled { text, said } =
+    let Response::Settled { text, said, .. } =
         settle(&alpha, alpha_clone.path(), "cc-a", "beta/cc-b").await
     else {
         panic!("not settled");
