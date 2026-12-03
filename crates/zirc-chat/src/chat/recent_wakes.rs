@@ -49,6 +49,9 @@ pub struct RecentWakes {
     pub heading: String,
     /// The wakes, newest first.
     pub wakes: Vec<RecentWake>,
+    /// The first-wake note, over the wakes, while our person hasn't seen it and the page
+    /// is one of their own agents' ([`Chat::first_wake_note`]): what a wake is, with Got it.
+    pub note: Option<super::woke::Callout>,
 }
 
 /// Each session's wakes, as the office's server last said them, by its machine (folded) and
@@ -109,7 +112,7 @@ impl Chat {
             })
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let wakes = wakes
+        let wakes: Vec<RecentWake> = wakes
             .iter()
             .map(|seen| {
                 let found = seen.wake.line.as_deref().and_then(|id| {
@@ -139,9 +142,14 @@ impl Chat {
                 }
             })
             .collect();
+        let note = wakes.first().and_then(|first| {
+            let (machine, session) = self.session_of_page(name)?;
+            self.first_wake_note(&machine, &session, &first.why)
+        });
         RecentWakes {
             heading: RECENT_WAKES.to_owned(),
             wakes,
+            note,
         }
     }
 

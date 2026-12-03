@@ -989,9 +989,6 @@ struct Layout<'a> {
     /// The room each line of an agent's activity was said in, by its entry.
     rooms: HashMap<*const Entry, String>,
     keys: Keys,
-    /// The newest wake's line of one of our agents, which the first-wake note goes under
-    /// ([`Layout::once`]).
-    woken: Option<Woken>,
     /// The newest settled overlap's line that names one of our agents, by its key, which
     /// the first-overlap note goes under.
     settled: Option<(String, zirc_proto::woke::Settled)>,
@@ -1017,7 +1014,6 @@ impl<'a> Layout<'a> {
             offset,
             rooms,
             keys: Keys::default(),
-            woken: None,
             settled: None,
             wakes: Vec::new(),
             outcomes: Vec::new(),
@@ -1359,9 +1355,6 @@ impl<'a> Layout<'a> {
                     words: self.chat.woke_words(&woke, here),
                     woke,
                 };
-                if self.chat.ours(&woken.nick) {
-                    self.woken = Some(woken.clone());
-                }
                 self.wakes.push(woken);
                 (RowShape::Woke, callout)
             }
@@ -1546,27 +1539,21 @@ impl<'a> Layout<'a> {
         quiet
     }
 
-    /// Puts each one-time note our person hasn't seen under the newest line it's about: the
-    /// first-wake note under the newest wake of one of our agents, the first-overlap note
-    /// under the newest settled overlap in a channel that names one of them (the user's
-    /// choice, 24 Nov 2026).
+    /// Puts the first-overlap note, while our person hasn't seen it, under the newest settled
+    /// overlap in a channel that names one of our agents (the user's choice, 24 Nov 2026).
+    /// The first-wake note is on an agent's page, over its first wake listed
+    /// ([`super::recent_wakes::RecentWakes::note`]).
     fn once(&mut self, lines: &mut Vec<Line>) {
         let settled = (self.conversation.kind == super::Kind::Channel)
             .then(|| self.settled.take())
             .flatten()
             .and_then(|(key, settled)| Some((key, self.chat.first_overlap_note(&settled)?)));
-        let woken = self.woken.take().and_then(|woken| {
-            let note = self
-                .chat
-                .first_wake_note(&woken.nick, &woken.session, &woken.woke)?;
-            Some((woken.key, note))
-        });
-        for (under, callout) in [woken, settled].into_iter().flatten() {
+        if let Some((under, callout)) = settled {
             let Some(at) = lines.iter().position(|line| line.key == under) else {
-                continue;
+                return;
             };
             let Some(time) = DateTime::from_timestamp_millis(lines[at].time_ms) else {
-                continue;
+                return;
             };
             let mut line = self.blank(format!("{under}-once"), None, time, LineKind::Note);
             line.text = callout.said();

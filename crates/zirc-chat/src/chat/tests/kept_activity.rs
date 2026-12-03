@@ -393,3 +393,48 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
     assert_eq!(row.opens.as_deref(), Some("#api"));
     assert_eq!(row.head, format!("{} · Named in a post", row.when));
 }
+
+/// The first-wake note sits over the first wake our own agent's page lists, while our person
+/// hasn't seen it, and goes with Got it (the user's choice, 3 Dec 2026: "Move it to the first
+/// wake listed", once wake lines went).
+#[test]
+fn our_agents_page_says_what_a_wake_is_over_its_first_wake_once() {
+    let (mut chat, _) = marking_chat();
+    let host = zirc_proto::names::machine_host("me");
+    feed(
+        &mut chat,
+        &[":me!u@h JOIN #api", &format!(":me-mbp!u@{host} JOIN #api")],
+    );
+    let wake = zirc_proto::activity::Wake {
+        id: "w1".into(),
+        why: "mention".into(),
+        kind: "text".into(),
+        level: None,
+        line: None,
+        automatic: false,
+        desk: None,
+        wrote: None,
+    };
+    feed(
+        &mut chat,
+        &[&from_pusher(&Said::Wakes {
+            machine: "me-mbp".into(),
+            session: "cc-1".into(),
+            wakes: vec![push::WakeSeen { at_ms: 1, wake }],
+        })],
+    );
+    // Until an app says which notes were seen, none shows.
+    assert_eq!(chat.recent_wakes("me-mbp/cc-1", utc()).note, None);
+    chat.set_notes_seen([]);
+    let note = chat
+        .recent_wakes("me-mbp/cc-1", utc())
+        .note
+        .expect("the note");
+    assert!(
+        note.said().starts_with("This is a wake."),
+        "{}",
+        note.said()
+    );
+    chat.see_note(note.action.as_deref().unwrap());
+    assert_eq!(chat.recent_wakes("me-mbp/cc-1", utc()).note, None);
+}

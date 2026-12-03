@@ -448,19 +448,16 @@ impl Chat {
             .is_some_and(|seen| !seen.contains(&note))
     }
 
-    /// The first-wake note under `woke`, the newest wake's line in a conversation, said by
-    /// the agent `session` on the machine `nick`, when that's one of our own agents and we
-    /// haven't seen the note.
+    /// The first-wake note over the first wake an agent's page lists, `why` it woke, of the
+    /// agent `session` on the machine `nick`, when that's one of our own agents and we
+    /// haven't seen the note (the user's choice, 3 Dec 2026: "Move it to the first wake
+    /// listed", once wake lines went).
     #[must_use]
-    pub fn first_wake_note(&self, nick: &str, session: &str, woke: &Woke) -> Option<Callout> {
+    pub fn first_wake_note(&self, nick: &str, session: &str, why: &str) -> Option<Callout> {
         if !self.ours(nick) || !self.note_unseen(Note::FirstWake) {
             return None;
         }
-        Some(once(
-            Note::FirstWake,
-            &self.session_label(session),
-            &woke.words(self.woke_who(woke).as_deref()),
-        ))
+        Some(once(Note::FirstWake, &self.session_label(session), why))
     }
 
     /// The first-overlap note under `settled`, the newest settled overlap's line naming one
@@ -507,11 +504,6 @@ mod tests {
             line: Some("p1".into()),
             ..Woke::new(What::Replied, By::Person)
         }
-    }
-
-    /// What woke our agent in [`woken`]: alice's reply in the agents' room.
-    fn reply() -> Woke {
-        reply_in(AGENTS)
     }
 
     /// `chat()`, in the agents' room with our machine, where alice said something to our
@@ -641,17 +633,22 @@ mod tests {
     #[test]
     fn the_first_wakes_note_shows_once_an_app_says_its_unseen_and_goes_with_got_it() {
         let mut chat = woken();
-        assert_eq!(chat.first_wake_note("me-mbp", "cc-1", &reply()), None);
+        assert_eq!(
+            chat.first_wake_note("me-mbp", "cc-1", "Named in a post"),
+            None
+        );
         assert!(chat.set_notes_seen([Note::FirstOverlap]));
         // A teammate's agent's wake isn't our first.
-        assert_eq!(chat.first_wake_note("bob-mbp", "cc-2", &reply()), None);
+        assert_eq!(
+            chat.first_wake_note("bob-mbp", "cc-2", "Named in a post"),
+            None
+        );
         let note = chat
-            .first_wake_note("me-mbp", "cc-1", &reply())
+            .first_wake_note("me-mbp", "cc-1", "Named in a post")
             .expect("the note");
         assert!(
-            note.said().starts_with(
-                "This is a wake. Alice replied in #agents, so Zirc woke checkout: no polling"
-            ),
+            note.said()
+                .starts_with("This is a wake. Named in a post, so Zirc woke checkout: no polling"),
             "{}",
             note.said()
         );
@@ -660,7 +657,10 @@ mod tests {
             chat.see_note(note.action.as_deref().unwrap()),
             Some(Note::FirstWake)
         );
-        assert_eq!(chat.first_wake_note("me-mbp", "cc-1", &reply()), None);
+        assert_eq!(
+            chat.first_wake_note("me-mbp", "cc-1", "Named in a post"),
+            None
+        );
         assert_eq!(chat.see_note("first_wake"), None);
     }
 
