@@ -76,6 +76,12 @@ pub struct AgentCard {
     pub mine: bool,
     /// What its Message button says: [`MESSAGE`], so apps hold no wording.
     pub message_label: String,
+    /// Its sheet's one muted line under the title, each thing said once (the profile sheet,
+    /// 3 Dec 2026): whose and its tool, its machine, its id, `your Claude Code · mattias-mbp ·
+    /// cc-t1s0rt`; its id left out where it's the title already.
+    pub head_line: String,
+    /// The one dot on its picture: the session's own, as its header and rows show it.
+    pub presence: super::Presence,
 }
 
 impl super::Chat {
@@ -103,6 +109,18 @@ impl super::Chat {
         // When it was heard and whether it's online, titled or not, as its header says.
         let doing = self.doing_now(nick, session, now);
         let (heard, active) = self.heard_line(nick, session, doing.active, now);
+        let head_line = [
+            whose.clone(),
+            whose_parts.as_ref().map(|(_, machine)| machine.clone()),
+            titled.then(|| session.to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(SEPARATOR);
+        let presence = self
+            .session_presence(nick, session)
+            .unwrap_or(super::Presence::Gone);
         let registered = self.session_titles.get(session).map(|(_, card)| card);
         if registered.is_none() && !titled {
             return AgentCard {
@@ -123,6 +141,8 @@ impl super::Chat {
                 active,
                 mine,
                 message_label: MESSAGE.to_owned(),
+                head_line,
+                presence,
             };
         }
         let tool = registered
@@ -155,6 +175,8 @@ impl super::Chat {
             active,
             mine,
             message_label: MESSAGE.to_owned(),
+            head_line,
+            presence,
         }
     }
 

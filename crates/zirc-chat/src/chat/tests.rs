@@ -3251,6 +3251,10 @@ fn an_agent_card_with_no_title_card_leads_with_its_task_its_handle_under_it() {
             active: true,
             mine: false,
             message_label: "Message".into(),
+            // Its sheet's one line, each thing once: whose tool, its machine, its id.
+            head_line: "Alice's Claude Code · alice-mbp · cc-1".into(),
+            // Its picture's dot is its row's and header's: no watch of its is heard here.
+            presence: crate::chat::Presence::Gone,
         }
     );
 }
@@ -8422,6 +8426,8 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
             "active": true,
             "mine": false,
             "messageLabel": "Message",
+            "headLine": "Alice's Claude Code · alice-mbp · cc-1",
+            "presence": "gone",
         })
     );
     assert_eq!(
