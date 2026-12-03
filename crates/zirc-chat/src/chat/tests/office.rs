@@ -699,13 +699,14 @@ fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
 #[test]
 fn a_badges_mark_is_its_rows_presence() {
     let mut scene = office();
-    // Seated, with no watch heard: as its row says, and not green.
+    // Seated, with no watch heard: green all the same, as its row says (the user's choice, 3
+    // Dec 2026, "Green everywhere": a seated desk is green, idle in words only).
     let john = scene.office(utc()).coworkers.remove(0);
     assert_eq!(
         (john.mark.as_str(), john.mark_ring),
         (john.row.tone.as_str(), john.row.ring)
     );
-    assert_ne!(john.row.presence, RowPresence::Here);
+    assert_eq!(john.row.presence, RowPresence::Here);
     // Seated and listening, idle: green, as its row.
     scene.hears(&[&live_away("henrik-mbp", &["cc-1"], &[])]);
     let office = scene.office(utc());

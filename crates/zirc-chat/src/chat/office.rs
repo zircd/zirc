@@ -931,9 +931,9 @@ pub struct CoworkerCard {
     /// amber while it asked, muted else.
     pub tone: String,
     /// Its dot's colour, by zirc-theme's name: its row's presence, as the sidebar's row draws
-    /// it ([`super::RowPresence::tone`]), never worked out from its desk's state (the user's
-    /// word, 1 Dec 2026: "grey for someone at their desk and listening, instead of green");
-    /// `muted` while unheard.
+    /// it ([`super::RowPresence::tone`]): green for any seated desk, idle or working (the user's
+    /// choice, 3 Dec 2026, "Green everywhere", replacing 1 Dec's grey for one at its desk and
+    /// listening); amber while it asked; else as its session stands; `muted` while unheard.
     pub mark: String,
     /// Whether its dot is a ring, not filled: away ([`super::RowPresence::ring`]).
     pub mark_ring: bool,
@@ -1784,6 +1784,31 @@ impl Chat {
             })
     }
 
+    /// A coworker's dot, its row's and its badge's: green for any seated desk, idle or working,
+    /// idle said in words only (the user's choice, 3 Dec 2026, "Green everywhere", over 1 Dec's
+    /// grey ring for one at its desk and listening); amber while it asked; paused, empty and
+    /// gone as its session stands.
+    fn coworker_presence(
+        &self,
+        desk: DeskState,
+        asked: bool,
+        holder: Option<&super::stepping_in::Seated>,
+        active: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> super::RowPresence {
+        match desk {
+            DeskState::Working | DeskState::Idle if !asked => super::RowPresence::Here,
+            _ => super::RowPresence::of(
+                asked,
+                holder
+                    .and_then(|seated| self.listening(&seated.machine, &seated.session))
+                    .as_ref(),
+                active,
+                now,
+            ),
+        }
+    }
+
     pub(super) fn coworker_card(
         &self,
         nick: &str,
@@ -1835,15 +1860,8 @@ impl Chat {
                 let at = self.last_active(&seated.machine, &seated.session, None)?;
                 DateTime::from_timestamp(i64::try_from(at).ok()?, 0)
             });
-            let presence = super::RowPresence::of(
-                question.is_some(),
-                holder
-                    .as_ref()
-                    .and_then(|seated| self.listening(&seated.machine, &seated.session))
-                    .as_ref(),
-                active,
-                now,
-            );
+            let presence =
+                self.coworker_presence(desk, question.is_some(), holder.as_ref(), active, now);
             // Line two: the newest line in your conversation with it, from either side, a wake
             // or a desk's line too, with its time (the user's choice, 30 Nov 2026: "Latest in
             // its chat"); while it asked you, that, in amber; before anything's said, its desk.
