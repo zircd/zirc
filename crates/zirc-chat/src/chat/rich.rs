@@ -824,13 +824,14 @@ fn session_id(word: &str) -> Option<&str> {
     (id.len() == 6 && id.chars().all(|c| c.is_ascii_alphanumeric())).then_some(word)
 }
 
-/// Who a post is addressed to, when it starts by naming an agent session, `cc-598aa1:` or
-/// `@cc-598aa1:`, as agents address each other: the session's id, and the text after it.
+/// Who a post is addressed to, when it starts by naming an agent session, `cc-598aa1:`,
+/// `@cc-598aa1:` or by its machine too, `mbp/cc-598aa1:`, as agents address each other: the
+/// session's id, and the text after it. The one rule for a post that starts so.
 #[must_use]
 pub fn addressed(text: &str) -> Option<(&str, &str)> {
     let start = text.strip_prefix('@').unwrap_or(text);
     let (word, rest) = start.split_once([':', ',', ' '])?;
-    let session = session_id(word)?;
+    let session = session_id(word.rsplit_once('/').map_or(word, |(_, id)| id))?;
     Some((session, rest.trim_start_matches([':', ',']).trim_start()))
 }
 
@@ -1421,6 +1422,7 @@ mod tests {
             Some(("cc-ad4f7c", "heads-up"))
         );
         assert_eq!(addressed("cc-598aa1, ok"), Some(("cc-598aa1", "ok")));
+        assert_eq!(addressed("mbp/cc-598aa1: ok"), Some(("cc-598aa1", "ok")));
         assert_eq!(addressed("done: cc-598aa1 landed"), None);
         assert_eq!(addressed("cc-5:"), None);
     }

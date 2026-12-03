@@ -347,20 +347,20 @@ fn a_failed_landing_the_office_kept_is_no_row() {
 fn a_sessions_page_lists_what_woke_it_with_the_message() {
     let (mut chat, _) = marking_chat();
     let asked = chat
-        .ask_recent_wakes("ada-mbp/cc-1")
+        .ask_recent_wakes("ada-mbp/cc-a1b2c3")
         .expect("asked")
         .to_string();
     assert_eq!(
         to_pusher(&asked),
         Some(Said::WakesAsk {
             machine: "ada-mbp".into(),
-            session: "cc-1".into(),
+            session: "cc-a1b2c3".into(),
         })
     );
     feed(
         &mut chat,
         &[
-            "@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :ada-mbp/cc-1: which port?",
+            "@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :ada-mbp/cc-a1b2c3: which port?",
         ],
     );
     let wake = zirc_proto::activity::Wake {
@@ -377,11 +377,11 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
         &mut chat,
         &[&from_pusher(&Said::Wakes {
             machine: "ADA-mbp".into(),
-            session: "cc-1".into(),
+            session: "cc-a1b2c3".into(),
             wakes: vec![push::WakeSeen { at_ms: 1, wake }],
         })],
     );
-    let listed = chat.recent_wakes("ada-mbp/cc-1", utc());
+    let listed = chat.recent_wakes("ada-mbp/cc-a1b2c3", utc());
     assert_eq!(listed.heading, "Recent wakes");
     let [row] = listed.wakes.try_into().unwrap();
     assert_eq!(row.why, "Named in a post");

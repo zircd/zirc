@@ -102,7 +102,7 @@ impl Chat {
         // 17 Nov 2026).
         let now = (self.clock)().with_timezone(&offset).naive_local();
         let page = self.session_of_page(name);
-        let (machine, session) = page.clone().unwrap_or_default();
+        let session = page.clone().unwrap_or_default().1;
         let wakes = page
             .and_then(|(machine, session)| {
                 self.kept_activity.wakes.0.get(&(fold(&machine), session))
@@ -134,7 +134,7 @@ impl Chat {
                     why: why.to_owned(),
                     said: found
                         .as_ref()
-                        .and_then(|(_, entry)| self.wake_said(entry, &machine, &session)),
+                        .and_then(|(_, entry)| self.wake_said(entry, &session)),
                     opens: found.map(|(name, _)| name),
                 }
             })
@@ -145,22 +145,15 @@ impl Chat {
         }
     }
 
-    /// The message `entry` as a recent wake of `session` on `machine` says it: who said it
+    /// The message `entry` as a recent wake of `session` says it: who said it
     /// and their words, as a reply quotes them ([`super::conversation::quote_of`]), less the
     /// session's own address it starts with, as its page is that session's
     /// (`Rajesh Iyer: which port?`, never `<raj> mbp/cc-1: which port?`).
-    fn wake_said(&self, entry: &Entry, machine: &str, session: &str) -> Option<String> {
+    fn wake_said(&self, entry: &Entry, session: &str) -> Option<String> {
         let unaddressed = |text: &str| {
-            let words = [format!("{machine}/{session}"), session.to_owned()]
-                .iter()
-                .find_map(|address| {
-                    let rest = text.get(address.len()..)?;
-                    let head = &text[..address.len()];
-                    (fold(head) == fold(address))
-                        .then(|| rest.strip_prefix(':').or_else(|| rest.strip_prefix(',')))
-                        .flatten()
-                })
-                .map_or(text, str::trim_start);
+            let words = super::rich::addressed(text)
+                .filter(|(to, _)| *to == session)
+                .map_or(text, |(_, rest)| rest);
             self.shown_text(words)
         };
         let quote = self.quote_of(entry, &unaddressed)?;
