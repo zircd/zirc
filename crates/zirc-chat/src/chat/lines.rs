@@ -1920,6 +1920,14 @@ impl<'a> Layout<'a> {
         if let Some(question) = &line.question {
             line.card = Some(question.card());
         }
+        // A tool's report to a desk is the one event card, under the desk's head (design
+        // review, 3 Dec 2026), its link the head's source.
+        if landing.kind == zirc_proto::job_report::KIND
+            && let Some(card) = &landing.card
+        {
+            line.card = Some(super::EventCard::posted(card, &line.key, &line.text));
+            line.source = super::event_card::posted_source(card);
+        }
         self.landing_fact(landing, &line);
         line
     }
@@ -2351,6 +2359,7 @@ pub(in crate::chat) fn card_runs(lines: &mut [Line]) {
 /// or its commit's page.
 fn sources(lines: &mut [Line]) {
     for line in lines {
+        let posted = line.source.take();
         line.source = line
             .incident
             .as_ref()
@@ -2362,7 +2371,8 @@ fn sources(lines: &mut [Line]) {
                     label: format!("{} {}", card.sha, zirc_proto::incident::OPENS),
                     url: card.sha_link.clone()?,
                 })
-            });
+            })
+            .or(posted);
     }
 }
 

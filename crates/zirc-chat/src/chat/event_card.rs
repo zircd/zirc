@@ -310,3 +310,52 @@ pub enum EventDoes {
         text: String,
     },
 }
+
+impl EventCard {
+    /// The event card for `card`, a card an integration or a desk posted ([`zirc_proto::card`]),
+    /// keyed `key` and said as `label`: its title the lead, each field a line (its label
+    /// muted, its value in mono where it's code), and its note muted under them, as a tool's
+    /// report to a desk says which tool and whom it woke (`Sentry · woke oncall`). Its first
+    /// link is the line's source, in its head ([`posted_source`]).
+    #[must_use]
+    pub fn posted(card: &zirc_proto::card::Card, key: &str, label: &str) -> Self {
+        let lines = card
+            .fields
+            .iter()
+            .map(|field| {
+                let value = field.value.trim();
+                let (text, style) = match value.strip_prefix('`').and_then(|v| v.strip_suffix('`'))
+                {
+                    Some(code) if !code.contains('`') => (code, CardStyle::Mono),
+                    _ => (value, CardStyle::Body),
+                };
+                CardLine::of(vec![
+                    CardPart::new(format!("{} ", field.label), CardStyle::Muted),
+                    CardPart::new(text, style),
+                ])
+            })
+            .collect();
+        Self {
+            key: key.to_owned(),
+            look: CardLook::soft(),
+            lead: Some(card.title.clone()),
+            lines,
+            footer: card
+                .note
+                .iter()
+                .map(|note| CardLine::of(vec![CardPart::new(note.clone(), CardStyle::Muted)]))
+                .collect(),
+            label: label.to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+/// The link a posted `card` opens from its line's head: its first, as `Sentry ↗`.
+#[must_use]
+pub fn posted_source(card: &zirc_proto::card::Card) -> Option<super::IncidentLink> {
+    card.links.first().map(|link| super::IncidentLink {
+        label: format!("{} {}", link.label, zirc_proto::incident::OPENS),
+        url: link.url.clone(),
+    })
+}

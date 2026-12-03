@@ -1251,6 +1251,21 @@ mod tests {
                 "Sentry · woke fixer",
             ]
         );
+        // The one event card under the desk's head (design review, 3 Dec 2026): what was
+        // reported its lead, which tool and whom it woke muted under it, its link the head's.
+        let card = line.card.as_ref().expect("a report's event card");
+        assert_eq!(
+            card.lead.as_deref(),
+            Some("TypeError in web: Cannot read properties of undefined")
+        );
+        let footer: Vec<&str> = card
+            .footer
+            .iter()
+            .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
+            .collect();
+        assert_eq!(footer, ["Sentry · woke fixer"]);
+        let source = line.source.as_ref().expect("its link in the head");
+        assert_eq!(source.url, "https://zirc.sentry.io/issues/7/");
     }
 
     /// A coworker's own conversation says nothing of its desk taken or left, nor does its
