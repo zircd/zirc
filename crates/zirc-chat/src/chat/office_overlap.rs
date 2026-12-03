@@ -69,6 +69,10 @@ pub struct OfficeOverlap {
     /// `ok` sorted, `warning` not sorted, else `muted`, never the asking colour, which is a
     /// question waiting for the person. Empty for none.
     pub state_tone: String,
+    /// The theme role the card's callout, its tinted fill and edge, is drawn in
+    /// ([`OverlapState::callout_tone`]): `warning` while not sorted, else `muted` (the user's
+    /// choice, 3 Dec 2026, through design review: "Callout, toned by state").
+    pub callout_tone: String,
 }
 
 /// How an overlap's sessions stand in sorting it out, from what they said: whether a person
@@ -98,6 +102,16 @@ impl OverlapState {
             Self::NotSorted => "Not sorted yet",
             Self::Asked => "Asked each other",
             Self::Sorted => "Sorted",
+        }
+    }
+
+    /// The tone of the callout a card of it is drawn as: an overlap is a warning only while
+    /// nobody's sorting it out; just met, asked or sorted, it's calm.
+    #[must_use]
+    pub const fn callout_tone(state: Option<Self>) -> Tone {
+        match state {
+            Some(Self::NotSorted) => Tone::Person,
+            _ => Tone::Quiet,
         }
     }
 
@@ -263,6 +277,7 @@ impl Chat {
                 let title = overlap_title(sides.len(), &paths);
                 let names: Vec<&str> = sides.iter().map(|side| side.name.as_str()).collect();
                 let (state_words, state_mark, state_tone) = self.state_said(state, asked);
+                let callout_tone = OverlapState::callout_tone(state).role().to_owned();
                 let label = format!("{OVERLAP}, {title}, {}. {said}", names.join(" and "));
                 let label = if state_words.is_empty() {
                     label
@@ -287,6 +302,7 @@ impl Chat {
                         state_words,
                         state_mark,
                         state_tone,
+                        callout_tone,
                     },
                 ))
             })
@@ -327,9 +343,9 @@ impl Chat {
         same_lines: bool,
         settled: bool,
     ) -> (Option<OverlapState>, Option<(String, String)>) {
-        if settled || !same_lines {
+        if settled {
             return (
-                state_of(settled, same_lines, None, false, (self.clock)()),
+                state_of(true, same_lines, None, false, (self.clock)()),
                 None,
             );
         }
@@ -378,6 +394,9 @@ impl Chat {
             })
             .min_by_key(|(time, _)| *time)
             .map(|(_, pair)| pair);
+        // zircd wakes them for each other's work only where their lines meet: a wake says so
+        // where this machine couldn't compare them, as for two other machines' sessions.
+        let same_lines = same_lines || met.is_some();
         let state = state_of(settled, same_lines, met, asked.is_some(), (self.clock)());
         (state, asked)
     }
@@ -459,5 +478,13 @@ mod tests {
             tones,
             [(Some("✓"), "ok"), (Some("●"), "warning"), (None, "muted")]
         );
+        let callouts = [
+            None,
+            Some(OverlapState::Met),
+            Some(OverlapState::NotSorted),
+            Some(OverlapState::Sorted),
+        ]
+        .map(|state| OverlapState::callout_tone(state).role());
+        assert_eq!(callouts, ["muted", "muted", "warning", "muted"]);
     }
 }
