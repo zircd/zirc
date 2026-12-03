@@ -151,8 +151,8 @@
   ],
   "store": [
     { "name": "1-answer", "look": "light", "stage": ["waiting"], "open": "henrik-mbp/cc-5e20", "show": "end", "caption": "Answer your agents from anywhere" },
-    { "name": "2-office", "look": "light", "stage": ["waiting"], "caption": "See all your work in flight" },
-    { "name": "3-notice", "look": "dark", "stage": ["waiting"], "caption": "Know the moment one needs you",
+    { "name": "2-office", "look": "light", "stage": ["waiting", "desks"], "caption": "See all your work in flight" },
+    { "name": "3-notice", "look": "dark", "stage": ["waiting", "desks"], "caption": "Know the moment one needs you",
       "notification": { "title": "flaky-e2e", "body": "The reconnect test is flaky on Linux only. Skip it there for now?", "when": "now" } },
     { "name": "4-steer", "look": "light", "open": "henrik-mbp/cc-7d3a", "caption": "Steer a session without your laptop" },
     { "name": "5-fixed", "look": "light", "open": "#agents", "caption": "Broken builds fixed while you're out" },
