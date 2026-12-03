@@ -918,6 +918,17 @@ mod tests {
     /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,
     /// then saying, from the fixer's nick, what it's doing about it.
     #[test]
+    fn an_incident_card_is_said_by_the_tool_that_reported_it() {
+        let chat = fixer_on_a_pod();
+        let lines = chat.lines("fixer", utc(), false);
+        let line = lines.iter().find(|line| line.incident.is_some()).unwrap();
+        // A card is said by someone: the tool its report names, Alerts for a pod, as an app.
+        let speaker = line.speaker.as_ref().expect("a sender for its head");
+        assert_eq!((speaker.name.as_str(), speaker.app), ("Alerts", true));
+        assert_eq!(speaker.tag, None);
+    }
+
+    #[test]
     fn a_coworkers_card_says_its_own_lines_and_offers_no_report_or_block() {
         let chat = fixer_on_a_pod();
         let card = chat.card("fixer", (chat.clock)(), |at| at.naive_utc(), utc());

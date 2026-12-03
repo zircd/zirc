@@ -1542,10 +1542,8 @@ impl<'a> Layout<'a> {
                     .then(|| spoken.get(&incident.key).cloned().flatten())
                     .flatten();
                 let card = IncidentCard::of(incident, &who, clock, speaker, opens);
-                line.text = card.said();
-                line.callout = None;
-                line.shape = RowShape::Incident;
-                line.incident = Some(card);
+                let sender = self.chat.tool_speaker(&reported_by(incident, &woken.woke));
+                as_incident(line, card, sender);
                 return true;
             }
             !of_line.contains_key(&line.key)
@@ -2433,6 +2431,29 @@ impl Chat {
             text: quote.text,
         })
     }
+}
+
+/// `line` as an incident's `card`, said by the tool that reported it, `sender`, by name, as a
+/// message's head says its sender ("Cards are messages": a card is said by someone).
+fn as_incident(line: &mut Line, card: IncidentCard, sender: LineSpeaker) {
+    line.speaker = Some(sender);
+    line.continues = false;
+    line.text = card.said();
+    line.callout = None;
+    line.shape = RowShape::Incident;
+    line.incident = Some(card);
+}
+
+/// The tool `incident` was reported by, by its label in lower case: the one its report names,
+/// `sentry`, else CI for a build's wake, else zirc's own.
+fn reported_by(incident: &zirc_proto::incident::Incident, woke: &zirc_proto::woke::Woke) -> String {
+    incident.head.facts.tool.as_deref().map_or_else(
+        || match woke.by {
+            zirc_proto::woke::By::Ci => "ci".to_owned(),
+            _ => super::ZIRC_LABEL.to_owned(),
+        },
+        str::to_lowercase,
+    )
 }
 
 /// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's,

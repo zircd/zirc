@@ -272,6 +272,27 @@ impl Chat {
         zirc_proto::characters::character(chosen).map(str::to_owned)
     }
 
+    /// A tool that posts, `label` its name in lower case (`sentry`, `ci`, zirc's own), as a
+    /// card's head shows it when it's the tool that said it ("Cards are messages": Sentry,
+    /// CI, Zirc and GitHub are senders by name): its picture as an app's, its name, no tag.
+    #[must_use]
+    pub fn tool_speaker(&self, label: &str) -> LineSpeaker {
+        let avatar = Avatar::App {
+            glyph: super::speaker::app_glyph(label),
+            label: label.to_owned(),
+        };
+        let name = super::app_name(label);
+        LineSpeaker {
+            face: self.face_at_rest(&avatar),
+            label: format!("{name}, app"),
+            name,
+            detail: None,
+            session: None,
+            app: true,
+            tag: None,
+        }
+    }
+
     /// Who `entry` is from, as a line's head shows them ([`Chat::speaker`]): with the
     /// repository its line is about after the detail, `mattias's agent · api`, once `#agents`
     /// has heard more than one repository (the user's choice, 20 Nov 2026), so a team with
