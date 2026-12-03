@@ -11,7 +11,7 @@ use zirc_core::desk_edit;
 use zirc_core::ipc::{Request, Response};
 use zirc_proto::PROGRAM;
 use zirc_proto::coworkers::Coworker;
-use zirc_proto::desk::{Holder, Seat};
+use zirc_proto::desk::Seat;
 use zirc_proto::desk_edit::Change;
 use zirc_proto::roles::Standing;
 
@@ -485,6 +485,7 @@ fn taken(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zirc_proto::desk::Holder;
 
     /// John at the fixer's desk, and Mary Jane's desk empty.
     fn two_desks() -> Standing {
