@@ -50,21 +50,32 @@ impl Chat {
                     && u64::try_from(entry.time.timestamp()).unwrap_or(0) >= holder.since
             })
         };
-        self.conversations
+        let in_rooms = self
+            .conversations
             .iter()
             .filter(|room| room.kind == Kind::Channel)
             .flat_map(|room| room.entries.iter().map(move |entry| (room, entry)))
             .filter(|(room, entry)| {
+                // A report's wake is the one made from the report, in the role's own
+                // conversation ([`super::reported`]), not one zircd said.
                 woke_of(entry).is_some_and(|woke| {
-                    !woke.in_its_chat(&room.name)
+                    woke.report.is_none()
+                        && !woke.in_its_chat(&room.name)
                         && (woke.role.as_deref().is_some_and(|of| fold(of) == role)
                             || holders(entry))
                 }) || outcome_of(entry).is_some_and(|(outcome, _)| {
                     fold(&outcome.role) == role && fold(&entry.from) == role
                 })
             })
-            .map(|(_, entry)| entry)
-            .collect()
+            .map(|(_, entry)| entry);
+        let reported = self
+            .conversation(&role)
+            .into_iter()
+            .flat_map(|own| own.entries.iter())
+            .filter(|entry| super::reported::made_here(entry));
+        let mut wakes: Vec<&Entry> = in_rooms.chain(reported).collect();
+        wakes.sort_by_key(|entry| entry.time);
+        wakes
     }
 
     /// How many wake lines the conversation called `name` shows and when the newest was:
@@ -99,6 +110,10 @@ impl Chat {
                 let (EntryKind::Zirc(message), Some(woke)) = (&entry.kind, woke_of(entry)) else {
                     continue;
                 };
+                // A report's wake counts once, as the one made from the report, below.
+                if woke.report.is_some() {
+                    continue;
+                }
                 let from = (fold(&entry.from), message.session.clone());
                 if !woke.in_its_chat(&room.name) {
                     let at = u64::try_from(entry.time.timestamp()).unwrap_or(0);
@@ -116,6 +131,21 @@ impl Chat {
                 if room.joined {
                     count(shown.sessions.entry(from).or_default(), entry.time);
                 }
+            }
+        }
+        // A coworker's wakes made from what was reported to its job, in its own
+        // conversation ([`super::reported`]).
+        for desk in self
+            .conversations
+            .iter()
+            .filter(|desk| desk.kind == Kind::Query && self.is_role(&desk.name))
+        {
+            for entry in desk
+                .entries
+                .iter()
+                .filter(|entry| super::reported::made_here(entry))
+            {
+                count(shown.roles.entry(fold(&desk.name)).or_default(), entry.time);
             }
         }
         shown

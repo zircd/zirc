@@ -1418,6 +1418,7 @@ impl Chat {
         if !standing.staff.coworkers.is_empty() {
             self.office.staff = Some(standing.staff);
             self.office.from_host = false;
+            self.reports_to_coworkers();
         }
     }
 
@@ -1459,6 +1460,25 @@ impl Chat {
         }
         self.office.staff = Some(staff);
         self.office.from_host = true;
+        self.reports_to_coworkers();
+    }
+
+    /// The nick of the coworker that takes what comes for job `job` about `repository`: a
+    /// role seated under the job's own name, as a desk's seat says it, else the one the
+    /// office's staff says ([`Staff::takers`]).
+    pub(super) fn taker_of(&self, job: &str, repository: Option<&str>) -> Option<String> {
+        if self
+            .role_seat(job)
+            .is_some_and(|seat| seat.holder.is_some())
+        {
+            return Some(fold(job));
+        }
+        self.office
+            .staff
+            .as_ref()?
+            .takers(job, repository)
+            .next()
+            .map(|coworker| coworker.name.clone())
     }
 
     /// Whether the coworkers drawn are the host's, before the office's server has said who's

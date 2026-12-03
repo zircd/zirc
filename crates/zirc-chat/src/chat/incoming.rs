@@ -370,6 +370,9 @@ impl Chat {
                 return asked;
             }
         }
+        if kind == Kind::Channel {
+            self.report_to_coworker(&entry);
+        }
         let (entry, session) = self.for_agent(&name, entry);
         if let Some(session) = session {
             let at = self.ensure_agent(&name, &session);

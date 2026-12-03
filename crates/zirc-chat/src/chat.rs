@@ -147,6 +147,7 @@ mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod recent_wakes;
 mod repo_tree;
+mod reported;
 pub use repo_tree::{
     RepoTree, TITLE as REPO_TREE_TITLE, TreeCard, TreeFact, TreeLine, TreeLink, TreeMark, TreeRow,
     TreeStatus,

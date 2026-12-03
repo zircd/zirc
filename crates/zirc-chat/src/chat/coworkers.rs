@@ -976,7 +976,6 @@ mod tests {
     fn fixer_on_a_pod() -> Chat {
         use zirc_proto::incident::Outcome;
         use zirc_proto::job_report::{JobReport, Subject};
-        use zirc_proto::woke::Woke;
         let mut chat = with_fixer();
         let host = zirc_proto::names::machine_host("henrik");
         feed(&mut chat, &[&format!(":henrik-mbp!u@{host} JOIN #api")]);
@@ -985,14 +984,27 @@ mod tests {
             summary: "web/web's pod web-7ff48bd49f-qgfqb: Error".into(),
             ..JobReport::new("fixer", Subject::Container, "web/web")
         };
-        // The mock's wall of wakes: the alert, four times.
-        for time in ["08:33:00", "08:35:00", "08:38:00", "08:41:00"] {
-            from_cc1(&mut chat, "#api", time, Woke::reported(&item).event());
+        // The mock's wall of wakes: the alert, reported four times, each a wake of the
+        // fixer's, made from the report (3 Dec 2026: zircd says no wake lines).
+        // Fed short and filled in by hand, as a report's event is longer than a fed line;
+        // then told to the coworker, as the reports heard before its seat are.
+        // Each past a container's half hour, as each woke the holder again.
+        let times = ["08:33:00", "09:05:00", "09:38:00", "10:11:00"];
+        for time in times {
+            let line = ":zirc-alerts!u@h PRIVMSG #api :x";
+            feed(&mut chat, &[&at(time, Some(&format!("r{time}")), line)]);
         }
+        let api = chat.position("#api").unwrap();
+        for entry in &mut chat.conversations[api].entries {
+            if entry.id.as_deref().is_some_and(|id| id.starts_with('r')) {
+                entry.kind = EntryKind::Zirc(Message::new("alerts", item.event()));
+            }
+        }
+        chat.reports_to_coworkers();
         // Said by the fixer's nick in the room, as its sidecar says it.
         let role = zirc_proto::names::role_host("fixer");
         let line = format!(":fixer!u@{role} PRIVMSG #api :x");
-        feed(&mut chat, &[&at("08:42:00", Some("o1"), &line)]);
+        feed(&mut chat, &[&at("10:12:00", Some("o1"), &line)]);
         let api = chat.position("#api").unwrap();
         let said = chat.conversations[api]
             .entries
@@ -1055,7 +1067,7 @@ mod tests {
         let card = lines.iter().find_map(|line| line.incident.clone()).unwrap();
         assert_eq!(
             card.wakes_line.as_deref(),
-            Some("Woke Fixer 4 times \u{b7} 08:33 \u{b7} 08:35 \u{b7} 08:38 \u{b7} 08:41")
+            Some("Woke Fixer 4 times \u{b7} 08:33 \u{b7} 09:05 \u{b7} 09:38 \u{b7} 10:11")
         );
         assert_eq!((card.link, card.place), (None, None));
         let said = card.outcome.unwrap();
