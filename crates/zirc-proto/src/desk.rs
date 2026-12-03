@@ -162,6 +162,8 @@ pub fn last_words(role: &str, last: &Holder) -> String {
 /// What `zirc desk take` says once desk `role` is the session's, at `now` (unix seconds):
 /// whose it is (or, unless the office's server has `seen` it there, that it isn't yet), its
 /// brief, who `added_by` it, what wakes it, who sat there last and what they `handover`.
+/// zirc.dev builds the same lines in TypeScript for a desk just added (its seat-reads): the
+/// order and the joining are a copy there, so a change here moves there too (said there too).
 #[must_use]
 pub fn take_lines(
     role: &crate::roles::Definition,
