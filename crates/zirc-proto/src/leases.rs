@@ -1,5 +1,5 @@
 //! Leases on things a team's machines share, such as an emulator, a simulator or the CI
-//! Mac: as many holders at a time as it has [`slots`] (three builds, one emulator), the others
+//! Mac: as many holders at a time as it has [`slots`] (one build, one emulator), the others
 //! queued in order, each lease ending by itself.
 //!
 //! There's no server to decide who holds what. Each machine's zircd says what its sessions
@@ -48,14 +48,15 @@ pub const READ_BACK: u64 = if WAIT_LIMIT > MAX_SECONDS * 1000 {
     MAX_SECONDS * 1000
 };
 
-/// How many sessions may hold the lease `name` at once: two builds, and one of anything
-/// else, such as an emulator. Every machine must agree, so it's said here, once, and not in
-/// each one's config. Builds were three until 28 Nov 2026, when one build alone took the
-/// team's 12-core Mac to a load of 50 to 66, its free memory from 74% to 35% and its swap
-/// from 9.6 to 10.9 GB, while builds waited in 2 of 30 half-minute samples (the user's choice).
+/// How many sessions may hold the lease `name` at once: one, of a build as of anything else,
+/// such as an emulator. Every machine must agree, so it's said here, once, and not in each
+/// one's config. Builds were three until 28 Nov 2026, when one build alone took the team's
+/// 12-core Mac to a load of 50 to 66, and two until 3 Dec 2026, when the Mac stood at a load
+/// of 150, mostly iOS simulators beside two local builds (the user's choice, "One slot + Apple
+/// tests in CI only").
 #[must_use]
-pub fn slots(name: &str) -> usize {
-    if name == "build" { 2 } else { 1 }
+pub fn slots(_name: &str) -> usize {
+    1
 }
 
 /// The longest a session holds a lease in a row by asking for it again while others wait
@@ -568,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn two_hold_a_build_at_once_and_the_third_takes_whichever_frees_first() {
+    fn one_holds_a_build_at_a_time_and_the_others_take_turns_in_order() {
         let mut leases = Leases::default();
         leases.apply(want("a", "build", "alpha", "cc-1", 0, 20));
         leases.apply(want("b", "build", "beta", "cc-2", 1_000, 10));
@@ -580,23 +581,21 @@ mod tests {
         let lease = leases.lease("build", 5_000, "alpha");
         assert_eq!(
             who(&lease),
-            (vec!["cc-1".into(), "cc-2".into()], vec!["cc-3".into()])
+            (vec!["cc-1".into()], vec!["cc-2".into(), "cc-3".into()])
         );
-        assert_eq!(lease.holder.unwrap().session, "cc-1");
-        // Beta's ends first: gamma gets its slot, while alpha still holds its own.
-        let lease = leases.lease("build", 1_000 + SETTLE + 10 * MIN, "alpha");
-        assert_eq!(
-            who(&lease),
-            (vec!["cc-1".into(), "cc-3".into()], Vec::new())
-        );
-        // A session never holds both: alpha asking again waits for its own to end.
-        leases.apply(want("a2", "build", "alpha", "cc-1", 4_000, 10));
-        let again = leases
-            .turns("build")
-            .into_iter()
-            .find(|it| it.want.id == "a2");
-        assert_eq!(again.unwrap().start, SETTLE + 20 * MIN);
-        // An emulator is still one at a time.
+        let start = |id: &str| {
+            leases
+                .turns("build")
+                .into_iter()
+                .find(|it| it.want.id == id)
+                .map(|it| it.start)
+        };
+        // Beta's turn starts as alpha's ends, and gamma's as beta's does.
+        assert_eq!(start("b"), Some(SETTLE + 20 * MIN));
+        assert_eq!(start("c"), Some(SETTLE + 30 * MIN));
+        let lease = leases.lease("build", SETTLE + 20 * MIN + 1, "beta");
+        assert_eq!(who(&lease), (vec!["cc-2".into()], vec!["cc-3".into()]));
+        assert_eq!(slots("build"), 1);
         assert_eq!(slots("emulator"), 1);
     }
 
