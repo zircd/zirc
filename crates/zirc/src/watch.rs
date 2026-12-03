@@ -151,14 +151,20 @@ pub(crate) async fn watch_as(
             continue;
         };
         let stop = picks(how.stop_at, &heard);
-        if stop {
+        let printed = if stop {
             // Printed however it would be, and the watch ends with the burst it's in.
-            print_heard(heard, &How { all: true, ..*how }, out)?;
+            print_heard(heard, &How { all: true, ..*how }, out)?
+        } else {
+            print_heard(heard, how, out)?
+        };
+        record_hints(socket, how, session).await;
+        // Recording can take longer than the quiet interval. Give the rest of the
+        // burst its interval after that work, not while we cannot read its next line.
+        if stop {
             burst.get_or_insert(tokio::time::Instant::now() + ONCE_BURST);
-        } else if print_heard(heard, how, out)? && how.once {
+        } else if printed && how.once {
             burst = Some(tokio::time::Instant::now() + ONCE_BURST);
         }
-        record_hints(socket, how, session).await;
     }
 }
 
@@ -723,6 +729,10 @@ async fn said_next(
     record_hints(socket, how, Some(session)).await;
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "watch_burst_tests.rs"]
+mod burst_tests;
 
 #[cfg(test)]
 mod tests {
