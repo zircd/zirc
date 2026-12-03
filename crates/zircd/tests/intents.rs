@@ -258,10 +258,11 @@ async fn a_renewal_keeps_an_intent_listed_without_a_line_or_a_wake() {
 
     // An intent renewed, as zircd renews the ones it says for a session by itself.
     let intent = Event::Intent {
-        summary: "changing files here (said by zircd)".into(),
+        summary: "changing files here".into(),
         paths: vec!["web".into()],
         expires: None,
         lasts: Some(600),
+        auto: true,
     };
     let Some(Event::Custom { kind, data, text }) = zirc_proto::renewal(&intent) else {
         unreachable!()

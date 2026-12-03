@@ -902,6 +902,10 @@
           "format": "uint64",
           "minimum": 0,
           "description": "When it ends, in seconds since the Unix epoch, if it does on its own."
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "Whether zircd said it for the session, from what it saw it change ([`Event::Intent`]'s\n`auto`)."
         }
       },
       "required": [
@@ -1275,6 +1279,10 @@
               "format": "uint64",
               "minimum": 0,
               "description": "How many seconds it lasts from when it was sent: from the message's server time,\nwhich works for replayed messages and other clocks alike. Readers prefer it to\n`expires`, which stays for readers that predate it."
+            },
+            "auto": {
+              "type": "boolean",
+              "description": "Whether zircd said it for its session, from what it saw the session change\n([`auto_intent`]), rather than the session itself."
             }
           },
           "required": [

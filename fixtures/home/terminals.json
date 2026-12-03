@@ -85,7 +85,7 @@
         "output": "  cc-91b7 is changing tests/e2e/harness.rs on main"
       },
       {
-        "output": "  cc-91b7 is about to change tests/e2e: changing tests/e2e/harness.rs on main (said by zircd)"
+        "output": "  cc-91b7 is about to change tests/e2e: changing tests/e2e/harness.rs on main"
       },
       {
         "output": "  only if zircd says your lines meet in tests/e2e/harness.rs: zirc ask --session cc-7d3a --to raj-studio/cc-91b7 '<the lines you change, and who lands first>'"
@@ -115,7 +115,7 @@
         "output": "    henrik-mbp/cc-7d3a: tests/e2e/reconnect.rs, tests/e2e/harness.rs: reconnect test: bind port 0 (30m left)"
       },
       {
-        "output": "    raj-studio/cc-91b7: tests/e2e: changing tests/e2e/harness.rs on main (said by zircd) (30m left)"
+        "output": "    raj-studio/cc-91b7: tests/e2e: changing tests/e2e/harness.rs on main (30m left)"
       },
       {
         "output": "  taken on:"

@@ -430,23 +430,24 @@ fn a_task_its_session_landed_something_since_is_no_longer_planned() {
 #[test]
 fn zircds_own_word_of_what_a_session_is_changing_is_no_plan() {
     let mut scene = landed();
-    let intent = |summary: String| {
+    let intent = |summary: String, auto: bool| {
         let event = Event::Intent {
             summary,
             paths: vec!["src/db.ts".into()],
             expires: None,
             lasts: Some(1800),
+            auto,
         };
         zirc("henrik-mbp", &Message::new("cc-9", event))
     };
     // Said for a session that's changing files: its working set draws the branch, once heard.
-    scene.hears(&[&intent(zirc_proto::auto_intent(
-        &["src/db.ts"],
-        Some("oncall-steps"),
-    ))]);
+    scene.hears(&[&intent(
+        zirc_proto::auto_intent(&["src/db.ts"], Some("oncall-steps")),
+        true,
+    )]);
     assert_eq!(scene.repo_tree().line, None);
     // What the session itself says it's about to change is a plan.
-    scene.hears(&[&intent("the on-call steps".to_owned())]);
+    scene.hears(&[&intent("the on-call steps".to_owned(), false)]);
     assert_eq!(scene.repo_tree().line.as_deref(), Some("1 planned"));
 }
 

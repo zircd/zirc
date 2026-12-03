@@ -2793,6 +2793,7 @@ fn alice_and_her_machine() -> Chat {
             paths: vec!["src/auth".into()],
             expires: None,
             lasts: Some(1800),
+            auto: false,
         },
     );
     let taking = Message::new(
@@ -5414,6 +5415,7 @@ fn an_agents_post_and_its_intent_are_one_run() {
             paths: vec!["web/src/login.tsx".into()],
             expires: None,
             lasts: None,
+            auto: false,
         },
     );
     feed(

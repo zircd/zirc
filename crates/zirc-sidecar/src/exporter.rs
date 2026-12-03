@@ -691,6 +691,7 @@ mod tests {
             paths: vec![],
             expires: None,
             lasts: None,
+            auto: false,
         };
         let body = zirc_proto::encode(&zirc_proto::Message::new("cc-1531f8", event)).unwrap();
         // As Ergo stores a draft/multiline batch: the text in Split, cut anywhere and
@@ -807,6 +808,7 @@ mod tests {
             paths: vec![],
             expires: None,
             lasts: None,
+            auto: false,
         };
         zirc_proto::encode(&zirc_proto::Message::new(session, event)).unwrap()
     }

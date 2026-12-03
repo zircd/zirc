@@ -69,6 +69,7 @@ impl Daemon {
             paths,
             expires,
             lasts,
+            ..
         } = &delivery.message.event
         else {
             return stale;

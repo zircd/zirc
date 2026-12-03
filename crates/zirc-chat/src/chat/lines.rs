@@ -2827,6 +2827,7 @@ pub(in crate::chat) mod tests {
                 summary: "tidy the form".into(),
                 expires: None,
                 lasts: None,
+                auto: false,
             },
         );
         feed(
@@ -3130,6 +3131,7 @@ pub(in crate::chat) mod tests {
                 summary: "tidy the form".into(),
                 expires: None,
                 lasts: None,
+                auto: false,
             },
         );
         feed(
@@ -3252,6 +3254,7 @@ pub(in crate::chat) mod tests {
                     summary: summary.into(),
                     expires: None,
                     lasts: None,
+                    auto: false,
                 },
             )
         };

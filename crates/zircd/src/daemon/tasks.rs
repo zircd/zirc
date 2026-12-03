@@ -144,7 +144,7 @@ impl Tasks {
 }
 
 /// What zircd says for a session when the landing of the task it took on lands.
-pub(super) const DONE_ON_LANDING: &str = "done: landed (said by zircd)";
+pub(super) const DONE_ON_LANDING: &str = "done: landed";
 
 impl Daemon {
     /// Before `session`'s post `text` goes to `channel`: a `taking:` starts a task,

@@ -446,17 +446,20 @@ fn smaller_intent(event: Event) -> Smaller {
             paths,
             expires,
             lasts,
+            auto,
         } if summary.chars().count() > SHORTEST => Smaller::Shorter(Event::Intent {
             summary: shortened(&summary),
             paths,
             expires,
             lasts,
+            auto,
         }),
         Event::Intent {
             summary,
             mut paths,
             expires,
             lasts,
+            auto,
         } if !paths.is_empty() => {
             paths.truncate(paths.len() / 2);
             Smaller::Shorter(Event::Intent {
@@ -464,6 +467,7 @@ fn smaller_intent(event: Event) -> Smaller {
                 paths,
                 expires,
                 lasts,
+                auto,
             })
         }
         _ => Smaller::Nothing,

@@ -558,6 +558,7 @@ mod tests {
                 summary: "docs for /org".into(),
                 paths: vec!["README.md".into()],
                 expires: Some(NOW + 600),
+                auto: false,
             }],
             landings: Vec::new(),
             built: vec![Built {

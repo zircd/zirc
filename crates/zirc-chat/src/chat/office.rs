@@ -1611,7 +1611,7 @@ impl Chat {
                     .map_or(doing.lead.clone(), |(_, words)| words.to_owned())
             });
             // One line, a badge's strip: zircd's own intent said short.
-            return zirc_proto::short_intent(&said).or(Some(said));
+            return zirc_proto::short_intent(&said, doing.auto).or(Some(said));
         }
         None
     }
@@ -2087,11 +2087,7 @@ impl Chat {
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
             .or_else(|| self.paused_words(nick, session))
             .or_else(|| now_on.filter(|doing| *doing != name))
-            .or_else(|| {
-                said.as_ref().map(|(_, words)| {
-                    zirc_proto::short_intent(words).unwrap_or_else(|| words.clone())
-                })
-            });
+            .or_else(|| said.as_ref().map(|(_, words)| words.clone()));
         let avatar = self.session_avatar(nick, session);
         // Never after its watch closed: what it did is from before (the design review, 2 Dec
         // 2026: an agent away 40 minutes said "now").

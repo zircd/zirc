@@ -111,7 +111,7 @@ async fn a_landing_landing_finishes_the_task_it_was_queued_under() {
     let Event::Text { body } = &done.message.event else {
         unreachable!()
     };
-    assert_eq!(body, "done: landed (said by zircd)");
+    assert_eq!(body, "done: landed");
     // A task taken on after the landing was queued is for what comes next: it runs on.
     post(&alpha, repo, "cc-t", "taking: the player").await;
     land().await;

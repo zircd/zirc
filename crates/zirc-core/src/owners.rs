@@ -239,6 +239,7 @@ mod tests {
                 summary: "the header".into(),
                 paths: vec!["apps/desktop".into()],
                 expires: None,
+                auto: false,
             }],
             landings: Vec::new(),
             built: Vec::new(),

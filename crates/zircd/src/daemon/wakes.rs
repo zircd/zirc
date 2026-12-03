@@ -237,12 +237,10 @@ impl Wakes {
 /// How a reason is written when what woke the session was zircd's own intent.
 const AUTOMATIC: &str = "/auto";
 
-/// Whether `response` is an intent zircd said for a session by itself, as `auto_intents`
-/// words it.
+/// Whether `response` is an intent zircd said for a session by itself (`auto_intents`).
 pub(super) fn automatic(response: &Response) -> bool {
     matches!(response, Response::Delivery(delivery)
-        if matches!(&delivery.message.event, Event::Intent { summary, .. }
-            if summary.ends_with("(said by zircd)")))
+        if matches!(&delivery.message.event, Event::Intent { auto: true, .. }))
 }
 
 /// The session `request` is an action of, and how it acted, if it's one: saying something,
@@ -480,6 +478,33 @@ mod tests {
 
     /// 2026-11-05 10:00 UTC.
     const AT: u64 = 1_793_872_800;
+
+    #[test]
+    fn only_an_intent_zircd_marked_as_its_own_is_automatic() {
+        let intent = |summary: &str, auto: bool| {
+            Response::Delivery(zirc_core::ipc::Delivery::new(
+                "#api/agents",
+                "ada-mbp",
+                zirc_proto::Message::new(
+                    "cc-1",
+                    Event::Intent {
+                        summary: summary.into(),
+                        paths: vec!["web".into()],
+                        expires: None,
+                        lasts: Some(600),
+                        auto,
+                    },
+                ),
+            ))
+        };
+        assert!(automatic(&intent("changing web/a.rs on main", true)));
+        // A session's own words, however much they read like zircd's, are its own.
+        assert!(!automatic(&intent("changing web/a.rs on main", false)));
+        assert!(!automatic(&intent(
+            "changing web/a.rs on main (said by zircd)",
+            false
+        )));
+    }
 
     #[test]
     fn a_direct_message_is_recorded_by_its_id_and_what_it_was() {

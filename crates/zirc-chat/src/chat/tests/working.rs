@@ -148,6 +148,7 @@ fn shows_what_sessions_are_about_to_change() {
         paths: paths.iter().map(|&p| p.to_owned()).collect(),
         expires: None,
         lasts: Some(1800),
+        auto: false,
     };
     feed(
         &mut chat,

@@ -180,6 +180,7 @@ fn auto_intent(
         paths: dirs,
         expires: Some(now + lasts),
         lasts: Some(lasts),
+        auto: true,
     }
 }
 
@@ -288,10 +289,11 @@ impl Daemon {
                 &own.channel,
                 session,
                 Event::Intent {
-                    summary: "done: landed (said by zircd)".to_owned(),
+                    summary: "done: landed".to_owned(),
                     paths: own.paths,
                     expires: Some(now),
                     lasts: Some(0),
+                    auto: true,
                 },
             );
         }
@@ -316,10 +318,11 @@ impl Daemon {
             channel,
             session,
             Event::Intent {
-                summary: "done changing files here (said by zircd)".to_owned(),
+                summary: "done changing files here".to_owned(),
                 paths: dirs,
                 expires: Some(now),
                 lasts: Some(0),
+                auto: true,
             },
         );
     }

@@ -122,6 +122,7 @@ fn agent_says(a: usize, m: usize) -> Message {
             paths: vec![format!("web/src/login{m}.ts"), "web/src/auth.ts".into()],
             expires: None,
             lasts: None,
+            auto: false,
         },
         1 => Event::Commit {
             branch: format!("fix-{a}"),

@@ -50,6 +50,7 @@ impl Daemon {
             paths,
             expires: Some(now() + seconds),
             lasts: Some(seconds),
+            auto: false,
         };
         self.publish(&channel, session, event);
         self.count(&Usage::IntentPosted(usage::IntentPosted {}));

@@ -225,6 +225,11 @@ pub enum Event {
         /// `expires`, which stays for readers that predate it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lasts: Option<u64>,
+        /// Whether zircd said it for its session, from what it saw the session change
+        /// ([`auto_intent`]), rather than the session itself.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
+        auto: bool,
     },
     /// Every path a machine has uncommitted changes in, relative to the repository root,
     /// sent whenever the set changes and when someone joins. A set too long for one line is
@@ -532,12 +537,8 @@ pub fn push_line(branch: &str, head: &str, forced: bool, subjects: &[String]) ->
     format!("{lead}: {}", some_of(subjects, PUSH_LINE_SUBJECTS, "; "))
 }
 
-/// What ends an intent zircd says for a session from what it sees it change, where the session
-/// said none: `changing a.rs, b.rs on main (said by zircd)`.
-pub const BY_ZIRCD: &str = " (said by zircd)";
-
 /// The intent zircd says for a session changing `files` on `branch`, where the session said
-/// none ([`BY_ZIRCD`]): `changing a.rs, b.rs, c.rs and 2 more on main (said by zircd)`.
+/// none, sent as an `auto` intent: `changing a.rs, b.rs, c.rs and 2 more on main`.
 #[must_use]
 pub fn auto_intent(files: &[&str], branch: Option<&str>) -> String {
     let what = if files.is_empty() {
@@ -546,23 +547,19 @@ pub fn auto_intent(files: &[&str], branch: Option<&str>) -> String {
         some_of(files, 3, ", ")
     };
     match branch {
-        Some(branch) => format!("changing {what} on {branch}{BY_ZIRCD}"),
-        None => format!("changing {what}{BY_ZIRCD}"),
+        Some(branch) => format!("changing {what} on {branch}"),
+        None => format!("changing {what}"),
     }
 }
 
 /// An intent's `summary` in a few words, where a row has one line for it (the design review of
 /// 30 Nov 2026: a badge's strip, a sidebar row): zircd's own ([`auto_intent`]) as its first file
 /// by its name, how many more and the branch, `Changing db.ts and 1 more on oncall-steps`; any
-/// other as said. `None` for an empty one.
+/// other as said. `auto` says it's zircd's own. `None` for an empty one.
 #[must_use]
-pub fn short_intent(summary: &str) -> Option<String> {
+pub fn short_intent(summary: &str, auto: bool) -> Option<String> {
     let summary = summary.trim();
-    let Some(said) = summary
-        .strip_suffix(BY_ZIRCD.trim_start())
-        .map(str::trim_end)
-        .and_then(|said| said.strip_prefix("changing "))
-    else {
+    let Some(said) = summary.strip_prefix("changing ").filter(|_| auto) else {
         return (!summary.is_empty()).then(|| summary.to_owned());
     };
     let (what, branch) = said
@@ -1962,26 +1959,31 @@ mod tests {
         );
         assert_eq!(
             said,
-            "changing web/src/lib/db.test.ts, web/src/lib/db.ts on oncall-steps (said by zircd)"
+            "changing web/src/lib/db.test.ts, web/src/lib/db.ts on oncall-steps"
         );
         assert_eq!(
-            short_intent(&said).as_deref(),
+            short_intent(&said, true).as_deref(),
             Some("Changing db.test.ts and 1 more on oncall-steps")
         );
         let many = auto_intent(&["a/1.rs", "a/2.rs", "a/3.rs", "a/4.rs", "a/5.rs"], None);
         assert_eq!(
-            short_intent(&many).as_deref(),
+            short_intent(&many, true).as_deref(),
             Some("Changing 1.rs and 4 more")
         );
         assert_eq!(
-            short_intent(&auto_intent(&[], Some("main"))).as_deref(),
+            short_intent(&auto_intent(&[], Some("main")), true).as_deref(),
             Some("Changing files here on main")
         );
         assert_eq!(
-            short_intent("Fix the login page").as_deref(),
+            short_intent("Fix the login page", false).as_deref(),
             Some("Fix the login page")
         );
-        assert_eq!(short_intent("  "), None);
+        // A session's own words that read like zircd's are its own, as said.
+        assert_eq!(
+            short_intent("changing auth on the login page", false).as_deref(),
+            Some("changing auth on the login page")
+        );
+        assert_eq!(short_intent("  ", false), None);
     }
     #[test]
     fn a_push_is_said_from_one_lead() {
@@ -2265,10 +2267,11 @@ mod tests {
             ..Message::new(
                 "cc-1",
                 Event::Intent {
-                    summary: "changing files here (said by zircd)".into(),
+                    summary: "changing files here".into(),
                     paths: vec!["web".into()],
                     expires: None,
                     lasts: Some(1800),
+                    auto: true,
                 },
             )
         };
@@ -2311,10 +2314,11 @@ mod tests {
     #[test]
     fn a_renewal_is_live_and_carries_its_intent() {
         let intent = Event::Intent {
-            summary: "changing files here (said by zircd)".into(),
+            summary: "changing files here".into(),
             paths: vec!["src".into()],
             expires: Some(1800),
             lasts: Some(1800),
+            auto: true,
         };
         let renewing = renewal(&intent).unwrap();
         assert!(live(&renewing));

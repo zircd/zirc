@@ -221,6 +221,10 @@ pub struct Intent {
     /// When it ends, in seconds since the Unix epoch, if it does on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires: Option<u64>,
+    /// Whether zircd said it for the session, from what it saw it change ([`Event::Intent`]'s
+    /// `auto`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
 }
 
 /// A push to a repository's default branch: work that's landed.
@@ -442,6 +446,7 @@ impl Presence {
                 paths,
                 expires,
                 lasts,
+                auto,
             } => {
                 let intent = Intent {
                     nick: nick.to_owned(),
@@ -452,6 +457,7 @@ impl Presence {
                     summary: summary.clone(),
                     paths: paths.clone(),
                     expires: lasts.map(|lasts| at + lasts).or(*expires),
+                    auto: *auto,
                 };
                 self.intended(channel, intent, at);
             }
@@ -1415,6 +1421,7 @@ mod tests {
             summary: format!("{session}'s plan"),
             paths: self::paths(paths),
             expires,
+            auto: false,
         }
     }
 
@@ -1546,6 +1553,7 @@ mod tests {
                 paths: paths(&["web/login"]),
                 expires: Some(1),
                 lasts: Some(600),
+                auto: false,
             },
         );
         // Replayed from history: sent at 1000, by a sender whose clock said 1.
@@ -1667,10 +1675,11 @@ mod tagmsg_tests {
             ..Message::new(
                 "cc-1",
                 Event::Intent {
-                    summary: "changing files here (said by zircd)".into(),
+                    summary: "changing files here".into(),
                     paths: vec!["web".into()],
                     expires: None,
                     lasts: Some(1800),
+                    auto: true,
                 },
             )
         };

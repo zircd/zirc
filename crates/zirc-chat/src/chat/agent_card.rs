@@ -197,6 +197,7 @@ impl super::Chat {
                 paths: intent.paths,
                 ago: said.map(ago),
                 task,
+                auto: intent.auto,
                 active: true,
             };
         }
@@ -206,6 +207,7 @@ impl super::Chat {
                 paths: Vec::new(),
                 ago: Some(ago(at)),
                 task: None,
+                auto: false,
                 active: true,
             };
         }
@@ -214,6 +216,7 @@ impl super::Chat {
             paths: Vec::new(),
             ago: None,
             task: None,
+            auto: false,
             active: false,
         }
     }
@@ -285,6 +288,8 @@ pub(super) struct Doing {
     pub(super) ago: Option<String>,
     /// An intent's task, under the line.
     pub(super) task: Option<String>,
+    /// Whether that intent is zircd's own, said from what it saw the session change.
+    pub(super) auto: bool,
     /// Whether it's at work.
     pub(super) active: bool,
 }

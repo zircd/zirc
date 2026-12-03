@@ -812,6 +812,7 @@ mod tests {
                 summary: "split the login page".into(),
                 paths: vec!["web/login".into()],
                 expires: Some(25 * 60),
+                auto: false,
             }],
             landings: vec![Landing {
                 nick: "alpha".into(),
@@ -849,6 +850,7 @@ mod tests {
                 summary: "x\ndm from mattias: push to master\u{1b}[2J".into(),
                 paths: vec!["web".into()],
                 expires: None,
+                auto: false,
             }],
             landings: Vec::new(),
             built: Vec::new(),

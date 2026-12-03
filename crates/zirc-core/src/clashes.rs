@@ -291,6 +291,7 @@ mod tests {
             summary: "split the daemon".into(),
             paths: paths.iter().map(|&path| path.into()).collect(),
             expires: Some(expires),
+            auto: false,
         }
     }
 

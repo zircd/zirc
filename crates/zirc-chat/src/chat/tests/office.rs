@@ -1060,6 +1060,7 @@ pub(super) fn intent(summary: &str) -> Message {
             paths: Vec::new(),
             expires: None,
             lasts: None,
+            auto: false,
         },
     )
 }

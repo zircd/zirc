@@ -1124,14 +1124,16 @@ impl Chat {
             .filter(|claim| secs.saturating_sub(claim.since) < PLANNED_HOURS * 3600)
             .filter(|claim| !landed_since(&claim.nick, &claim.session, claim.since))
             .map(|claim| (claim.nick, claim.session, claim.task));
-        let by_zircd = zirc_proto::BY_ZIRCD.trim_start();
         let intents = rooms
             .iter()
             .flat_map(|room| self.presence.intents(room, secs))
-            .filter(|intent| !intent.summary.trim_end().ends_with(by_zircd))
+            .filter(|intent| !intent.auto)
             .map(|intent| {
-                let task = zirc_proto::short_intent(&intent.summary).unwrap_or(intent.summary);
-                (intent.nick, intent.session, task)
+                (
+                    intent.nick,
+                    intent.session,
+                    intent.summary.trim().to_owned(),
+                )
             });
         let mut planned: Vec<(String, String, String)> = Vec::new();
         for (nick, session, task) in claims.chain(intents) {
