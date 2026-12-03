@@ -359,7 +359,9 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
     );
     feed(
         &mut chat,
-        &["@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :cc-1: which port?"],
+        &[
+            "@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :ada-mbp/cc-1: which port?",
+        ],
     );
     let wake = zirc_proto::activity::Wake {
         id: "w1".into(),
@@ -383,7 +385,11 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
     assert_eq!(listed.heading, "Recent wakes");
     let [row] = listed.wakes.try_into().unwrap();
     assert_eq!(row.why, "Named in a post");
-    assert_eq!(row.said.as_deref(), Some("<bob> cc-1: which port?"));
+    assert_eq!(
+        row.said.as_deref(),
+        Some("bob: which port?"),
+        "no nick, no address"
+    );
     assert_eq!(row.opens.as_deref(), Some("#api"));
     assert!(!row.when.is_empty());
 }

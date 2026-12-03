@@ -458,17 +458,75 @@ impl super::Chat {
     /// they show, us too, never "you".
     #[must_use]
     pub fn quote(&self, conversation: &Conversation, entry: &Entry) -> Option<Quote> {
-        let mut quote = conversation.quote(
-            entry,
+        self.quote_of(conversation.entry(entry.reply_to.as_deref()?)?, &|text| {
+            self.shown_text(text)
+        })
+    }
+
+    /// `parent` quoted out of its place ([`quote_of`]), named as its row's head names its
+    /// sender, its words as `shown` shows them.
+    pub(crate) fn quote_of(&self, parent: &Entry, shown: &dyn Fn(&str) -> String) -> Option<Quote> {
+        let mut quote = quote_of(
+            parent,
             &|owner| self.owner_name(owner),
             &|parent| self.speaker(parent).avatar,
-            &|text| self.shown_text(text),
+            shown,
         )?;
-        if let Some(parent) = conversation.entry(&quote.id) {
-            quote.name = self.speaker(parent).name;
-        }
+        quote.name = self.speaker(parent).name;
         Some(quote)
     }
+}
+
+/// `parent` quoted out of its place, as a reply quotes what it answers: who said it as
+/// `owner_name` names an agent's owner, its first line as `shown` shows it, cut short: plain,
+/// each mention by its name, as the message itself reads (`Leo Okafor heads up`, never
+/// `@leo heads up`). The one rule for a message shown away from its place.
+pub(crate) fn quote_of(
+    parent: &Entry,
+    owner_name: &dyn Fn(&str) -> String,
+    avatar: &dyn Fn(&Entry) -> super::Avatar,
+    shown: &dyn Fn(&str) -> String,
+) -> Option<Quote> {
+    let id = parent.id.as_deref()?;
+    let said = match &parent.kind {
+        EntryKind::Message(text) | EntryKind::Action(text) | EntryKind::Notice(text) => {
+            text.clone()
+        }
+        // An agent's post is a zirc event: its words. CI's lines, an issue's card and
+        // every other event: the text they show, so a reply to one quotes something.
+        EntryKind::Zirc(message) => match &message.event {
+            zirc_proto::Event::Text { body } => body.clone(),
+            zirc_proto::Event::Custom { text, .. } => text.clone(),
+            event => event.human_text(),
+        },
+        _ => String::new(),
+    };
+    let name = super::sender_text(
+        &parent.from,
+        parent.owner.as_deref(),
+        match &parent.kind {
+            EntryKind::Zirc(message) => Some(message),
+            _ => None,
+        },
+        owner_name,
+        // [`super::Chat::quote`] names it as its row's head does.
+        &str::to_owned,
+    );
+    let said = shown(&said);
+    let first = said.lines().next().unwrap_or_default();
+    let text = if first.chars().count() > QUOTE_CHARS {
+        let cut: String = first.chars().take(QUOTE_CHARS - 1).collect();
+        format!("{}…", cut.trim_end())
+    } else {
+        first.to_owned()
+    };
+    Some(Quote {
+        id: id.to_owned(),
+        from: parent.from.clone(),
+        name,
+        text,
+        avatar: avatar(parent),
+    })
 }
 
 impl Conversation {
@@ -722,59 +780,6 @@ impl Conversation {
             .iter()
             .rev()
             .find(|entry| entry.id.as_deref() == Some(id))
-    }
-
-    /// What `entry` answers, as [`super::Chat::quote`] says, an agent's owner named as
-    /// `owner_name` says, its words as `shown` shows them: plain, each mention by its name,
-    /// as the message itself reads (`Leo Okafor heads up`, never `@leo heads up`).
-    pub(crate) fn quote(
-        &self,
-        entry: &Entry,
-        owner_name: &dyn Fn(&str) -> String,
-        avatar: &dyn Fn(&Entry) -> super::Avatar,
-        shown: &dyn Fn(&str) -> String,
-    ) -> Option<Quote> {
-        let id = entry.reply_to.as_deref()?;
-        let parent = self.entry(id)?;
-        let said = match &parent.kind {
-            EntryKind::Message(text) | EntryKind::Action(text) | EntryKind::Notice(text) => {
-                text.clone()
-            }
-            // An agent's post is a zirc event: its words. CI's lines, an issue's card and
-            // every other event: the text they show, so a reply to one quotes something.
-            EntryKind::Zirc(message) => match &message.event {
-                zirc_proto::Event::Text { body } => body.clone(),
-                zirc_proto::Event::Custom { text, .. } => text.clone(),
-                event => event.human_text(),
-            },
-            _ => String::new(),
-        };
-        let name = super::sender_text(
-            &parent.from,
-            parent.owner.as_deref(),
-            match &parent.kind {
-                EntryKind::Zirc(message) => Some(message),
-                _ => None,
-            },
-            owner_name,
-            // [`super::Chat::quote`] names it as its row's head does.
-            &str::to_owned,
-        );
-        let said = shown(&said);
-        let first = said.lines().next().unwrap_or_default();
-        let text = if first.chars().count() > QUOTE_CHARS {
-            let cut: String = first.chars().take(QUOTE_CHARS - 1).collect();
-            format!("{}…", cut.trim_end())
-        } else {
-            first.to_owned()
-        };
-        Some(Quote {
-            id: id.to_owned(),
-            from: parent.from.clone(),
-            name,
-            text,
-            avatar: avatar(parent),
-        })
     }
 
     /// `parts`, said as the message `id`, as one quiet line, when every app draws it so: an

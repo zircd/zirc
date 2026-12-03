@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use zirc_proto::push::{Said, WakeSeen};
 
-use super::{Chat, agent, fold};
+use super::{Chat, Entry, agent, fold};
 use crate::presence::Why;
 
 /// What a session's page lists of one of its wakes ([`Chat::recent_wakes`]).
@@ -26,7 +26,9 @@ pub struct RecentWake {
     pub when: String,
     /// What woke it, in a few words: `Named in a post`, `Its lines met another's`.
     pub why: String,
-    /// The message that woke it, as one line, when this app has it.
+    /// The message that woke it, when this app has it: who said it as their messages' heads
+    /// name them, then its first line, less the session's own address it starts with
+    /// (`Rajesh Iyer: which port?`).
     pub said: Option<String>,
     /// The conversation that message is in, to open there.
     pub opens: Option<String>,
@@ -96,8 +98,9 @@ impl Chat {
         // A list that may reach back days, worded as every such list is (the user's choice,
         // 17 Nov 2026).
         let now = (self.clock)().with_timezone(&offset).naive_local();
-        let wakes = self
-            .session_of_page(name)
+        let page = self.session_of_page(name);
+        let (machine, session) = page.clone().unwrap_or_default();
+        let wakes = page
             .and_then(|(machine, session)| {
                 self.kept_activity.wakes.0.get(&(fold(&machine), session))
             })
@@ -125,7 +128,7 @@ impl Chat {
                     why: why_words(&seen.wake.why).to_owned(),
                     said: found
                         .as_ref()
-                        .map(|(_, entry)| super::describe::entry_text(entry)),
+                        .and_then(|(_, entry)| self.wake_said(entry, &machine, &session)),
                     opens: found.map(|(name, _)| name),
                 }
             })
@@ -134,6 +137,28 @@ impl Chat {
             heading: RECENT_WAKES.to_owned(),
             wakes,
         }
+    }
+
+    /// The message `entry` as a recent wake of `session` on `machine` says it: who said it
+    /// and their words, as a reply quotes them ([`super::conversation::quote_of`]), less the
+    /// session's own address it starts with, as its page is that session's
+    /// (`Rajesh Iyer: which port?`, never `<raj> mbp/cc-1: which port?`).
+    fn wake_said(&self, entry: &Entry, machine: &str, session: &str) -> Option<String> {
+        let unaddressed = |text: &str| {
+            let words = [format!("{machine}/{session}"), session.to_owned()]
+                .iter()
+                .find_map(|address| {
+                    let rest = text.get(address.len()..)?;
+                    let head = &text[..address.len()];
+                    (fold(head) == fold(address))
+                        .then(|| rest.strip_prefix(':').or_else(|| rest.strip_prefix(',')))
+                        .flatten()
+                })
+                .map_or(text, str::trim_start);
+            self.shown_text(words)
+        };
+        let quote = self.quote_of(entry, &unaddressed)?;
+        Some(format!("{}: {}", quote.name, quote.text))
     }
 
     /// Keeps what the office's server said woke `session` on `machine`.
