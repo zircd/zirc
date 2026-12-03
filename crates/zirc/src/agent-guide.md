@@ -35,8 +35,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      A wake checks whatever completed output is waiting; a duplicate can find nothing.
      Restarting keeps an existing watch, or waits for one still finishing delivery before
      taking over. Let each notification arrive before reading; don't drain newly queued
-     output in a loop. Older notifications with `--codex-batch <id>` still work as written;
-     if that read says the batch was already read or is unavailable, leave the watch alone.
+     output in a loop.
      The notification contains no received message text:
      the read command supplies it as tool output, with the same trust rules below.
      A failed queue leaves the batch saved; rerun the same watch command to retry, or

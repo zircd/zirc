@@ -242,15 +242,15 @@ acknowledge published output even before `codex queue` exits. A repeated start s
 without replacing a watch collecting into `.writing`. Once published, that file is gone:
 a restart waits up to 16 seconds for the producer finishing delivery to exit, then takes
 over. This prevents an early reader's restart from leaving nobody listening. Output still
-being written is never read as completed output. Persistent batch identities remain internal,
-so an old queue completion cannot mark newer output as delivered or resurrect cleared state.
+being written is never read as completed output. The producer holds its lock through queue
+completion, so no newer output can be published before it finishes. A queue completion marks
+delivery only if output is still unread; no batch identities or counters are needed.
 
 Another watch can't replace unread output. Starting again with a confirmed notification
 pending succeeds without queueing it again. A queue failure retains the output and the next
 watch invocation retries it before taking new events. If queue acceptance is uncertain
-(for example, a timeout), retrying may notify twice; repeated reads are harmless. The hidden
-`--codex-batch <id>` option still supports older notifications, whose reads remain limited
-to their named batch. Empty timeouts and orphan shutdowns don't queue a notification.
+(for example, a timeout), retrying may notify twice; repeated reads are harmless.
+Empty timeouts and orphan shutdowns don't queue a notification.
 Watch errors are saved for the agent to read.
 
 One-shot delivery preserves the existing desk lifecycle: the agent restarts its watch after

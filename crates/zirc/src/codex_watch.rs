@@ -31,9 +31,6 @@ pub(crate) struct CodexArgs {
     /// Requires `CODEX_THREAD_ID` and the same --home or `ZIRC_HOME` as the watch.
     #[arg(long, conflicts_with_all = ["once", "all", "json", "filter", "seconds", "until_jq", "said", "follow", "channels", "level"])]
     pub(crate) read_codex: bool,
-    /// Compatibility with older numbered notifications. New wakes check the inbox.
-    #[arg(long, requires = "read_codex", hide = true)]
-    pub(crate) codex_batch: Option<u64>,
 }
 
 const QUEUE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -68,6 +65,13 @@ struct Batch {
 /// Explicitly unlock before closing, for both the producer and the short state locks.
 struct BatchLock(File);
 
+/// Hold this through publication and queue completion. No newer output can be published
+/// until this producer exits, so delivery needs no batch identity or persistent counter.
+struct Producer<'a> {
+    batch: &'a Batch,
+    _lock: BatchLock,
+}
+
 impl Drop for BatchLock {
     fn drop(&mut self) {
         let _ = self.0.unlock();
@@ -93,46 +97,16 @@ impl Batch {
         Ok(BatchLock(file))
     }
 
-    fn producer(&self) -> Result<Option<BatchLock>> {
+    fn producer(&self) -> Result<Option<Producer<'_>>> {
         let file = private_file(&self.events.with_extension("lock"))?;
         match file.try_lock() {
-            Ok(()) => Ok(Some(BatchLock(file))),
+            Ok(()) => Ok(Some(Producer {
+                batch: self,
+                _lock: BatchLock(file),
+            })),
             Err(std::fs::TryLockError::WouldBlock) => Ok(None),
             Err(std::fs::TryLockError::Error(err)) => Err(err.into()),
         }
-    }
-
-    fn current_id(&self) -> Result<Option<u64>> {
-        number(&self.events.with_extension("id"))
-    }
-
-    /// Called under the state lock. Retain the counter after acknowledgement: never reuse
-    /// an identity, even across process restarts or while an old notification is in flight.
-    fn identity(&self) -> Result<u64> {
-        if let Some(id) = self.current_id()? {
-            return Ok(id);
-        }
-        let sequence = self.events.with_extension("sequence");
-        let id = number(&sequence)?
-            .unwrap_or(0)
-            .checked_add(1)
-            .context("Codex batch sequence exhausted")?;
-        paths::write_private(&sequence, &id.to_string())?;
-        paths::write_private(&self.events.with_extension("id"), &id.to_string())?;
-        Ok(id)
-    }
-
-    /// Publish only finished output. Recover output left by an interrupted producer too.
-    fn publish(&self) -> Result<()> {
-        let _state = self.lock()?;
-        let writing = self.events.with_extension("writing");
-        if !self.pending()? && writing.exists() {
-            std::fs::rename(writing, &self.events)?;
-        }
-        if self.pending()? {
-            self.identity()?;
-        }
-        Ok(())
     }
 
     fn pending(&self) -> Result<bool> {
@@ -146,55 +120,43 @@ impl Batch {
     fn clear(&self) -> Result<()> {
         remove_if_present(&self.queued)?;
         remove_if_present(&self.events)?;
-        remove_if_present(&self.events.with_extension("id"))?;
         Ok(())
     }
 
     fn read(&self, out: &mut impl Write) -> Result<()> {
-        self.read_batch(None, out)
-    }
-
-    fn read_batch(&self, expected: Option<u64>, out: &mut impl Write) -> Result<()> {
         let _state = self.lock()?;
-        if expected.is_some() && (!self.pending()? || self.current_id()? != expected) {
-            writeln!(
-                out,
-                "This Codex batch is already read or no longer available. Leave any running watch alone."
-            )?;
-            return Ok(());
-        }
         if !self.pending()? {
             writeln!(out, "No saved Codex watch output.")?;
             return Ok(());
         }
-        // Old binaries wrote directly to .txt. Only those need the producer lock:
-        // an empty inbox is readable while a modern watch collects into .writing.
-        let _legacy = if self.current_id()?.is_none() {
-            Some(
-                self.producer()?
-                    .context("an older Codex watch is still writing its output")?,
-            )
-        } else {
-            None
-        };
         let mut file = File::open(&self.events)?;
         io::copy(&mut file, out)?;
         out.flush()?;
         // A broken output pipe must leave the batch available to read again.
         self.clear()
     }
+}
+
+impl Producer<'_> {
+    /// Publish only finished output. Recover output left by an interrupted producer too.
+    fn publish(&self) -> Result<()> {
+        let batch = self.batch;
+        let _state = batch.lock()?;
+        let writing = batch.events.with_extension("writing");
+        if !batch.pending()? && writing.exists() {
+            std::fs::rename(writing, &batch.events)?;
+        }
+        Ok(())
+    }
 
     async fn notify(&self, executable: &Path, thread: &str, home: &Path) -> Result<()> {
-        let id = {
-            let _state = self.lock()?;
-            if !self.pending()? {
+        let batch = self.batch;
+        {
+            let _state = batch.lock()?;
+            if !batch.pending()? || batch.queued.exists() {
                 return Ok(());
             }
-            if self.queued.exists() {
-                return Ok(());
-            }
-            self.identity()?
-        };
+        }
         let notification = notification(home);
         let mut cmd = Command::new(executable);
         cmd.args(["queue", "--thread", thread, "--message", &notification]);
@@ -207,26 +169,13 @@ impl Batch {
             "codex queue failed ({}); {SAVED}",
             output.status
         );
-        self.mark_queued(id)?;
-        Ok(())
-    }
-
-    fn mark_queued(&self, id: u64) -> Result<()> {
-        let _state = self.lock()?;
-        // The notification may already have woken a reader. Never resurrect its marker,
-        // nor mark a newer batch as delivered by this older queue command.
-        if self.pending()? && self.current_id()? == Some(id) {
-            paths::write_private(&self.queued, &id.to_string())?;
+        let _state = batch.lock()?;
+        // A reader may already have acknowledged this output. Our producer lock prevents
+        // any newer output until we exit; only an unread batch needs a delivery marker.
+        if batch.pending()? {
+            paths::write_private(&batch.queued, "queued\n")?;
         }
         Ok(())
-    }
-}
-
-fn number(path: &Path) -> Result<Option<u64>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text.trim().parse()?)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.into()),
     }
 }
 
@@ -273,12 +222,8 @@ async fn check_queue(executable: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn read(home: &Path, expected: Option<u64>, out: &mut impl Write) -> Result<()> {
-    let batch = Batch::open(home, &thread_id()?)?;
-    match expected {
-        Some(_) => batch.read_batch(expected, out),
-        None => batch.read(out),
-    }
+pub(crate) fn read(home: &Path, out: &mut impl Write) -> Result<()> {
+    Batch::open(home, &thread_id()?)?.read(out)
 }
 
 pub(crate) async fn watch(
@@ -304,11 +249,11 @@ async fn watch_for(
     executable: &Path,
 ) -> Result<()> {
     let batch = Batch::open(home, thread)?;
-    let Some(_producer) = producer(&batch).await? else {
+    let Some(producer) = producer(&batch).await? else {
         writeln!(out, "This Codex chat already has a watch waiting.")?;
         return Ok(());
     };
-    batch.publish()?;
+    producer.publish()?;
     if !batch.pending()? {
         check_queue(executable).await?;
         let mut events = {
@@ -324,14 +269,14 @@ async fn watch_for(
         }
         events.sync_all()?;
         drop(events);
-        batch.publish()?;
+        producer.publish()?;
         if !batch.pending()? {
             let _state = batch.lock()?;
             batch.clear()?;
             return result;
         }
     }
-    batch.notify(executable, thread, home).await?;
+    producer.notify(executable, thread, home).await?;
     writeln!(
         out,
         "Notification queued; wait for delivery before reading."
@@ -339,7 +284,7 @@ async fn watch_for(
     Ok(())
 }
 
-async fn producer(batch: &Batch) -> Result<Option<BatchLock>> {
+async fn producer(batch: &Batch) -> Result<Option<Producer<'_>>> {
     // .writing exists only while collecting events; publish removes it under the same
     // state lock. Keep that watch, but wait for a producer still finishing delivery:
     // it will exit without listening again, so calling it an active watch loses wakes.

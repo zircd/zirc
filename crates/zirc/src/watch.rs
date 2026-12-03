@@ -619,7 +619,7 @@ pub(crate) async fn watch(
     out: &mut impl Write,
 ) -> Result<()> {
     if args.codex.read_codex {
-        return crate::codex_watch::read(home, args.codex.codex_batch, out);
+        return crate::codex_watch::read(home, out);
     }
     if args.codex.wake_codex {
         return crate::codex_watch::watch(socket, home, name, args, out).await;
