@@ -322,7 +322,42 @@ pub enum Said {
         /// Up to when, in milliseconds since the Unix epoch.
         at_ms: i64,
     },
+    /// An app asks what woke `session` on the machine `machine` lately, for that agent's
+    /// page: the pusher answers [`Said::Wakes`]. No wake line says it any more (the user's
+    /// choice, 3 Dec 2026: "a way of accessing recent wakes, and seeing the messages they
+    /// were woken up with").
+    WakesAsk {
+        /// The machine's nick.
+        machine: String,
+        /// The session.
+        session: String,
+    },
+    /// What woke `session` on `machine` lately, newest first, at most [`WAKES_MOST`]: what
+    /// each wake's record says, never a word of what was said, which the app finds by the
+    /// line's id in what it has ([`crate::activity::Wake::line`]).
+    Wakes {
+        /// The machine's nick.
+        machine: String,
+        /// The session.
+        session: String,
+        /// Its wakes.
+        wakes: Vec<WakeSeen>,
+    },
 }
+
+/// One of a session's wakes, as the pusher tells an app ([`Said::Wakes`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WakeSeen {
+    /// When, in milliseconds since the Unix epoch.
+    pub at_ms: i64,
+    /// Its record.
+    pub wake: crate::activity::Wake,
+}
+
+/// The most wakes the pusher tells an app of one session ([`Said::Wakes`]), so they fit one
+/// line.
+pub const WAKES_MOST: usize = 10;
 
 /// How long the pusher keeps a person's Activity, in days (the user's choice, 30 Nov 2026),
 /// unless its message goes first.

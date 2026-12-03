@@ -735,6 +735,41 @@ pub fn record_live(
     Ok(true)
 }
 
+/// What woke `session` on the machine whose account is `machine` lately, newest first, at
+/// most `most`: each wake record zircd sent the recorder ([`zirc_proto::activity::Wake`]),
+/// with when, for an app's page of that agent ([`zirc_proto::push::Said::Wakes`]).
+///
+/// # Errors
+///
+/// When the store can't be read.
+pub fn wakes_of(
+    connection: &Connection,
+    machine: &str,
+    session: &str,
+    most: usize,
+) -> rusqlite::Result<Vec<zirc_proto::push::WakeSeen>> {
+    let mut statement = connection.prepare(
+        "SELECT nanotime, data FROM rows WHERE kind = ?1 AND account = ?2 COLLATE NOCASE \
+         AND session = ?3 ORDER BY nanotime DESC LIMIT ?4",
+    )?;
+    let most = i64::try_from(most).unwrap_or(i64::MAX);
+    let rows = statement.query_map(
+        rusqlite::params![zirc_proto::activity::WAKE_KIND, machine, session, most],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+    )?;
+    let mut wakes = Vec::new();
+    for row in rows {
+        let (nanotime, data) = row?;
+        if let Some(wake) = data.and_then(|data| serde_json::from_str(&data).ok()) {
+            wakes.push(zirc_proto::push::WakeSeen {
+                at_ms: nanotime / 1_000_000,
+                wake,
+            });
+        }
+    }
+    Ok(wakes)
+}
+
 /// How often one part of the team's playbook was used, and when last; and whom it reached
 /// lately.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1784,5 +1819,32 @@ mod tests {
             kinds,
             [("text", false), (zirc_proto::ci::LANDING_KIND, true)]
         );
+    }
+
+    #[test]
+    fn a_sessions_wakes_are_read_newest_first_with_their_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(&path_for(&history(dir.path()))).unwrap();
+        let wake = |id: &str, line: &str| Wake {
+            id: id.into(),
+            why: "mention".into(),
+            kind: "text".into(),
+            level: None,
+            line: Some(line.into()),
+            automatic: false,
+            desk: None,
+            wrote: None,
+        };
+        for (at, session, id) in [(1, "cc-1", "w1"), (2, "cc-2", "w2"), (3, "cc-1", "w3")] {
+            let message = Message::new(session, wake(id, &format!("m{at}")).event());
+            assert!(record_live(&store, at * SECOND, Some("ada-mbp".into()), &message).unwrap());
+        }
+        let read = wakes_of(&store, "ADA-mbp", "cc-1", 10).unwrap();
+        let ids: Vec<(&str, Option<&str>, i64)> = read
+            .iter()
+            .map(|seen| (seen.wake.id.as_str(), seen.wake.line.as_deref(), seen.at_ms))
+            .collect();
+        assert_eq!(ids, [("w3", Some("m3"), 3_000), ("w1", Some("m1"), 1_000)]);
+        assert_eq!(wakes_of(&store, "ada-mbp", "cc-1", 1).unwrap().len(), 1);
     }
 }

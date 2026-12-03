@@ -92,6 +92,8 @@ pub(super) struct Kept {
     whole: bool,
     /// What it's said since it was asked, until it says that's all.
     asked: Option<Vec<ActivityItem>>,
+    /// What it said woke sessions lately, as their pages asked ([`super::recent_wakes`]).
+    pub(super) wakes: super::recent_wakes::Heard,
 }
 
 /// Keeps `item` in `items`, newest first, in place of one with its id: but for a landing that
@@ -202,6 +204,15 @@ impl Chat {
         else {
             return false;
         };
+        if let Said::Wakes {
+            machine,
+            session,
+            wakes,
+        } = said
+        {
+            self.recent_wakes_said(&machine, session, wakes);
+            return true;
+        }
         let kept = &mut self.kept_activity;
         match said {
             Said::ActivityItems { items } => {
@@ -503,7 +514,7 @@ fn said_by(nick: &str, at: chrono::DateTime<chrono::Utc>) -> Entry {
 }
 
 /// `said` as a line to the office's server's pusher ([`zirc_proto::push`]).
-fn to_pusher(said: &Said) -> Line {
+pub(super) fn to_pusher(said: &Said) -> Line {
     let mut line = Line::new("TAGMSG", [PUSHER]);
     line.tags.push((push::TAG.to_owned(), Some(said.tag())));
     line

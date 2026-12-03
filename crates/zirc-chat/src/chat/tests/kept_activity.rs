@@ -340,3 +340,47 @@ fn a_failed_landing_the_office_kept_is_no_row() {
     let kinds: Vec<ActivityKind> = chat.activity().iter().map(|row| row.kind).collect();
     assert_eq!(kinds, [ActivityKind::Mention]);
 }
+
+/// What woke an agent session lately, for its page: asked of the office's server, which
+/// answers with its wake records, each with the message found here by its id.
+#[test]
+fn a_sessions_page_lists_what_woke_it_with_the_message() {
+    let (mut chat, _) = marking_chat();
+    let asked = chat
+        .ask_recent_wakes("ada-mbp/cc-1")
+        .expect("asked")
+        .to_string();
+    assert_eq!(
+        to_pusher(&asked),
+        Some(Said::WakesAsk {
+            machine: "ada-mbp".into(),
+            session: "cc-1".into(),
+        })
+    );
+    feed(
+        &mut chat,
+        &["@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :cc-1: which port?"],
+    );
+    let wake = zirc_proto::activity::Wake {
+        id: "w1".into(),
+        why: "mention".into(),
+        kind: "text".into(),
+        level: None,
+        line: Some("m1".into()),
+        automatic: false,
+        desk: None,
+        wrote: None,
+    };
+    feed(
+        &mut chat,
+        &[&from_pusher(&Said::Wakes {
+            machine: "ADA-mbp".into(),
+            session: "cc-1".into(),
+            wakes: vec![push::WakeSeen { at_ms: 1, wake }],
+        })],
+    );
+    let [row] = chat.recent_wakes("ada-mbp/cc-1").try_into().unwrap();
+    assert_eq!(row.why, "Named in a post");
+    assert_eq!(row.said.as_deref(), Some("<bob> cc-1: which port?"));
+    assert_eq!(row.opens.as_deref(), Some("#api"));
+}

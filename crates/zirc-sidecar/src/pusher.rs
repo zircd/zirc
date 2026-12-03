@@ -564,6 +564,37 @@ impl Running {
         self.say(account, &Said::ActivityDone { seen_ms: seen });
     }
 
+    /// What woke `session` on `machine` lately, from the activity store, for the app that
+    /// asked: any member may, as an agent's page shows its wakes to the office.
+    async fn wakes(&self, machine: String, session: String) -> Option<Said> {
+        let store = crate::activity::path_for(&self.pusher.history);
+        let (who, which) = (machine.clone(), session.clone());
+        let read = tokio::task::spawn_blocking(move || {
+            crate::activity::wakes_of(
+                &crate::activity::open(&store)?,
+                &who,
+                &which,
+                zirc_proto::push::WAKES_MOST,
+            )
+        })
+        .await;
+        match read {
+            Ok(Ok(wakes)) => Some(Said::Wakes {
+                machine,
+                session,
+                wakes,
+            }),
+            Ok(Err(error)) => {
+                warn!(%error, "the pusher couldn't read a session's wakes");
+                None
+            }
+            Err(error) => {
+                warn!(%error, "reading a session's wakes didn't finish");
+                None
+            }
+        }
+    }
+
     /// `account` saw their Activity up to `at_ms`: kept, and said to all their apps.
     async fn seen(&self, account: &str, at_ms: i64) {
         let (store, who) = (self.store.clone(), account.to_owned());
@@ -638,10 +669,12 @@ impl Running {
                 self.seen(account, at_ms).await;
                 None
             }
+            Said::WakesAsk { machine, session } => self.wakes(machine, session).await,
             // What only the pusher says.
-            Said::Registered { .. } | Said::ActivityItems { .. } | Said::ActivityDone { .. } => {
-                None
-            }
+            Said::Registered { .. }
+            | Said::ActivityItems { .. }
+            | Said::ActivityDone { .. }
+            | Said::Wakes { .. } => None,
         }
     }
 

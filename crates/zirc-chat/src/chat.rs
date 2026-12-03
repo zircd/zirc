@@ -104,6 +104,7 @@ pub use office::{
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;
 pub use office_overlap::{OfficeOverlap, OverlapSide, OverlapState};
+pub use recent_wakes::{RecentWake, why_words};
 mod incident;
 mod org;
 mod people;
@@ -144,6 +145,7 @@ pub use wide::{
 };
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
+mod recent_wakes;
 mod repo_tree;
 pub use repo_tree::{
     RepoTree, TITLE as REPO_TREE_TITLE, TreeCard, TreeFact, TreeLine, TreeLink, TreeMark, TreeRow,
