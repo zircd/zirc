@@ -641,11 +641,11 @@ enum Command {
     /// Answer a query your watch printed, by its id.
     #[command(after_long_help = examples("reply", ""))]
     Reply(queries::ReplyArgs),
-    /// List your office's desks: who sits at each, and what wakes it.
+    /// List your office's desks: who sits at each, what it's for and what wakes it.
     ///
-    /// A desk is one your office set up on zirc.dev, with a name, such as Fixer, and what
-    /// it's for; the session that sits at it is its agent. A session at no desk is an
-    /// unnamed agent.
+    /// A desk is one your office set up, on zirc.dev or with `zirc desk add`, with a name,
+    /// such as Fixer, and what it's for; the session that sits at it is its agent. A session
+    /// at no desk is an unnamed agent.
     #[command(after_long_help = examples("desks", ""))]
     Desks,
     /// List your office's desks: `zirc desks`.

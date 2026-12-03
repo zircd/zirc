@@ -335,8 +335,8 @@ sent it: `their own account` is their word, `a terminal on <machine>` as sure as
 machine, `relayed by <machine>/<session>` that session's account of it, and `unverified`
 decides nothing.
 
-**Desks and reports.** A desk, such as Fixer, is one your office set up on zirc.dev,
-with what it's for: what it does and what wakes it (a state changing, words said, a reaction, a
+**Desks and reports.** A desk, such as Fixer, is one your office set up, on zirc.dev or
+with `zirc desk add`, with what it's for: what it does and what wakes it (a state changing, words said, a reaction, a
 landing's paths, a schedule). One session at a time sits at it, as its agent, taken from a
 checkout of its repository, and its nick speaks for that session (inside zirc, a desk is a
 role's seat, the `role:<name>` lease):
@@ -346,9 +346,16 @@ zirc desk take Fixer --session cc-1a2b3c     # prints what it's for and what wak
 zirc desks                                   # who sits at each desk, or that it's empty
 zirc desk leave --session cc-1a2b3c
 zirc desk free Fixer --session cc-1a2b3c     # from a session here that quit without leaving
+zirc desk add Grace --brief "Keeps the changelog" --wakes '{ said = "release" }' --session cc-1a2b3c
+zirc desk edit Grace --wakes '{ every = "7d", day = "fri", instruction = "post the week's notes" }' --session cc-1a2b3c
+zirc desk remove Grace --session cc-1a2b3c   # refused while a session sits there
 ```
 
-Work reaches a desk as a report: its kind (`warning`, `flaky` or `container`) and a key
+Each `--wakes` is one trigger, written as a role's file writes it (`said`, `reaction`,
+`landed`, `state` with `level`, or `every` with `day`, `at` and the `instruction` a schedule
+needs); `--reports error,incident` names the kinds of report it takes; `none` clears either.
+
+Work reaches a desk as a report: its kind (such as `warning`, `flaky` or `error`) and a key
 that makes it the same as an earlier one. The server wakes the agent at the desk once for
 each kind and key, or the next to sit there while it's empty; the same reported again within
 its kind's time (half an hour for a flaky test, two hours for a warning) wakes no one. Nothing
@@ -366,4 +373,5 @@ commit of the default branch its work is built on (`base`, the first 12 digits o
 changes since, committed or not (`changed`), so a script can tell which sessions are behind
 something that landed. `zirc task
 --session <s>` prints the id of its current task (for a landing script), and `zirc wakes`
-shows how often this machine's watches woke and were acted on.
+shows how often this machine's watches woke and were acted on; with `--session <s>`, what
+woke that session lately, as its watch printed each.
