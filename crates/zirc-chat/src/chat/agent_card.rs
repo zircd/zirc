@@ -82,6 +82,9 @@ pub struct AgentCard {
     pub head_line: String,
     /// The one dot on its picture: the session's own, as its header and rows show it.
     pub presence: super::Presence,
+    /// Its picture, as every list draws the session ([`super::Chat::session_face`]): its
+    /// coworker's while it sits at a desk, else its own or dealt character.
+    pub face: super::Face,
 }
 
 impl super::Chat {
@@ -121,6 +124,7 @@ impl super::Chat {
         let presence = self
             .session_presence(nick, session)
             .unwrap_or(super::Presence::Gone);
+        let face = self.session_face(nick, session);
         let registered = self.session_titles.get(session).map(|(_, card)| card);
         if registered.is_none() && !titled {
             return AgentCard {
@@ -143,6 +147,7 @@ impl super::Chat {
                 message_label: MESSAGE.to_owned(),
                 head_line,
                 presence,
+                face,
             };
         }
         let tool = registered
@@ -177,6 +182,7 @@ impl super::Chat {
             message_label: MESSAGE.to_owned(),
             head_line,
             presence,
+            face,
         }
     }
 

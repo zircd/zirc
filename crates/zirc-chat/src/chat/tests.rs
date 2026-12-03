@@ -3255,6 +3255,8 @@ fn an_agent_card_with_no_title_card_leads_with_its_task_its_handle_under_it() {
             head_line: "Alice's Claude Code · alice-mbp · cc-1".into(),
             // Its picture's dot is its row's and header's: no watch of its is heard here.
             presence: crate::chat::Presence::Gone,
+            // Its picture as every list draws the session.
+            face: chat.session_face("alice-mbp", "cc-1"),
         }
     );
 }
@@ -8428,6 +8430,7 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
             "messageLabel": "Message",
             "headLine": "Alice's Claude Code · alice-mbp · cc-1",
             "presence": "gone",
+            "face": serde_json::to_value(chat.session_face("alice-mbp", "cc-1")).unwrap(),
         })
     );
     assert_eq!(
