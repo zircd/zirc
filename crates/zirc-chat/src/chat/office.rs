@@ -208,6 +208,17 @@ impl Office {
 }
 
 impl DeskState {
+    /// Every state a desk can be in, for a page that draws a badge without the core (zirc.dev
+    /// before the office's connection answers, the home page's hero): [`Self::tone`],
+    /// [`Self::ring`] and [`Self::presence`] of each, as `DESK_MARKS`, so it reads this one rule.
+    pub const ALL: [Self; 5] = [
+        Self::Working,
+        Self::Asked,
+        Self::Idle,
+        Self::Empty,
+        Self::Paused,
+    ];
+
     /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
     /// while a session sits there, working or idle, as it stays seated only while its watch
     /// runs, so the badge's dot matches its row's green (the user, 2 Dec 2026: "I think the
@@ -220,6 +231,20 @@ impl DeskState {
             Self::Working | Self::Idle => "ok",
             Self::Asked => "warning",
             Self::Paused | Self::Empty => "muted",
+        }
+    }
+
+    /// How its desk's row and badge mark it where nothing more is known of its session
+    /// ([`super::RowPresence`]): here while a session sits there, working or idle (the user,
+    /// 3 Dec 2026: "green when at desk, and idle"), asking while it asked, away while paused,
+    /// gone while nobody sits there. A card the core makes knows more ([`CoworkerCard::mark`]).
+    #[must_use]
+    pub const fn presence(self) -> super::RowPresence {
+        match self {
+            Self::Working | Self::Idle => super::RowPresence::Here,
+            Self::Asked => super::RowPresence::Asked,
+            Self::Paused => super::RowPresence::Away,
+            Self::Empty => super::RowPresence::Offline,
         }
     }
 
@@ -1817,7 +1842,7 @@ impl Chat {
         now: DateTime<Utc>,
     ) -> super::RowPresence {
         match desk {
-            DeskState::Working | DeskState::Idle if !asked => super::RowPresence::Here,
+            DeskState::Working | DeskState::Idle if !asked => desk.presence(),
             _ => super::RowPresence::of(
                 asked,
                 holder

@@ -76,3 +76,22 @@ fn a_badges_strip_takes_its_desks_colour() {
     // 2026); Julien's desk is empty: muted.
     assert_eq!(tones, [("john", "ok"), ("julien", "muted")]);
 }
+
+/// A seated desk's badge dot is its row's green, idle as working (the user, 3 Dec 2026: "the
+/// presence indicator here should be green when at desk, and idle"), whether the core made its
+/// card or a page draws it from the desk's state alone (zirc.dev before its connection answers).
+#[test]
+fn a_seated_idle_desks_dot_is_its_rows_green() {
+    use crate::chat::{DeskState, RowPresence};
+    let office = office().office(utc());
+    let john = office.coworkers.iter().find(|c| c.nick == "john").unwrap();
+    assert_eq!(john.desk, DeskState::Idle);
+    assert_eq!(
+        (john.mark.as_str(), john.mark_ring),
+        (RowPresence::Here.tone(), false)
+    );
+    for seated in [DeskState::Idle, DeskState::Working] {
+        assert_eq!(seated.presence(), RowPresence::Here);
+    }
+    assert_eq!(DeskState::Empty.presence(), RowPresence::Offline);
+}
