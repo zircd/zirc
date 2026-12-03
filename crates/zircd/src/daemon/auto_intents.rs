@@ -270,7 +270,7 @@ impl Daemon {
 
     /// Sends `event` from `session` to `channel` as debug and live, out of its history: an
     /// automatic intent is renewed and said again to whoever joins, never a record.
-    fn publish_debug(&mut self, channel: &str, session: &str, event: Event) {
+    pub(super) fn publish_debug(&mut self, channel: &str, session: &str, event: Event) {
         let message = zirc_proto::Message {
             level: Some(zirc_proto::Level::Debug),
             live: true,

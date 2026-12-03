@@ -475,22 +475,35 @@ impl Chat {
                 })
             })
             .collect();
+        // What their machines said of it, live: when their lines first met, and who asked whom.
+        let said = sides.iter().enumerate().find_map(|(at, a)| {
+            sides[at + 1..]
+                .iter()
+                .find_map(|b| self.presence.met_between(*a, *b))
+        });
+        let said_at = said
+            .and_then(|met| i64::try_from(met.at).ok())
+            .and_then(|at| chrono::DateTime::from_timestamp(at, 0));
         let met = wakes
             .iter()
             .filter(|(_, what, ..)| matches!(what, What::Overlap | What::Conflict))
             .map(|(time, ..)| *time)
+            .chain(said_at)
             .min();
-        // Who asked whom first since: asked wakes the one asked, answered the asker.
-        let asked = wakes
-            .iter()
-            .filter(|(time, ..)| met.is_none_or(|met| *time >= met))
-            .filter_map(|(time, what, woken, other)| match what {
-                What::Asked => Some((*time, (other.clone(), woken.clone()))),
-                What::Answered => Some((*time, (woken.clone(), other.clone()))),
-                _ => None,
-            })
-            .min_by_key(|(time, _)| *time)
-            .map(|(_, pair)| pair);
+        // Who asked whom first since: their machine says, else asked wakes the one asked,
+        // answered the asker.
+        let asked = said.and_then(|met| met.asked.clone()).or_else(|| {
+            wakes
+                .iter()
+                .filter(|(time, ..)| met.is_none_or(|met| *time >= met))
+                .filter_map(|(time, what, woken, other)| match what {
+                    What::Asked => Some((*time, (other.clone(), woken.clone()))),
+                    What::Answered => Some((*time, (woken.clone(), other.clone()))),
+                    _ => None,
+                })
+                .min_by_key(|(time, _)| *time)
+                .map(|(_, pair)| pair)
+        });
         // zircd wakes them for each other's work only where their lines meet: a wake says so
         // where this machine couldn't compare them, as for two other machines' sessions.
         let same_lines = same_lines || met.is_some();

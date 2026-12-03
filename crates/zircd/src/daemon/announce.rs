@@ -140,8 +140,9 @@ impl Daemon {
                 self.worktree_updates.rejoined(&scope);
                 self.tell_office(&scope);
             }
-            // So are zircd's own intents.
+            // So are zircd's own intents, and which sessions' lines met.
             self.say_auto_intents_again(&scope);
+            self.say_met_again(&scope);
         }
     }
 

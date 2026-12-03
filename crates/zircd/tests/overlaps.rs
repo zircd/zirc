@@ -159,6 +159,48 @@ async fn two_clones_on_one_machine_are_told_whether_their_lines_meet() {
     assert_eq!(same.same_lines.keys().collect::<Vec<_>>(), ["lines.txt"]);
 }
 
+/// Two sessions' lines meeting is said, live, for an overlap's card, and said again once one
+/// asks the other about it (3 Dec 2026: wake lines said both until they went).
+#[tokio::test]
+async fn sessions_whose_lines_meet_are_said_so_and_who_asked_whom() {
+    let ergo = require_ergo!();
+    let machine = Machine::start(&ergo, "solo").await;
+    let (first, second) = (clone(), clone());
+    let _remote = share_lines(&first, &second);
+    for (clone, session) in [(&first, "cc-1"), (&second, "cc-2")] {
+        let path = clone.path().to_owned();
+        let session = Some(session.to_owned());
+        machine.request(Request::RepoAdd { path, session }).await;
+    }
+    let mut hears = machine.watch(None).await;
+    let next_met = async |hears: &mut zirc_core::ipc::Watching| loop {
+        if let Some(met) = zirc_proto::woke::Met::of(&next(hears).await.message.event) {
+            return met;
+        }
+    };
+    std::fs::write(first.path().join("lines.txt"), ten_lines(1, "first's")).unwrap();
+    std::fs::write(second.path().join("lines.txt"), ten_lines(1, "second's")).unwrap();
+    let met = next_met(&mut hears).await;
+    assert_eq!(
+        (met.first.session.as_str(), met.second.session.as_str()),
+        ("cc-1", "cc-2")
+    );
+    assert_eq!(
+        (met.paths.as_slice(), met.asked.as_ref()),
+        (&["lines.txt".to_owned()][..], None)
+    );
+    machine
+        .request(Request::Ask {
+            session: "cc-2".into(),
+            to: "cc-1".into(),
+            text: "which lines?".into(),
+        })
+        .await;
+    let asked = next_met(&mut hears).await;
+    assert_eq!(asked.asked, Some(("cc-2".into(), "cc-1".into())));
+    assert_eq!(asked.at, met.at, "when they first met");
+}
+
 #[tokio::test]
 async fn settling_files_both_change_apart_says_nothing() {
     let ergo = require_ergo!();

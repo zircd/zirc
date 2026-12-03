@@ -401,6 +401,9 @@ impl Daemon {
             zirc_core::send::send_message(client, machine, &self.signed(session, event))
                 .with_context(|| format!("couldn't send to {machine}"))?;
         }
+        for machine in &machines {
+            self.met_asked(session, machine, target.as_deref());
+        }
         remember(
             &mut self.asked,
             Asked {
