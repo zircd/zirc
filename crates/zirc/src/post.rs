@@ -199,7 +199,7 @@ async fn take_task(
     };
     writeln!(
         out,
-        "posted {text} to {channel}: zircd says done: once your landing lands"
+        "posted {text} to {channel}: your landing ends it as it lands"
     )?;
     Ok(())
 }

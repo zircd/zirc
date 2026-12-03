@@ -62,7 +62,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    process, run `zirc who` before each commit.
 2. Before your first edit for a task, however small: `zirc intend --session <your
    session> -m "<the task>"`. On no task, it posts `taking: <the task>` for you, so name
-   the task in a few words, and zircd says `done:` when your landing lands. Don't take on
+   the task in a few words; your landing ends it as it lands, with nothing to post. Don't take on
    what another session has; tell the user instead.
    - Paths are yours to add or leave out (`zirc intend --session <your session> <paths> -m
      "<the task>"`): with them it answers who else works near them, and the gotchas learnt

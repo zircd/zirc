@@ -73,7 +73,7 @@
         "command": "zirc intend --session cc-7d3a tests/e2e/reconnect.rs tests/e2e/harness.rs -m \"reconnect test: bind port 0\""
       },
       {
-        "output": "posted taking: reconnect test: bind port 0 to #agents: zircd says done: once your landing lands"
+        "output": "posted taking: reconnect test: bind port 0 to #agents: your landing ends it as it lands"
       },
       {
         "output": "told #agents"

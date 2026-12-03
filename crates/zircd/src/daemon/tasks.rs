@@ -7,19 +7,18 @@
 //! one of its own, so every landing says a task: 101 of 234 landings' events said none on
 //! 14-15 Nov, the fixer's (which took workflows' steps, never `taking:`) and those landed
 //! well after a `done:`, and a landing no task names can't be counted per task. When that
-//! landing lands while the session is still on the task it claimed, zircd says `done:` for
-//! it, in the channel its `taking:` went to: the task is finished everywhere without the
-//! session waking to say so, and `zirc intend` posts the `taking:` for a session on none, so
-//! a session needn't post either. Kept across restarts, as names are, the `done:` to say
-//! too, as zircd updates itself while landings run. Only ids and channels: never what a
-//! task is.
+//! landing lands while the session is still on the task it claimed, the task ends, with
+//! nothing said: CI's landed line names the task, which ends the session's claim in every
+//! app, so the task is finished everywhere without the session waking to say so, and `zirc
+//! intend` posts the `taking:` for a session on none, so a session needn't post either.
+//! Kept across restarts, as names are, the landing's claim too, as zircd updates itself
+//! while landings run. Only ids: never what a task is.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use zirc_core::{ipc::LANDING_CLAIMS, paths};
-use zirc_proto::Event;
 
 use super::{Daemon, read_saved, save_saved};
 
@@ -32,12 +31,10 @@ pub(super) struct Finished {
     at: u64,
 }
 
-/// What zircd needs to say `done:` for a session whose landing lands.
+/// What zircd needs to end a session's task when its landing lands. A saved
+/// `taken_in`, the channel zircd said `done:` in until 3 Dec 2026, is read and dropped.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Landing {
-    /// Session → the channel its `taking:` went to.
-    #[serde(default)]
-    taken_in: BTreeMap<String, String>,
     /// Session → the task its queued landing claimed while on it, which that landing
     /// landing ends.
     #[serde(default)]
@@ -56,7 +53,7 @@ pub(super) struct Tasks {
     implied: BTreeSet<String>,
     /// Session → the task it finished last, for its landing to claim.
     finished: BTreeMap<String, Finished>,
-    /// For zircd's `done:` when a session's landing lands.
+    /// For ending a session's task when its landing lands.
     landing: Landing,
 }
 
@@ -84,17 +81,12 @@ impl Tasks {
 
     /// Forgets the tasks of every session `keep` doesn't say to. Whether any went.
     pub(super) fn retain(&mut self, keep: impl Fn(&str) -> bool) -> bool {
-        let count = |tasks: &Self| {
-            tasks.on.len()
-                + tasks.finished.len()
-                + tasks.landing.taken_in.len()
-                + tasks.landing.claimed.len()
-        };
+        let count =
+            |tasks: &Self| tasks.on.len() + tasks.finished.len() + tasks.landing.claimed.len();
         let before = count(self);
         self.on.retain(|session, _| keep(session));
         self.implied.retain(|session| keep(session));
         self.finished.retain(|session, _| keep(session));
-        self.landing.taken_in.retain(|session, _| keep(session));
         self.landing.claimed.retain(|session, _| keep(session));
         count(self) < before
     }
@@ -143,7 +135,11 @@ impl Tasks {
     }
 }
 
-/// What zircd says for a session when the landing of the task it took on lands.
+/// How a session's task ends when the landing of the task it took on lands, as if it said
+/// so. Said to nobody: CI's line says the landing landed, and the task it names
+/// ([`zirc_proto::ci::Data::task`]) ends the session's claim in every app
+/// (`zirc_chat::presence`). Until 3 Dec 2026 zircd posted it too, a second line a second
+/// after CI's for 350 of a week's 362 (the user's choice: drop it).
 pub(super) const DONE_ON_LANDING: &str = "done: landed";
 
 impl Daemon {
@@ -154,10 +150,6 @@ impl Daemon {
             self.same_work_taken(session, text, channel);
         }
         if zirc_proto::says_taking(text) && self.tasks.start(session, false) {
-            self.tasks
-                .landing
-                .taken_in
-                .insert(session.to_owned(), channel.to_owned());
             self.save_tasks();
         }
     }
@@ -177,7 +169,6 @@ impl Daemon {
             self.withdraw_requests_of(session);
         }
         if zirc_proto::says_finished(text) && self.tasks.finish(session, super::now()) {
-            self.tasks.landing.taken_in.remove(session);
             self.save_tasks();
         }
     }
@@ -204,21 +195,17 @@ impl Daemon {
         task
     }
 
-    /// `session`'s landing landed: if it's still on the task that landing claimed, zircd
-    /// says `done:` for it where its `taking:` went, and the task ends.
+    /// `session`'s landing landed: if it's still on the task that landing claimed, the task
+    /// ends, as a `done:` would end it, with nothing said ([`DONE_ON_LANDING`]).
     pub(super) fn task_landing_landed(&mut self, session: &str) {
         let Some(task) = self.tasks.landing.claimed.remove(session) else {
             return;
         };
-        let channel = self.tasks.landing.taken_in.get(session).cloned();
-        let (Some(channel), true) = (channel, self.tasks.on(session) == Some(&task)) else {
+        if self.tasks.on(session) != Some(&task) {
             self.save_tasks();
             return;
-        };
-        let text = DONE_ON_LANDING.to_owned();
-        let message = self.signed(session, Event::Text { body: text.clone() });
-        self.publish_message(&channel, message);
-        self.task_ended(session, &text);
+        }
+        self.task_ended(session, DONE_ON_LANDING);
     }
 
     /// Forgets the tasks of the sessions the book no longer knows.
@@ -283,10 +270,6 @@ mod tests {
         ours.save(&first).unwrap();
         theirs.start("cc-b", false);
         theirs.finish("cc-b", 100);
-        theirs
-            .landing
-            .taken_in
-            .insert("cc-c".into(), "#api/agents".into());
         theirs.landing.claimed.insert("cc-c".into(), "t-1".into());
         theirs.save(&other).unwrap();
         // Neither saved over the other's.
@@ -294,12 +277,12 @@ mod tests {
         assert!(ours.on("cc-a").is_some() && ours.on("cc-b").is_none());
         let mut theirs = Tasks::load(&other);
         assert!(theirs.finished.contains_key("cc-b") && theirs.on("cc-a").is_none());
-        // What its landing's done: needs, kept across restarts too.
+        // What its landing's end needs, kept across restarts too.
         assert_eq!(theirs.landing.claimed["cc-c"], "t-1");
         assert!(theirs.retain(|session| session != "cc-b"));
         assert!(theirs.finished.is_empty());
         assert!(theirs.retain(|session| session != "cc-c"));
-        assert!(theirs.landing.taken_in.is_empty() && theirs.landing.claimed.is_empty());
+        assert!(theirs.landing.claimed.is_empty());
         assert!(!theirs.retain(|_| true));
     }
 

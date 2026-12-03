@@ -688,7 +688,7 @@ enum Command {
     /// #agents and
     /// lasts until it expires, a new one replaces it, or you post `done: …` or `dropped: …`.
     /// A session on no task takes its message on as one: it posts `taking: <message>` first,
-    /// and zircd says `done:` when that task's landing lands.
+    /// and that task ends when its landing lands.
     #[command(after_long_help = examples("intend", ""))]
     Intend {
         /// Files or directories you're about to change, if you'd say: without any, it

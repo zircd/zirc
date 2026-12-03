@@ -95,23 +95,27 @@ async fn a_landing_landing_finishes_the_task_it_was_queued_under() {
     let mut beta_hears = beta.watch(None).await;
     let repo = alpha_clone.path();
     post(&alpha, repo, "cc-t", "taking: the recorder").await;
-    let task = land().await.expect("its landing claims the task it's on");
+    land().await.expect("its landing claims the task it's on");
+    let mut alpha_hears = alpha.watch(None).await;
     ci.privmsg("#agents", &landed(7)).unwrap();
-    // zircd says done: for it, where its taking: went, as part of that task.
-    let done = loop {
+    while !matches!(
+        next(&mut alpha_hears).await.message.event,
+        Event::Custom { .. }
+    ) {}
+    // The task ends with nothing said: CI's line said it landed. What it says next is part
+    // of no task.
+    post(&alpha, repo, "cc-t", "after").await;
+    let after = loop {
         let delivery = next_post(&mut beta_hears).await;
-        if let Event::Text { body } = &delivery.message.event
-            && body.starts_with("done:")
-        {
+        let Event::Text { body } = &delivery.message.event else {
+            continue;
+        };
+        assert!(!body.starts_with("done:"), "said {body}");
+        if body == "after" {
             break delivery;
         }
     };
-    assert_eq!(done.message.session, "cc-t");
-    assert_eq!(done.message.task.as_ref(), Some(&task));
-    let Event::Text { body } = &done.message.event else {
-        unreachable!()
-    };
-    assert_eq!(body, "done: landed");
+    assert_eq!(after.message.task, None);
     // A task taken on after the landing was queued is for what comes next: it runs on.
     post(&alpha, repo, "cc-t", "taking: the player").await;
     land().await;

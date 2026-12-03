@@ -289,7 +289,7 @@ impl Daemon {
                 &own.channel,
                 session,
                 Event::Intent {
-                    summary: "done: landed".to_owned(),
+                    summary: super::tasks::DONE_ON_LANDING.to_owned(),
                     paths: own.paths,
                     expires: Some(now),
                     lasts: Some(0),

@@ -606,7 +606,7 @@ fn a_row_folds_once_its_task_lands_and_is_back_when_spoken_to() {
     let _ = chat.mark_read("me-mbp/cc-1");
     let listed = |chat: &Chat| find(&rows(chat), "me-mbp/cc-1").is_some();
     assert!(listed(&chat));
-    // zircd says done: for it once its landing lands: it folds, online or not.
+    // Said done: it folds, online or not.
     feed(&mut chat, &[&said("cc-1", "done: the login bug", 5)]);
     chat.clock = || noon() + chrono::Duration::minutes(6);
     assert!(!listed(&chat));
@@ -626,6 +626,62 @@ fn a_row_folds_once_its_task_lands_and_is_back_when_spoken_to() {
     feed(&mut chat, &[&dm("me-mbp", "cc-1", "one more thing", 10)]);
     let _ = chat.mark_read("me-mbp/cc-1");
     assert!(listed(&chat));
+}
+
+/// zircd says nothing when a session's landing lands: CI's landed line names the task, and
+/// the task its `taking:` started ends there, so its row folds as a `done:` folds it. A task
+/// taken on after is another, which that landing leaves running.
+#[test]
+fn a_row_folds_when_ci_says_the_landing_of_its_task_landed() {
+    let mut chat = with_mbp();
+    let taking = |task: &str, text: &str, minute: u32| {
+        let message = Message {
+            task: Some(task.to_owned()),
+            ..Message::new(
+                "cc-1",
+                Event::Text {
+                    body: text.to_owned(),
+                },
+            )
+        };
+        format!(
+            "@time=2026-10-30T12:{minute:02}:00.000Z {}",
+            zirc("me-mbp", &message)
+        )
+    };
+    let landed = |task: &str, minute: u32| {
+        let message = Message::new(
+            "ci",
+            Event::Custom {
+                kind: zirc_proto::ci::LANDING_KIND.to_owned(),
+                data: serde_json::json!({
+                    "session": "cc-1", "machine": "me-mbp", "task": task, "state": "passed",
+                }),
+                text: "cc-1: landed login as 1a2b3c4 (build 7)".to_owned(),
+            },
+        );
+        format!(
+            "@time=2026-10-30T12:{minute:02}:00.000Z {}",
+            zirc("zirc-ci", &message)
+        )
+    };
+    feed(
+        &mut chat,
+        &[
+            &zirc("me-mbp", &live(&["cc-1"])),
+            &taking("t-1", "taking: the login bug", 0),
+            &dm("me-mbp", "cc-1", "on it", 1),
+        ],
+    );
+    let _ = chat.mark_read("me-mbp/cc-1");
+    let listed = |chat: &Chat| find(&rows(chat), "me-mbp/cc-1").is_some();
+    // Another task's landing leaves it be.
+    feed(&mut chat, &[&landed("t-0", 3)]);
+    chat.clock = || noon() + chrono::Duration::minutes(4);
+    assert!(listed(&chat));
+    feed(&mut chat, &[&landed("t-1", 5)]);
+    chat.clock = || noon() + chrono::Duration::minutes(6);
+    assert!(!listed(&chat));
 }
 
 /// A server stamps lines to the millisecond, and the `done:` line is itself something the

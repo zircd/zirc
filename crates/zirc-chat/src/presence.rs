@@ -330,6 +330,11 @@ pub struct Presence {
     /// says for it once its landing lands, until it takes something on again. Kept across
     /// reconnects: it's what happened.
     done: BTreeMap<(String, String), u64>,
+    /// (nick in ASCII lower case, session) → the id of the task its `taking:` started
+    /// ([`Message::task`]), while that claim stands: the landing that finishes the task
+    /// names it, and ends the claim as `done:` would, as zircd says nothing more once CI
+    /// says the landing landed (the user's choice, 3 Dec 2026).
+    claimed_tasks: BTreeMap<(String, String), String>,
     /// what a conflict is between → clashing paths already alerted about → since when gone,
     /// if gone. This machine's own, kept across reconnects.
     alerted_conflicts: BTreeMap<String, Alerted>,
@@ -440,7 +445,10 @@ impl Presence {
                     self.working_part(channel, nick, place, paths.clone(), *part);
                 }
             }
-            Event::Text { body } => self.posted(channel, nick, session, body, at),
+            Event::Text { body } => {
+                self.posted(channel, nick, session, body, at);
+                self.claimed_task(nick, session, body, message.task.as_deref());
+            }
             Event::Intent {
                 summary,
                 paths,
@@ -476,6 +484,9 @@ impl Presence {
                     at,
                 };
                 self.landed(channel, landing);
+            }
+            Event::Custom { kind, text, data } if kind == zirc_proto::ci::LANDING_KIND => {
+                self.landing_said(text, &zirc_proto::ci::Data::of(data), at);
             }
             Event::Custom { .. }
                 if let Some(lines) = zirc_proto::lines::Lines::of(&message.event) =>
@@ -642,9 +653,68 @@ impl Presence {
         }
     }
 
-    /// When the session `session` on the machine `nick` last said its task is done (`done:
-    /// …`, as zircd says once its landing lands), in seconds since the Unix epoch, unless
-    /// it has taken something on since.
+    /// Keeps the id of the task `session` on `nick` took on with `body`, if it's a
+    /// `taking:`, and forgets it once a `done:` or `dropped:` ends the claim.
+    fn claimed_task(&mut self, nick: &str, session: &str, body: &str, task: Option<&str>) {
+        let key = (nick.to_ascii_lowercase(), session.to_owned());
+        if zirc_proto::taken(body.trim()).is_some() {
+            match task {
+                Some(task) => self.claimed_tasks.insert(key, task.to_owned()),
+                None => self.claimed_tasks.remove(&key),
+            };
+        } else if zirc_proto::says_finished(body.trim()) {
+            self.claimed_tasks.remove(&key);
+        }
+    }
+
+    /// CI's line about a landing (`text`, with its `data`), said at `at`: one that landed
+    /// finishes the task it names, so the claim that task started ends as a `done:` ends it,
+    /// in every channel. A session that took on another task since keeps that one: its id
+    /// is another.
+    fn landing_said(&mut self, text: &str, data: &zirc_proto::ci::Data, at: u64) {
+        let (true, false, Some(session), Some(task)) = (
+            text.contains(" landed "),
+            data.tried,
+            data.session.as_deref(),
+            data.task.as_deref(),
+        ) else {
+            return;
+        };
+        let finished: Vec<(String, String)> = self
+            .claimed_tasks
+            .iter()
+            .filter(|((nick, said), id)| {
+                said == session
+                    && id.as_str() == task
+                    && data
+                        .machine
+                        .as_deref()
+                        .is_none_or(|machine| machine.eq_ignore_ascii_case(nick))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for (nick, session) in finished {
+            let channels: Vec<(String, String)> = self
+                .claims
+                .iter()
+                .flat_map(|(channel, claims)| {
+                    claims
+                        .keys()
+                        .filter(|(said, by)| said.eq_ignore_ascii_case(&nick) && *by == session)
+                        .map(|(said, _)| (channel.clone(), said.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            for (channel, said) in channels {
+                self.posted(&channel, &said, &session, zirc_proto::DONE, at);
+            }
+            self.claimed_tasks.remove(&(nick, session));
+        }
+    }
+
+    /// When the session `session` on the machine `nick` last finished its task: said `done:
+    /// …`, or the landing of the task it took on landed. In seconds since the Unix epoch,
+    /// unless it has taken something on since.
     #[must_use]
     pub fn done_at(&self, nick: &str, session: &str) -> Option<u64> {
         self.done

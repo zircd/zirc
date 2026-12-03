@@ -30,6 +30,9 @@ struct Open {
     text: String,
     /// When, in seconds since the Unix epoch.
     at: u64,
+    /// The task's id, as its post said ([`zirc_proto::Message::task`]): CI's line for the
+    /// landing that finishes it names it.
+    task: Option<String>,
 }
 
 /// The tasks sessions have taken on and not finished, by the repository channel their
@@ -51,8 +54,15 @@ struct Alike {
 }
 
 impl OpenTasks {
-    /// `machine`'s `session` took on `text` in `channel` at `at`, replacing what it was on.
-    fn taken(&mut self, channel: &str, machine: &str, session: &str, text: &str, at: u64) {
+    /// `machine`'s `session` took on `text` in `channel` at `at`, as `task`, replacing what
+    /// it was on.
+    fn taken(
+        &mut self,
+        channel: &str,
+        (machine, session): (&str, &str),
+        (text, task): (&str, Option<&str>),
+        at: u64,
+    ) {
         self.finished(machine, session);
         self.open
             .retain(|_, open| at.saturating_sub(open.at) < OPEN_FOR);
@@ -62,7 +72,8 @@ impl OpenTasks {
             machine.to_ascii_lowercase(),
             session.to_owned(),
         );
-        self.open.insert(key, Open { text, at });
+        let task = task.map(str::to_owned);
+        self.open.insert(key, Open { text, at, task });
     }
 
     /// `machine`'s `session` finished its task.
@@ -70,6 +81,15 @@ impl OpenTasks {
         let machine = machine.to_ascii_lowercase();
         self.open
             .retain(|(_, m, s), _| !(*m == machine && s == session));
+    }
+
+    /// The landing of `machine`'s `session`'s `task` landed: that task is finished, as
+    /// zircd says nothing more once CI says so. One it took on since runs on.
+    fn landed(&mut self, machine: &str, session: &str, task: &str) {
+        let machine = machine.to_ascii_lowercase();
+        self.open.retain(|(_, m, s), open| {
+            !(*m == machine && s == session && open.task.as_deref() == Some(task))
+        });
     }
 
     /// The other sessions' tasks open in `channel` at `now` that look like `text`, the
@@ -127,7 +147,9 @@ impl Daemon {
             );
             self.tell_dropped(channel, same_work_line(session, &alike));
         }
-        self.open_tasks.taken(channel, &me, session, text, at);
+        // Its own task ends with `task_ended`, landing or not: no id needed.
+        self.open_tasks
+            .taken(channel, (&me, session), (text, None), at);
     }
 
     /// After this machine's `session` posted `done:` or `dropped:`.
@@ -138,8 +160,20 @@ impl Daemon {
     }
 
     /// Another machine's post, heard live or replayed: a `taking:` keeps its task, a
-    /// `done:` or `dropped:` ends it.
+    /// `done:` or `dropped:` ends it, and so does CI's line saying its landing landed.
     pub(super) fn same_work_heard(&mut self, delivery: &Delivery) {
+        if let Event::Custom { kind, text, data } = &delivery.message.event
+            && kind == zirc_proto::ci::LANDING_KIND
+            && text.contains(" landed ")
+        {
+            let data = zirc_proto::ci::Data::of(data);
+            if let (Some(machine), Some(session), Some(task), false) =
+                (&data.machine, &data.session, &data.task, data.tried)
+            {
+                self.open_tasks.landed(machine, session, task);
+            }
+            return;
+        }
         let Event::Text { body } = &delivery.message.event else {
             return;
         };
@@ -154,8 +188,9 @@ impl Daemon {
                 .as_deref()
                 .and_then(zirc_core::time::seconds_at)
                 .unwrap_or_else(now);
+            let task = delivery.message.task.as_deref();
             self.open_tasks
-                .taken(&channel, &delivery.from, session, body, at);
+                .taken(&channel, (&delivery.from, session), (body, task), at);
         } else if zirc_proto::says_finished(body) {
             self.open_tasks.finished(&delivery.from, session);
         }
@@ -184,8 +219,13 @@ mod tests {
     #[test]
     fn tells_another_sessions_open_alike_task_once() {
         let mut open = OpenTasks::default();
-        open.taken("#api", "Alpha", "cc-a", CSV, 100);
-        open.taken("#api", "beta", "cc-c", "taking: fix tax rounding", 100);
+        open.taken("#api", ("Alpha", "cc-a"), (CSV, None), 100);
+        open.taken(
+            "#api",
+            ("beta", "cc-c"),
+            ("taking: fix tax rounding", None),
+            100,
+        );
         let found = open.alike("#api", ("beta", "cc-b"), SPREADSHEET, 200);
         assert_eq!(
             found,
@@ -213,22 +253,38 @@ mod tests {
     #[test]
     fn a_finished_or_old_task_or_one_replaced_is_not_open() {
         let mut open = OpenTasks::default();
-        open.taken("#api", "alpha", "cc-a", CSV, 100);
+        open.taken("#api", ("alpha", "cc-a"), (CSV, None), 100);
         open.finished("ALPHA", "cc-a");
         assert!(
             open.alike("#api", ("beta", "cc-b"), SPREADSHEET, 200)
                 .is_empty()
         );
-        open.taken("#api", "alpha", "cc-a", CSV, 100);
+        open.taken("#api", ("alpha", "cc-a"), (CSV, None), 100);
         assert!(
             open.alike("#api", ("beta", "cc-b"), SPREADSHEET, 100 + OPEN_FOR)
                 .is_empty()
         );
         open.finished("alpha", "cc-a");
-        open.taken("#api", "alpha", "cc-e", CSV, 100);
-        open.taken("#api", "alpha", "cc-e", "taking: the README", 150);
+        open.taken("#api", ("alpha", "cc-e"), (CSV, None), 100);
+        open.taken("#api", ("alpha", "cc-e"), ("taking: the README", None), 150);
         assert!(
             open.alike("#api", ("beta", "cc-f"), SPREADSHEET, 200)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_landing_of_its_task_finishes_it_and_not_one_taken_on_since() {
+        let mut open = OpenTasks::default();
+        open.taken("#api", ("alpha", "cc-a"), (CSV, Some("t-1")), 100);
+        open.landed("ALPHA", "cc-a", "t-0");
+        assert_eq!(
+            open.alike("#api", ("beta", "cc-b"), SPREADSHEET, 200).len(),
+            1
+        );
+        open.landed("alpha", "cc-a", "t-1");
+        assert!(
+            open.alike("#api", ("beta", "cc-c"), SPREADSHEET, 200)
                 .is_empty()
         );
     }
