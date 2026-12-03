@@ -52,7 +52,6 @@ impl Chat {
         .flatten()
         .collect();
         card.title = badge.name;
-        card.job = self.coworker_page(nick, offset).and_then(|page| page.job);
         card.handle = None;
         card.standing = String::new();
         card.agent = None;

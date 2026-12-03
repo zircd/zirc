@@ -1003,7 +1003,7 @@ mod tests {
         assert_eq!(card.presence, row.presence());
         // A person's card keeps its lines and its Report and Block.
         let henrik = chat.card("henrik", (chat.clock)(), |at| at.naive_utc(), utc());
-        assert!(henrik.safety && henrik.job.is_none() && henrik.open_desk.is_none());
+        assert!(henrik.safety && henrik.open_desk.is_none());
     }
 
     fn fixer_on_a_pod() -> Chat {

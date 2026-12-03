@@ -243,9 +243,6 @@ pub struct Card {
     /// For an agent session's card, what it's taken on and for how long, as the Active now
     /// strip says it: `fix the coupon field's layout shift · 4m`.
     pub doing: Option<String>,
-    /// A coworker's job, muted after its name: `Fixer` (the profile sheet, the user's
-    /// choice, 3 Dec 2026). `None` on anyone else's card ([`Chat::card`]).
-    pub job: Option<String>,
     /// Under a coworker's name, words alone: where its desk stands, as its conversation's
     /// header says it, `At desk on your m3-mac`. No dot before it: the card's one dot is on
     /// the picture, as in every list (the user, 3 Dec 2026).
@@ -336,7 +333,6 @@ impl Profile {
             work: self.work(),
             ids: None,
             doing: None,
-            job: None,
             desk: None,
             last: None,
             open_desk: None,

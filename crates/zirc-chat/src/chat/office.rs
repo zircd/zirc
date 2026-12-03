@@ -161,7 +161,7 @@ pub fn hire_page(web: &str, org: &str) -> String {
 }
 
 /// zirc.dev's page at `web` for coworker `nick` of the organisation `org`, at its form for
-/// its name: what [`CoworkerCard::give_a_name`] opens.
+/// its name: what its Edit opens ([`CoworkerPage::edit`]).
 #[must_use]
 pub fn coworker_web_page(web: &str, org: &str, nick: &str) -> String {
     format!(
@@ -932,14 +932,8 @@ pub struct CoworkerCard {
     /// The name it's shown by: `John`, or its job's, `Fixer`, while it has none of its own
     /// ([`Coworker::badge_name`]).
     pub name: String,
-    /// Its job beside its name: `None` since the user's choice of 2 Dec 2026, "Name only in
-    /// rows"; its page says it ([`CoworkerPage::job`]). Goes once no app reads it.
-    pub job: Option<String>,
     /// Under the job, in mono: `@john · joined 27 Nov` ([`zirc_proto::coworkers::badge_handle`]).
     pub handle: String,
-    /// While it has no name of its own, the link that opens its page on zirc.dev
-    /// ([`coworker_web_page`]), where one is set: [`zirc_proto::coworkers::GIVE_A_NAME`].
-    pub give_a_name: Option<String>,
     /// Its character on its colour: the full figure on a card, dimmed while its desk is
     /// empty.
     pub face: Face,
@@ -1251,10 +1245,6 @@ pub struct CoworkerPage {
     /// Its nick as it's written to and when it was hired, in mono under the name, as its
     /// badge says it: `@john · joined 27 Nov`.
     pub handle: String,
-    /// Its job, in a pill: `Fixer`. `None` with none, or while it's the name.
-    pub job: Option<String>,
-    /// As on its badge ([`CoworkerCard::give_a_name`]).
-    pub give_a_name: Option<String>,
     /// Its character on its colour, filling the page's top.
     pub face: Face,
     /// How its desk stands.
@@ -1279,8 +1269,8 @@ pub struct CoworkerPage {
     /// What the button that opens this beside its conversation is called, where it's an icon
     /// (the phones' ⓘ, mock M3): `About John`.
     pub about_label: String,
-    /// Under its name where its job isn't a part of its own (the phones' sheet, mock M4):
-    /// `Fixer · @john · joined 27 Nov`.
+    /// Under its name (the phones' sheet, mock M4): `@john · joined 27 Nov`, no role (the
+    /// user's choice, 3 Dec 2026).
     pub title_line: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
@@ -1870,14 +1860,7 @@ impl Chat {
         offset: FixedOffset,
         now: DateTime<Utc>,
     ) -> CoworkerCard {
-        let coworker = self.coworker_of(nick);
         let name = self.badge_name_of(nick);
-        // Its name alone on rows, badges and menus (the user's choice, 2 Dec 2026: "Name only
-        // in rows"); its page says its role ([`Chat::coworker_page`]).
-        let job: Option<String> = None;
-        let give_a_name = coworker
-            .filter(|c| !c.named())
-            .map(|_| zirc_proto::coworkers::GIVE_A_NAME.to_owned());
         let unheard = self.staff_unheard();
         let (desk, state, asked) = self.desk_state(nick, asked, now);
         // Before the server has said who's there, nothing is said of its desk.
@@ -1886,25 +1869,14 @@ impl Chat {
         } else {
             (state, asked)
         };
-        let question = asked.map(|asked| {
-            self.office_question(
-                asked,
-                name.clone(),
-                false,
-                job.clone().unwrap_or_default(),
-                now,
-            )
-        });
+        let question =
+            asked.map(|asked| self.office_question(asked, name.clone(), false, String::new(), now));
         let direct = self.direct_row_heard(
             fold(nick),
             &|nick, session| self.heard(nick, session),
             wakes,
         );
-        let byline = [job.clone(), direct.when]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let byline = direct.when.unwrap_or_default();
         let row = if unheard {
             super::OfficeRow::unheard()
         } else {
@@ -1933,17 +1905,9 @@ impl Chat {
             bold: self.is_unread(nick),
             ..row
         };
-        // What a screen reader says: its name, its job, then line two whole, which an app
-        // reads no more of (the iPhone's review, 1 Dec 2026: line two was read twice).
-        let label = desk_label(
-            &[Some(name.clone()), job.clone()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(", "),
-            None,
-            &row,
-        );
+        // What a screen reader says: its name, then line two whole, which an app reads no
+        // more of (the iPhone's review, 1 Dec 2026: line two was read twice).
+        let label = desk_label(&name, None, &row);
         let mark = if unheard {
             "muted"
         } else {
@@ -1958,9 +1922,7 @@ impl Chat {
             seat: (!unheard && desk == DeskState::Empty).then(|| SEAT.to_owned()),
             nick: fold(nick),
             name,
-            job,
             handle: self.badge_handle(nick, offset, now),
-            give_a_name,
             face: self.role_face_in(nick, if unheard { Pose::Idle } else { desk.pose() }),
             state,
             tone: if unheard { "muted" } else { desk.tone() }.to_owned(),
@@ -2716,16 +2678,11 @@ impl Chat {
             .unwrap_or_default();
         let wakes_on = seat.map(|seat| seat.wakes_on).unwrap_or_default();
         let (work, work_empty) = self.coworker_work(nick);
-        // Its role, which rows leave out (the user's choice, 2 Dec 2026: "Name only in rows"),
-        // under its name on its page, where there's room to say what it does; never its name
-        // again, as a desk named by its role ([`Coworker::badge_job`]).
-        let role = self.coworker_of(nick).and_then(Coworker::badge_job);
+        // No role after its name anywhere, here as on rows and badges (the user's choice,
+        // 3 Dec 2026, add-desk decision 3): its Job row says what it does.
         Some(CoworkerPage {
             about_label: format!("About {}", card.name),
-            title_line: role.as_ref().map_or_else(
-                || card.handle.clone(),
-                |job| format!("{job} · {}", card.handle),
-            ),
+            title_line: card.handle.clone(),
             job_heading: JOB.to_owned(),
             job_line: self.coworker_job_line(nick),
             wakes_on_line: (!wakes_on.is_empty()).then(|| wakes_on.join(" · ")),
@@ -2740,8 +2697,6 @@ impl Chat {
             handle: card.handle,
             message: format!("Message {}", card.name),
             name: card.name,
-            job: role,
-            give_a_name: card.give_a_name,
             face: card.face,
             desk: card.desk,
             tone: card.tone,

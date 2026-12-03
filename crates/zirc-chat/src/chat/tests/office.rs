@@ -163,11 +163,11 @@ pub(super) fn office() -> Scene {
     scene
 }
 
-fn states(office: &Office) -> Vec<(&str, Option<&str>, &str, DeskState)> {
+fn states(office: &Office) -> Vec<(&str, &str, DeskState)> {
     office
         .coworkers
         .iter()
-        .map(|c| (c.name.as_str(), c.job.as_deref(), c.state.as_str(), c.desk))
+        .map(|c| (c.name.as_str(), c.state.as_str(), c.desk))
         .collect()
 }
 
@@ -178,8 +178,8 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     assert_eq!(
         states(&office),
         [
-            ("John", None, "At desk, idle", DeskState::Idle),
-            ("Julien", None, "Empty · 1 waiting", DeskState::Empty),
+            ("John", "At desk, idle", DeskState::Idle),
+            ("Julien", "Empty · 1 waiting", DeskState::Empty),
         ]
     );
     assert_eq!(office.coworkers_heading, "Desks");
@@ -206,7 +206,7 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     ]);
     assert_eq!(
         states(&scene.office(utc()))[0],
-        ("John", None, "Fixing build 431", DeskState::Working)
+        ("John", "Fixing build 431", DeskState::Working)
     );
     // His row among a room's people says it too, not the session's id and machine.
     scene.hears(&[&format!(
@@ -434,7 +434,7 @@ fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none()
     // desk, no count and no menu, and no "No coworkers yet" (the user's choice, 30 Nov 2026).
     let office = scene.office(utc());
     let john = &office.coworkers[0];
-    assert_eq!((john.name.as_str(), john.job.as_deref()), ("John", None));
+    assert_eq!(john.name, "John");
     assert!(
         john.unheard
             && john.state.is_empty()
@@ -627,12 +627,8 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
     scene.set_org_name(Some("Home"));
     let page = scene.coworker_page("John", utc()).unwrap();
     assert_eq!(
-        (
-            page.name.as_str(),
-            page.handle.as_str(),
-            page.job.as_deref()
-        ),
-        ("John", "@john · joined 27 Oct", Some("Fixer"))
+        (page.name.as_str(), page.handle.as_str()),
+        ("John", "@john · joined 27 Oct")
     );
     // Its page is headed as its badge is.
     assert_eq!(
@@ -679,7 +675,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
 fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     let page = john_handed_over().coworker_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
-    assert_eq!(page.title_line, "Fixer · @john · joined 27 Oct");
+    assert_eq!(page.title_line, "@john · joined 27 Oct");
     assert_eq!(page.job_heading, "Role");
     assert!(
         page.job_line
@@ -845,10 +841,7 @@ fn a_server_that_says_no_staff_shows_the_roles_its_lines_name() {
     let host = zirc_proto::names::role_host("fixer");
     scene.hears(&[&format!(":fixer!u@{host} JOIN #api")]);
     let office = scene.office(utc());
-    assert_eq!(
-        states(&office),
-        [("fixer", None, "Empty", DeskState::Empty)]
-    );
+    assert_eq!(states(&office), [("fixer", "Empty", DeskState::Empty)]);
 }
 
 #[test]
@@ -877,7 +870,7 @@ fn a_coworkers_card_is_its_office_badge() {
 }
 
 #[test]
-fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
+fn an_unnamed_coworkers_badge_says_its_job_once_as_its_name() {
     // John came over from the roles: no shown name, his nick his job's.
     let mut standing = standing();
     standing.staff.coworkers[0] = Coworker {
@@ -890,19 +883,13 @@ fn an_unnamed_coworkers_badge_says_its_job_once_and_offers_to_name_it() {
     scene.learn_standing(standing);
     let office = scene.office(utc());
     let fixer = &office.coworkers[0];
-    assert_eq!((fixer.name.as_str(), fixer.job.as_deref()), ("Fixer", None));
-    assert_eq!(fixer.give_a_name.as_deref(), Some("Give it a name"));
+    assert_eq!(fixer.name, "Fixer");
     assert!(fixer.label.starts_with("Fixer, "), "{}", fixer.label);
-    // Named, the badge says the name and the job, and offers nothing.
+    // Named, the badge says the name alone.
     let julien = &office.coworkers[1];
-    assert_eq!(
-        (julien.name.as_str(), julien.job.as_deref()),
-        ("Julien", None)
-    );
-    assert_eq!(julien.give_a_name, None);
+    assert_eq!(julien.name, "Julien");
     let page = scene.coworker_page("fixer", utc()).unwrap();
-    assert_eq!((page.name.as_str(), page.job.as_deref()), ("Fixer", None));
-    assert_eq!(page.give_a_name.as_deref(), Some("Give it a name"));
+    assert_eq!(page.name, "Fixer");
     assert_eq!(
         coworker_web_page("https://zirc.dev/", "acme", "Fixer"),
         "https://zirc.dev/office/acme/coworkers/fixer#name"

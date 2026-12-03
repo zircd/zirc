@@ -516,15 +516,11 @@ pub fn joined(hired: &str) -> String {
         .replace("{hired}", hired)
 }
 
-/// What the badge of a coworker with no name of its own offers, opening its page on zirc.dev,
-/// where its name is set ([`Coworker::named`]; the user's choice, 28 Nov 2026).
-pub const GIVE_A_NAME: &str = "Give it a name";
-
 /// What a desk with no role offers where it says what the desk does: a link to its page on
 /// zirc.dev, where it's given one.
 pub const GIVE_A_ROLE: &str = "Give it a role";
 
-/// Where [`GIVE_A_NAME`] opens, under zirc.dev's address: coworker `{name}`'s page in the
+/// Where a coworker's Edit opens, under zirc.dev's address: coworker `{name}`'s page in the
 /// organisation `{org}`, at its form for its name (`#name`). Under [`crate::profile::OFFICE_PAGE_PATH`],
 /// which a test checks, as a `const` can't be built from another.
 pub const COWORKER_NAME_PATH: &str = "/office/{org}/coworkers/{name}#name";
@@ -666,8 +662,7 @@ impl Coworker {
 
     /// Whether it has a name of its own: not so for one with no shown name, as those that
     /// were roles came over (nick `fixer`, job Fixer), nor for one shown by its job's title.
-    /// A badge without one says its job once, as [`Coworker::badge_name`] and
-    /// [`Coworker::badge_job`] do, and offers [`GIVE_A_NAME`] (the user's choice, 28 Nov
+    /// A badge without one says its job once, as its name ([`Coworker::badge_name`]) (the user's choice, 28 Nov
     /// 2026). zirc.dev's `coworker-words.ts` (`isNamed`) says the same, as zirc.dev runs
     /// no Rust: change the two together.
     #[must_use]
@@ -687,13 +682,6 @@ impl Coworker {
         } else {
             self.job_title().unwrap_or_else(|| self.shown().to_owned())
         }
-    }
-
-    /// The job its badge shows under the name: none while the name is the job's
-    /// ([`Coworker::badge_name`]), so the badge says it once.
-    #[must_use]
-    pub fn badge_job(&self) -> Option<String> {
-        self.job_title().filter(|_| self.named())
     }
 
     /// What a line of text calls it: its one name, `John`, or `Fixer` while it has no name of
@@ -1193,7 +1181,6 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DESK_EMPTY = {:?};", crate::desk::EMPTY),
         format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
-        format!("const GIVE_A_NAME = {GIVE_A_NAME:?};"),
         format!("const GIVE_A_ROLE = {GIVE_A_ROLE:?};"),
         format!("const NO_ROLE_WAKES = {NO_ROLE_WAKES:?};"),
         format!("const COWORKER_NAME_PATH = {COWORKER_NAME_PATH:?};"),
@@ -1537,7 +1524,6 @@ mod tests {
         let fixer = coworker("fixer", Some("fixer"), None);
         assert!(!fixer.named());
         assert_eq!(fixer.badge_name(), "Fixer");
-        assert_eq!(fixer.badge_job(), None);
         // Shown by its job's title, whatever the case, it's as unnamed.
         let shown_fixer = Coworker {
             shown_name: Some("FIXER".to_owned()),
@@ -1545,32 +1531,27 @@ mod tests {
         };
         assert!(!shown_fixer.named());
         assert_eq!(shown_fixer.badge_name(), "Fixer");
-        assert_eq!(shown_fixer.badge_job(), None);
         // A job of the office's own is its title, as it's named.
         let own = coworker("docs", Some("Docs"), None);
-        assert_eq!(
-            (own.badge_name(), own.badge_job()),
-            ("Docs".to_owned(), None)
-        );
+        assert_eq!(own.badge_name(), "Docs");
         // With no job either, its nick.
         assert_eq!(coworker("ada", None, None).badge_name(), "ada");
     }
 
     #[test]
-    fn a_named_coworkers_badge_says_its_name_then_its_job() {
+    fn a_named_coworkers_badge_says_its_name_alone() {
         let john = Coworker {
             shown_name: Some("John".to_owned()),
             ..coworker("fixer", Some("fixer"), None)
         };
         assert!(john.named());
         assert_eq!(john.badge_name(), "John");
-        assert_eq!(john.badge_job().as_deref(), Some("Fixer"));
         let jobless = Coworker {
             shown_name: Some("Ada".to_owned()),
             ..coworker("ada", None, None)
         };
         assert!(jobless.named());
-        assert_eq!(jobless.badge_job(), None);
+        assert_eq!(jobless.badge_name(), "Ada");
     }
 
     #[test]

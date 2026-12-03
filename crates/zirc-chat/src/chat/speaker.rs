@@ -406,16 +406,13 @@ impl Chat {
         };
         // A desk's lines are headed by its one name, `Fixer · 19:20`, no role after it (the
         // user's choice, 1 Dec 2026); the session at it shows on its profile card.
-        let job: Option<String> = None;
         Speaker {
             avatar: Avatar::Person {
                 nick: nick.to_owned(),
             },
-            label: job
-                .as_ref()
-                .map_or_else(|| name.clone(), |job| format!("{name}, {job}")),
+            label: name.clone(),
             name,
-            detail: job,
+            detail: None,
             is_app: false,
         }
     }
