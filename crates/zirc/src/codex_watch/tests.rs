@@ -143,7 +143,9 @@ async fn failed_queue_survives_restart_and_can_be_retried() {
         .await
         .unwrap();
     let mut output = Vec::new();
-    batch.read(&mut output).unwrap();
+    batch
+        .read_batch(batch.current_id().unwrap(), &mut output)
+        .unwrap();
     assert_eq!(output, b"original event\n");
 }
 
@@ -223,7 +225,9 @@ async fn a_watch_failure_is_saved_and_wakes_the_chat_without_putting_it_in_the_p
     let batch = Batch::open(home.path(), THREAD).unwrap();
     assert!(batch.queued.exists());
     let mut events = Vec::new();
-    batch.read(&mut events).unwrap();
+    batch
+        .read_batch(batch.current_id().unwrap(), &mut events)
+        .unwrap();
     assert!(
         String::from_utf8(events)
             .unwrap()
@@ -252,9 +256,9 @@ async fn retry_delivers_the_saved_batch_without_starting_a_new_watch() {
     .await
     .unwrap();
     let mut events = Vec::new();
-    Batch::open(home.path(), THREAD)
-        .unwrap()
-        .read(&mut events)
+    let batch = Batch::open(home.path(), THREAD).unwrap();
+    batch
+        .read_batch(batch.current_id().unwrap(), &mut events)
         .unwrap();
     assert_eq!(events, b"saved before interruption\n");
 }
@@ -338,4 +342,35 @@ fn legacy_read_refuses_an_old_producers_in_progress_output() {
     let mut output = Vec::new();
     batch.read(&mut output).unwrap();
     assert_eq!(output, b"old producer still writing\n");
+}
+
+#[tokio::test]
+async fn unscoped_read_cannot_clear_a_numbered_batch_or_queue_another_notification() {
+    let home = tempfile::tempdir().unwrap();
+    let executable = codex(home.path());
+    let batch = saved(home.path(), "original event\n");
+    batch
+        .notify(&executable, THREAD, home.path())
+        .await
+        .unwrap();
+    let id = batch.current_id().unwrap().unwrap();
+    let mut output = Vec::new();
+    let error = batch.read(&mut output).unwrap_err();
+    assert!(error.to_string().contains("--codex-batch"));
+    assert!(output.is_empty());
+    assert_eq!(batch.current_id().unwrap(), Some(id));
+    assert!(batch.queued.exists());
+    assert!(
+        batch
+            .notify(&executable, THREAD, home.path())
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
+        "x"
+    );
+    batch.read_batch(Some(id), &mut output).unwrap();
+    assert_eq!(output, b"original event\n");
+    assert!(!batch.pending().unwrap());
 }

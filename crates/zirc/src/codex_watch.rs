@@ -23,12 +23,13 @@ use crate::watch::{WatchArgs, watch_plain};
 #[derive(Debug, clap::Args)]
 pub(crate) struct CodexArgs {
     /// Wake the current Codex chat when a one-shot batch is saved, using `codex queue`.
-    /// Requires `CODEX_THREAD_ID`. Read the saved output with --read-codex, then restart
+    /// Requires `CODEX_THREAD_ID`. Wait for the notification, read its named batch, then restart
     /// this watch. A failed queue is retried on the next invocation without taking more events.
     #[arg(long, requires = "once", conflicts_with_all = ["all", "json", "filter", "read_codex"])]
     pub(crate) wake_codex: bool,
     /// Read and acknowledge this Codex chat's saved watch output, without contacting zircd.
     /// Requires `CODEX_THREAD_ID` and the same --home or `ZIRC_HOME` as the watch.
+    /// Numbered batches require --codex-batch from the delivered notification.
     #[arg(long, conflicts_with_all = ["once", "all", "json", "filter", "seconds", "until_jq", "said", "follow", "channels", "level"])]
     pub(crate) read_codex: bool,
     /// Read only the batch named by a Codex notification. An old notification is a no-op.
@@ -37,7 +38,7 @@ pub(crate) struct CodexArgs {
 }
 
 const QUEUE_TIMEOUT: Duration = Duration::from_secs(15);
-const SAVED: &str = "the batch is saved; retry --wake-codex or read --read-codex";
+const SAVED: &str = "the batch is saved; retry --wake-codex to deliver its notification";
 const NEED_QUEUE: &str = "--wake-codex needs a Codex CLI with the queue command";
 
 /// Only UUIDs, never names or paths: target the exact chat, also when titles are shared.
@@ -160,6 +161,10 @@ impl Batch {
 
     fn read_batch(&self, expected: Option<u64>, out: &mut impl Write) -> Result<()> {
         let _state = self.lock()?;
+        ensure!(
+            expected.is_some() || self.current_id()?.is_none(),
+            "wait for the Codex notification, then read with its --codex-batch ID; the saved batch is unchanged"
+        );
         if expected.is_some() && (!self.pending()? || self.current_id()? != expected) {
             writeln!(
                 out,
@@ -186,7 +191,7 @@ impl Batch {
             }
             if self.queued.exists() {
                 bail!(
-                    "read the saved batch with zirc watch --read-codex before starting another watch"
+                    "wait for the queued Codex notification, then read its --codex-batch ID before starting another watch"
                 );
             }
             self.identity()?
@@ -338,7 +343,7 @@ async fn watch_for(
     batch.notify(executable, thread, home).await?;
     writeln!(
         out,
-        "Queued a Codex wake; read its events with zirc watch --read-codex."
+        "Notification queued; wait for delivery before reading."
     )?;
     Ok(())
 }
