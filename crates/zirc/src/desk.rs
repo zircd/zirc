@@ -263,7 +263,14 @@ pub(crate) async fn desk(
             // it at the desk, so it says it sits there only then. Said once this machine had
             // asked, it was seen there 45 seconds later (1 Dec 2026).
             let seen = seen_at_desk(socket, &role.name, &session).await?;
-            taken(out, &role, &seat, handover, added_by.as_deref(), seen)?;
+            taken(
+                out,
+                &role,
+                &seat,
+                handover.as_ref(),
+                added_by.as_deref(),
+                seen,
+            )?;
             // Such as renaming the session after the coworker, so its user sees whose desk it is.
             let who = role.shown().to_owned();
             let hint =
@@ -325,7 +332,7 @@ pub(crate) async fn desk(
             let seat = seat_of(&standing, &role)?;
             let shown = shown_of(&standing, &seat.role);
             match &seat.last {
-                Some(last) => writeln!(out, "{}", last_words(shown, last))?,
+                Some(last) => writeln!(out, "{}", zirc_proto::desk::last_words(shown, last))?,
                 None => writeln!(out, "nobody has sat at {shown}'s desk before")?,
             }
             Ok(())
@@ -456,87 +463,28 @@ fn seat_of<'a>(standing: &'a Standing, role: &str) -> Result<&'a Seat> {
         .ok_or_else(|| anyhow::anyhow!("there's no desk {role}: `{PROGRAM} desks` lists them"))
 }
 
-/// What a session is told once it sits at the desk of the coworker shown as `name`, in
-/// `repository`: `you're John, at your desk in web`.
-fn sat_words(name: &str, repository: &str) -> String {
-    format!("you're {name}, at your desk in {repository}")
-}
-
-/// What a session is told when its machine holds coworker `name`'s desk for it but the
-/// office's server hasn't shown it there within [`SEEN_WITHIN`].
-fn unseen_words(name: &str) -> String {
-    format!(
-        "asked for {name}'s desk, but the office doesn't show you there yet: nothing reaches \
-         you as {name} until it does, which `{PROGRAM} desks` says"
-    )
-}
-
-/// What `zirc desk take` says once the desk is the session's: whose it is (or, unless `seen`
-/// by the office's server, that it isn't yet), its brief, who added it, what wakes it, who
-/// sat there last and what they left.
+/// What `zirc desk take` says once the desk is the session's ([`zirc_proto::desk::take_lines`]).
 fn taken(
     out: &mut impl Write,
     role: &zirc_proto::roles::Definition,
     seat: &zirc_proto::desk::Seat,
-    handover: Option<zirc_proto::desk::Handover>,
+    handover: Option<&zirc_proto::desk::Handover>,
     added_by: Option<&str>,
     seen: bool,
 ) -> Result<()> {
-    if seen {
-        writeln!(out, "{}", sat_words(role.shown(), &role.repository))?;
-    } else {
-        writeln!(out, "{}", unseen_words(role.shown()))?;
-    }
-    writeln!(out, "  ↳ brief: {}", role.brief.trim())?;
-    if let Some(owner) = added_by {
-        writeln!(out, "  ↳ {}", added_by_words(owner))?;
-    }
-    writeln!(out, "  ↳ wakes on: {}", role.wakes_on().join("; "))?;
-    if let Some(last) = &seat.last {
-        writeln!(out, "  ↳ {}", last_words(&role.name, last))?;
-    }
-    // What the last session at the desk left, so this one carries on as the coworker.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    for line in handover.map(|h| h.lines(now)).unwrap_or_default() {
-        writeln!(out, "  ↳ {line}")?;
+    let lines = zirc_proto::desk::take_lines(role, seat, handover, added_by, seen, now);
+    for line in lines {
+        writeln!(out, "{line}")?;
     }
     Ok(())
-}
-
-/// Who added the coworker, `owner` by nick, and how to tell them something as it: whom a
-/// brief that says to keep its owner up to date means.
-fn added_by_words(owner: &str) -> String {
-    format!(
-        "added by {owner}, whom you tell as its agent with {PROGRAM} desk say --to {owner} \"…\""
-    )
-}
-
-/// Which session sat at `role`'s desk last, and how to ask it.
-fn last_words(role: &str, last: &Holder) -> String {
-    format!(
-        "{} on {} sat at {role}'s desk last: ask it with {PROGRAM} ask --to {}/{} \"…\"",
-        last.who_with_tool(),
-        last.machine,
-        last.machine,
-        last.session.session
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_desk_taken_says_who_added_the_coworker_and_how_to_tell_them() {
-        assert_eq!(
-            added_by_words("mattias"),
-            format!(
-                "added by mattias, whom you tell as its agent with {PROGRAM} desk say --to mattias \"…\""
-            )
-        );
-    }
 
     /// John at the fixer's desk, and Mary Jane's desk empty.
     fn two_desks() -> Standing {
@@ -646,35 +594,5 @@ mod tests {
         assert!(!held_by(&standing, "oncall", "m3-mac", "cc-1"));
         assert!(!held_by(&standing, "fixer", "henrik-mbp", "cc-1"));
         assert!(!held_by(&standing, "fixer", "m3-mac", "cc-2"));
-    }
-
-    #[test]
-    fn a_desk_the_office_doesnt_show_taken_yet_isnt_said_sat_at() {
-        assert_eq!(
-            unseen_words("Grace"),
-            format!(
-                "asked for Grace's desk, but the office doesn't show you there yet: nothing \
-                 reaches you as Grace until it does, which `{PROGRAM} desks` says"
-            )
-        );
-    }
-
-    #[test]
-    fn says_how_to_ask_the_last_holder() {
-        let last = Holder {
-            machine: "henrik-mbp".into(),
-            since: 1,
-            session: zirc_proto::session::SessionCard {
-                session: "cc-1".into(),
-                name: Some("main-fix".into()),
-                title: None,
-                tool: None,
-            },
-        };
-        assert_eq!(
-            last_words("fixer", &last),
-            "main-fix on henrik-mbp sat at fixer's desk last: ask it with zirc ask --to \
-             henrik-mbp/cc-1 \"…\""
-        );
     }
 }

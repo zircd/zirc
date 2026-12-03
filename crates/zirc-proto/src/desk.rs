@@ -125,6 +125,81 @@ impl Handover {
     }
 }
 
+/// What `zirc desk take` says once a session sits at the desk shown as `{name}`, in
+/// `{repository}` ([`take_lines`]). zirc.dev fills these too, for what a session seated at a
+/// new desk will read (Add a desk), as it runs no Rust: one wording, two readers.
+pub const TAKE_SAT: &str = "you're {name}, at your desk in {repository}";
+
+/// What it says instead while the office's server doesn't show the session there yet.
+pub const TAKE_UNSEEN: &str = "asked for {name}'s desk, but the office doesn't show you there \
+                               yet: nothing reaches you as {name} until it does, which `zirc \
+                               desks` says";
+
+/// Its line for what the desk does.
+pub const TAKE_BRIEF: &str = "  ↳ brief: {brief}";
+
+/// Its line for who added the desk, `{owner}` by nick, and how to tell them something as it.
+pub const TAKE_ADDED_BY: &str =
+    "  ↳ added by {owner}, whom you tell as its agent with zirc desk say --to {owner} \"…\"";
+
+/// Its line for what wakes the desk, `{wakes}` each joined by `; `.
+pub const TAKE_WAKES: &str = "  ↳ wakes on: {wakes}";
+
+/// Which session sat at desk `role` last, and how to ask it: `main-fix (Claude Code) on
+/// henrik-mbp sat at fixer's desk last: ask it with zirc ask --to henrik-mbp/cc-1 "…"`.
+#[must_use]
+pub fn last_words(role: &str, last: &Holder) -> String {
+    format!(
+        "{} on {} sat at {role}'s desk last: ask it with {} ask --to {}/{} \"…\"",
+        last.who_with_tool(),
+        last.machine,
+        crate::PROGRAM,
+        last.machine,
+        last.session.session
+    )
+}
+
+/// What `zirc desk take` says once desk `role` is the session's, at `now` (unix seconds):
+/// whose it is (or, unless the office's server has `seen` it there, that it isn't yet), its
+/// brief, who `added_by` it, what wakes it, who sat there last and what they `handover`.
+#[must_use]
+pub fn take_lines(
+    role: &crate::roles::Definition,
+    seat: &Seat,
+    handover: Option<&Handover>,
+    added_by: Option<&str>,
+    seen: bool,
+    now: u64,
+) -> Vec<String> {
+    let name = role.shown();
+    let mut lines = vec![
+        if seen {
+            TAKE_SAT
+                .replace("{name}", name)
+                .replace("{repository}", &role.repository)
+        } else {
+            TAKE_UNSEEN.replace("{name}", name)
+        },
+        TAKE_BRIEF.replace("{brief}", role.brief.trim()),
+    ];
+    if let Some(owner) = added_by {
+        lines.push(TAKE_ADDED_BY.replace("{owner}", owner));
+    }
+    lines.push(TAKE_WAKES.replace("{wakes}", &role.wakes_on().join("; ")));
+    if let Some(last) = &seat.last {
+        lines.push(format!("  ↳ {}", last_words(&role.name, last)));
+    }
+    // What the last session at the desk left, so this one carries on as the coworker.
+    lines.extend(
+        handover
+            .map(|h| h.lines(now))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|line| format!("  ↳ {line}")),
+    );
+    lines
+}
+
 /// What a coworker's card and row say while nobody sits at its desk, with how many things
 /// wait for it: `Empty`, `Empty · 1 waiting` (the user's words, 27 Nov 2026).
 #[must_use]
@@ -715,6 +790,51 @@ pub fn is_kind(kind: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_desk_taken_says_whose_it_is_what_it_does_who_added_it_and_who_sat_last() {
+        let role: crate::roles::Definition = serde_json::from_value(serde_json::json!({
+            "name": "fixer", "shown_name": "John", "repository": "web",
+            "brief": "Fixes the build. ", "seats": 1,
+        }))
+        .unwrap();
+        let last = Holder {
+            machine: "henrik-mbp".into(),
+            since: 1,
+            session: crate::session::SessionCard {
+                session: "cc-1".into(),
+                name: Some("main-fix".into()),
+                title: None,
+                tool: None,
+            },
+        };
+        let seat = Seat {
+            role: "fixer".into(),
+            repository: "web".into(),
+            holder: None,
+            last: Some(last),
+            waiting: 0,
+            wakes_on: Vec::new(),
+            woke_today: 0,
+        };
+        assert_eq!(
+            take_lines(&role, &seat, None, Some("mattias"), true, 0),
+            [
+                "you're John, at your desk in web",
+                "  ↳ brief: Fixes the build.",
+                "  ↳ added by mattias, whom you tell as its agent with zirc desk say --to mattias \"…\"",
+                "  ↳ wakes on: a direct message",
+                "  ↳ main-fix on henrik-mbp sat at fixer's desk last: ask it with zirc ask --to \
+                 henrik-mbp/cc-1 \"…\"",
+            ]
+        );
+        // Until the office's server shows it there, it isn't said to sit there.
+        assert_eq!(
+            take_lines(&role, &seat, None, None, false, 0)[0],
+            "asked for John's desk, but the office doesn't show you there yet: nothing \
+             reaches you as John until it does, which `zirc desks` says"
+        );
+    }
+
     use super::*;
     use crate::woke::{By, What};
 
