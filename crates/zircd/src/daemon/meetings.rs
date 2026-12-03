@@ -133,14 +133,6 @@ impl Daemon {
             return;
         };
         let files: Vec<String> = overlap.same_lines.keys().cloned().collect();
-        if let Some(me) = self.client.as_ref().map(|client| client.nick().to_owned()) {
-            let other = zirc_proto::woke::Side {
-                machine: me,
-                session: b.clone(),
-                name: self.name_of(b),
-            };
-            self.lines_met(channel, a, other, &files);
-        }
         if self.settled_here(channel, a, (None, b)) {
             return;
         }
@@ -165,12 +157,6 @@ impl Daemon {
             return;
         }
         for other in &overlap.sessions {
-            let side = zirc_proto::woke::Side {
-                machine: overlap.nick.clone(),
-                session: other.clone(),
-                name: None,
-            };
-            self.lines_met(&overlap.channel, &mine, side, &files);
             if self.settled_here(&overlap.channel, &mine, (Some(&overlap.nick), other)) {
                 continue;
             }

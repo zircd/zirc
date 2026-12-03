@@ -317,9 +317,6 @@ fn fresh(alerted: &mut Alerted, current: &BTreeSet<String>, now: u64) -> Vec<Str
     new
 }
 
-/// How many pairs' meetings are kept ([`Presence::met_between`]).
-const MET_KEPT: usize = 64;
-
 /// Everyone's working sets, and which overlaps have been pointed out already.
 #[derive(Debug, Default)]
 pub struct Presence {
@@ -338,9 +335,6 @@ pub struct Presence {
     /// names it, and ends the claim as `done:` would, as zircd says nothing more once CI
     /// says the landing landed (the user's choice, 3 Dec 2026).
     claimed_tasks: BTreeMap<(String, String), String>,
-    /// Pairs of sessions whose lines met, as their machines said it, live
-    /// ([`zirc_proto::woke::Met`]): the latest of each pair, which an overlap's card reads.
-    met: Vec<zirc_proto::woke::Met>,
     /// what a conflict is between → clashing paths already alerted about → since when gone,
     /// if gone. This machine's own, kept across reconnects.
     alerted_conflicts: BTreeMap<String, Alerted>,
@@ -490,9 +484,6 @@ impl Presence {
                     at,
                 };
                 self.landed(channel, landing);
-            }
-            Event::Custom { .. } if let Some(met) = zirc_proto::woke::Met::of(&message.event) => {
-                self.lines_met(met);
             }
             Event::Custom { kind, text, data } if kind == zirc_proto::ci::LANDING_KIND => {
                 self.landing_said(text, &zirc_proto::ci::Data::of(data), at);
@@ -660,40 +651,6 @@ impl Presence {
                 intents.remove(&key);
             }
         }
-    }
-
-    /// Keeps `met`, replacing what was said of the same pair: each of its machines says it, and
-    /// says it again, so the earliest meeting and any ask are kept.
-    fn lines_met(&mut self, met: zirc_proto::woke::Met) {
-        let pair = (
-            (met.first.machine.as_str(), met.first.session.as_str()),
-            (met.second.machine.as_str(), met.second.session.as_str()),
-        );
-        let merged = match self
-            .met
-            .iter()
-            .position(|kept| kept.between(pair.0, pair.1))
-        {
-            Some(at) => {
-                let kept = self.met.remove(at);
-                zirc_proto::woke::Met {
-                    at: kept.at.min(met.at),
-                    asked: met.asked.clone().or(kept.asked),
-                    ..met
-                }
-            }
-            None => met,
-        };
-        self.met.push(merged);
-        if self.met.len() > MET_KEPT {
-            self.met.remove(0);
-        }
-    }
-
-    /// What's been said of `a` and `b`'s lines meeting, (machine, session) each.
-    #[must_use]
-    pub fn met_between(&self, a: (&str, &str), b: (&str, &str)) -> Option<&zirc_proto::woke::Met> {
-        self.met.iter().find(|met| met.between(a, b))
     }
 
     /// Keeps the id of the task `session` on `nick` took on with `body`, if it's a

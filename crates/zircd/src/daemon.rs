@@ -48,7 +48,6 @@ mod live;
 mod meetings;
 mod moved;
 mod ops_kept;
-mod overlap_met;
 mod pausing;
 mod queries;
 mod receipts;
@@ -637,8 +636,6 @@ pub struct Daemon {
     auto_intents: auto_intents::AutoIntents,
     /// How sessions' watches woke, and whether they acted on it.
     wakes: wakes::Wakes,
-    /// Pairs of sessions whose lines met, as overlaps' cards say ([`overlap_met`]).
-    met_pairs: overlap_met::MetPairs,
     /// The lines that woke each session's watch lately ([`recent_wakes`]).
     recent_wakes: recent_wakes::RecentWakes,
     /// The overlaps sessions settled lately ([`settled`]).
@@ -818,7 +815,6 @@ impl Daemon {
             requests: requests::Requests::default(),
             auto_intents: auto_intents::AutoIntents::default(),
             wakes: wakes::Wakes::default(),
-            met_pairs: overlap_met::MetPairs::default(),
             recent_wakes: recent_wakes::RecentWakes::default(),
             settled_lately: settled::SettledLately::default(),
             watching_told: BTreeSet::new(),

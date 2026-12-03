@@ -26,9 +26,6 @@ pub const KIND: &str = "x-zirc/woke";
 /// The kind of a settled overlap's event.
 pub const SETTLED_KIND: &str = "x-zirc/overlap-settled";
 
-/// The kind of the event that says two sessions' lines met ([`Met`]): live, out of history.
-pub const MET_KIND: &str = "x-zirc/overlap-met";
-
 /// What a wake's line says the agent did, after its name and before why and what
 /// ([`Woke::heading`]): `main-fix woke: …` (the user's choice, 25 Nov 2026: who, why, then
 /// what).
@@ -61,7 +58,7 @@ pub fn is_woke(event: &Event) -> bool {
 /// Whether `kind` is one of these: neither wakes any session's watch.
 #[must_use]
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND || kind == SETTLED_KIND || kind == MET_KIND
+    kind == KIND || kind == SETTLED_KIND
 }
 
 /// Whose doing a wake was.
@@ -732,65 +729,6 @@ impl Side {
     #[must_use]
     pub fn is(&self, machine: &str, session: &str) -> bool {
         self.machine.eq_ignore_ascii_case(machine) && self.session == session
-    }
-}
-
-/// Two sessions whose lines met, and whether one has asked the other about it since: what an
-/// overlap's card said while they hadn't settled it, until no app pinned one (3 Dec 2026). A machine
-/// says it of its own sessions, live, out of history, when their lines first meet, when one
-/// asks the other, and again to whoever joins; once wake lines went (the user's choice, 3 Dec
-/// 2026), it was the one place this is said.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Met {
-    /// One of the two.
-    pub first: Side,
-    /// The other.
-    pub second: Side,
-    /// The files their lines met in, the first [`SETTLED_PATHS`].
-    pub paths: Vec<String>,
-    /// When their lines first met, in seconds since the Unix epoch.
-    pub at: u64,
-    /// Who asked whom about it, by session, when one has.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub asked: Option<(String, String)>,
-}
-
-impl Met {
-    /// The met overlap `event` says, if it's one.
-    #[must_use]
-    pub fn of(event: &Event) -> Option<Self> {
-        match event {
-            Event::Custom { kind, data, .. } if kind == MET_KIND => {
-                serde_json::from_value(data.clone()).ok()
-            }
-            _ => None,
-        }
-    }
-
-    /// Its event, whose text says it for plain clients.
-    ///
-    /// # Panics
-    /// Never: it always serialises.
-    #[must_use]
-    pub fn event(&self) -> Event {
-        let text = format!(
-            "{} and {} change the same lines of {}",
-            self.first.label(),
-            self.second.label(),
-            crate::some_of(&self.paths, SETTLED_PATHS, ", ")
-        );
-        Event::Custom {
-            kind: MET_KIND.to_owned(),
-            data: serde_json::to_value(self).expect("a met overlap serialises"),
-            text,
-        }
-    }
-
-    /// Whether it's between `a` and `b`, (machine, session) each, in either order.
-    #[must_use]
-    pub fn between(&self, a: (&str, &str), b: (&str, &str)) -> bool {
-        (self.first.is(a.0, a.1) && self.second.is(b.0, b.1))
-            || (self.first.is(b.0, b.1) && self.second.is(a.0, a.1))
     }
 }
 
