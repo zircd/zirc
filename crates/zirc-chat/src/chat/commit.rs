@@ -223,10 +223,17 @@ impl CommitCard {
                 COMMITTED_ON
             }
             .to_owned(),
+            // Linked only once it's on the remote: a commit kept local has no page there to
+            // open (the user's report, 4 Dec 2026), as a row of the repo tree ([`super::
+            // repo_tree`]).
             branch_link: repo
                 .as_deref()
+                .filter(|_| pushed || forced)
                 .map(|repo| super::branch_link(repo, &branch)),
-            sha_link: repo.as_deref().map(|repo| super::commit_link(repo, sha)),
+            sha_link: repo
+                .as_deref()
+                .filter(|_| pushed || forced)
+                .map(|repo| super::commit_link(repo, sha)),
             sha: super::describe::short(sha).to_owned(),
             subject: subject.filter(|subject| !subject.is_empty()),
             more: more(subjects.len().saturating_sub(1), paths.len()),
@@ -345,6 +352,24 @@ mod tests {
             (card.more, card.sha_link, card.branch_link),
             (None, None, None)
         );
+    }
+
+    #[test]
+    fn a_commit_kept_local_links_neither_its_branch_nor_its_id() {
+        // Its repository known, but not on the remote yet: its links would find nothing there.
+        let card = CommitCard::of(&Event::Commit {
+            branch: "dry-hot-desk-order".into(),
+            sha: "3125d56ba6a1b2c3d4e5f60718293a4b5c6d7e8f".into(),
+            subject: "Agents go by the time each row shows".into(),
+            paths: vec!["a.rs".into()],
+            repo: Some("https://github.com/zirc/api".into()),
+            body: None,
+        })
+        .unwrap();
+        assert_eq!(card.sha, "3125d56");
+        assert_eq!((card.sha_link, card.branch_link), (None, None));
+        let forced = CommitCard::of(&push(&["One"], 1, true)).unwrap();
+        assert!(forced.sha_link.is_some() && forced.branch_link.is_some());
     }
 
     #[test]

@@ -89,9 +89,12 @@ fn room_opened(said: &[(&str, Message)], opened: &[&str]) -> Vec<lines::Line> {
 /// The branch cards among `lines`, each with its line's sender.
 #[test]
 fn a_cards_source_link_is_at_its_head_as_a_messages_would_be() {
-    let said = room(&[commit("aaa1111", "Round half-even", Some(BODY))]);
+    let said = room(&[
+        commit("aaa1111", "Round half-even", Some(BODY)),
+        push(&["Round half-even"], "aaa1111"),
+    ]);
     let line = said.iter().find(|line| line.branch.is_some()).unwrap();
-    // The card's link, at the end of its line's head: one place every app reads it from.
+    // The card's link, once it's pushed, at the end of its line's head: one place every app reads it from.
     assert_eq!(
         line.source.as_ref().map(|link| link.label.as_str()),
         Some("aaa1111 \u{2197}")
@@ -179,7 +182,8 @@ fn a_commit_is_the_sessions_card_with_its_first_bullets_and_its_push_updates_it(
         ("Committed", "muted")
     );
     assert_eq!(card.subject.as_deref(), Some("Round half-even"));
-    assert_eq!(card.link.as_ref().unwrap().label, "aaa1111 ↗");
+    // Kept local, nothing to open on the remote yet.
+    assert_eq!(card.link, None);
     assert_eq!(card.body_more.as_deref(), Some(SHOW_ALL));
     let pushed = room(&[
         commit("aaa1111", "Round half-even", Some(BODY)),
@@ -192,6 +196,7 @@ fn a_commit_is_the_sessions_card_with_its_first_bullets_and_its_push_updates_it(
         (card.state, card.detail.as_str()),
         (BranchState::Pushed, "")
     );
+    assert_eq!(card.link.as_ref().unwrap().label, "aaa1111 ↗");
 }
 
 #[test]
