@@ -471,6 +471,12 @@ impl Rgb {
     /// to 1, as CSS's `hsl()` reckons it.
     #[must_use]
     pub fn hsl(hue: f32, saturation: f32, lightness: f32) -> Rgb {
+        Rgb::unit(Rgb::hsl_unit(hue, saturation, lightness))
+    }
+
+    /// [`Rgb::hsl`]'s channels, each from 0 to 1, before they're rounded to bytes.
+    #[must_use]
+    pub fn hsl_unit(hue: f32, saturation: f32, lightness: f32) -> [f32; 3] {
         let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
         let sector = hue.rem_euclid(360.0) / 60.0;
         let second = chroma * (1.0 - (sector % 2.0 - 1.0).abs());
@@ -488,11 +494,22 @@ impl Rgb {
             _ => (chroma, 0.0, second),
         };
         let lift = lightness - chroma / 2.0;
-        let byte = |channel: f32| Rgb::byte(f64::from(channel + lift));
+        [red + lift, green + lift, blue + lift]
+    }
+
+    /// The colour OKLCH's `lightness`, `chroma` and `hue` in degrees name, as CSS's `oklch()`
+    /// reckons it: clamped to sRGB's range, which zirc's own grounds stay inside.
+    #[must_use]
+    pub fn oklch(lightness: f32, chroma: f32, hue: f32) -> Rgb {
+        Rgb::unit(oklab::srgb(lightness, chroma, hue))
+    }
+
+    /// The colour of channels each from 0 to 1, rounded to bytes.
+    fn unit([r, g, b]: [f32; 3]) -> Rgb {
         Rgb {
-            r: byte(red),
-            g: byte(green),
-            b: byte(blue),
+            r: Rgb::byte(f64::from(r)),
+            g: Rgb::byte(f64::from(g)),
+            b: Rgb::byte(f64::from(b)),
         }
     }
 
@@ -923,7 +940,9 @@ impl Name {
 
 /// A coworker's ground behind its character's still (zirc-proto's `characters`): its hue is the
 /// coworker's, lighter than an agent's so the drawn outline reads on it, and dimmed in dark
-/// mode (the user's choice, 27 Nov 2026).
+/// mode (the user's choice, 27 Nov 2026). Its colours are OKLCH's, one lightness and chroma on
+/// every hue, so no hue is louder than another, with a soft light behind the character (the
+/// user's choice, 4 Dec 2026: "Even + soft light").
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Character {
@@ -931,23 +950,61 @@ pub struct Character {
     pub light: Ground,
     /// In dark mode.
     pub dark: Ground,
+    /// The light behind the character, the same in both modes.
+    #[serde(rename = "light-source")]
+    pub light_source: LightSource,
     /// How much of the page's ground a session at no desk's character is drawn on, mixed into
     /// its ground, from 0 to 1: its own colour, faded, so a coworker at a desk stands out (the
     /// user's choice, 2 Dec 2026: the session's colour mixed about halfway toward the page's
     /// ground, opaque, in both modes). zirc-chat's `Face::Agent` says which: no `ground`, a
-    /// `character`.
+    /// `character`. It's flat: the light is for a coworker's own ground.
     #[serde(rename = "at-no-desk")]
     pub at_no_desk: f32,
 }
 
-/// A ground's saturation and lightness, each from 0 to 1, on any hue.
+/// A ground's OKLCH lightness, from 0 to 1, and chroma, on any hue.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ground {
-    /// From 0 to 1.
-    pub saturation: f32,
-    /// From 0 to 1.
+    /// OKLCH's L, from 0 to 1.
     pub lightness: f32,
+    /// OKLCH's C.
+    pub chroma: f32,
+}
+
+/// The soft light behind a character: a circle reaching the box's farthest corner, as CSS's
+/// `radial-gradient(circle at 50% y, …)` draws it, brightest at its centre, the ground's own
+/// colour at `reach`, and darker at the corner.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct LightSource {
+    /// How far down the box its centre is, from 0 at the top to 1 at the bottom, across its middle.
+    pub y: f32,
+    /// How much lighter its centre is, in OKLCH's L.
+    pub lift: f32,
+    /// How much its centre's chroma differs, in OKLCH's C: less, as a light washes colour out,
+    /// and so the lightest hues stay inside sRGB.
+    pub lift_chroma: f32,
+    /// How far out, from 0 at the centre to 1 at the farthest corner, the ground's own colour is.
+    pub reach: f32,
+    /// How much darker the farthest corner is, in OKLCH's L.
+    pub edge: f32,
+}
+
+/// A coworker's lit ground ([`Character::lit`]): its three colours, from the centre out, and
+/// where the light is, as every app draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lit {
+    /// At the light's centre.
+    pub centre: Rgb,
+    /// At [`LightSource::reach`]: the ground's own colour, [`Character::colour`].
+    pub ground: Rgb,
+    /// At the farthest corner.
+    pub edge: Rgb,
+    /// [`LightSource::y`].
+    pub y: f32,
+    /// [`LightSource::reach`].
+    pub reach: f32,
 }
 
 impl Character {
@@ -966,11 +1023,37 @@ impl Character {
         }
     }
 
-    /// The ground of a coworker whose hue is `hue` degrees, in `mode`.
+    /// The OKLCH hue a ground whose hue is `hue` degrees is drawn on: that of the full colour
+    /// `hsl(hue 100% 50%)`, so a coworker's red is still red, its yellow yellow; as CSS's
+    /// `oklch(from hsl(hue 100% 50%) L C h)` takes it.
+    #[must_use]
+    pub fn oklch_hue(hue: f32) -> f32 {
+        oklab::hue_of(Rgb::hsl_unit(hue, 1., 0.5))
+    }
+
+    /// The ground of a coworker whose hue is `hue` degrees, in `mode`: flat, as the light's
+    /// [`Lit::ground`].
     #[must_use]
     pub fn colour(&self, mode: Mode, hue: f32) -> Rgb {
         let ground = self.ground(mode);
-        Rgb::hsl(hue, ground.saturation, ground.lightness)
+        Rgb::oklch(ground.lightness, ground.chroma, Self::oklch_hue(hue))
+    }
+
+    /// The lit ground of a coworker whose hue is `hue` degrees, in `mode`.
+    #[must_use]
+    pub fn lit(&self, mode: Mode, hue: f32) -> Lit {
+        let (ground, light, h) = (self.ground(mode), self.light_source, Self::oklch_hue(hue));
+        Lit {
+            centre: Rgb::oklch(
+                ground.lightness + light.lift,
+                ground.chroma + light.lift_chroma,
+                h,
+            ),
+            ground: Rgb::oklch(ground.lightness, ground.chroma, h),
+            edge: Rgb::oklch(ground.lightness - light.edge, ground.chroma, h),
+            y: light.y,
+            reach: light.reach,
+        }
     }
 
     /// The ground of a session at no desk whose hue is `hue` degrees, in `mode`: [`Self::colour`]
@@ -979,6 +1062,91 @@ impl Character {
     pub fn at_no_desk_colour(&self, mode: Mode, hue: f32) -> Rgb {
         self.colour(mode, hue)
             .mixed(Theme::of(mode).ground, self.at_no_desk)
+    }
+
+    /// The stylesheet's rules for a character's ground, on the element's `--zirc-hue` in degrees:
+    /// `.zirc-character-ground` lit, and with `.zirc-at-no-desk` faded and flat; the lightness
+    /// and chroma are each mode's `--zirc-character-lightness` and `-chroma` ([`hued_css`]).
+    fn css(&self) -> String {
+        let light = self.light_source;
+        let at = |lift: &str, chroma: &str| {
+            format!(
+                "oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness){lift}) \
+                 calc(var(--zirc-character-chroma){chroma}) h)"
+            )
+        };
+        format!(
+            "\n.zirc-character-ground {{\n  background: radial-gradient(circle at 50% {}%, {}, {} {}%, {});\n}}\n\n\
+             .zirc-character-ground.zirc-at-no-desk {{\n  background: color-mix(in srgb, {} {}%, var(--zirc-ground));\n}}\n",
+            percent(light.y),
+            at(&format!(" + {}", light.lift), &signed(light.lift_chroma)),
+            at("", ""),
+            percent(light.reach),
+            at(&format!(" - {}", light.edge), ""),
+            at("", ""),
+            percent(1. - self.at_no_desk),
+        )
+    }
+}
+
+/// `step` as a CSS `calc()` writes it after a value: ` + 0.1`, ` - 0.1`.
+fn signed(step: f32) -> String {
+    if step < 0. {
+        format!(" - {}", -step)
+    } else {
+        format!(" + {step}")
+    }
+}
+
+/// `unit`, from 0 to 1, as a whole percentage.
+fn percent(unit: f32) -> f32 {
+    (unit * 100.).round()
+}
+
+/// Björn Ottosson's perceptual colour space, `OKLab`, as CSS Color 4's `oklch()` reckons it.
+mod oklab {
+    /// sRGB's transfer function undone: a channel from 0 to 1, as light.
+    fn linear(channel: f32) -> f32 {
+        if channel <= 0.040_45 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    /// sRGB's transfer function: light as a channel from 0 to 1.
+    fn encoded(light: f32) -> f32 {
+        if light <= 0.003_130_8 {
+            light * 12.92
+        } else {
+            1.055 * light.powf(1. / 2.4) - 0.055
+        }
+    }
+
+    /// The OKLCH hue, in degrees, of sRGB's `[r, g, b]`, each from 0 to 1.
+    pub(super) fn hue_of([red, green, blue]: [f32; 3]) -> f32 {
+        let (red, green, blue) = (linear(red), linear(green), linear(blue));
+        let long = (0.412_221_46 * red + 0.536_332_55 * green + 0.051_445_995 * blue).cbrt();
+        let medium = (0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue).cbrt();
+        let short = (0.088_302_46 * red + 0.281_718_85 * green + 0.629_978_7 * blue).cbrt();
+        let green_red = 1.977_998_5 * long - 2.428_592_2 * medium + 0.450_593_7 * short;
+        let blue_yellow = 0.025_904_037 * long + 0.782_771_77 * medium - 0.808_675_77 * short;
+        blue_yellow.atan2(green_red).to_degrees().rem_euclid(360.)
+    }
+
+    /// The sRGB channels, each from 0 to 1 and unclamped, of OKLCH's `lightness`, `chroma` and
+    /// `hue` in degrees.
+    pub(super) fn srgb(lightness: f32, chroma: f32, hue: f32) -> [f32; 3] {
+        let green_red = chroma * hue.to_radians().cos();
+        let blue_yellow = chroma * hue.to_radians().sin();
+        let long = (lightness + 0.396_337_78 * green_red + 0.215_803_76 * blue_yellow).powi(3);
+        let medium = (lightness - 0.105_561_346 * green_red - 0.063_854_17 * blue_yellow).powi(3);
+        let short = (lightness - 0.089_484_18 * green_red - 1.291_485_5 * blue_yellow).powi(3);
+        [
+            encoded(4.076_741_7 * long - 3.307_711_6 * medium + 0.230_969_94 * short),
+            encoded(-1.268_438 * long + 2.609_757_4 * medium - 0.341_319_38 * short),
+            encoded(-0.004_196_086_3 * long - 0.703_418_6 * medium + 1.707_614_7 * short),
+        ]
     }
 }
 
@@ -1822,27 +1990,19 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
     (theme(Mode::Dark), theme(Mode::Light))
 });
 
-/// The HSL parts a hue is drawn with in `mode`, a person's name's and a coworker's ground,
-/// as variables: `--zirc-name-saturation`, `-lightness`, and `--zirc-character-…`.
+/// The parts a hue is drawn with in `mode`, as variables: a person's name's HSL
+/// `--zirc-name-saturation` and `-lightness`, and a coworker's ground's OKLCH
+/// `--zirc-character-lightness` and `-chroma` ([`Character::css`]).
 fn hued_css(mode: Mode, indent: &str) -> String {
     let name = Name::get();
     let character = Character::get().ground(mode);
-    [
-        ("name", name.saturation, name.lightness(mode)),
-        ("character", character.saturation, character.lightness),
-    ]
-    .iter()
-    .fold(String::new(), |mut out, (what, saturation, lightness)| {
-        let _ = writeln!(
-            out,
-            "{indent}--zirc-{what}-saturation: {}%;\n{indent}--zirc-{what}-lightness: {}%;",
-            (saturation * 100.).round(),
-            (lightness * 100.).round(),
-        );
-        out
-    }) + &format!(
-        "{indent}--zirc-character-at-no-desk: {}%;\n",
-        (Character::get().at_no_desk * 100.).round()
+    format!(
+        "{indent}--zirc-name-saturation: {}%;\n{indent}--zirc-name-lightness: {}%;\n\
+         {indent}--zirc-character-lightness: {};\n{indent}--zirc-character-chroma: {};\n",
+        percent(name.saturation),
+        percent(name.lightness(mode)),
+        character.lightness,
+        character.chroma,
     )
 }
 
@@ -1941,6 +2101,7 @@ pub fn css() -> String {
          letter-spacing: {}em;\n}}\n",
         design.section_label_case, design.tag_case, design.tag_tracking_em,
     );
+    css.push_str(&Character::get().css());
     css.push_str(&phone_scale(design));
     let _ = write!(
         css,
@@ -2118,7 +2279,76 @@ mod tests {
                 );
             }
         }
-        assert!(css().contains("--zirc-character-at-no-desk: 50%;"));
+        assert!(css().contains("color-mix(in srgb, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 50%, var(--zirc-ground))"));
+    }
+
+    #[test]
+    fn a_characters_ground_is_the_colour_a_browser_draws() {
+        // Chrome's own `oklch(from hsl(H 100% 50%) L C h)`, read back from a canvas.
+        for (hue, lightness, chroma, oklch_hue, (r, g, b)) in [
+            (0., 0.84, 0.075, 29.2346, (248, 185, 174)),
+            (60., 0.84, 0.075, 109.756, (205, 207, 150)),
+            (120., 0.84, 0.075, 142.489, (175, 216, 171)),
+            (240., 0.84, 0.075, 264.051, (178, 203, 252)),
+            (30., 0.45, 0.06, 52.7703, (112, 76, 53)),
+            (270., 0.39, 0.07, 293.779, (71, 61, 103)),
+            (180., 0.9, 0.075, 194.767, (162, 238, 237)),
+        ] {
+            assert!(
+                (Character::oklch_hue(hue) - oklch_hue).abs() < 0.05,
+                "{hue}"
+            );
+            let drawn = Rgb::oklch(lightness, chroma, oklch_hue);
+            for (ours, theirs) in [(drawn.r, r), (drawn.g, g), (drawn.b, b)] {
+                assert!(
+                    ours.abs_diff(theirs) <= 1,
+                    "{hue}: {drawn:?} for ({r}, {g}, {b})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_characters_ground_stays_in_srgb() {
+        let character = Character::get();
+        for mode in [Mode::Light, Mode::Dark] {
+            let (ground, light) = (character.ground(mode), character.light_source);
+            let stops = [
+                (
+                    ground.lightness + light.lift,
+                    ground.chroma + light.lift_chroma,
+                ),
+                (ground.lightness, ground.chroma),
+                (ground.lightness - light.edge, ground.chroma),
+            ];
+            for hue in (0..360u16).step_by(5) {
+                let h = Character::oklch_hue(f32::from(hue));
+                for (l, c) in stops {
+                    let channels = oklab::srgb(l, c, h);
+                    let inside = channels.iter().all(|ch| (-0.002..=1.002).contains(ch));
+                    assert!(inside, "{mode:?} {hue}: {channels:?} at {l} {c}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_characters_ground_is_lit_from_behind() {
+        let character = Character::get();
+        let sum = |rgb: Rgb| u16::from(rgb.r) + u16::from(rgb.g) + u16::from(rgb.b);
+        for mode in [Mode::Light, Mode::Dark] {
+            let lit = character.lit(mode, 210.);
+            assert_eq!(lit.ground, character.colour(mode, 210.));
+            assert!(sum(lit.centre) > sum(lit.ground), "{mode:?}");
+            assert!(sum(lit.edge) < sum(lit.ground), "{mode:?}");
+        }
+        let css = css();
+        assert!(css.contains(
+            "background: radial-gradient(circle at 50% 38%, oklch(from hsl(var(--zirc-hue) 100% 50%) \
+             calc(var(--zirc-character-lightness) + 0.05) calc(var(--zirc-character-chroma) - 0.025) h), "
+        ));
+        assert!(css.contains("--zirc-character-lightness: 0.84;"));
+        assert!(css.contains("--zirc-character-chroma: 0.06;"));
     }
 
     #[test]

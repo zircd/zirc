@@ -372,9 +372,8 @@
   --zirc-callout-edge-muted-on-ground: #C1BAB1;
   --zirc-name-saturation: 55%;
   --zirc-name-lightness: 27%;
-  --zirc-character-saturation: 55%;
-  --zirc-character-lightness: 70%;
-  --zirc-character-at-no-desk: 50%;
+  --zirc-character-lightness: 0.84;
+  --zirc-character-chroma: 0.075;
   --zirc-elevation-e1: 0 2px 8px rgba(18, 22, 28, 0.1);
   --zirc-elevation-e2: 0 8px 24px rgba(18, 22, 28, 0.14);
 }
@@ -458,9 +457,8 @@
     --zirc-callout-edge-muted-on-ground: #46433E;
     --zirc-name-saturation: 55%;
     --zirc-name-lightness: 71%;
-    --zirc-character-saturation: 35%;
-    --zirc-character-lightness: 40%;
-    --zirc-character-at-no-desk: 50%;
+    --zirc-character-lightness: 0.45;
+    --zirc-character-chroma: 0.06;
     --zirc-elevation-e1: 0 2px 8px rgba(0, 0, 0, 0.4);
     --zirc-elevation-e2: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
@@ -544,9 +542,8 @@
   --zirc-callout-edge-muted-on-ground: #46433E;
   --zirc-name-saturation: 55%;
   --zirc-name-lightness: 71%;
-  --zirc-character-saturation: 35%;
-  --zirc-character-lightness: 40%;
-  --zirc-character-at-no-desk: 50%;
+  --zirc-character-lightness: 0.45;
+  --zirc-character-chroma: 0.06;
   --zirc-elevation-e1: 0 2px 8px rgba(0, 0, 0, 0.4);
   --zirc-elevation-e2: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
@@ -567,6 +564,14 @@
 .zirc-tag {
   text-transform: uppercase;
   letter-spacing: 0.07em;
+}
+
+.zirc-character-ground {
+  background: radial-gradient(circle at 50% 38%, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness) + 0.05) calc(var(--zirc-character-chroma) - 0.025) h), oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 60%, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness) - 0.06) calc(var(--zirc-character-chroma)) h));
+}
+
+.zirc-character-ground.zirc-at-no-desk {
+  background: color-mix(in srgb, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 50%, var(--zirc-ground));
 }
 
 @media (max-width: 767px) {
