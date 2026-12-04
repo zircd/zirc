@@ -65,6 +65,8 @@ pub enum Outcome {
     Met,
     /// It failed, and won't happen without someone doing something.
     Failed,
+    /// Someone cancelled it: it won't happen, though nothing failed.
+    Cancelled,
 }
 
 impl Condition {
@@ -169,14 +171,23 @@ impl Condition {
                     Landing::Landed { branch, build, .. } => (Some(branch.clone()), *build),
                     Landing::Failed { branch, build, .. } => (branch.clone(), *build),
                     Landing::Conflicts { branch } => (Some(branch.clone()), None),
+                    // Never by its branch: a branch's landing replaced by a newer one is
+                    // cancelled, and a wait on the branch is for the newer one. By its build,
+                    // or the session CI named, which it names only when someone else cancelled.
+                    Landing::Cancelled { build, .. } => (None, *build),
+                };
+                let said_branch = match &landing {
+                    Landing::Cancelled { .. } => None,
+                    _ => said.branch,
                 };
                 let build = build.map(|n| n.to_string()).or(said.build);
-                let names = [branch, said.branch, build, session, said.session];
+                let names = [branch, said_branch, build, session, said.session];
                 if !names.iter().flatten().any(|name| name == on) {
                     return None;
                 }
                 Some(match landing {
                     Landing::Landed { .. } => Outcome::Met,
+                    Landing::Cancelled { .. } => Outcome::Cancelled,
                     _ => Outcome::Failed,
                 })
             }
@@ -252,7 +263,7 @@ impl Condition {
             match self.goes_again(event) {
                 Some(Again::Ci) => answer = None,
                 Some(Again::Pushed) => {
-                    if matches!(answer, Some((_, Outcome::Failed))) {
+                    if matches!(answer, Some((_, Outcome::Failed | Outcome::Cancelled))) {
                         answer = None;
                     }
                 }
@@ -384,6 +395,38 @@ mod tests {
             Some(Outcome::Failed)
         );
         assert_eq!(Condition::landed("login").judge(&queued), None);
+    }
+
+    #[test]
+    fn a_cancelled_landing_ends_a_wait_on_its_build_never_on_its_branch() {
+        // A landing cancelled for a newer one of its branch, naming no session, ends a wait
+        // on its build, never one on the branch, which is for the newer one; cancelled by
+        // someone else, naming the session, it ends that session's too.
+        let replaced = landing(
+            "build 4 was cancelled for a newer landing of it: nothing landed",
+            json!({"branch": "money", "build": "4", "state": "cancelled"}),
+        );
+        let answer =
+            |events: &[&Event]| Condition::landed("money").read_back(events.iter().copied());
+        assert_eq!(answer(&[&replaced]), None);
+        let landed = landing(
+            "cc-2: landed money as 7d6db44 (build 5)",
+            json!({"branch": "money", "build": "5", "state": "passed"}),
+        );
+        assert_eq!(answer(&[&replaced, &landed]), Some((1, Outcome::Met)));
+        assert_eq!(
+            Condition::landed("4").read_back([&replaced]),
+            Some((0, Outcome::Cancelled))
+        );
+        let from_page = landing(
+            "cc-2: build 4 was cancelled from its page: nothing landed",
+            json!({"branch": "money", "build": "4", "state": "cancelled", "session": "cc-2"}),
+        );
+        assert_eq!(
+            Condition::landed("cc-2").read_back([&from_page]),
+            Some((0, Outcome::Cancelled))
+        );
+        assert_eq!(answer(&[&from_page]), None);
     }
 
     #[test]

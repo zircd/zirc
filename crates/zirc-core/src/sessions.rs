@@ -68,6 +68,15 @@ pub enum Landing {
         /// The branch.
         branch: String,
     },
+    /// Its build was cancelled before it landed: someone stopped it, rather than it failing
+    /// (`ops/land.sh`'s `tell_stopped`).
+    Cancelled {
+        /// The branch, as the event's data says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+        /// The build.
+        build: Option<u64>,
+    },
 }
 
 impl Landing {
@@ -107,6 +116,16 @@ impl Landing {
                 }
             }
             Self::Conflicts { branch } => format!("{branch} conflicts with the default branch"),
+            Self::Cancelled { branch, build } => {
+                let of = branch
+                    .as_ref()
+                    .map(|b| format!(" of {b}"))
+                    .unwrap_or_default();
+                match build {
+                    Some(n) => format!("build {n}{of} was cancelled"),
+                    None => format!("landing{of} was cancelled"),
+                }
+            }
         }
     }
 }
@@ -228,6 +247,15 @@ pub fn landing_event(text: &str, data: &serde_json::Value) -> (Option<String>, O
     } else if let Some((branch, _)) = said.split_once(" conflicts with ") {
         Some(Landing::Conflicts {
             branch: branch.to_owned(),
+        })
+    } else if said.starts_with("build ") && said.contains(" was cancelled") {
+        Some(Landing::Cancelled {
+            branch: data
+                .get("branch")
+                .and_then(|branch| branch.as_str())
+                .filter(|branch| !branch.is_empty())
+                .map(str::to_owned),
+            build,
         })
     } else if said.starts_with("build ") && (said.contains(" failed") || said.contains("couldn't"))
     {
@@ -470,6 +498,26 @@ mod tests {
                 build: Some(13),
                 why: "land: //a:b".into(),
             })
+        );
+        // A cancel, said apart from a failure, with the branch its data names.
+        assert_eq!(
+            landing_event(
+                "cc-1: build 14 was cancelled from its page: nothing landed",
+                &serde_json::json!({"branch": "login", "build": "14"})
+            )
+            .1,
+            Some(Landing::Cancelled {
+                branch: Some("login".into()),
+                build: Some(14),
+            })
+        );
+        assert_eq!(
+            Landing::Cancelled {
+                branch: Some("login".into()),
+                build: Some(14)
+            }
+            .describe(),
+            "build 14 of login was cancelled"
         );
         // The details CI puts below its line are left out of what went wrong.
         assert_eq!(

@@ -560,6 +560,7 @@ impl Ended {
         match self.outcome {
             Outcome::Met => Ok(()),
             Outcome::Failed => bail!("waited for {}: CI says it failed", condition.describe()),
+            Outcome::Cancelled => bail!("waited for {}: it was cancelled", condition.describe()),
         }
     }
 }
