@@ -1446,10 +1446,6 @@ pub struct Direct {
     /// it ([`zirc_proto::woke::Woke`]), its role said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woke: Option<zirc_proto::woke::Woke>,
-    /// For the owner pausing the session from an app ([`zirc_proto::pause`]): `true` pauses
-    /// it, `false` resumes it. Its text is the watch's line for it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pause: Option<bool>,
 }
 
 /// What a client says when zircd doesn't know what it asked: zircd runs an older release than

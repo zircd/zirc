@@ -264,7 +264,7 @@ pub const CHARACTERS: [(&str, u16, &str); 48] = [
 ];
 
 /// How a character is drawn for how its desk stands: the same person at rest, at work, asking,
-/// paused, and asleep at an empty desk, a still of its own for each (the user's choices, 1 Dec
+/// and asleep at an empty desk, a still of its own for each (the user's choices, 1 Dec
 /// 2026: "let's use the variations too, I love the \"Desk empty\" support"). zirc-chat's
 /// `DeskState` says which. zirc-theme-art draws them by [`Pose::name`], which its `POSES` and
 /// the engine's `DESK` (characters/render/engine.js) name again, as neither can read this:
@@ -278,21 +278,13 @@ pub enum Pose {
     Working,
     /// It asked the person something: a hand up.
     Asked,
-    /// Paused by its person: eyes closed in a smile.
-    Paused,
     /// Nobody at the desk: asleep.
     Empty,
 }
 
 impl Pose {
     /// Every pose, in the order zirc-theme-art draws them.
-    pub const ALL: [Self; 5] = [
-        Self::Idle,
-        Self::Working,
-        Self::Asked,
-        Self::Paused,
-        Self::Empty,
-    ];
+    pub const ALL: [Self; 4] = [Self::Idle, Self::Working, Self::Asked, Self::Empty];
 
     /// Its name in a still's file: `working`.
     #[must_use]
@@ -301,7 +293,6 @@ impl Pose {
             Self::Idle => "idle",
             Self::Working => "working",
             Self::Asked => "asked",
-            Self::Paused => "paused",
             Self::Empty => "empty",
         }
     }
@@ -710,7 +701,7 @@ mod tests {
         assert_eq!(still("char-07", Pose::Idle), "char-07");
         assert_eq!(still("char-07", Pose::Working), "char-07-working");
         assert_eq!(still("char-13", Pose::Empty), "char-13-empty");
-        assert_eq!(Pose::ALL.map(Pose::name).len(), 5);
+        assert_eq!(Pose::ALL.map(Pose::name).len(), 4);
     }
 
     #[test]

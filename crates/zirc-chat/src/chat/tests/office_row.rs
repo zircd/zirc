@@ -89,8 +89,8 @@ fn line_two_leads_with_the_time_then_what_it_was() {
 fn hot_desks_and_coworkers_carry_the_same_row() {
     let mut scene = office();
     scene.hears(&[
-        &said("me-mbp", &["cc-9"], &[], &[]),
-        &said("henrik-mbp", &[], &["cc-7"], &[]),
+        &said("me-mbp", &["cc-9"], &[]),
+        &said("henrik-mbp", &[], &["cc-7"]),
     ]);
     let office = scene.office(utc());
     let desk = |key: &str| {
@@ -179,7 +179,7 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
     scene.hears(&[
         ":me!u@h JOIN #agents",
         ":henrik!u@h JOIN #agents",
-        &said("me-mbp", &["cc-9"], &[], &[]),
+        &said("me-mbp", &["cc-9"], &[]),
         &dm("me-mbp", "cc-9", "Rebased onto master", 1),
         &dm("me-mbp", "cc-9", "Landing now", 2),
         ":henrik!u@h PRIVMSG me :got a minute?",
@@ -244,7 +244,7 @@ fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
     );
     // A hot desk's too, from its own conversation, not its posts in a room.
     scene.hears(&[
-        &said("me-mbp", &["cc-9"], &[], &[]),
+        &said("me-mbp", &["cc-9"], &[]),
         "@time=2026-10-30T11:58:00.000Z :me-mbp!u@machine/me PRIVMSG #api :room chatter",
         &dm("me-mbp", "cc-9", "Rebased onto master", 0),
     ]);

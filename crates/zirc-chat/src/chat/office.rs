@@ -23,7 +23,6 @@ use zirc_proto::desk::{Came, Handover, Seat};
 use zirc_proto::roles::{Look, Standing};
 
 use super::face::Face;
-use super::stepping_in::{DeskAction, DeskMenuItem};
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::woke::WOKE;
 use super::words::NONE_YET;
@@ -185,8 +184,6 @@ pub enum DeskState {
     Idle,
     /// Nobody sits there: what comes for it waits.
     Empty,
-    /// A session sits there, paused by its person ([`zirc_proto::pause`]).
-    Paused,
 }
 
 impl Office {
@@ -210,39 +207,32 @@ impl DeskState {
     /// Every state a desk can be in, for a page that draws a badge without the core (zirc.dev
     /// before the office's connection answers, the home page's hero): [`Self::tone`],
     /// [`Self::ring`] and [`Self::presence`] of each, as `DESK_MARKS`, so it reads this one rule.
-    pub const ALL: [Self; 5] = [
-        Self::Working,
-        Self::Asked,
-        Self::Idle,
-        Self::Empty,
-        Self::Paused,
-    ];
+    pub const ALL: [Self; 4] = [Self::Working, Self::Asked, Self::Idle, Self::Empty];
 
     /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
     /// while a session sits there, working or idle, as it stays seated only while its watch
     /// runs, so the badge's dot matches its row's green (the user, 2 Dec 2026: "I think the
     /// expectation is that it's green when the desk is watching"); `warning` while it asked
-    /// the person something; `muted` while paused or nobody sits there, an empty desk's ring
+    /// the person something; `muted` while nobody sits there, an empty desk's ring
     /// too: a question is the only mark that draws attention (the user's revision, 30 Nov).
     #[must_use]
     pub const fn tone(self) -> &'static str {
         match self {
             Self::Working | Self::Idle => "ok",
             Self::Asked => "warning",
-            Self::Paused | Self::Empty => "muted",
+            Self::Empty => "muted",
         }
     }
 
     /// How its desk's row and badge mark it where nothing more is known of its session
     /// ([`super::RowPresence`]): here while a session sits there, working or idle (the user,
-    /// 3 Dec 2026: "green when at desk, and idle"), asking while it asked, away while paused,
+    /// 3 Dec 2026: "green when at desk, and idle"), asking while it asked,
     /// gone while nobody sits there. A card the core makes knows more ([`CoworkerCard::mark`]).
     #[must_use]
     pub const fn presence(self) -> super::RowPresence {
         match self {
             Self::Working | Self::Idle => super::RowPresence::Here,
             Self::Asked => super::RowPresence::Asked,
-            Self::Paused => super::RowPresence::Away,
             Self::Empty => super::RowPresence::Offline,
         }
     }
@@ -255,7 +245,6 @@ impl DeskState {
             Self::Asked => Pose::Asked,
             Self::Idle => Pose::Idle,
             Self::Empty => Pose::Empty,
-            Self::Paused => Pose::Paused,
         }
     }
 
@@ -1001,8 +990,7 @@ pub struct HotDesk {
     /// session with no title or task (the design review, 2 Dec 2026: "Your session" twice).
     pub whose: String,
     /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
-    /// month's TLS certificate?`, while [`HotDesk::question`] waits; that it's paused; what
-    /// it's on now, its intent or what it took on, `Fixing build 11,482`; what it last wrote
+    /// month's TLS certificate?`, while [`HotDesk::question`] waits; what it's on now, its intent or what it took on, `Fixing build 11,482`; what it last wrote
     /// ([`HotDesk::said`]) (the user's choices, 29 Nov 2026, and the design review's, 30 Nov).
     /// Never its title, which is its name. `None` while there's none of these.
     pub doing: Option<String>,
@@ -1025,7 +1013,7 @@ pub struct HotDesk {
     pub menu: String,
     /// What it last wrote, in any room or conversation the person reads, its first line:
     /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`HotDesk::doing`] says it
-    /// unless a question or a pause comes first; a view that wants it alone reads it here.
+    /// unless a question comes first; a view that wants it alone reads it here.
     pub said: Option<String>,
     /// Its row wherever the office lists it, a coworker and a hot desk alike: how it stands and
     /// line two ([`super::OfficeRow`]).
@@ -1293,9 +1281,6 @@ pub struct CoworkerPage {
     /// The button that opens its page on zirc.dev to edit it ([`coworker_web_page`]):
     /// [`EDIT`].
     pub edit: String,
-    /// Pause, or Resume while it's paused, as its ⋯ menu has them ([`Chat::desk_menu`]):
-    /// `None` while nobody sits at its desk.
-    pub pause: Option<DeskMenuItem>,
     /// The button that opens its page on zirc.dev, where it's removed: [`REMOVE`], in the
     /// danger colour.
     pub remove: String,
@@ -1606,15 +1591,6 @@ impl Chat {
         }
     }
 
-    /// Pause, or Resume, as the ⋯ menu of the desk `key` has it ([`Chat::desk_menu`]): `None`
-    /// where it has neither.
-    fn desk_pause(&self, key: &str) -> Option<DeskMenuItem> {
-        self.desk_menu(key)?
-            .items
-            .into_iter()
-            .find(|item| matches!(item.action, DeskAction::Pause | DeskAction::Resume))
-    }
-
     /// Coworker `nick`'s job in one line, beside its conversation (mock M1): its job's name,
     /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
     /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
@@ -1754,25 +1730,19 @@ impl Chat {
         ))
     }
 
-    /// What the desk `seat`'s row says while its session is paused: `Paused by you`.
-    fn seat_paused(&self, seat: &Seat) -> Option<String> {
-        let holder = seat.holder.as_ref()?;
-        self.paused_words(&holder.machine, &holder.session.session)
-    }
-
     /// The pose coworker `nick`'s face is drawn in: how its desk stands now, and at rest before
     /// the server has said who's there, as its card says nothing of its desk then.
     pub(super) fn role_pose(&self, nick: &str) -> Pose {
         if self.staff_unheard() {
             return Pose::Idle;
         }
-        // An empty desk and a paused one say so without the list of who's asking, which is
-        // made from every request heard: a face is drawn in many rows.
-        let seat = self.role_seat(nick);
-        match seat.as_ref().filter(|seat| seat.holder.is_some()) {
-            None => return DeskState::Empty.pose(),
-            Some(seat) if self.seat_paused(seat).is_some() => return DeskState::Paused.pose(),
-            Some(_) => {}
+        // An empty desk says so without the list of who's asking, which is made from every
+        // request heard: a face is drawn in many rows.
+        if self
+            .role_seat(nick)
+            .is_none_or(|seat| seat.holder.is_none())
+        {
+            return DeskState::Empty.pose();
         }
         let asked = self.waiting_asked(chrono::Offset::fix(&Utc));
         self.desk_state(nick, &asked, (self.clock)()).0.pose()
@@ -1793,9 +1763,6 @@ impl Chat {
                 zirc_proto::desk::empty(seat.map_or(0, |seat| seat.waiting)),
                 None,
             ),
-            Some(seat) if let Some(paused) = self.seat_paused(seat) => {
-                (DeskState::Paused, paused, None)
-            }
             Some(seat) => match Self::seat_asked(seat, asked) {
                 Some(asked) => (
                     DeskState::Asked,
@@ -1852,8 +1819,8 @@ impl Chat {
 
     /// A coworker's dot, its row's and its badge's: green for any seated desk, idle or working,
     /// idle said in words only (the user's choice, 3 Dec 2026, "Green everywhere", over 1 Dec's
-    /// grey ring for one at its desk and listening); amber while it asked; paused, empty and
-    /// gone as its session stands.
+    /// grey ring for one at its desk and listening); amber while it asked; empty and gone as
+    /// its session stands.
     fn coworker_presence(
         &self,
         desk: DeskState,
@@ -2093,7 +2060,7 @@ impl Chat {
 
     /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
     /// reads it, and what its row takes beside: its second line the first of its question to
-    /// the person among `asked`, its pause and its last words (`said`), never its title, which
+    /// the person among `asked` and its last words (`said`), never its title, which
     /// names it (the user's choices, 29 Nov 2026).
     fn hot_desk_read<'a>(
         &self,
@@ -2126,14 +2093,12 @@ impl Chat {
         let mono = name == session;
         let asking = asked_by(asked, nick, session);
         // Line two's words, the first that holds (the design review's rules, 30 Nov 2026): what
-        // it asked, its pause, what it's on now (its intent or what it took on), what it last
+        // it asked, what it's on now (its intent or what it took on), what it last
         // said. Never its name again: an untitled session is named by its task.
         // What it's on, worked out once: its row's words and its face's pose both read it.
         let now_on = self.doing_words(nick, session, (self.clock)());
         let pose = if asking.is_some() {
             Pose::Asked
-        } else if self.paused(nick, session) {
-            Pose::Paused
         } else if now_on.is_some() {
             Pose::Working
         } else {
@@ -2141,7 +2106,6 @@ impl Chat {
         };
         let doing = asking
             .map(|asked| zirc_proto::request::asked_you(&asked.item.question))
-            .or_else(|| self.paused_words(nick, session))
             .or_else(|| now_on.filter(|doing| *doing != name))
             .or_else(|| said.as_ref().map(|(_, words)| words.clone()));
         let avatar = self.session_avatar(nick, session);
@@ -2174,7 +2138,7 @@ impl Chat {
             (self.clock)(),
         );
         // Its face says how it stands, as a coworker's (the user's choice, 1 Dec 2026): asking,
-        // paused, on something, or at rest (`pose`, above). Never asleep: a hot desk is never
+        // on something, or at rest (`pose`, above). Never asleep: a hot desk is never
         // empty.
         let desk = DeskRead {
             face: self.face(&avatar).posed(pose),
@@ -2223,12 +2187,6 @@ impl Chat {
             .and_then(|at| u64::try_from(at.timestamp()).ok())
     }
 
-    /// Whether the session at hot desk `desk` is paused by its person.
-    fn hot_desk_paused(&self, desk: &HotDesk) -> bool {
-        super::conversation::agent(&desk.conversation)
-            .is_some_and(|(nick, session)| self.paused(nick, session))
-    }
-
     /// The office's name atop its badges: the organisation's, or [`OFFICE`] before it's
     /// known.
     fn office_name(&self) -> String {
@@ -2262,8 +2220,7 @@ impl Chat {
             .iter()
             .filter(|c| c.desk != DeskState::Empty)
             .count();
-        // On something: a coworker working, or a hot desk online that neither asks nor
-        // is paused.
+        // On something: a coworker working, or a hot desk online that doesn't ask.
         let online_desks = hot_desks.iter().filter(|d| d.online).count();
         let busy = coworkers
             .iter()
@@ -2271,7 +2228,7 @@ impl Chat {
             .count()
             + hot_desks
                 .iter()
-                .filter(|d| d.online && d.question.is_none() && !self.hot_desk_paused(d))
+                .filter(|d| d.online && d.question.is_none())
                 .count();
         let (mine, people): (Vec<OfficePerson>, Vec<OfficePerson>) = self
             .office_people()
@@ -2669,7 +2626,7 @@ impl Chat {
         let now_words = match card.desk {
             DeskState::Working => Some(card.state.clone()),
             DeskState::Empty => handover.and_then(|h| h.doing.clone()),
-            DeskState::Asked | DeskState::Idle | DeskState::Paused => seat
+            DeskState::Asked | DeskState::Idle => seat
                 .as_ref()
                 .and_then(|seat| self.coworker_doing(seat, now))
                 .or_else(|| handover.and_then(|h| h.doing.clone())),
@@ -2687,8 +2644,8 @@ impl Chat {
                     .collect()
             })
             .unwrap_or_default();
-        // A question of its waiting on the person, paused or not: a pause hides it from the
-        // row, never from the day's count (the journeys, 1 Dec 2026).
+        // A question of its waiting on the person, in the day's count (the journeys, 1 Dec
+        // 2026).
         let asked = u32::from(
             seat.as_ref()
                 .is_some_and(|seat| Self::seat_asked(seat, &waiting).is_some()),
@@ -2720,7 +2677,6 @@ impl Chat {
             desk_heading: DESK.to_owned(),
             desk_line,
             edit: EDIT.to_owned(),
-            pause: self.desk_pause(nick),
             remove: REMOVE.to_owned(),
             nick: card.nick,
             office: self.office_name(),

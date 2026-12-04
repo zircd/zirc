@@ -689,14 +689,11 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
         (page.edit.as_str(), page.remove.as_str()),
         ("Edit", "Remove")
     );
-    // Pause is its ⋯ menu's: none for a session on someone else's machine.
-    assert_eq!(page.pause, None);
 }
 
 #[test]
-fn an_empty_desks_context_says_so_and_has_nobody_to_pause() {
+fn an_empty_desks_context_says_so() {
     let julien = julien_waits().coworker_page("julien", utc()).unwrap();
-    assert_eq!(julien.pause, None);
     assert_eq!(julien.desk_line, "Empty · 1 waiting");
     // Its mark is its badge's, wherever its desk is said: a muted ring while nobody sits
     // there, a dot in its desk's colour once one does.
@@ -1787,36 +1784,6 @@ fn a_persons_mark_stands_by_the_rule_a_sessions_does() {
     // Gone from the server is never said "away": that's what Ana said herself.
     let standing: Vec<&str> = office.people.iter().map(|p| p.standing.as_str()).collect();
     assert_eq!(standing, ["Here", "Away: lunch", "Offline"]);
-}
-
-#[test]
-fn a_paused_coworkers_question_still_counts_in_its_day() {
-    let mut scene = office();
-    // John's desk held by a session on the person's own machine, as only theirs ask them.
-    let mut seated = standing();
-    seated.seats[0].holder.as_mut().unwrap().machine = "me-mbp".into();
-    scene.learn_standing(seated);
-    // It asks the person something, to them alone.
-    let ask = Message::new(
-        "cc-1",
-        Event::Text {
-            body: "Land the fix?".to_owned(),
-        },
-    );
-    scene.hears(&[&line_from("me-mbp", "me", &ask).to_string()]);
-    let asked = |scene: &Scene| {
-        let page = scene.coworker_page("john", utc()).unwrap();
-        page.today[1].count.clone()
-    };
-    assert_eq!(asked(&scene), "1");
-    // Paused, the row says so, but the day's count stands (the journeys, 1 Dec 2026).
-    scene.hears(&[&super::stepping_in::said(
-        "me-mbp",
-        &["cc-1"],
-        &[],
-        &["cc-1"],
-    )]);
-    assert_eq!(asked(&scene), "1");
 }
 
 #[test]

@@ -137,12 +137,6 @@ pub struct Live {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<String, Away>>", optional)]
     pub away: BTreeMap<String, Away>,
-    /// The sessions their person has paused ([`crate::pause`]), each with since when, in
-    /// seconds since the Unix epoch: every app's row says so ([`crate::pause::paused_by`]).
-    /// A machine from before it says none.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[ts(as = "Option<BTreeMap<String, u64>>", optional)]
-    pub paused: BTreeMap<String, u64>,
     /// The machine's zircd version, `0.1.73`, which the person's You tab shows. A machine
     /// from before it says none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -77,8 +77,6 @@ pub(super) struct Live {
     told: BTreeMap<String, u64>,
     /// The live sessions last said to have joined, in zircd's own lines ([`crate::activity`]).
     joined: BTreeSet<String>,
-    /// The sessions here their owner paused from an app, by session ([`super::pausing`]).
-    pub(super) paused: BTreeMap<String, super::pausing::Paused>,
 }
 
 impl Live {
@@ -221,7 +219,6 @@ impl Daemon {
         let list = session::Live {
             sessions: live,
             away,
-            paused: self.paused_now(),
             version: Some(zirc_proto::version::get().to_owned()),
             newer: zirc_core::update::State::load(&zirc_core::update::state(&self.home)).newer,
         };

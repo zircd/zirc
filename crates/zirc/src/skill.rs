@@ -247,17 +247,6 @@ mod tests {
     use crate::{Cli, run};
 
     #[test]
-    fn the_agent_guide_quotes_the_pause_lines() {
-        let guide = AGENT_GUIDE.split_whitespace().collect::<Vec<_>>().join(" ");
-        for line in [
-            zirc_proto::pause::paused_line("<nick>"),
-            zirc_proto::pause::resumed_line("<nick>"),
-        ] {
-            assert!(guide.contains(&line), "the guide doesn't quote {line}");
-        }
-    }
-
-    #[test]
     fn the_agent_guide_matches_what_the_cli_prints() {
         // The guide quotes the CLI's commands and output; keep them in step.
         let sat = zirc_proto::coworkers::tell_a_session("Fixer");

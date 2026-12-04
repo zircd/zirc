@@ -17,22 +17,16 @@ impl Daemon {
     /// make it automatic"); with the desk it sits at, when that's what they wrote to, as it
     /// answers as the desk (the user's choice, 3 Dec 2026: "Lisa is thinking…"). Never for
     /// room chatter, an `@everyone`, another agent, CI or a tool, a colleague's reply or a
-    /// message to the whole machine, nor while the session is paused: nobody is going to
-    /// answer those.
+    /// message to the whole machine: nobody is going to answer those.
     pub(super) fn thinking_to(
         &self,
         session: &str,
         why: Why,
         response: &Response,
     ) -> Option<(String, Option<String>)> {
-        if self.live.paused.contains_key(session) {
-            return None;
-        }
         let to_it = match response {
             Response::Direct(direct) => {
-                direct.session.as_deref() == Some(session)
-                    && direct.pause.is_none()
-                    && !direct.colleague
+                direct.session.as_deref() == Some(session) && !direct.colleague
             }
             Response::Delivery(delivery) => !self.broadcast(delivery),
             Response::Reaction(reaction) => {

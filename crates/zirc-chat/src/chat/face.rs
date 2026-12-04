@@ -82,7 +82,7 @@ pub enum Face {
         character: Option<String>,
         /// The still its character is drawn from, by what its files' names start with
         /// ([`zirc_proto::characters::still`]): `char-07`, or, where the face says how its desk
-        /// stands, `char-07-working`, `-asked`, `-paused` or, nobody at the desk, `-empty`
+        /// stands, `char-07-working`, `-asked` or, nobody at the desk, `-empty`
         /// (the user's choices, 1 Dec 2026). A coworker's face says so everywhere but beside
         /// its messages, which are at rest ([`Chat::face_at_rest`]); a session at a hot desk's,
         /// in the Office. Every app draws `<still>-bust-…` and `<still>-full-…`, never working

@@ -470,7 +470,7 @@ async fn the_owners_app_shows_a_session_thinking_where_they_wrote_to_it() {
 }
 
 #[tokio::test]
-async fn room_chatter_ci_and_a_paused_session_show_no_thinking() {
+async fn room_chatter_and_ci_show_no_thinking() {
     let ergo = require_ergo!();
     let (_home, _daemon, _repo, mut session, owner, mut owner_in) =
         owner_and_watching_session(&ergo).await;
@@ -490,23 +490,7 @@ async fn room_chatter_ci_and_a_paused_session_show_no_thinking() {
             break;
         }
     }
-    // Paused, it's woken only by its owner's own words: their naming it in a room waits.
-    let pause = zirc_proto::pause::Pause {
-        session: "cc-1531f8".into(),
-        paused: true,
-    };
-    zirc_core::send::send_message(
-        &owner,
-        "mattias-mbp",
-        &zirc_proto::Message::new("mattias", pause.event()),
-    )
-    .unwrap();
-    assert_eq!(next_direct(&mut session).await.pause, Some(true));
-    owner
-        .privmsg("#agents", "cc-1531f8: can you look at the login page?")
-        .unwrap();
-    // Their next message ends the pause, and that one it answers: the first thinking said
-    // anywhere is for it.
+    // The owner's own words are answered: the first thinking said anywhere is for them.
     owner.privmsg("mattias-mbp", "cc-1531f8: carry on").unwrap();
     let line = next_matching(&mut owner_in, typing).await;
     assert_eq!(
@@ -534,7 +518,6 @@ fn said(from: &str, session: Option<&str>, text: &str) -> Direct {
         org: None,
         role: None,
         woke: None,
-        pause: None,
     }
 }
 
@@ -589,7 +572,6 @@ fn query(from: &str, session: &str, to: Option<&str>, text: &str, id: &str) -> D
         org: None,
         role: None,
         woke: None,
-        pause: None,
     }
 }
 
@@ -692,7 +674,6 @@ async fn the_owners_machines_query_each_others_agents_and_others_dont() {
             org: None,
             role: None,
             woke: None,
-            pause: None,
         }
     );
 
@@ -1087,7 +1068,6 @@ fn note(from: &str, session: &str, to: &str, text: &str) -> Direct {
         org: None,
         role: None,
         woke: None,
-        pause: None,
     }
 }
 

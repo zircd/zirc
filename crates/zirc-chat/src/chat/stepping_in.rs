@@ -1,18 +1,15 @@
 //! Stepping in: the menu a working row of the Office opens, with its ⋯ (the user's choices,
 //! 28 Nov 2026: zirc leans on watching what agents do and stepping in). A coworker at its
-//! desk or a session at a hot desk offers Message, Pause (Resume while paused) and Open the
-//! conversation. Only the session's own person pauses it, as its machine's zircd takes a
-//! pause from no one else ([`zirc_proto::pause`]); a session with no watch open can't hear
-//! one, so Pause is offered greyed, saying so. Every word and rule is here; apps only draw.
+//! desk offers Message, then Edit and Remove…; a session at a hot desk its id to copy (Pause
+//! was removed, the user's choice of 4 Dec 2026: a session couldn't be made to keep it). Every
+//! word and rule is here; apps only draw.
 
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::pause::Pause;
-use zirc_proto::{Level, Message};
 
 use super::face::Face;
 use super::office::DeskState;
-use super::{Chat, Line, Listening, agent_channel, conversation, fold};
+use super::{Chat, agent_channel, conversation, fold};
 
 /// What a row's ⋯ says to a screen reader: `Step in with John`.
 #[must_use]
@@ -29,31 +26,12 @@ pub const EDIT_UNDER: &str = "Its name, picture and role, on zirc.dev";
 /// Under Remove…, on a coworker's menu.
 pub const REMOVE_UNDER: &str = "Removes the desk, on zirc.dev";
 
-/// The menu's Pause.
-pub const PAUSE: &str = "Pause";
-
-/// Under Pause.
-pub const PAUSE_UNDER: &str = "Stops at a safe point and waits for you";
-
-/// Under Pause, greyed, while no watch of the session's is open.
-pub const NOT_WATCHING: &str = "Not watching zirc now, so it can't hear a pause";
-
-/// The menu's Resume, in place of Pause while the session is paused.
-pub const RESUME: &str = "Resume";
-
-/// Under Resume.
-pub const RESUME_UNDER: &str = "Carries on where it stopped";
-
 /// What an item of a [`DeskMenu`] does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum DeskAction {
     /// Opens [`DeskMenuItem::opens`] to write to it.
     Message,
-    /// Pauses the session ([`Chat::pause_desk`]).
-    Pause,
-    /// Resumes it.
-    Resume,
     /// Copies [`DeskMenuItem::copies`]: a hot desk's session id.
     Copy,
     /// Opens the coworker [`DeskMenuItem::opens`] names where its name, character and job are
@@ -71,8 +49,6 @@ impl DeskAction {
     pub const fn icon(self) -> &'static str {
         match self {
             Self::Message => "message",
-            Self::Pause => "pause",
-            Self::Resume => "play",
             Self::Copy => "copy",
             Self::Edit => "edit",
             Self::Remove => "remove",
@@ -87,11 +63,11 @@ impl DeskAction {
 pub struct DeskMenuItem {
     /// What it does.
     pub action: DeskAction,
-    /// Its words: `Message John`, `Pause`.
+    /// Its words: `Message John`, `Copy session id`.
     pub title: String,
-    /// Under them, muted: [`MESSAGE_UNDER`], [`PAUSE_UNDER`].
+    /// Under them, muted: [`MESSAGE_UNDER`], [`EDIT_UNDER`].
     pub under: String,
-    /// Whether it can be pressed: Pause isn't while no watch is open.
+    /// Whether it can be pressed.
     pub enabled: bool,
     /// The conversation Message opens, the coworker's own; the coworker Edit and Remove are
     /// for, by nick.
@@ -99,7 +75,7 @@ pub struct DeskMenuItem {
     /// What Copy copies: the session's id, `cc-1a2b3c`.
     pub copies: Option<String>,
     /// Its words' colour, by zirc-theme's name, where it isn't the ink: `error` for Remove…,
-    /// which can't be undone; Pause is an ordinary action, as only a question draws attention
+    /// which can't be undone; the rest are ordinary actions, as only a question draws attention
     /// (the user's rule, 30 Nov 2026). Every app reads it, rather than deciding by the action
     /// (the DRY review of 30 Nov 2026).
     pub tone: Option<String>,
@@ -126,13 +102,13 @@ pub struct DeskMenu {
     pub name: String,
     /// Beside the name, muted: `Fixer · Henrik's Claude Code`, `Yours · Codex`.
     pub under: String,
-    /// What it's doing, or `Paused by you`, in its desk's colour.
+    /// What it's doing, in its desk's colour.
     pub doing: String,
     /// How its desk stands.
     pub desk: DeskState,
     /// [`DeskMenu::doing`]'s colour, by zirc-theme's name ([`DeskState::tone`]).
     pub tone: String,
-    /// Message, Pause or Resume (for its own person only), and Open, in that order.
+    /// A coworker's Message, Edit and Remove…; a hot desk's Copy session id.
     pub items: Vec<DeskMenuItem>,
 }
 
@@ -181,39 +157,11 @@ impl Chat {
         })
     }
 
-    /// Whether the agent session `session` on the machine `nick` is paused, as its machine
-    /// says ([`zirc_proto::session::Live::paused`]).
-    #[must_use]
-    pub fn paused(&self, nick: &str, session: &str) -> bool {
-        self.live_of(nick)
-            .is_some_and(|live| live.paused.contains_key(session))
-    }
-
-    /// What a paused session's row says, in place of what it's doing: `Paused by you`, or
-    /// `Paused by Henrik` on someone else's. `None` while it isn't paused.
-    pub(super) fn paused_words(&self, nick: &str, session: &str) -> Option<String> {
-        if !self.paused(nick, session) {
-            return None;
-        }
-        let by = self
-            .machine_owner(nick)
-            .map_or_else(|| fold(nick), |owner| self.owner_name(owner));
-        Some(zirc_proto::pause::paused_by(&by))
-    }
-
-    /// Whether the machine `nick` is ours, as the server says whose it is: only its owner
-    /// pauses its sessions.
-    fn ours_to_pause(&self, nick: &str) -> bool {
-        self.machine_owner(nick)
-            .is_some_and(|owner| owner.eq_ignore_ascii_case(self.me()))
-    }
-
     /// The menu row `key` opens with its ⋯: a coworker's, by nick, at its desk or not, or a hot
     /// desk's, by conversation. `None` for no such row. Each thing once (the design review of
     /// 30 Nov 2026, and the user's choice that day: the same menus in every app): a row opens
-    /// its conversation itself, so a hot desk's menu is Pause or Resume and its id to copy, and a
-    /// coworker's Message, Pause or Resume while a session of the person's sits there, then Edit
-    /// and Remove, which zirc.dev does.
+    /// its conversation itself, so a hot desk's menu is its id to copy, and a coworker's
+    /// Message, then Edit and Remove, which zirc.dev does.
     #[must_use]
     pub fn desk_menu(&self, key: &str) -> Option<DeskMenu> {
         self.menu_of(key).map(DeskMenu::laid_out)
@@ -235,30 +183,24 @@ impl Chat {
             .chain(&office.hot_desks_folded)
             .find(|desk| desk.conversation == conversation)?;
         // As its row stands: a question it asked the person makes it amber there, so its menu's
-        // head is too (the design review, 2 Dec 2026: the menu read green beside an amber row);
-        // a pause hides the question from the row, so it does here.
-        let state = match (self.paused(&machine, &session), desk.row.asked, desk.online) {
-            (true, _, _) => DeskState::Paused,
-            (false, true, _) => DeskState::Asked,
-            (false, false, true) => DeskState::Working,
-            (false, false, false) => DeskState::Idle,
+        // head is too (the design review, 2 Dec 2026: the menu read green beside an amber row).
+        let state = match (desk.row.asked, desk.online) {
+            (true, _) => DeskState::Asked,
+            (false, true) => DeskState::Working,
+            (false, false) => DeskState::Idle,
         };
-        let items = self
-            .pause_item(&machine, &session)
-            .into_iter()
-            .chain([DeskMenuItem {
-                action: DeskAction::Copy,
-                title: super::COPY_SESSION_ID.to_owned(),
-                under: session.clone(),
-                enabled: true,
-                opens: None,
-                copies: Some(session.clone()),
-                tone: None,
-                icon: String::new(),
-                aside: None,
-                rule_before: false,
-            }])
-            .collect();
+        let items = vec![DeskMenuItem {
+            action: DeskAction::Copy,
+            title: super::COPY_SESSION_ID.to_owned(),
+            under: session.clone(),
+            enabled: true,
+            opens: None,
+            copies: Some(session.clone()),
+            tone: None,
+            icon: String::new(),
+            aside: None,
+            rule_before: false,
+        }];
         Some(DeskMenu {
             key: key.to_owned(),
             face: desk.face.clone(),
@@ -310,11 +252,6 @@ impl Chat {
             rule_before: false,
         }]
         .into_iter()
-        .chain(
-            seated
-                .as_ref()
-                .and_then(|s| self.pause_item(&s.machine, &s.session)),
-        )
         .chain([
             zirc_dev(DeskAction::Edit, super::office::EDIT.to_owned(), EDIT_UNDER),
             zirc_dev(
@@ -336,42 +273,6 @@ impl Chat {
         })
     }
 
-    /// Pause, or Resume while paused, for the session `session` on `machine`, where it's the
-    /// person's own to pause; greyed while no watch of its is open to hear it.
-    fn pause_item(&self, machine: &str, session: &str) -> Option<DeskMenuItem> {
-        if !self.ours_to_pause(machine) {
-            return None;
-        }
-        let watching = self.listening(machine, session) == Some(Listening::Online);
-        Some(if self.paused(machine, session) {
-            DeskMenuItem {
-                action: DeskAction::Resume,
-                title: RESUME.to_owned(),
-                under: RESUME_UNDER.to_owned(),
-                enabled: true,
-                opens: None,
-                copies: None,
-                tone: None,
-                icon: String::new(),
-                aside: None,
-                rule_before: false,
-            }
-        } else {
-            DeskMenuItem {
-                action: DeskAction::Pause,
-                title: PAUSE.to_owned(),
-                under: if watching { PAUSE_UNDER } else { NOT_WATCHING }.to_owned(),
-                enabled: watching,
-                opens: None,
-                copies: None,
-                tone: None,
-                icon: String::new(),
-                aside: None,
-                rule_before: false,
-            }
-        })
-    }
-
     /// Whose session `session` on `machine` is and its tool, `seated` as its desk says, as
     /// a coworker's page says it: `Henrik's Claude Code`, `your Codex`.
     fn whose_session(&self, machine: &str, session: &str, seated: Option<&str>) -> String {
@@ -384,31 +285,5 @@ impl Chat {
             .map(String::as_str)
             .or(seated);
         super::speaker::whose_tool(&owner, tool)
-    }
-
-    /// The lines that pause the session the row `key` stands for, or resume it when `paused`
-    /// is false: an `x-zirc/pause` to its machine's nick, which its zircd takes only from
-    /// the machine's owner. None for a row that isn't ours to pause.
-    #[must_use]
-    pub fn pause_desk(&self, key: &str, paused: bool) -> Vec<Line> {
-        let Some(Seated {
-            machine, session, ..
-        }) = self.seated(key)
-        else {
-            return Vec::new();
-        };
-        if !self.ours_to_pause(&machine) {
-            return Vec::new();
-        }
-        // Debug, as its machine's live list is, so apps show no line for it: what it did
-        // shows on the session's row.
-        let message = Message {
-            level: Some(Level::Debug),
-            ..Message::new("", Pause { session, paused }.event())
-        };
-        let Ok(body) = zirc_proto::encode(&message) else {
-            return Vec::new();
-        };
-        vec![Line::new("PRIVMSG", [machine, body])]
     }
 }

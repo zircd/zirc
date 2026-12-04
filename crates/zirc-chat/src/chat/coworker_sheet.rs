@@ -58,10 +58,7 @@ impl Chat {
         card.desk = self.desk_stands(nick);
         // What it last did or asked: none where its row says only how its desk stands, `At
         // desk, idle`, which the desk line says already.
-        let only_state = matches!(
-            badge.desk,
-            super::DeskState::Idle | super::DeskState::Empty | super::DeskState::Paused
-        );
+        let only_state = matches!(badge.desk, super::DeskState::Idle | super::DeskState::Empty);
         card.last = (!only_state && !badge.row.words.is_empty()).then(|| badge.row.line.clone());
         card.open_desk = Some(OPEN_DESK.to_owned());
         card.brief = self.role_brief(nick);
