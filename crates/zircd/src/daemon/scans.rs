@@ -258,11 +258,14 @@ impl Daemon {
         };
         watched.held = false;
         tracing::debug!("scanned {}: {} changes", root.display(), changes.len());
-        // Built on another commit now, as after a rebase: what landed before it is behind it.
-        let rebuilt: Vec<String> = if watched.snapshot.base == after.base {
-            Vec::new()
-        } else {
+        // Rebased, or no work left: a landed branch can keep the same merge base when CI
+        // rebased its commits. Its old default-branch notices no longer concern it either.
+        let rebuilt: Vec<String> = if watched.snapshot.base != after.base
+            || (after.dirty.is_empty() && after.committed.is_empty())
+        {
             watched.sessions.names().map(str::to_owned).collect()
+        } else {
+            Vec::new()
         };
         // The remote's default branch as the repository has it now: moved by a fetch,
         // unless it's this worktree's own push, said as one.

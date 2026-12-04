@@ -274,10 +274,14 @@ impl Daemon {
     /// The reports kept for `session`, said as a watch line introduces them, to send just
     /// before a line that wakes it; nothing when none are kept. They're no longer kept.
     pub(super) fn take_later(&mut self, session: &str) -> Vec<Response> {
-        let kept: Vec<Response> = self.later.remove(session).unwrap_or_default().into();
-        if !kept.is_empty() {
+        let saved = self.later.remove(session).unwrap_or_default();
+        if !saved.is_empty() {
             self.save_later();
         }
+        let kept: Vec<Response> = saved
+            .into_iter()
+            .filter(|response| !self.stale_moved(session, response))
+            .collect();
         for response in &kept {
             self.heard_now(session, response);
         }

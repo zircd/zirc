@@ -5,8 +5,9 @@
 //! A landing changes files a session depends on far more often than its own: the session's
 //! tests then run against old code, and it finds out when it lands. Whether that matters is
 //! the session's to judge, when it's doing something anyway, so each landing is counted for
-//! every session working in the repository and said as one note with the next line that
-//! wakes it ([`super::later`]), until its work is built on something newer. A state said
+//! every session with unfinished changes and said as one note with the next line that
+//! wakes it ([`super::later`]), until its work is built on something newer or ends. A
+//! clean worktree left on a landed branch has nothing to update. A state said
 //! broken names whoever is to fix it, whom it wakes; everyone else working there hears it
 //! the same way, and that it's fine again only if they heard it broken.
 //!
@@ -314,6 +315,10 @@ impl Daemon {
             .map(|client| client.nick().to_owned())
             .unwrap_or_default();
         for (session, branch, base) in self.working_in(channel) {
+            if self.session_paths(channel, &session).is_empty() {
+                self.rebuilt(std::slice::from_ref(&session));
+                continue;
+            }
             // Its own landing, or one its work has already.
             if landed.session.as_deref() == Some(session.as_str())
                 || base.as_deref() == Some(landed.commit.as_str())
@@ -387,9 +392,15 @@ impl Daemon {
         }
     }
 
-    /// Notes that the work of `sessions` is built on another commit now, as after a rebase:
-    /// the landings counted for them are behind it, and a note of them not yet heard is
-    /// dropped.
+    /// Whether a saved default-branch note no longer applies: the session has no unfinished
+    /// changes there. Saved notes can outlive the work, including across a daemon restart.
+    pub(super) fn stale_moved(&self, session: &str, response: &Response) -> bool {
+        matches!(response, Response::Delivery(delivery)
+            if is_moved(response) && self.session_paths(&delivery.scope(), session).is_empty())
+    }
+
+    /// The work of `sessions` was rebased or ended: forget the landings counted for it and
+    /// any note of them not yet heard.
     pub(super) fn rebuilt(&mut self, sessions: &[String]) {
         for session in sessions {
             self.moved.landed.remove(session);

@@ -245,11 +245,13 @@ async fn a_sessions_own_ci_success_waits_and_its_failure_wakes_it() {
 async fn landings_and_a_broken_state_are_said_with_a_sessions_next_wake() {
     let ergo = require_ergo!();
     let [(alpha, alpha_clone), _] = two_machines(&ergo).await;
+    std::fs::write(alpha_clone.path().join("feature.rs"), "unfinished\n").unwrap();
     let add = Request::RepoAdd {
         path: alpha_clone.path().to_owned(),
         session: Some("cc-1".into()),
     };
     alpha.request(add).await;
+    unfinished(&alpha, true).await;
     let mut cc1 = alpha.watch(Some("cc-1")).await;
     let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
     zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
@@ -307,6 +309,176 @@ async fn landings_and_a_broken_state_are_said_with_a_sessions_next_wake() {
         "{texts:?}"
     );
     assert_eq!((said[2].1, said.len()), (Why::StateChanged, 4));
+}
+
+/// A CI landing in an unrelated branch, received without waking the session.
+async fn unrelated_landing(ci: &zirc_irc::Client, watch: &mut Watching, commit: &str) {
+    let event = Event::Custom {
+        kind: "x-zirc/landing".into(),
+        data: serde_json::json!({
+            "state": "passed", "session": "cc-9", "branch": "other",
+            "commit": commit.repeat(40),
+        }),
+        text: format!("cc-9: landed other as {commit}"),
+    };
+    ci.privmsg("#agents", &zirc_proto::encode(&ci_message(event)).unwrap())
+        .unwrap();
+    loop {
+        let delivery = next(watch).await;
+        if matches!(delivery.message.event, Event::Custom { .. }) {
+            assert_eq!(delivery.why, None);
+            return;
+        }
+    }
+}
+
+/// The default-branch notes accompanying a real wake, not notices as wake triggers.
+async fn default_notes(ci: &zirc_irc::Client, watch: &mut Watching) -> Vec<String> {
+    let wake = "cc-1: can you review the failure?";
+    ci.privmsg("#agents", wake).unwrap();
+    let mut notes = Vec::new();
+    loop {
+        let delivery = next(watch).await;
+        let text = delivery.message.event.human_text();
+        if text == wake {
+            assert_eq!(delivery.why, Some(Why::Mention));
+            return notes;
+        }
+        if delivery.why == Some(Why::DefaultMoved) {
+            notes.push(text);
+        }
+    }
+}
+
+async fn unfinished(machine: &Machine, yes: bool) {
+    until_who(
+        machine,
+        |channels| {
+            channels.iter().any(|c| {
+                c.built.iter().any(|built| {
+                    built.session.as_deref() == Some("cc-1") && !built.changed.is_empty()
+                }) || c.members.iter().any(|member| {
+                    member.session.as_deref() == Some("cc-1") && !member.paths.is_empty()
+                })
+            }) == yes
+        },
+        "the session's unfinished changes",
+    )
+    .await;
+}
+
+/// Wait until the daemon sees the feature as committed, still unfinished work.
+async fn commit_feature(machine: &Machine, root: &std::path::Path) {
+    // Give the committed path its final name: a different working set makes the scan
+    // observable, since `who` deliberately combines dirty and committed paths.
+    std::fs::rename(root.join("draft.rs"), root.join("feature.rs")).unwrap();
+    git(root, &["add", "feature.rs"]);
+    git(root, &["commit", "--quiet", "-m", "Feature"]);
+    until_who(
+        machine,
+        |channels| {
+            channels
+                .iter()
+                .flat_map(|c| &c.built)
+                .any(|b| b.session.as_deref() == Some("cc-1") && b.changed == ["feature.rs"])
+        },
+        "committed but unlanded work",
+    )
+    .await;
+}
+
+/// CI rebases a feature onto another landing; the worktree keeps its original branch.
+fn land_rebased_feature(root: &std::path::Path) {
+    git(root, &["switch", "--quiet", "--detach", "origin/main"]);
+    std::fs::write(root.join("other.rs"), "another landing\n").unwrap();
+    git(root, &["add", "other.rs"]);
+    git(root, &["commit", "--quiet", "-m", "Other"]);
+    git(root, &["cherry-pick", "feature"]);
+    git(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(root, &["switch", "--quiet", "feature"]);
+}
+
+#[tokio::test]
+async fn default_branch_notes_end_when_the_work_lands_and_resume_with_new_work() {
+    let ergo = require_ergo!();
+    let [(alpha, repo), _] = two_machines(&ergo).await;
+    let root = repo.path();
+    git(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(root, &["switch", "--quiet", "-c", "feature"]);
+    alpha
+        .request(Request::RepoAdd {
+            path: root.to_owned(),
+            session: Some("cc-1".into()),
+        })
+        .await;
+    let mut watch = alpha.watch(Some("cc-1")).await;
+    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+
+    unrelated_landing(&ci, &mut watch, "a").await;
+    assert!(default_notes(&ci, &mut watch).await.is_empty());
+
+    std::fs::write(root.join("draft.rs"), "unfinished\n").unwrap();
+    unfinished(&alpha, true).await;
+    unrelated_landing(&ci, &mut watch, "b").await;
+    assert!(default_notes(&ci, &mut watch).await[0].contains("1 landing"));
+
+    // Committing doesn't finish the work: its changes still depend on the default branch.
+    commit_feature(&alpha, root).await;
+    unrelated_landing(&ci, &mut watch, "c").await;
+    assert!(default_notes(&ci, &mut watch).await[0].contains("2 landings"));
+    unrelated_landing(&ci, &mut watch, "d").await;
+
+    // CI lands the change under a new id. The old branch and its merge base stay put.
+    land_rebased_feature(root);
+    unfinished(&alpha, false).await;
+    // Even the note queued before the work landed is no longer useful.
+    assert!(default_notes(&ci, &mut watch).await.is_empty());
+    unrelated_landing(&ci, &mut watch, "e").await;
+    assert!(default_notes(&ci, &mut watch).await.is_empty());
+
+    std::fs::write(root.join("next.rs"), "new work\n").unwrap();
+    unfinished(&alpha, true).await;
+    unrelated_landing(&ci, &mut watch, "f").await;
+    let notes = default_notes(&ci, &mut watch).await;
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("1 landing"), "{notes:?}");
+}
+
+#[tokio::test]
+async fn saved_default_branch_notes_are_dropped_if_work_ended_while_stopped() {
+    let ergo = require_ergo!();
+    let [(alpha, repo), _] = two_machines(&ergo).await;
+    let feature = repo.path().join("feature.rs");
+    std::fs::write(&feature, "unfinished\n").unwrap();
+    alpha
+        .request(Request::RepoAdd {
+            path: repo.path().to_owned(),
+            session: Some("cc-1".into()),
+        })
+        .await;
+    unfinished(&alpha, true).await;
+    let mut watch = alpha.watch(Some("cc-1")).await;
+    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+    unrelated_landing(&ci, &mut watch, "a").await;
+    drop(watch);
+
+    let at = alpha.home.path().to_owned();
+    let alpha = alpha
+        .restart_after(async {
+            std::fs::remove_file(feature).unwrap();
+            long_away(&at);
+        })
+        .await;
+    alpha
+        .eventually(
+            |status| status.channels.iter().any(|c| c == "#agents"),
+            "joining #agents again",
+        )
+        .await;
+    let mut watch = alpha.watch(Some("cc-1")).await;
+    assert!(default_notes(&ci, &mut watch).await.is_empty());
 }
 
 #[tokio::test]
