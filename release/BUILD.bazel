@@ -2,14 +2,19 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@zirc_version//:version.bzl", "VERSION")
 load("//bazel:platforms.bzl", "PLATFORMS")
-load(":dist.bzl", "every_platform", "for_size")
+load("//bazel:small.bzl", "small")
+load(":dist.bzl", "every_platform")
 
 exports_files(["install.sh"])
 
-# The zirc CLI, optimised for size (dist.bzl's for_size); zircd and zirc-remote keep their speed.
-for_size(
+# The zirc CLI optimised for size, not speed (the user's choice, 4 Dec 2026): a short-lived
+# client of zircd's socket, 9.9 to about 7.9 MB on arm64 macOS. Every crate of it, in a
+# configuration of its own: the binary's flag alone gave 9.0 MB, its libraries optimised for
+# speed, as zircd's and zirc-remote's stay.
+small(
     name = "zirc_small",
-    binary = "//crates/zirc",
+    opt_level = "s",
+    target = "//crates/zirc",
 )
 
 # This machine's release archive and its checksum:
