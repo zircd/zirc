@@ -40,11 +40,18 @@ pub const SEAL: &str = "Seal (||…||)";
 /// The Settings page of the organisation's keys ([`super::SettingsKind::Sealed`]).
 pub const SEALED_MESSAGES: &str = "Sealed messages";
 
-/// What the page says sealed parts are.
-pub const SEALED_EXPLAINED: &str = "A part of a message between || markers goes sealed with \
-     your office's key: only devices holding it can read it, never the server. Get the \
-     key from someone in your office in person or on a call, never in a message, and paste \
-     it here.";
+/// What the page says sealed parts are, in one line (the user's choice, 4 Dec 2026: one line
+/// and a link, [`SEALING_HOW`], where the rest is said).
+pub const SEALED_EXPLAINED: &str =
+    "Parts between || markers are readable only on devices holding your office's key.";
+
+/// The link under [`SEALED_EXPLAINED`] to the docs' page on sealing ([`SEALING_DOCS`]), which
+/// an app draws with ↗ after it, as every link that leaves it.
+pub const SEALING_HOW: &str = "How sealing works";
+
+/// Where [`SEALING_HOW`] goes: how sealing works, where the key comes from and how it's handed
+/// over, in zirc.dev's docs.
+pub const SEALING_DOCS: &str = "https://zirc.dev/docs/chatting#sealed-parts";
 
 /// The page's field for a key.
 pub const PASTE_KEY: &str = "Paste a key";

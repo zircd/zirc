@@ -271,8 +271,8 @@ pub use scroll::{SCROLL_RULES, ScrollRules, Splice, splices};
 pub use sealing::{
     ADD_KEY, CANT_SEAL_HERE, COPY_SEALED, KEYS_HERE, LOCK, NO_KEY_TO_SEAL, NO_KEYS_HERE, PASTE_KEY,
     REVEAL, SEAL, SEALED, SEALED_COPY_LASTS_SECS, SEALED_EXPLAINED, SEALED_FAILED, SEALED_MESSAGES,
-    SEALED_NO_KEY, SEALS_IN_ONE, SEALS_ONLY_SAYING, SEALS_WITH, SealedPart, SealedSpan,
-    SealedState, SealedTag, copy_sealed_label, key_added, no_random, seals,
+    SEALED_NO_KEY, SEALING_DOCS, SEALING_HOW, SEALS_IN_ONE, SEALS_ONLY_SAYING, SEALS_WITH,
+    SealedPart, SealedSpan, SealedState, SealedTag, copy_sealed_label, key_added, no_random, seals,
 };
 pub use search::{
     Hit, HitPart, JUMP_ROWS, SEARCH_OLDER, SEARCHING_OLDER, Search, SearchHit, SearchView,
@@ -285,8 +285,8 @@ pub use settings_list::{
     OFFICE_SETTINGS_NOTE, ORGANISATIONS, SEAT_NOTE, SERVER, SETTINGS, SETTINGS_ACCOUNT,
     SIGN_OUT_EVERYTHING, SYSTEM_NOTIFICATIONS, SettingsApp, SettingsGroup, SettingsKind,
     SettingsSection, THEMES, ThemeChoice, YOUR_ACCOUNT, confirms_deletion, deletion_words,
-    mute_org, mute_org_note, settings_group_title, settings_sections, sign_out_of, theme_dark,
-    themes, type_to_confirm,
+    mute_org, mute_org_note, settings_footer, settings_group_title, settings_header_line,
+    settings_sections, sign_out_of, theme_dark, themes, type_to_confirm,
 };
 pub use sidebar::{ListKind, ListOptions, ListRow, NO_MESSAGES, RowUnder, UnderKind};
 pub use speaker::{

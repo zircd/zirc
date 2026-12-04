@@ -1,7 +1,8 @@
 //! Settings as every app lists it, in office words (the user's choice, 28 Nov 2026, the
 //! journey canvas's S3 to S5): one ordered list of sections in groups, the person first, as
 //! the page's header, then In <office> · Notifications · This phone, This Mac or This
-//! browser · Privacy · Your account · Advanced, each group with its title. Every app draws
+//! browser · Privacy · Your account, and on the Mac Advanced, each group with its title, and
+//! where the app has a version, a muted line at the foot ([`settings_footer`]). Every app draws
 //! it its own way, a page of headed groups on the phones, a page per group beside a list of
 //! them on the Mac and the web, but in this order with these titles, and shows only the
 //! sections that apply to it ([`settings_sections`]). What a section holds, its rows, is
@@ -54,7 +55,7 @@ pub enum SettingsGroup {
     /// The person's zirc.dev account, the same in every office: the offices signed in to,
     /// signing out, and on the phones deleting it.
     Account,
-    /// What only someone fixing something needs: a server of one's own, the version.
+    /// What only someone fixing something needs: a server of one's own, the Mac's alone.
     Advanced,
 }
 
@@ -91,8 +92,6 @@ pub enum SettingsKind {
     Privacy,
     /// A server of the person's own choosing, rather than zirc.dev's.
     Server,
-    /// The app's version and licences.
-    About,
 }
 
 /// A section of Settings, as every app lists it.
@@ -170,12 +169,16 @@ pub const SIGN_OUT_EVERYTHING: &str = "Sign out of everything…";
 
 /// The system's own notification settings, which open apart.
 pub const SYSTEM_NOTIFICATIONS: &str = "Notification settings…";
+// The phones have no row of their own for it: their Push notifications row opens them (the
+// user's choice, 4 Dec 2026: one row).
 
 /// The switch in an organisation's Status: whether people there see the person as away.
 // words-guard: a switch named Away, not a person's status
 pub const AWAY: &str = "Away";
 
-/// The field under [`AWAY`]: why, which people there see after "away:".
+/// The field under [`AWAY`]: why, which people there see after "away:". Every app shows it
+/// only while the switch is on, and keeps what was typed while it's off (the user's choice,
+/// 4 Dec 2026).
 pub const AWAY_WHY: &str = "Why (optional)";
 
 /// Under [`AWAY`] and [`AWAY_WHY`]: what they do, in every app (the user's choice, 17 Nov
@@ -305,7 +308,7 @@ pub fn settings_group_title(group: SettingsGroup, app: SettingsApp, org: &str) -
 
 impl SettingsKind {
     /// Every kind, in the order Settings lists them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 11] = [
         Self::Profile,
         Self::Status,
         Self::Mute,
@@ -317,7 +320,6 @@ impl SettingsKind {
         Self::Organisations,
         Self::DeleteAccount,
         Self::Server,
-        Self::About,
     ];
 
     /// The group it's in.
@@ -330,7 +332,7 @@ impl SettingsKind {
             Self::Agents | Self::Appearance => SettingsGroup::Device,
             Self::Privacy => SettingsGroup::Privacy,
             Self::Organisations | Self::DeleteAccount => SettingsGroup::Account,
-            Self::Server | Self::About => SettingsGroup::Advanced,
+            Self::Server => SettingsGroup::Advanced,
         }
     }
 
@@ -351,7 +353,6 @@ impl SettingsKind {
             Self::Agents => "Sessions",
             Self::Privacy => "Privacy",
             Self::Server => SERVER,
-            Self::About => "About",
         }
     }
 
@@ -370,7 +371,6 @@ impl SettingsKind {
             Self::Agents => "agents",
             Self::Privacy => "privacy",
             Self::Server => "server",
-            Self::About => "about",
         }
     }
 
@@ -395,11 +395,38 @@ impl SettingsKind {
             // Keys are any device's, for any server; the phones' page comes with their
             // sealed parts.
             Self::Sealed => app != SettingsApp::Phone,
-            // Every app's. A browser's About has no version, only the typefaces' licences,
-            // which go wherever their files do.
-            Self::Appearance | Self::Privacy | Self::About => true,
+            // Every app's.
+            Self::Appearance | Self::Privacy => true,
         }
     }
+}
+
+/// The line at Settings' foot, muted and centred, where an app has a version (the user's
+/// choice, 4 Dec 2026, in place of About): `Zirc 0.1.5 (43)`, the version as
+/// [`super::version_label`] says it, which an app follows with the stage's pill (`ALPHA`,
+/// [`super::Words::stage`]) while there is one. The web chat has no version, so no line.
+#[must_use]
+pub fn settings_footer(version: &str, build: Option<&str>) -> String {
+    format!(
+        "{} {}",
+        zirc_proto::NAME,
+        super::version_label(version, build)
+    )
+}
+
+/// The line under the person's name in Settings' header: their `handle` where it isn't
+/// already the `name` shown, then the `office` shown, `henrik · Henrik's office`, as
+/// `Henrik · Henrik's office` would say the name twice.
+#[must_use]
+pub fn settings_header_line(name: &str, handle: &str, office: &str) -> String {
+    let handle = handle.trim();
+    let handle =
+        (!handle.is_empty() && !handle.eq_ignore_ascii_case(name.trim())).then_some(handle);
+    handle
+        .into_iter()
+        .chain(Some(office.trim()).filter(|office| !office.is_empty()))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Settings' sections for `app`, in order, each that applies to it, `signed_in` to
@@ -447,8 +474,7 @@ mod tests {
                 Appearance,
                 Privacy,
                 Organisations,
-                Server,
-                About
+                Server
             ]
         );
         // The phones choose no server, their sign-in sets it, and have no zircd whose
@@ -464,8 +490,7 @@ mod tests {
                 Appearance,
                 Privacy,
                 Organisations,
-                DeleteAccount,
-                About
+                DeleteAccount
             ]
         );
         assert!(!kinds(SettingsApp::Phone, false).contains(&DeleteAccount));
@@ -475,10 +500,10 @@ mod tests {
     fn a_browser_and_a_mac_signed_out_list_less() {
         use SettingsKind::*;
         // A browser: the header, away and why, its key, how it looks, whom the person
-        // blocks, and About. No notifications, so nothing to mute or switch.
+        // blocks. No notifications, so nothing to mute or switch, and no version.
         assert_eq!(
             kinds(SettingsApp::Web, true),
-            [Profile, Status, Sealed, Appearance, Privacy, About]
+            [Profile, Status, Sealed, Appearance, Privacy]
         );
         // Before signing in, nothing of zirc.dev's but signing in, with Offices.
         assert_eq!(
@@ -490,8 +515,7 @@ mod tests {
                 Appearance,
                 Privacy,
                 Organisations,
-                Server,
-                About
+                Server
             ]
         );
         let groups: Vec<SettingsGroup> = settings_sections(SettingsApp::Desktop, true, "")
@@ -524,10 +548,12 @@ mod tests {
                 "Notifications",
                 "This phone",
                 "Privacy",
-                "Your account",
-                "Advanced"
+                "Your account"
             ]
         );
+        // Advanced is the Mac's alone, with its Server.
+        assert_eq!(titles(SettingsApp::Desktop).last().unwrap(), ADVANCED_GROUP);
+        assert!(!titles(SettingsApp::Web).contains(&ADVANCED_GROUP.to_owned()));
         assert_eq!(titles(SettingsApp::Desktop)[3], "This Mac");
         assert_eq!(titles(SettingsApp::Web)[2], "This browser");
         // Unnamed, as on the first run: words, never a blank heading.
@@ -560,6 +586,22 @@ mod tests {
         assert_eq!(
             type_to_confirm("henrik@zirc.example"),
             "Type henrik@zirc.example to confirm"
+        );
+    }
+
+    #[test]
+    fn the_foot_says_the_version() {
+        assert_eq!(settings_footer("0.1.5", Some("43")), "Zirc 0.1.5 (43)");
+        assert_eq!(settings_footer("0.1.5", None), "Zirc 0.1.5");
+    }
+
+    #[test]
+    fn the_header_says_the_handle_only_where_the_name_doesnt() {
+        assert_eq!(settings_header_line("mattias", "mattias", "Zirc"), "Zirc");
+        assert_eq!(settings_header_line("Henrik", "henrik", ""), "");
+        assert_eq!(
+            settings_header_line("Henrik S", "henrik", "Zirc"),
+            "henrik · Zirc"
         );
     }
 
