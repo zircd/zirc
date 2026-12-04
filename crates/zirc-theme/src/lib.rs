@@ -1449,6 +1449,9 @@ pub struct AvatarSizes {
     pub phone_message: u16,
     /// On a profile card.
     pub profile: u16,
+    /// A coworker's whole figure over the start of its conversation, before anything's been
+    /// said (the user's ask, 3 Dec 2026: "medium sized full body picture").
+    pub intro: u16,
     /// In the head of a profile sheet, a person's, a coworker's or an agent's alike (the
     /// profile sheet, 3 Dec 2026).
     pub sheet: u16,
@@ -1468,7 +1471,7 @@ impl AvatarSizes {
 
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 11] {
+    pub fn all(&self) -> [(&'static str, u16); 12] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
@@ -1480,6 +1483,7 @@ impl AvatarSizes {
             ("desktop-message", self.desktop_message),
             ("phone-message", self.phone_message),
             ("profile", self.profile),
+            ("intro", self.intro),
             ("sheet", self.sheet),
         ]
     }

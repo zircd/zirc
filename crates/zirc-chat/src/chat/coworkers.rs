@@ -324,6 +324,15 @@ impl Chat {
         self.role_face_in(nick, self.role_pose(nick))
     }
 
+    /// The face a conversation's intro draws whole under its words, mid-sized: a coworker's,
+    /// as its row and profile draw it (the user's ask, 3 Dec 2026). `None` for anyone else,
+    /// whose face or "#" stays the mark over the words, and whenever there's no intro
+    /// ([`Chat::intro`]). One rule for every app, so none decides it by the face's kind.
+    #[must_use]
+    pub fn intro_figure(&self, name: &str) -> Option<Face> {
+        (self.is_role(name) && self.intro(name).is_some()).then(|| self.role_face(name))
+    }
+
     /// [`Chat::role_face`] in `pose`, for whoever knows how its desk stands already, or wants
     /// it at rest.
     #[must_use]
@@ -605,6 +614,31 @@ mod tests {
         for n in 0..50 {
             assert_ne!(chat.hot_desk_character(&format!("cc-{n}")), "char-03");
         }
+    }
+
+    #[test]
+    fn a_coworkers_intro_has_its_whole_figure_and_a_persons_has_none() {
+        let mut chat = with_fixer();
+        // No conversation yet, so no intro, so no figure.
+        assert_eq!(chat.intro_figure("fixer"), None);
+        chat.open("fixer");
+        chat.open("bob");
+        // Their history in, and empty: nothing said yet.
+        feed(
+            &mut chat,
+            &[
+                ":s BATCH +f chathistory fixer",
+                ":s BATCH -f",
+                ":s BATCH +b chathistory bob",
+                ":s BATCH -b",
+            ],
+        );
+        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
+        assert!(chat.intro("bob").is_some());
+        assert_eq!(chat.intro_figure("bob"), None);
+        // Once something's said there's no intro, and no figure with it.
+        feed(&mut chat, &[":fixer!u@h PRIVMSG me :on it"]);
+        assert_eq!(chat.intro_figure("fixer"), None);
     }
 
     #[test]
