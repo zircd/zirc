@@ -48,7 +48,23 @@ pub const TEST_FILTER: &str = "not(\
     or (event = '$groupidentify' and coalesce(toBool(properties.$group_set.internal), false)) \
     or (properties.$lib = 'web' and (properties.$host != 'zirc.dev' \
         or properties.$raw_user_agent ilike '%HeadlessChrome%' \
-        or properties.$raw_user_agent ilike '% Claude/%')))";
+        or properties.$raw_user_agent ilike '% Claude/%' \
+        or properties.$raw_user_agent in ('Google', 'PlayStore-Google'))))";
+
+/// The environment variable [`Api::apply`]'s caller sets to a `HogQL` condition true of the
+/// team's own events, such as its people's accounts and its office's address, kept out of this
+/// repository: they're left out as tests are. The private repository's `//ops:posthog_dashboards`
+/// sets it.
+pub const TEAM_FILTER: &str = "POSTHOG_TEAM_FILTER";
+
+/// [`TEST_FILTER`], leaving out also what `team`, a `HogQL` condition, is true of.
+#[must_use]
+pub fn test_filter(team: Option<&str>) -> String {
+    match team.map(str::trim).filter(|team| !team.is_empty()) {
+        Some(team) => format!("{TEST_FILTER} and not({team})"),
+        None => TEST_FILTER.to_owned(),
+    }
+}
 
 /// The website's page views, which posthog-js sends: the one event not declared in
 /// [`zirc_proto::telemetry`].
@@ -295,6 +311,74 @@ pub fn dashboards() -> Vec<Dashboard> {
                     "checkout_opened",
                 ]),
             ),
+            insight(
+                "Visitors by referring site",
+                "People who saw a zirc.dev page, by the site that sent them, over the last \
+                 30 days: tag the links we share (web/README.md, Links we share).",
+                json!({
+                    "kind": "InsightVizNode",
+                    "source": {
+                        "kind": "TrendsQuery",
+                        "filterTestAccounts": true,
+                        "series": [series(PAGEVIEW, "dau", None, &[])],
+                        "dateRange": {"date_from": "-30d"},
+                        "breakdownFilter": {"breakdown": "$referring_domain", "breakdown_type": "event"},
+                        "trendsFilter": {"display": "ActionsBarValue"},
+                    },
+                }),
+            ),
+            insight(
+                "How logins end",
+                "zirc login's and the apps' sign-ins, each week, by how they ended: let in, \
+                 turned down, or expired, and where an expired one stopped (no one signed in, \
+                 signed in with no office, or never let in).",
+                json!({
+                    "kind": "InsightVizNode",
+                    "source": {
+                        "kind": "TrendsQuery",
+                        "filterTestAccounts": true,
+                        "series": [series("login_ended", "total", None, &[])],
+                        "interval": "week",
+                        "dateRange": {"date_from": "-90d"},
+                        "breakdownFilter": {"breakdowns": [
+                            {"property": "outcome", "type": "event"},
+                            {"property": "step", "type": "event"},
+                        ]},
+                        "trendsFilter": {"display": "ActionsBar"},
+                    },
+                }),
+            ),
+            table(
+                "Logins by app",
+                "Logins started in the last 90 days and how many were let in, by app and \
+                 whether for a machine or a person.",
+                &["login_started", "login_ended"],
+                "SELECT splitByChar(' ', toString(properties.client))[1] AS app, \
+                   properties.kind AS kind, \
+                   countIf(event = 'login_started') AS started, \
+                   countIf(event = 'login_ended' AND properties.outcome = 'connected') AS let_in, \
+                   countIf(event = 'login_ended' AND properties.outcome = 'expired') AS expired \
+                 FROM events WHERE event IN ('login_started', 'login_ended') AND {filters} \
+                 GROUP BY app, kind ORDER BY started DESC",
+            ),
+            table(
+                "Organisations' days",
+                "Each organisation's last 30 days from its Insights (org_insights_daily): \
+                 wakes and how many were acted on, questions to its people and how many \
+                 were answered, the hours they waited, overlaps and landings.",
+                &["org_insights_daily"],
+                "SELECT properties.organisation_id AS organisation, \
+                   sum(toInt(properties.wakes)) AS wakes, \
+                   sum(toInt(properties.wakes_acted)) AS acted, \
+                   sum(toInt(properties.requests)) AS questions, \
+                   sum(toInt(properties.requests_answered)) AS answered, \
+                   round(sum(toInt(properties.requests_waited_seconds)) / 3600) AS hours_waited, \
+                   sum(toInt(properties.overlaps)) AS overlaps, \
+                   sum(toInt(properties.landed)) AS landed \
+                 FROM events WHERE event = 'org_insights_daily' \
+                   AND timestamp > now() - INTERVAL 30 DAY AND {filters} \
+                 GROUP BY organisation ORDER BY wakes DESC",
+            ),
             table(
                 "Organisations' activation",
                 "Of the organisations made in the last 90 days, how many posted a message, \
@@ -523,6 +607,8 @@ pub struct Api {
     pub project: String,
     /// A personal API key with access to the project's dashboards and insights.
     pub key: String,
+    /// What the team's own events are, as [`TEAM_FILTER`] gives it: left out with tests'.
+    pub team: Option<String>,
 }
 
 impl Api {
@@ -590,7 +676,7 @@ impl Api {
                     self.project
                 ))
                 .json(&json!({"test_account_filters": [
-                    {"type": "hogql", "key": TEST_FILTER, "value": null}
+                    {"type": "hogql", "key": test_filter(self.team.as_deref()), "value": null}
                 ]})),
         )
         .await?;

@@ -221,6 +221,8 @@ async fn links_the_install_to_the_account_once_signed_in() {
     );
     assert_eq!(batch[1]["event"], "command_run");
     assert_eq!(batch[1]["distinct_id"], "acct_7f3a");
+    // Each install of the account says which it is.
+    assert_eq!(batch[1]["properties"]["install"], install.as_str());
 
     // Linked once.
     telemetry.record(&command("who"));
@@ -596,4 +598,15 @@ fn a_tally_holds_names_only() {
     telemetry.count_on(day(1), "", Caller::Agent);
     let tally = dir(home.path()).join("commands-2026-12-01.tally");
     assert_eq!(std::fs::read_to_string(tally).unwrap(), "post\tagent\n");
+}
+
+#[test]
+fn says_why_connecting_failed_by_its_class() {
+    use std::io::{Error as Io, ErrorKind};
+    use zirc_irc::Error;
+    let io = |kind| failure(&Error::Io(Io::from(kind)));
+    assert_eq!(io(ErrorKind::ConnectionRefused), Failure::Refused);
+    assert_eq!(io(ErrorKind::InvalidData), Failure::Tls);
+    assert_eq!(io(ErrorKind::ConnectionReset), Failure::Network);
+    assert_eq!(failure(&Error::Closed("bye".into())), Failure::Closed);
 }

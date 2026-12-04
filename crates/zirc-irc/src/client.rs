@@ -173,9 +173,10 @@ pub enum Error {
     /// TLS couldn't be set up.
     #[error("TLS failed: {0}")]
     Tls(String),
-    /// The server sent a line that's too long or isn't UTF-8.
+    /// The server sent a line that's too long or isn't UTF-8. Reading failing is
+    /// [`Error::Io`].
     #[error("unreadable line from the server")]
-    Codec(#[from] LinesCodecError),
+    Codec(LinesCodecError),
     /// Registration didn't finish in time.
     #[error("registration took longer than {0:?}")]
     Timeout(Duration),
@@ -200,6 +201,15 @@ pub enum Error {
     /// The connection has ended.
     #[error("not connected")]
     Disconnected,
+}
+
+impl From<LinesCodecError> for Error {
+    fn from(err: LinesCodecError) -> Self {
+        match err {
+            LinesCodecError::Io(err) => Self::Io(err),
+            unreadable @ LinesCodecError::MaxLineLengthExceeded => Self::Codec(unreadable),
+        }
+    }
 }
 
 impl From<registration::Error> for Error {
@@ -710,6 +720,19 @@ mod tests {
             Some(Sasl::Plain { account, password }) if account == "acct" && password == "pw"
         ));
         assert_eq!(identity.caps, DEFAULT_CAPS);
+    }
+
+    #[test]
+    fn reading_failing_is_the_connections_and_an_overlong_line_unreadable() {
+        let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+        assert!(matches!(
+            Error::from(LinesCodecError::Io(reset)),
+            Error::Io(err) if err.kind() == std::io::ErrorKind::ConnectionReset
+        ));
+        assert!(matches!(
+            Error::from(LinesCodecError::MaxLineLengthExceeded),
+            Error::Codec(LinesCodecError::MaxLineLengthExceeded)
+        ));
     }
 
     #[test]

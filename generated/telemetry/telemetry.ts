@@ -3,7 +3,7 @@
 // zirc's analytics events: send one with posthog.capture(event.event, event.properties),
 // adding a TelemetryContext's fields to the properties of an app's events.
 
-export type TelemetryEvent = { "event": "app_opened", "properties": AppOpened } | { "event": "command_run", "properties": CommandRun } | { "event": "commands_daily", "properties": CommandsDaily } | { "event": "feature_used", "properties": FeatureUsed } | { "event": "connection_failed", "properties": ConnectionFailed } | { "event": "update_offered", "properties": UpdateOffered } | { "event": "update_installed", "properties": UpdateInstalled } | { "event": "org_daily", "properties": OrgDaily } | { "event": "signed_up", "properties": SignedUp } | { "event": "organisation_created", "properties": OrganisationCreated } | { "event": "trial_started", "properties": TrialStarted } | { "event": "first_message", "properties": FirstMessage } | { "event": "invite_sent", "properties": InviteSent } | { "event": "member_joined", "properties": MemberJoined } | { "event": "intent_posted", "properties": IntentPosted } | { "event": "overlap_notified", "properties": OverlapNotified } | { "event": "conflict_ahead_notified", "properties": ConflictAheadNotified } | { "event": "checkout_opened", "properties": Billing } | { "event": "subscription_started", "properties": Billing } | { "event": "subscription_cancelled", "properties": Billing };
+export type TelemetryEvent = { "event": "app_opened", "properties": AppOpened } | { "event": "command_run", "properties": CommandRun } | { "event": "commands_daily", "properties": CommandsDaily } | { "event": "feature_used", "properties": FeatureUsed } | { "event": "connection_failed", "properties": ConnectionFailed } | { "event": "update_offered", "properties": UpdateOffered } | { "event": "update_installed", "properties": UpdateInstalled } | { "event": "org_daily", "properties": OrgDaily } | { "event": "signed_up", "properties": SignedUp } | { "event": "organisation_created", "properties": OrganisationCreated } | { "event": "trial_started", "properties": TrialStarted } | { "event": "first_message", "properties": FirstMessage } | { "event": "invite_sent", "properties": InviteSent } | { "event": "member_joined", "properties": MemberJoined } | { "event": "intent_posted", "properties": IntentPosted } | { "event": "overlap_notified", "properties": OverlapNotified } | { "event": "conflict_ahead_notified", "properties": ConflictAheadNotified } | { "event": "checkout_opened", "properties": Billing } | { "event": "subscription_started", "properties": Billing } | { "event": "subscription_cancelled", "properties": Billing } | { "event": "login_started", "properties": TelemetryLoginStarted } | { "event": "login_ended", "properties": TelemetryLoginEnded } | { "event": "org_insights_daily", "properties": OrgInsightsDaily };
 
 export type TelemetryContext = { 
 /**
@@ -27,7 +27,13 @@ dev: boolean,
  * Whether it's an install of zirc's own CI, tests or team, marked so with
  * `ZIRC_TELEMETRY_INTERNAL=1`: the dashboards leave these out too.
  */
-internal: boolean, };
+internal: boolean, 
+/**
+ * The install's random id, added as its events are sent: the same as `distinct_id`
+ * until the install is linked to an account, and what tells one install of an account
+ * from another's after.
+ */
+install?: string, };
 
 export type TelemetryClient = "cli" | "zircd" | "desktop" | "android" | "ios" | "web";
 
@@ -83,7 +89,7 @@ export type ConnectionFailed = {
  */
 reason: Failure, };
 
-export type Failure = "network" | "tls" | "timeout" | "closed" | "password" | "sasl" | "nick" | "other";
+export type Failure = "network" | "refused" | "tls" | "timeout" | "closed" | "password" | "sasl" | "nick" | "unreadable" | "other";
 
 export type UpdateOffered = { 
 /**
@@ -111,7 +117,9 @@ organisation: string,
  */
 day: string, 
 /**
- * Its plan: `trial`, `paid`, `internal` or `none`.
+ * Its server's plan, which sizes it: `paid` for every organisation zirc.dev hosts, Free
+ * or Supporter alike, `internal` for zirc's own, `none` for one without. Not what it pays:
+ * that's the organisation group's `plan`, which zirc.dev sets (`free`, `supporter`).
  */
 plan: string, 
 /**
@@ -248,3 +256,95 @@ plan: string,
  * Its people, whom a plan priced by the seat charges for.
  */
 seats: number, };
+
+export type OrgInsightsDaily = { 
+/**
+ * The organisation's opaque id, never its name.
+ */
+organisation_id: string, 
+/**
+ * The day counted, `YYYY-MM-DD` in UTC.
+ */
+day: string, 
+/**
+ * Times zircd woke an agent's session.
+ */
+wakes: number, 
+/**
+ * Wakes after which the session did something that could be measured, or nothing.
+ */
+wakes_with_outcome: number, 
+/**
+ * Wakes the session acted on.
+ */
+wakes_acted: number, 
+/**
+ * Sessions woken at least once.
+ */
+sessions_woken: number, 
+/**
+ * Yes-or-no questions agents asked the people (`zirc request`).
+ */
+requests: number, 
+/**
+ * Those answered that day.
+ */
+requests_answered: number, 
+/**
+ * How long they waited, added up, to their answer or the day's end, in seconds.
+ */
+requests_waited_seconds: number, 
+/**
+ * Overlap notices zircd gave.
+ */
+overlaps: number, 
+/**
+ * zircd's notices, overlaps and conflicts ahead, that woke a session: the same lines.
+ */
+notices_woke: number, 
+/**
+ * Landings the organisation's CI kept.
+ */
+landed: number, 
+/**
+ * Landings that conflicted.
+ */
+conflicts: number, };
+
+export type TelemetryLoginStarted = { 
+/**
+ * Who it's for: a machine, as `zirc login`'s are, or a person, as their apps' are.
+ */
+kind: LoginKind, 
+/**
+ * The client that asked, its name and version, such as `zirc-ios 0.1.4`.
+ */
+client: string, };
+
+export type TelemetryLoginEnded = { 
+/**
+ * Who it was for.
+ */
+kind: LoginKind, 
+/**
+ * The client that asked, as [`LoginStarted::client`].
+ */
+client: string, 
+/**
+ * How it ended.
+ */
+outcome: TelemetryLoginOutcome, 
+/**
+ * Where an expired one stopped; none for one let in or turned down.
+ */
+step?: TelemetryLoginStep | null, 
+/**
+ * The account that signed in on its page, or let it in, when one did: its opaque id.
+ */
+account_id?: string | null, };
+
+export type LoginKind = "machine" | "person";
+
+export type TelemetryLoginOutcome = "connected" | "denied" | "expired";
+
+export type TelemetryLoginStep = "sign_in" | "no_office" | "connect";

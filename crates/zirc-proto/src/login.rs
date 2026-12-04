@@ -200,8 +200,8 @@ pub const JOIN_MINUTES: u32 = 10;
 /// (web/src/lib/logins.ts `MAX_ORGANISATIONS`, a copy: say so at both places).
 pub const MAX_ORGANISATIONS: usize = 8;
 
-/// Whose login it is, and so which account it gets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// Whose login it is, and so which account it gets. The analytics' login events say it too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum LoginKind {
     /// A machine, such as one running zircd: it gets an account of its own,

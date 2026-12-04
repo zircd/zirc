@@ -221,6 +221,7 @@ impl Telemetry {
                 // developers' builds have them.
                 dev: cfg!(debug_assertions),
                 internal,
+                install: None,
             },
         })))
     }
@@ -351,12 +352,17 @@ impl Telemetry {
                 "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             }));
         }
-        let Some(distinct_id) = account.or(install) else {
+        let Some(distinct_id) = account.or_else(|| install.clone()) else {
             return;
         };
         for line in text.lines() {
             if let Ok(Value::Object(mut event)) = serde_json::from_str::<Value>(line) {
                 event.insert("distinct_id".into(), distinct_id.clone().into());
+                if let (Some(install), Some(Value::Object(properties))) =
+                    (&install, event.get_mut("properties"))
+                {
+                    properties.insert("install".into(), install.clone().into());
+                }
                 batch.push(Value::Object(event));
             }
         }
@@ -432,7 +438,13 @@ fn organisation(dir: &Path, org: &str) -> Option<String> {
 #[must_use]
 pub fn failure(err: &zirc_irc::Error) -> Failure {
     match err {
-        zirc_irc::Error::Io(_) => Failure::Network,
+        zirc_irc::Error::Io(err) => match err.kind() {
+            std::io::ErrorKind::ConnectionRefused => Failure::Refused,
+            // How rustls's handshake errors come out of the stream.
+            std::io::ErrorKind::InvalidData => Failure::Tls,
+            _ => Failure::Network,
+        },
+        zirc_irc::Error::Codec(_) => Failure::Unreadable,
         zirc_irc::Error::Tls(_) => Failure::Tls,
         zirc_irc::Error::Timeout(_) => Failure::Timeout,
         zirc_irc::Error::Closed(_) => Failure::Closed,

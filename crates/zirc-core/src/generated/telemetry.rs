@@ -8,8 +8,9 @@ use ts_rs::{Config, TS};
 use zirc_proto::telemetry::{
     AppOpened, Billing, Client, CommandCounts, CommandRun, CommandsDaily, ConflictAheadNotified,
     ConnectionFailed, Context, Environment, Event, Failure, Feature, FeatureUsed, FirstMessage,
-    IntentPosted, InviteSent, MemberJoined, OrgDaily, OrganisationCreated, Os, OverlapKind,
-    OverlapNotified, SignedUp, TrialStarted, UpdateInstalled, UpdateOffered,
+    IntentPosted, InviteSent, LoginEnded, LoginOutcome, LoginStarted, LoginStep, MemberJoined,
+    OrgDaily, OrgInsightsDaily, OrganisationCreated, Os, OverlapKind, OverlapNotified, SignedUp,
+    TrialStarted, UpdateInstalled, UpdateOffered,
 };
 
 use super::GENERATED;
@@ -60,6 +61,13 @@ pub fn typescript() -> String {
         OverlapNotified::decl(&config),
         ConflictAheadNotified::decl(&config),
         Billing::decl(&config),
+        OrgInsightsDaily::decl(&config),
+        LoginStarted::decl(&config),
+        LoginEnded::decl(&config),
+        // The login protocol's, which the login events say too.
+        zirc_proto::login::LoginKind::decl(&config),
+        LoginOutcome::decl(&config),
+        LoginStep::decl(&config),
     ] {
         out.push_str("\nexport ");
         out.push_str(&decl);

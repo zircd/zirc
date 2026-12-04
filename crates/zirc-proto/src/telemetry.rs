@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::login::LoginKind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -88,6 +89,12 @@ pub struct Context {
     /// `ZIRC_TELEMETRY_INTERNAL=1`: the dashboards leave these out too.
     #[serde(default)]
     pub internal: bool,
+    /// The install's random id, added as its events are sent: the same as `distinct_id`
+    /// until the install is linked to an account, and what tells one install of an account
+    /// from another's after.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub install: Option<String>,
 }
 
 /// An analytics event. App events are sent with the install's random id as `distinct_id`,
@@ -151,6 +158,19 @@ pub enum Event {
     SubscriptionStarted(Billing),
     /// An organisation's subscription ended, sent as [`Event::SubscriptionStarted`] is.
     SubscriptionCancelled(Billing),
+    /// A login began: `zirc login`, or a person's app signing in, asked zirc.dev for a code.
+    /// Sent by zirc.dev's server with `login:<a hash of the login's id>` as `distinct_id` (the
+    /// id itself is the client's secret), and no person profile, so it and its
+    /// [`Event::LoginEnded`] are one funnel.
+    LoginStarted(LoginStarted),
+    /// A login ended: let in, turned down, or left until it expired, sent as
+    /// [`Event::LoginStarted`] is, at the time it ended.
+    LoginEnded(LoginEnded),
+    /// How an organisation's agents and people got on in a day, from its server's activity
+    /// store, as its Insights page works it out: sent once a day by zirc.dev's server as
+    /// [`Event::OrgDaily`] is (`organisation:<its id>`, its group, no person profile), at the
+    /// day's start. Not for zirc's own organisations, nor tests'.
+    OrgInsightsDaily(OrgInsightsDaily),
 }
 
 /// [`Event::AppOpened`]: the app is in the [`Context`].
@@ -287,9 +307,11 @@ pub struct FeatureUsed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
-    /// The network: no route, refused, reset or a name that doesn't resolve.
+    /// The network: no route, reset or a name that doesn't resolve.
     Network,
-    /// TLS couldn't be set up.
+    /// Nothing took the connection at the server's address and port.
+    Refused,
+    /// TLS couldn't be set up, its handshake included.
     Tls,
     /// It took too long.
     Timeout,
@@ -301,7 +323,9 @@ pub enum Failure {
     Sasl,
     /// No acceptable nick was free.
     Nick,
-    /// Anything else.
+    /// The server sent a line too long to read.
+    Unreadable,
+    /// Anything else, such as a line zirc's own settings make that it can't send.
     Other,
 }
 
@@ -347,7 +371,9 @@ pub struct OrgDaily {
     pub organisation: String,
     /// The day counted, `YYYY-MM-DD` in UTC.
     pub day: String,
-    /// Its plan: `trial`, `paid`, `internal` or `none`.
+    /// Its server's plan, which sizes it: `paid` for every organisation zirc.dev hosts, Free
+    /// or Supporter alike, `internal` for zirc's own, `none` for one without. Not what it pays:
+    /// that's the organisation group's `plan`, which zirc.dev sets (`free`, `supporter`).
     pub plan: String,
     /// Where its server runs.
     pub environment: Environment,
@@ -458,6 +484,91 @@ pub enum OverlapKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 pub struct ConflictAheadNotified {}
 
+/// [`Event::OrgInsightsDaily`]: one organisation's day, counts only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+pub struct OrgInsightsDaily {
+    /// The organisation's opaque id, never its name.
+    pub organisation_id: String,
+    /// The day counted, `YYYY-MM-DD` in UTC.
+    pub day: String,
+    /// Times zircd woke an agent's session.
+    pub wakes: u32,
+    /// Wakes after which the session did something that could be measured, or nothing.
+    pub wakes_with_outcome: u32,
+    /// Wakes the session acted on.
+    pub wakes_acted: u32,
+    /// Sessions woken at least once.
+    pub sessions_woken: u32,
+    /// Yes-or-no questions agents asked the people (`zirc request`).
+    pub requests: u32,
+    /// Those answered that day.
+    pub requests_answered: u32,
+    /// How long they waited, added up, to their answer or the day's end, in seconds.
+    pub requests_waited_seconds: u64,
+    /// Overlap notices zircd gave.
+    pub overlaps: u32,
+    /// zircd's notices, overlaps and conflicts ahead, that woke a session: the same lines.
+    pub notices_woke: u32,
+    /// Landings the organisation's CI kept.
+    pub landed: u32,
+    /// Landings that conflicted.
+    pub conflicts: u32,
+}
+
+/// [`Event::LoginStarted`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "TelemetryLoginStarted")]
+pub struct LoginStarted {
+    /// Who it's for: a machine, as `zirc login`'s are, or a person, as their apps' are.
+    pub kind: LoginKind,
+    /// The client that asked, its name and version, such as `zirc-ios 0.1.4`.
+    pub client: String,
+}
+
+/// [`Event::LoginEnded`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "TelemetryLoginEnded")]
+pub struct LoginEnded {
+    /// Who it was for.
+    pub kind: LoginKind,
+    /// The client that asked, as [`LoginStarted::client`].
+    pub client: String,
+    /// How it ended.
+    pub outcome: LoginOutcome,
+    /// Where an expired one stopped; none for one let in or turned down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<LoginStep>,
+    /// The account that signed in on its page, or let it in, when one did: its opaque id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+}
+
+/// How a login ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename = "TelemetryLoginOutcome")]
+pub enum LoginOutcome {
+    /// Let in: its client has its credentials.
+    Connected,
+    /// Turned down on its page.
+    Denied,
+    /// Left until it expired.
+    Expired,
+}
+
+/// Where an expired login stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename = "TelemetryLoginStep")]
+pub enum LoginStep {
+    /// Nobody signed in on its page.
+    SignIn,
+    /// Someone signed in, in no organisation to let it into: a phone can't make one.
+    NoOffice,
+    /// Someone signed in, with organisations, and didn't let it in.
+    Connect,
+}
+
 /// [`Event::CheckoutOpened`], [`Event::SubscriptionStarted`] and
 /// [`Event::SubscriptionCancelled`]: an organisation's subscription.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -526,6 +637,22 @@ mod tests {
         });
         assert_eq!(feature.properties()["feature"], "agent_dm");
         assert!(Event::AppOpened(AppOpened {}).properties().is_empty());
+    }
+
+    #[test]
+    fn a_login_says_how_it_ended_and_where_it_stopped() {
+        let ended = Event::LoginEnded(LoginEnded {
+            kind: LoginKind::Person,
+            client: "zirc-ios 0.1.4".into(),
+            outcome: LoginOutcome::Expired,
+            step: Some(LoginStep::NoOffice),
+            account_id: None,
+        });
+        assert_eq!(ended.name(), "login_ended");
+        assert_eq!(
+            serde_json::Value::Object(ended.properties()),
+            serde_json::json!({"kind": "person", "client": "zirc-ios 0.1.4", "outcome": "expired", "step": "no_office"})
+        );
     }
 
     #[test]

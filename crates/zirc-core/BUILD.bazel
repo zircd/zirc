@@ -33,6 +33,7 @@ rust_binary(
     name = "posthog_dashboards",
     srcs = ["bin/posthog_dashboards.rs"],
     lint_config = "//bazel:lints",
+    visibility = ["//ops:__pkg__"],
     deps = [
         ":zirc-core",
         "@crates//:tokio",
