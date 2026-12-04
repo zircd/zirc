@@ -167,11 +167,10 @@ impl Chat {
         // history is on its way, what it holds isn't all there is yet. A coworker's desk taken
         // or left isn't said in its own conversation (its header says it), so a new one whose
         // desk a session took still opens on its intro (the user's choice, 4 Dec 2026).
-        let role = self.is_role(name);
         let said = conversation
             .entries
             .iter()
-            .any(|entry| !(role && super::coworkers::seat_change_of(entry).is_some()));
+            .any(|entry| !conversation.own_seat_change(entry));
         if said || conversation.kind == Kind::Server || self.history_coming(name) {
             return None;
         }

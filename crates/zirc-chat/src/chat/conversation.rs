@@ -535,13 +535,18 @@ impl Conversation {
     /// taken or left in its own conversation.
     #[must_use]
     pub fn shows(&self, entry: &Entry) -> bool {
-        // A coworker's desk taken or left goes unsaid in its own conversation, whose header
-        // and profile say where the desk stands (the user's choice, 1 Dec 2026: "header
-        // only"); a room still says it.
-        let seat_change = self.kind == Kind::Query
+        !self.own_seat_change(entry) && !self.repeats_taking(entry) && !Self::woke_line(entry)
+    }
+
+    /// Whether `entry` is a coworker's desk taken or left in its own conversation, which goes
+    /// unsaid there: its header and profile say where the desk stands (the user's choice, 1
+    /// Dec 2026: "header only"), and a new coworker's conversation holding only that still
+    /// opens on its intro (4 Dec 2026); a room still says it.
+    #[must_use]
+    pub fn own_seat_change(&self, entry: &Entry) -> bool {
+        self.kind == Kind::Query
             && fold(&entry.from) == fold(&self.name)
-            && super::coworkers::seat_change_of(entry).is_some();
-        !seat_change && !self.repeats_taking(entry) && !Self::woke_line(entry)
+            && super::coworkers::seat_change_of(entry).is_some()
     }
 
     /// Whether `entry` is a wake's line zircd said, as it did until 3 Dec 2026, when the user
