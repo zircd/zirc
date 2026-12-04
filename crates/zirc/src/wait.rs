@@ -40,7 +40,7 @@ pub(crate) enum WaitCommand {
     /// it on that one. Prints CI's line and ends; ends as failed when CI says the deploy
     /// failed.
     Deployed(DeployedArgs),
-    /// Wait until a state your team shares, such as master, stands as you say.
+    /// Wait until a state your office shares, such as master, stands as you say.
     ///
     /// Such as zirc wait state master ok, to land once a broken master is fine: it ends at
     /// once when it stands so already. Without a level, it ends when the state is next said

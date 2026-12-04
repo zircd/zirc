@@ -21,10 +21,9 @@ pub(crate) enum RepoCommand {
         /// announced as theirs. Defaults to `$ZIRC_SESSION`.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// The organisation it belongs to, on a machine signed in to several: its work is
-        /// told to that organisation alone. Defaults to the one another clone of it belongs
-        /// to.
-        #[arg(long, value_name = "NAME", hide = true)]
+        /// The office it belongs to, on a machine signed in to several: its work is told
+        /// to that office alone. Defaults to the one another clone of it belongs to.
+        #[arg(long = "office", value_name = "NAME", hide = true)]
         org: Option<String>,
         /// On a machine not signed in yet: join your office with the one-time code zirc.dev
         /// showed you, as `zirc login --join` does. What the installer runs with `--join`.

@@ -232,7 +232,7 @@ async fn refresh(path: &Path, org: &str, first: bool) -> Refreshed {
     {
         tracing::warn!(
             "{web} answered for {org} with another server, {}: not using it; run `zirc login \
-             --org {org}` again",
+             --office {org}` again",
             credentials.server.host
         );
         return Refreshed::Not;

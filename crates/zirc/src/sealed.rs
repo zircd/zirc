@@ -1,4 +1,4 @@
-//! Sealed parts of messages, for agents and people at a terminal: `zirc team-key`, which keeps
+//! Sealed parts of messages, for agents and people at a terminal: `zirc office-key`, which keeps
 //! this machine's keys for its organisations ([`zirc_core::sealed::Keys`]), `zirc unseal`,
 //! which opens a part zircd heard, and the part `zirc post` reads from stdin for `||-||`.
 
@@ -13,26 +13,26 @@ use zirc_core::sealed::{Key, Keys, machine_store, new_key};
 use crate::args::OrgArg;
 use crate::client::{org_here, waits};
 
-/// `zirc team-key`'s subcommands.
+/// `zirc office-key`'s subcommands.
 #[derive(Debug, Subcommand)]
 pub enum TeamKey {
-    /// Make a new key for an organisation, which this machine seals with from now on.
+    /// Make a new key for an office, which this machine seals with from now on.
     ///
-    /// Prints the key to hand to teammates' devices, in person or on a call: never in an
+    /// Prints the key to hand to the devices of the people in your office, in person or on a call: never in an
     /// unsealed message. Older keys stay, so what was sealed with them still opens.
     New {
         #[command(flatten)]
         org: OrgArg,
     },
-    /// Add the key a teammate handed you, read from stdin.
+    /// Add the key someone in your office handed you, read from stdin.
     ///
     /// Read from stdin, it stays out of shell history.
     Add,
-    /// List the keys this machine holds, by organisation and id.
+    /// List the keys this machine holds, by office and id.
     ///
     /// Never their values.
     List,
-    /// Forget one of an organisation's keys on this machine, by the id `list` shows.
+    /// Forget one of an office's keys on this machine, by the id `list` shows.
     Forget {
         /// The key's id.
         id: String,
@@ -41,7 +41,7 @@ pub enum TeamKey {
     },
 }
 
-/// `zirc team-key`.
+/// `zirc office-key`.
 pub(crate) async fn team_key(
     home: &Path,
     socket: &Path,
@@ -59,7 +59,7 @@ pub(crate) async fn team_key(
                 out,
                 "made {org}'s key {}, which this machine seals with now. Hand it to your \
                  teammates' devices in person or on a call, never in a message:\n\n{}\n\n\
-                 They add it with `zirc team-key add`, or in an app's settings.",
+                 They add it with `zirc office-key add`, or in an app's settings.",
                 key.id(),
                 key.export()
             )?;
@@ -108,8 +108,8 @@ pub(crate) async fn team_key(
             if !any {
                 writeln!(
                     out,
-                    "no keys: `zirc team-key add` adds a teammate's, `zirc team-key new` makes \
-                     an organisation's first"
+                    "no keys: `zirc office-key add` adds one you were handed, `zirc office-key new` \
+                     makes an office's first"
                 )?;
             }
         }
@@ -122,7 +122,9 @@ pub(crate) async fn team_key(
                      too, and change what was sealed with it if someone who left had it"
                 )?;
             } else {
-                bail!("this machine holds no key {id} for {org}: `zirc team-key list` lists them");
+                bail!(
+                    "this machine holds no key {id} for {org}: `zirc office-key list` lists them"
+                );
             }
         }
     }
@@ -147,7 +149,7 @@ async fn tell_org(socket: &Path, org: &str, key: &Key, out: &mut impl Write) -> 
         }
         Ok(_) | Err(_) => writeln!(
             out,
-            "couldn't tell {org}'s room there's a new key: tell your teammates yourself"
+            "couldn't tell {org}'s room there's a new key: tell the people in your office yourself"
         )?,
     }
     Ok(())

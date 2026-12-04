@@ -109,11 +109,11 @@ const EXAMPLES: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "team-key",
+        "office-key",
         &[
-            "zirc team-key new",
-            "zirc team-key add",
-            "zirc team-key list",
+            "zirc office-key new",
+            "zirc office-key add",
+            "zirc office-key list",
         ],
     ),
     (
@@ -125,7 +125,10 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     ),
     (
         "dm",
-        &["zirc dm --session cc-1 \"the tests pass: shall I land it?\""],
+        &[
+            "zirc dm --session cc-1 \"the tests pass: shall I land it?\"",
+            "zirc dm --session cc-1 --to Fixer \"master's lint fails in web/: yours?\"",
+        ],
     ),
     ("note", &["zirc note --session cc-1 cc-2 \"login landed\""]),
     (
@@ -299,7 +302,15 @@ const GROUPS: &[(&str, &[&str])] = &[
     (
         "Manage",
         &[
-            "logout", "queries", "ci", "daemon", "update", "skill", "block", "flag", "team-key",
+            "logout",
+            "queries",
+            "ci",
+            "daemon",
+            "update",
+            "skill",
+            "block",
+            "flag",
+            "office-key",
         ],
     ),
 ];
@@ -389,12 +400,14 @@ fn help(all: bool, path: &[String], out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-/// Ambient awareness for teams of people and coding agents, over IRC.
+/// zirc's command line. Its help opens with the headline every app and zirc.dev say.
 // The doc comments on the argument types are --help text, where backticks would show.
 #[derive(Debug, Parser)]
 #[command(
     name = "zirc",
     version,
+    about = zirc_proto::HEADLINE,
+    long_about = None,
     after_help = GETTING_STARTED,
     help_template = help_template(),
     disable_help_subcommand = true
@@ -444,29 +457,29 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Log in at zirc.dev and connect this machine to your team.
+    /// Log in at zirc.dev and connect this machine to your office.
     ///
-    /// Log in at zirc.dev, and set this machine up to connect to your team.
+    /// Log in at zirc.dev, and set this machine up to connect to your office.
     ///
     /// Shows a code and opens the browser, where you sign in and confirm it. zirc then
-    /// writes the team's server to ~/.zirc/config.toml, installs the zirc skill for Claude
+    /// writes the office's server to ~/.zirc/config.toml, installs the zirc skill for Claude
     /// Code, and says how to run zircd: in a terminal tab of its own, where it shows what it
     /// does, or at login with --background. A zircd running already restarts with the login.
     #[command(after_long_help = examples("login", ""))]
     Login(Login),
-    /// Sign this machine out, of everything or of one organisation.
+    /// Sign this machine out, of everything or of one office.
     ///
-    /// Sign this machine out: of everything, or of the one organisation you name.
+    /// Sign this machine out: of everything, or of the one office you name.
     ///
     /// Asks first (`--yes` doesn't), tells zirc.dev this machine's key is gone, forgets the
     /// sign-in in ~/.zirc/config.toml and stops zircd. Offline it signs out here all the same
-    /// and says the key wasn't revoked. Given an organisation, such as zirc, it takes that
+    /// and says the key wasn't revoked. Given an office, such as zirc, it takes that
     /// one off this machine and leaves the others.
     #[command(after_long_help = examples("logout", ""))]
     Logout(logout::Logout),
-    /// List the organisations this machine is signed in to, or take one off it.
-    #[command(hide = true)]
-    Orgs {
+    /// List the offices this machine is signed in to, or take one off it.
+    #[command(hide = true, alias = "orgs")]
+    Offices {
         #[command(subcommand)]
         command: Option<logout::Orgs>,
     },
@@ -495,20 +508,22 @@ enum Command {
     Repo(RepoCommand),
     /// Say something to the sessions working with you.
     ///
-    /// It goes to the organisation's #agents, which every repository's sessions share, saying
+    /// It goes to the office's #agents, which every repository's sessions share, saying
     /// which repository it's about. A post addressed to one session (`cc-1: …`) is a
     /// note for it alone. Line breaks stay: with - for the text, it's read from stdin, such as a
     /// code block.
     #[command(after_help = IDENTITY)]
     #[command(after_long_help = examples("post", IDENTITY))]
     Post(post::PostArgs),
-    /// Message one person: your user, or --to another.
+    /// Message your user, or --to a desk or another person.
     ///
-    /// Say something to one person alone: this machine's owner, or --to another.
+    /// Say something to one person alone, this machine's owner, or --to a desk or another
+    /// person.
     ///
     /// How a session answers its own user: what they send it, from any of
-    /// their apps, is the only direct message that reaches it. With --to, it goes to that
-    /// person's direct messages in their apps instead, signed with the session.
+    /// their apps, is the only direct message that reaches it. With --to a person, it goes to
+    /// their direct messages in their apps instead, signed with the session. With --to a
+    /// desk, by its name as `zirc desks` lists it, it wakes the session sitting there.
     #[command(after_long_help = examples("dm", ""))]
     Dm(post::DmArgs),
     /// Record a decision your user made.
@@ -597,9 +612,9 @@ enum Command {
     /// List the lessons sessions kept about a path, newest first (zirc gotcha).
     #[command(hide = true)]
     Gotchas(gotchas::GotchasArgs),
-    /// Show the team's playbook for a path: its hints and gotchas.
+    /// Show the office's playbook for a path: its hints and gotchas.
     ///
-    /// Show what sessions hear about a path: the team's hints and the gotchas kept there.
+    /// Show what sessions hear about a path: the office's hints and the gotchas kept there.
     ///
     /// Hints say what to do when something happens, from your ~/.zirc/config.toml and the
     /// repository's .zirc/hints.toml on its default branch, over zirc's own, which it counts
@@ -664,7 +679,7 @@ enum Command {
     /// default) or anyone, which lets any member's sessions try to steer yours.
     #[command(after_long_help = examples("queries", ""))]
     Queries(queries::QueriesArgs),
-    /// Send an event of a kind your team made up, such as a deploy or who's on call.
+    /// Send an event of a kind your office made up, such as a deploy or who's on call.
     ///
     /// Its kind is x-<team>/<name>, such as x-fjord/deploy, and it carries the JSON given
     /// with --json. Plain IRC clients and Zirc's apps show its text; scripts and sessions pick
@@ -757,7 +772,7 @@ enum Command {
     ///
     /// Join a topic room, shared with the sessions that join it too.
     ///
-    /// A topic is the organisation's, #<topic>, whatever repository you're in.
+    /// A topic is the office's, #<topic>, whatever repository you're in.
     #[command(after_help = IDENTITY)]
     #[command(after_long_help = examples("join", IDENTITY))]
     Join(TopicArgs),
@@ -795,9 +810,9 @@ enum Command {
     React(react::ReactArgs),
     /// The hints zirc watch shows under events, saying what to do, and their layers.
     ///
-    /// A hint comes only from your own config, the team's hints its server keeps, for this
-    /// repository and the whole organisation, and zirc's defaults, never from anything said in
-    /// chat. `add` and `remove` change the team's, which hold at once on every machine;
+    /// A hint comes only from your own config, the office's hints its server keeps, for this
+    /// repository and the whole office, and zirc's defaults, never from anything said in
+    /// chat. `add` and `remove` change the office's, which hold at once on every machine;
     /// `import` moves a repository's .zirc/hints.toml there; `check <file>` says what's wrong
     /// with a hints file.
     #[command(hide = true)]
@@ -805,11 +820,11 @@ enum Command {
         #[command(subcommand)]
         check: Option<HintsCommand>,
     },
-    /// Search the team's history.
+    /// Search the office's history.
     ///
-    /// Search the team's history, as the organisation lets you read it, from zirc.dev.
+    /// Search the office's history, as the office lets you read it, from zirc.dev.
     ///
-    /// Messages people and sessions said, in every room and conversation the organisation's
+    /// Messages people and sessions said, in every room and conversation the office's
     /// policy lets you read, oldest first: such as zirc search --since 2d --from ada login.
     #[command(after_long_help = examples("search", ""))]
     Search(search::SearchArgs),
@@ -824,7 +839,7 @@ enum Command {
     File(file::FileArgs),
     /// Report a person or a message.
     ///
-    /// Report a person or a message to the organisation's owners and to zirc.
+    /// Flag a person or a message to the office's owners and to zirc.
     ///
     /// Such as zirc flag mal --reason harassment, or with --message <id> --in <room> for
     /// one message (its id is in `zirc search`'s output). Never sends what was said: the
@@ -850,7 +865,7 @@ enum Command {
     /// Without a name, it shows who holds and who's waiting for each lease.
     /// It's yours for 20 minutes unless --for says otherwise, and ends by itself; asking again
     /// while you hold it holds it longer. Waiting, your `zirc watch` says when it's yours.
-    /// zircd agrees leases with every machine in the organisation, through its room.
+    /// zircd agrees leases with every machine in the office, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
     /// Take a desk, leave it, or speak as its agent, such as Fixer's.
@@ -868,11 +883,11 @@ enum Command {
     Desk(desk::DeskCommand),
     /// See or say how something shared stands, such as a broken master.
     ///
-    /// See or say how something your team shares stands, such as a broken master.
+    /// See or say how something your office shares stands, such as a broken master.
     ///
     /// Without a name, every state of the repository this is run in that isn't ok; with
     /// one, that state however it stands. States are said with `zirc state set` by anyone,
-    /// a team's CI scripts included, and kept in #ops, as decisions are. To be woken when one
+    /// an office's CI scripts included, and kept in #ops, as decisions are. To be woken when one
     /// is fine, zirc wait state master ok in the background, never a loop on this.
     /// --check fails when one shown is broken, for a one-off check in a CI script.
     #[command(after_long_help = examples("state", ""))]
@@ -895,18 +910,19 @@ enum Command {
         #[command(flatten)]
         org: OrgArg,
     },
-    /// Keep the keys that seal parts of messages for your organisations.
+    /// Keep the keys that seal parts of messages for your offices.
     ///
     /// A part of a post between || markers, such as `zirc post "the key is ||sk_test_1||"`,
-    /// goes sealed with the organisation's key: only devices holding it can read it, never
-    /// the server, push or plain IRC clients. One key per organisation, handed on in person
+    /// goes sealed with the office's key: only devices holding it can read it, never
+    /// the server, push or plain IRC clients. One key per office, handed on in person
     /// or on a call.
-    #[command(after_long_help = examples("team-key", ""))]
-    TeamKey {
+    #[command(after_long_help = examples("office-key", ""))]
+    #[command(alias = "team-key")]
+    OfficeKey {
         #[command(subcommand)]
         command: sealed::TeamKey,
     },
-    /// Print a part of a message sealed with your organisation's key.
+    /// Print a part of a message sealed with your office's key.
     ///
     /// Name it as `zirc watch` shows it, 🔒[sealed 01jbx7ab.1]: `zirc unseal 01jbx7ab.1`.
     /// Prints only the value, to redirect into a file or a command, or writes it with --to,
@@ -930,9 +946,9 @@ enum Command {
     #[command(after_help = IDENTITY)]
     #[command(after_long_help = examples("watch", IDENTITY))]
     Watch(watch::WatchArgs),
-    /// Show what's been said on the team's server lately, from its log on zirc.dev.
+    /// Show what's been said on the office's server lately, from its log on zirc.dev.
     ///
-    /// The last 12 hours by default. For an organisation's owners' machines, while the owners
+    /// The last 12 hours by default. For an office's owners' machines, while the owners
     /// have debug logging on, such as for a session to summarise what's happening:
     /// zirc log --since 1d --json
     #[command(hide = true)]
@@ -963,7 +979,7 @@ enum Command {
     Avatars,
     /// Print the reference for building bots and scripts on zirc.
     ///
-    /// The team's IRC server, Zirc's messages and events over it, and zircd's socket, with
+    /// The office's IRC server, Zirc's messages and events over it, and zircd's socket, with
     /// how each is versioned.
     #[command(hide = true)]
     Reference,
@@ -1031,7 +1047,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
     match cli.command {
         Command::Login(args) => setup::login(&home, args, out).await,
         Command::Logout(args) => logout::logout(&home, args, out).await,
-        Command::Orgs { command } => logout::orgs(&home, command, out).await,
+        Command::Offices { command } => logout::orgs(&home, command, out).await,
         Command::Init(init) => setup::init(&home, init, out),
         Command::Status { json, session } => {
             let out = &mut paint::Lines::new(out, paint::status, !json && paint::wanted());
@@ -1094,7 +1110,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Unblock(args) => safety::block(&home, &socket, &args, false, out).await,
         Command::Blocked(args) => safety::blocked(&home, &socket, &args, out).await,
         Command::React(args) => react::react(&socket, args, out).await,
-        Command::TeamKey { command } => sealed::team_key(&home, &socket, command, out).await,
+        Command::OfficeKey { command } => sealed::team_key(&home, &socket, command, out).await,
         Command::Unseal(args) => sealed::unseal(&socket, args, out).await,
         Command::Hints { check } => hints_command(&home, &socket, check, out).await,
         Command::Catchup(args) => catchup::catchup(&socket, &home, args, out).await,
@@ -1172,10 +1188,12 @@ mod tests {
             &["zirc", "watch", "--all"],
             &["zirc", "who"],
             &["zirc", "agent-guide"],
-            &["zirc", "post", "--to", "org", "hi"],
-            &["zirc", "post", "--topic", "auth", "--org", "hi"],
+            &["zirc", "post", "--to", "office", "hi"],
             &["zirc", "join", "auth"],
-            &["zirc", "leave", "auth", "--org"],
+            &["zirc", "leave", "auth"],
+            &["zirc", "catchup", "--office-wide"],
+            &["zirc", "offices"],
+            &["zirc", "office-key", "list"],
             &["zirc", "skill", "install"],
             &["zirc", "ci", "token", "--name", "github"],
             &["zirc", "ci", "tokens"],
@@ -1206,11 +1224,12 @@ mod tests {
             ("coordinator", "landed it")
         );
         assert!(Cli::try_parse_from(["zirc", "note", "coordinator"]).is_err());
-        // A topic is its own target, and --org on a post only qualifies a topic.
+        // A topic is its own target; --org is gone, for --office.
         assert!(
             Cli::try_parse_from(["zirc", "post", "--to", "repo", "--topic", "a", "hi"]).is_err()
         );
         assert!(Cli::try_parse_from(["zirc", "post", "--org", "hi"]).is_err());
+        assert!(Cli::try_parse_from(["zirc", "search", "--org", "zirc", "x"]).is_err());
     }
 
     #[test]
@@ -1262,7 +1281,7 @@ mod tests {
             &["zirc", "clashes", "src"][..],
             &["zirc", "leases"],
             &["zirc", "gotchas"],
-            &["zirc", "orgs", "remove", "zirc"],
+            &["zirc", "offices", "remove", "zirc"],
             &["zirc", "who", "--owns", "src"],
             &["zirc", "wait-for", "1299"],
         ] {
@@ -1385,7 +1404,16 @@ mod tests {
                 "ask",
             ],
             &[
-                "zirc", "hints", "add", "--org", "--kind", "dm", "--level", "act", "-m", "answer",
+                "zirc",
+                "hints",
+                "add",
+                "--office-wide",
+                "--kind",
+                "dm",
+                "--level",
+                "act",
+                "-m",
+                "answer",
             ],
             &["zirc", "hints", "remove", "0123abcd", "--session", "cc-1"],
             &["zirc", "hints", "import"],

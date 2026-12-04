@@ -307,7 +307,7 @@ async fn answer<T: serde::de::DeserializeOwned>(
     Err(match said {
         Some(said) => said,
         None if status == reqwest::StatusCode::NOT_FOUND => {
-            format!("this organisation's server doesn't keep {what} yet")
+            format!("this office's server doesn't keep {what} yet")
         }
         None => format!("the server answered {status}"),
     })

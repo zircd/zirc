@@ -610,6 +610,7 @@ fn john_handed_over() -> Scene {
     let mut scene = office();
     scene.learn_handover(Handover {
         coworker: "john".into(),
+        left: None,
         doing: Some("the flaky checkout wait".into()),
         recent: vec![Came {
             woke: woke(serde_json::json!({"what": "build", "by": "ci", "build": "431"})),
@@ -772,6 +773,7 @@ fn julien_waits() -> Scene {
     let mut scene = office();
     scene.learn_handover(Handover {
         coworker: "julien".into(),
+        left: None,
         doing: None,
         recent: Vec::new(),
         waiting: vec![Came {

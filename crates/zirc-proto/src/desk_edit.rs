@@ -81,7 +81,7 @@ pub fn seated(desk: &str, session: &str, machine: &str) -> String {
 }
 
 /// Why a change that says nothing isn't made.
-pub const NOTHING: &str = "say what to change: --name, --brief, --wakes or --reports";
+pub const NOTHING: &str = "say what to change: --name, --does, --wakes or --reports";
 
 /// What a [`Change`] made, as the agents' room and its agent read it.
 #[derive(Debug, Clone, PartialEq, Eq)]

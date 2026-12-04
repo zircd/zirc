@@ -18,11 +18,7 @@ use crate::sessions::{OWNS_HISTORY, card_named, forget_gone, name_session};
 pub(crate) struct TopicArgs {
     /// The topic, such as auth or releases.
     pub(crate) topic: String,
-    /// Topics are the organisation's since 20 Nov 2026: taken, and nothing more, for what
-    /// was written before.
-    #[arg(long, hide = true)]
-    pub(crate) org: bool,
-    /// A repository zirc watches, which says the organisation. Defaults to the current
+    /// A repository zirc watches, which says the office. Defaults to the current
     /// directory.
     #[arg(long)]
     pub(crate) repo: Option<PathBuf>,
@@ -339,7 +335,6 @@ pub(crate) async fn topic(
 ) -> Result<()> {
     let TopicArgs {
         topic,
-        org: _,
         repo,
         session,
     } = args;
@@ -439,7 +434,8 @@ pub(crate) struct DmArgs {
     /// What to say, or - to read it from stdin.
     #[arg(required = true, num_args = 1..)]
     pub(crate) text: Vec<String>,
-    /// Whom to: a person's nick or account. Defaults to this machine's owner.
+    /// Whom to: a desk by its name, such as Fixer, or a person's nick or account. Defaults
+    /// to this machine's owner.
     #[arg(long)]
     pub(crate) to: Option<String>,
     /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then
@@ -655,7 +651,26 @@ pub(crate) async fn dm(socket: &Path, args: DmArgs, out: &mut impl Write) -> Res
         org,
     } = args;
     let org = org_here(socket, org).await?;
+    let to = match to {
+        Some(to) => Some(desk_nick(socket, org.as_deref(), to).await),
+        None => None,
+    };
     send_dm(socket, org.as_deref(), words(&text)?, to, session, out).await
+}
+
+/// Whom `zirc dm --to <said>` goes to: the nick of the desk `said` names, by its name as
+/// people say it (`Fixer`, `'Mary Jane'`) or its nick, so asking a desk is one command (the
+/// user's choice, 4 Dec 2026); else `said` itself, a person's nick or account. A zircd that
+/// can't say how the desks stand leaves it as said.
+async fn desk_nick(socket: &Path, org: Option<&str>, said: String) -> String {
+    let Ok(Response::RoleStanding(standing)) = ask_in(socket, org, Request::RoleStanding).await
+    else {
+        return said;
+    };
+    standing
+        .staff
+        .called(&said)
+        .map_or(said, |desk| desk.name.clone())
 }
 
 /// `zirc emit`.

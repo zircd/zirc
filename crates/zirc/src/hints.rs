@@ -54,9 +54,9 @@ pub(crate) enum HintsCommand {
         /// The file.
         file: PathBuf,
     },
-    /// Add a hint for this repository, or with --org the organisation.
+    /// Add a hint for this repository, or with --office-wide the whole office.
     ///
-    /// Add a hint for this repository, or with --org the whole organisation: the server keeps
+    /// Add a hint for this repository, or with --office-wide the whole office: the server keeps
     /// it, and it holds at once on every machine.
     Add(AddArgs),
     /// Remove a hint the server keeps, by the id `zirc hints` shows.
@@ -100,9 +100,9 @@ pub(crate) struct AddArgs {
     /// terminal of their own.
     #[arg(long)]
     pub(crate) required: bool,
-    /// For the whole organisation, rather than this repository.
+    /// For the whole office, rather than this repository.
     #[arg(long)]
-    pub(crate) org: bool,
+    pub(crate) office_wide: bool,
     /// What it says, in a line, with {who}, {branch} and the like filled in.
     #[arg(short, long, num_args = 1.., required = true)]
     pub(crate) message: Vec<String>,
@@ -218,9 +218,8 @@ fn server_for(
         .and_then(|name| orgs.iter().find(|org| org.name() == name))
         .or_else(|| orgs.first())
         .context("this machine isn't signed in: zirc login")?;
-    let server = zirc_core::team_hints::Server::of(home, org).context(
-        "this machine has no key of its own on the organisation's server: zirc login again",
-    )?;
+    let server = zirc_core::team_hints::Server::of(home, org)
+        .context("this machine has no key of its own on the office's server: zirc login again")?;
     Ok((org.name(), server))
 }
 
@@ -232,15 +231,15 @@ async fn read_again(home: &Path, org: &str, server: &zirc_core::team_hints::Serv
     }
 }
 
-/// The scope a change is for: the organisation, or the watched repository here.
-async fn scope_here(socket: &Path, org: bool) -> Result<(Option<ipc::Repo>, String)> {
+/// The scope a change is for: the whole office, or the watched repository here.
+async fn scope_here(socket: &Path, office_wide: bool) -> Result<(Option<ipc::Repo>, String)> {
     let repo = repo_here(socket).await;
-    if org {
+    if office_wide {
         return Ok((repo, zirc_proto::hints::ORG.to_owned()));
     }
     let Some(repo) = repo else {
         bail!(
-            "not in a repository zirc watches: run it in one, or say --org for the organisation's"
+            "not in a repository zirc watches: run it in one, or say --office-wide for the office's"
         );
     };
     let scope = repo.scope.to_lowercase();
@@ -264,7 +263,7 @@ fn hint_of(args: &AddArgs) -> Result<hints::Hint> {
 /// `zirc hints add`.
 async fn add(home: &Path, socket: &Path, args: AddArgs, out: &mut impl Write) -> Result<()> {
     let hint = hint_of(&args)?;
-    let (repo, scope) = scope_here(socket, args.org).await?;
+    let (repo, scope) = scope_here(socket, args.office_wide).await?;
     let (org, server) = server_for(home, repo.as_ref())?;
     let change = server
         .add(&scope, &hint, args.session.as_deref())

@@ -1,15 +1,15 @@
-//! Which organisation a command acts on, one rule for zircd's router and the CLI's own reads
-//! from zirc.dev alike. `zirc status`, `zirc orgs` and `zirc watch` cover every organisation;
-//! every other command acts on one: the one `--org` names, else the one the repository it's
+//! Which organisation (an office, to people) a command acts on, one rule for zircd's router and
+//! the CLI's own reads from zirc.dev alike. `zirc status`, `zirc offices` and `zirc watch` cover
+//! every office; every other command acts on one: the one `--office` names, else the one the repository it's
 //! run in belongs to, else the machine's only own organisation. zirc.dev's public server is
-//! never taken for one the command didn't name, unless the machine has no own organisation. Otherwise it fails, asking for `--org`.
+//! never taken for one the command didn't name, unless the machine has no own organisation. Otherwise it fails, asking for `--office`.
 
 use std::fmt;
 
 /// An organisation a command may act on, as the picker sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Choice<'a> {
-    /// Its name, as `--org` takes it.
+    /// Its name, as `--office` takes it.
     pub name: &'a str,
     /// Whether it's the machine's own, rather than the public server: only those are taken without being named, unless there are none.
     pub own: bool,
@@ -18,7 +18,7 @@ pub struct Choice<'a> {
 /// Why no organisation was picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unpicked {
-    /// `--org` named one the machine isn't signed in to.
+    /// `--office` named one the machine isn't signed in to.
     NotIn {
         /// The one named.
         name: String,
@@ -31,9 +31,8 @@ pub enum Unpicked {
     None,
 }
 
-/// What [`Unpicked::Several`] tells someone to add: `zirc post`, whose `--org` was taken
-/// for its topics, says `--in` instead.
-pub const SAY_WHICH: &str = "say which with --org";
+/// What [`Unpicked::Several`] tells someone to add: `zirc post` says `--in` instead.
+pub const SAY_WHICH: &str = "say which with --office";
 
 impl fmt::Display for Unpicked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -50,7 +49,7 @@ impl fmt::Display for Unpicked {
             ),
             Self::None => write!(
                 f,
-                "this machine isn't signed in to an organisation: run `zirc login`"
+                "this machine isn't signed in to an office: run `zirc login`"
             ),
         }
     }
@@ -70,7 +69,7 @@ pub fn implied(orgs: &[Choice<'_>]) -> Vec<usize> {
     }
 }
 
-/// Which of `orgs` a command acts on, by its index: the one `named` (its `--org`), else
+/// Which of `orgs` a command acts on, by its index: the one `named` (its `--office`), else
 /// `repo`'s, the organisation the repository it's run in belongs to, else the only one
 /// [`implied`].
 ///
@@ -120,7 +119,7 @@ mod tests {
     /// What [`pick`] answers.
     type Picked = Result<usize, Unpicked>;
 
-    /// What `pick` makes of each machine, with no --org and no repository, with zirc's
+    /// What `pick` makes of each machine, with no --office and no repository, with zirc's
     /// repository.
     #[test]
     fn every_kind_of_machine_picks_as_the_rule_says() {
@@ -129,7 +128,7 @@ mod tests {
         let cases: [(&[Choice<'_>], Picked, Picked); 6] = [
             // One organisation: needn't say.
             (&[ZIRC], Ok(0), Ok(0)),
-            // Two: the repository says, or --org must.
+            // Two: the repository says, or --office must.
             (&[ZIRC, GLOBEX], several.clone(), Ok(0)),
             (
                 &[GLOBEX, ZIRC],
@@ -150,7 +149,7 @@ mod tests {
                 "{orgs:?} in zirc's repository"
             );
         }
-        // --org wins over the repository, and names the public server as well as any.
+        // --office wins over the repository, and names the public server as well as any.
         assert_eq!(pick(&[ZIRC, PUBLIC], Some("public"), Some("zirc")), Ok(1));
         assert_eq!(
             pick(&[ZIRC, GLOBEX], Some("initech"), None)
@@ -160,7 +159,7 @@ mod tests {
         );
         assert_eq!(
             both.to_string(),
-            "this machine is in zirc and globex: say which with --org"
+            "this machine is in zirc and globex: say which with --office"
         );
         assert_eq!(pick(&[], None, None), Err(Unpicked::None));
         // Two not its own and nothing of its own: both are implied, so it asks.

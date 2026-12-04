@@ -4177,6 +4177,13 @@
           "type": "string",
           "description": "The coworker."
         },
+        "left": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the last session to leave the desk left for the next, at most [`MAX_NOTE`]\ncharacters ([`HANDOVER`])."
+        },
         "doing": {
           "type": [
             "string",

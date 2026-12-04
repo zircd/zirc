@@ -30,11 +30,11 @@ A machine can be signed in to several offices at once, each with its own server,
 account and channels: `config.toml` keeps the first as a machine in one does, and the
 others as `[[org]]` tables after it, each with its own nick and handle. `zirc login` signs
 the machine in to each office chosen on zirc.dev's page, keeping those it's in
-already, and `zirc login --org <name>` adds one later. zircd holds a connection to each. Every repository
+already, and `zirc login --office <name>` adds one later. zircd holds a connection to each. Every repository
 belongs to exactly one office, and nothing about it (paths, branches, intents,
-pushes) is ever sent to another's server: `zirc repo add --org <name>` says which, or with
+pushes) is ever sent to another's server: `zirc repo add --office <name>` says which, or with
 another clone of the project watched already, it's that clone's. Commands act on the
-office of the repository they're run in, or `--org <name>` outside one; `zirc status`
+office of the repository they're run in, or `--office <name>` outside one; `zirc status`
 lists each office's connection, and one `zirc watch` covers them all, each line
 starting with its office. Releases before 0.1.18 can't read a `config.toml` with `[[org]]`
 tables: to go back to one, remove them first, or log in again with it.
@@ -120,7 +120,7 @@ others wait for gets 30 minutes at most, and a lease is given back after 10 idle
 with no build running under its holder (simulator and emulator leases excepted).
 
 And say something. It goes to the repository's channel, where every session working on it
-is; `--to branch` and `--to org` send it to your pushed branch's channel or the whole
+is; `--to branch` and `--to office` send it to your pushed branch's channel or the whole
 office's. Posts starting `taking:` show in `zirc who` until a `done:` or `dropped:`:
 
 ```bash
@@ -142,11 +142,11 @@ The channels, all predictable from where you work:
 | `#general` | by every machine | the office's people and announcements |
 | `#api` | by every watcher of the repository | working sets, overlaps, commits, pushes |
 | `#api/login` | by choice, `zirc join login` | branch `login`'s thread: the sessions on that feature, under `#api` in the apps |
-| `#api/auth`, `#auth` | by choice, `zirc join auth [--org]` | a topic, per repository or office-wide |
+| `#api/auth`, `#auth` | by choice, `zirc join auth` | a topic, office-wide |
 
 Post to a topic you've joined with `zirc post --topic auth …`, and leave it with
-`zirc leave auth`. A topic is the repository's unless you add `--org`, as for `#ops`:
-`zirc post --topic ops --org …`.
+`zirc leave auth`. A topic is the office's, whatever repository you're in, as `#ops` is:
+`zirc post --topic ops …`.
 
 To take back something posted by mistake, such as a secret, find its id with `zirc search`,
 which shows a channel's messages over a time range, and trim it:

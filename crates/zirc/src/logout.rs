@@ -1,5 +1,5 @@
 //! `zirc logout`: signing this machine out, of everything or of one organisation (`zirc
-//! logout zirc`, which `zirc orgs remove zirc` still does too). What is asked, and what leaves, is zirc-core's ([`zirc_core::signout`]), in the apps' words
+//! logout zirc`, which `zirc offices remove zirc` still does too). What is asked, and what leaves, is zirc-core's ([`zirc_core::signout`]), in the apps' words
 //! ([`zirc_core::account_text`]), so every app and the CLI mean the same by it.
 
 use std::io::{BufRead, Write};
@@ -21,7 +21,7 @@ use crate::setup::earlier_setup;
 /// `zirc logout`'s arguments.
 #[derive(Debug, Args)]
 pub struct Logout {
-    /// The one organisation to take off this machine, as `zirc orgs` names it, such as
+    /// The one office to take off this machine, as `zirc offices` names it, such as
     /// zirc. Without one, signs this machine out of everything.
     #[arg(conflicts_with = "all", value_name = "ORG")]
     target: Option<String>,
@@ -47,21 +47,21 @@ pub struct How {
     no_daemon: bool,
 }
 
-/// `zirc orgs`' subcommands.
+/// `zirc offices`' subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Orgs {
-    /// List the organisations this machine is signed in to.
+    /// List the offices this machine is signed in to.
     List {
         /// Print JSON: an array on one line.
         #[arg(long)]
         json: bool,
     },
-    /// Take an organisation off this machine.
+    /// Take an office off this machine.
     ///
     /// Forgets its server, its key and its connection. The others, your account's other devices and every message stay. The last one also signs
     /// out of zirc.dev, as `zirc logout` does.
     Remove {
-        /// The organisation, as `zirc orgs` names it.
+        /// The office, as `zirc offices` names it.
         org: String,
         #[command(flatten)]
         how: How,
@@ -89,7 +89,7 @@ pub async fn logout(home: &Path, args: Logout, out: &mut (impl Write + Send)) ->
     }
 }
 
-/// `zirc orgs`.
+/// `zirc offices`.
 pub async fn orgs(home: &Path, command: Option<Orgs>, out: &mut (impl Write + Send)) -> Result<()> {
     match command.unwrap_or(Orgs::List { json: false }) {
         Orgs::List { json } => list(home, json, out),
@@ -128,7 +128,7 @@ fn list(home: &Path, json: bool, out: &mut impl Write) -> Result<()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Everything,
-    /// One organisation, by `zirc logout <org>` or `zirc orgs remove`.
+    /// One organisation, by `zirc logout <org>` or `zirc offices remove`.
     Own,
 }
 

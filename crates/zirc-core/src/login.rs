@@ -738,7 +738,7 @@ impl Client {
                     },
                     None => Error::NotYet {
                         web: self.web.clone(),
-                        what: "the team's history",
+                        what: "the office's history",
                     },
                 });
             }

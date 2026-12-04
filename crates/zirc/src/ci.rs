@@ -21,10 +21,10 @@ pub(crate) const SIGNED_OUT: &str =
 pub enum CiCommand {
     /// Make a token for your CI to say how builds went, and print it once.
     ///
-    /// For an organisation's owners' and admins' machines. Keep it as a secret in your CI,
+    /// For an office's owners' and admins' machines. Keep it as a secret in your CI,
     /// which sends it to zirc.dev with what it has to say: zirc ci token prints the command.
     Token(TokenArgs),
-    /// List the organisation's CI tokens, with who made each and when it last posted.
+    /// List the office's CI tokens, with who made each and when it last posted.
     Tokens(OrgArgs),
     /// Revoke a CI token by its name: CI holding it is refused from then on.
     Revoke(RevokeArgs),
@@ -33,7 +33,7 @@ pub enum CiCommand {
     /// Finds the workflows on the default branch, sets a CI token as the repository's
     /// secret `ZIRC_CI_TOKEN` with gh, adds the step "Tell Zirc" to the end of each job on a
     /// branch of its own, opens a pull request and waits until a run is heard. It says what
-    /// it will do and asks first. For an organisation's owners and admins, with admin
+    /// it will do and asks first. For an office's owners and admins, with admin
     /// access to the repository on GitHub.
     Connect(crate::connect::ConnectArgs),
     /// Make a build fail on purpose, as a test, to see a session wake.
@@ -45,14 +45,14 @@ pub enum CiCommand {
 
 #[derive(Debug, Args)]
 pub struct OrgArgs {
-    /// The organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME")]
+    /// The office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME")]
     pub(crate) org: Option<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct TokenArgs {
-    /// What to call it among the organisation's tokens, such as github: lowercase letters,
+    /// What to call it among the office's tokens, such as github: lowercase letters,
     /// digits and dashes.
     #[arg(long, default_value = CI_TOKEN_NAME)]
     name: String,

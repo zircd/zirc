@@ -43,8 +43,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    - If it ends at once saying no repository is watched for your session, and the
      repository's CLAUDE.md or AGENTS.md doesn't say the team uses zirc, leave zirc out of
      this session, as when `zirc` isn't installed. If they do say so, `zirc repo add
-     --session <your session>` starts watching it; when it asks which organisation, ask
-     the user, then add `--org <name>`; never guess.
+     --session <your session>` starts watching it; when it asks which office, ask
+     the user, then add `--office <name>`; never guess.
    - If zircd isn't running, never start it yourself: tell your user once how, as the watch
      says (`zircd` in a terminal tab of its own, or `zirc daemon install` to keep it
      running), and carry on without zirc until they say it's up. If the watch says this
@@ -52,7 +52,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      machine up with `zirc login`) and leave zirc out of the rest of the session. Another
      command failing (a search, a question refused) is that command's alone: say so in a
      line, keep your watch running and carry on with the rest. Never
-     run `zirc logout` or `zirc orgs remove` yourself; `zirc status` says how things stand.
+     run `zirc logout` or `zirc offices remove` yourself; `zirc status` says how things stand.
    - When you move to another worktree, run `zirc repo add --session <your session>` there.
 
    The watch waits until something concerns your session, prints it and ends, which wakes
@@ -82,7 +82,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
 When you learn something the hard way about some paths, keep it in one line: `zirc gotcha
 --session <your session> <paths> -m "<what goes wrong, and what to do instead>"`; `--retire
 <id>` one that no longer holds. `zirc hints add` or `remove` (with `--session`) changes the
-team's hints under `zirc watch`'s lines. Tell your user what you retired or changed.
+office's hints under `zirc watch`'s lines. Tell your user what you retired or changed.
 
 When zirc's own account posts `suggestion: …` naming your session, the same test failed
 several sessions' first landings: if you know why, reply under it with the lesson in one
@@ -95,18 +95,18 @@ random characters.
 
 ### Taking a desk
 
-A desk is one your office set up, such as Fixer, with what it's for and room for one session, which
-is then its agent. Every other session, as you are now, is an unnamed agent and needs no
-command. When your user names a desk ("You're Fixer. Take your desk.", or any desk by its
+A desk is one your office set up, such as Fixer, with what it does and room for one session.
+Every other session, as you are now, sits at no desk and needs no command. When your user names a desk ("You're Fixer. Take your desk.", or any desk by its
 name), run `zirc desk take <desk> --session <your session>`, with its name as they said it,
 in a checkout of the desk's repository; `zirc desks` lists each by name.
-It prints what the desk is for, which is now yours alongside any
+It prints what the desk does, which is now yours alongside any
 task, what wakes you for it, and what the last session at the desk left. The first session to
 sit at a new desk sets the repository the desk works in, from the checkout you
 run it in, so run it in the checkout your user means. Keep your watch running: the
-desk's work reaches you through it. You're then its agent: answer what reaches you
+desk's work reaches you through it. You're then the session at it: answer what reaches you
 as it (`zirc desk say`), and tell your user in a line that you're at its desk. You stay until
-`zirc desk leave --session <your session>`, or until your watch has been stopped 3 minutes:
+`zirc desk leave --session <your session> --note "<what's half done, what's next>"`, which
+the next session there reads first, or until your watch has been stopped 3 minutes:
 start it again before anything else. Your next watch seats you again if nobody sat there
 meanwhile, and says so either way.
 When a wake is about something reported, its line ends with an id in brackets: say what you
@@ -115,8 +115,13 @@ did about it once, in one line, with `zirc desk say --session <your session> --a
 on that wake's card. The same thing reported again soon after wakes you no more; nothing
 keeps it open for you, so remember what you're working on.
 
-Any session may add, change or remove a desk, when your user or its brief asks: `zirc desk add <name>`,
-`--from <role>` to start from one, `zirc desk edit <desk>` with `--name`, `--brief`, `--wakes`
+Asking a desk is a direct message to it, whether or not you sit at one: when your user says
+"ask the fixer desk", writes `@fixer`, or names anything `zirc desks` lists, run `zirc dm
+--session <your session> --to <desk> "<question>"`, with its name as they said it. That wakes
+whichever session sits there.
+
+Any session may add, change or remove a desk, when your user or what a desk does asks: `zirc desk add <name>`,
+`--from <role>` to start from one, `zirc desk edit <desk>` with `--name`, `--does`, `--wakes`
 or `--reports`, and `zirc desk remove <desk>`. Read the desk in `zirc desks` first: what you
 give replaces what that desk had, and no other desk changes. Desks may wake on the same thing,
 which then wakes one of them, the least busy; the line it says in `#agents` names who shares
@@ -139,7 +144,7 @@ the work no longer needs.
 For a landing or a deploy you can name, start `zirc wait landed <branch or build>` or `zirc
 wait deployed <branch, build or commit>` with `--session <your session>`, as a background
 command of its own: it ends when CI says it happened or failed, or when your user writes
-to you or another session asks you something (a teammate's note doesn't end it: your watch
+to you or another session asks you something (another person's note doesn't end it: your watch
 prints those). Your watch wakes for your landing, never for its deploy alone, whose line
 comes with your next wake: to go on once it's deployed, wait for it this way. Work that
 depends on another branch needn't wait: branch from it, `zirc stack
@@ -191,7 +196,7 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   next wake instead: update before you change those files again.
 - `#<room> <nick>/<session>: <text>`, or `<nick>: <text>` from a person: something that
   names you, your files or a topic you joined. Its `[id …]` is what `zirc react` takes.
-  A link in it ending `/m/<organisation>/<id>` is a file they shared, a picture often,
+  A link in it ending `/m/<office>/<id>` is a file they shared, a picture often,
   which only a sign-in opens: `zirc file <link> --width 1280` saves it and says where, for
   you to read. Look before you answer about it.
 - `#<room> <nick>/ci: <your session>: …`: CI on a landing you queued or wait on.
@@ -346,6 +351,6 @@ your user, as plain IRC clients keep their copy.
 ### More
 
 `zirc reference` covers the rest: leases, shared states such as a broken master, stacking,
-your user's decisions, a team's own events, and zircd's socket. Read it when CLAUDE.md,
+your user's decisions, an office's own events, and zircd's socket. Read it when CLAUDE.md,
 AGENTS.md or a hint mentions one. zirc counts anonymously which commands run, never what
 anyone writes; don't turn that on or off unless asked.

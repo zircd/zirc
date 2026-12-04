@@ -51,8 +51,8 @@ pub struct SearchArgs {
     /// One JSON object a line, oldest first, for scripts and sessions.
     #[arg(long)]
     json: bool,
-    /// Only this organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// Only this office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     org: Option<String>,
 }
 
@@ -65,8 +65,8 @@ pub(super) struct Team {
 }
 
 /// The organisation a command that reads one acts on ([`zirc_core::which_org`]): the one
-/// `named` with --org, else the one the repository it's run in belongs to, else the machine's
-/// only own one. With several and nothing saying which, it fails asking for --org.
+/// `named` with --office, else the one the repository it's run in belongs to, else the machine's
+/// only own one. With several and nothing saying which, it fails asking for --office.
 pub(super) async fn one_org(
     home: &Path,
     socket: &Path,
@@ -535,10 +535,10 @@ mod tests {
         let err = run(search(&[]), &mut Vec::new()).await.unwrap_err();
         assert_eq!(
             format!("{err:#}"),
-            "this machine is in zirc and beta: say which with --org"
+            "this machine is in zirc and beta: say which with --office"
         );
         let mut out = Vec::new();
-        run(search(&["--org", "zirc"]), &mut out).await.unwrap();
+        run(search(&["--office", "zirc"]), &mut out).await.unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("it's in"), "{out}");
     }
@@ -560,9 +560,9 @@ mod tests {
         // An older zirc.dev, without the token's route either.
         let (web, _served) =
             zirc_test_ergo::web::serve(vec![(404, "Not Found".into()), (404, "Not Found".into())]);
-        let err = zirc(&web, &["catchup", "--team"]).await.unwrap_err();
+        let err = zirc(&web, &["catchup", "--office-wide"]).await.unwrap_err();
         assert!(
-            err.contains("doesn't serve the team's history yet"),
+            err.contains("doesn't serve the office's history yet"),
             "{err}"
         );
     }
@@ -597,7 +597,7 @@ mod tests {
                 ),
             ),
         ]);
-        let out = zirc(&web, &["catchup", "--team", "--since", "1h"])
+        let out = zirc(&web, &["catchup", "--office-wide", "--since", "1h"])
             .await
             .unwrap();
         assert_eq!(

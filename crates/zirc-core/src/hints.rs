@@ -998,7 +998,7 @@ mod tests {
         let (_, person) = hint(&reaction("👀", crate::ipc::ReactedKind::Person));
         assert!(person.contains("--reply-to `01jbx7ab`"), "{person}");
         let (_, other) = hint(&reaction("🔥", crate::ipc::ReactedKind::Issue));
-        assert!(other.contains("what your team means by it"), "{other}");
+        assert!(other.contains("what your office means by it"), "{other}");
         // A reaction nobody waits for has no hint.
         let Heard::Reaction(plain) = reaction("👀", crate::ipc::ReactedKind::Issue) else {
             unreachable!()

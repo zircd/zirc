@@ -396,7 +396,7 @@ async fn watches_a_repository_and_hears_another_machine() {
     assert!(err.to_string().contains("zircd isn't running"), "{err}");
 }
 
-/// Signed in to one organisation, nothing says which: as before several organisations.
+/// Signed in to one office, nothing says which: as before several offices.
 async fn one_organisation_says_nothing_of_it(listed: &str, home: &Path, port: u16) {
     assert!(!listed.contains(r#""org""#), "{listed}");
     let status = zirc(home, &["status"]).await.unwrap();
@@ -406,7 +406,7 @@ async fn one_organisation_says_nothing_of_it(listed: &str, home: &Path, port: u1
     );
 }
 
-/// Someone signed in to one organisation sees no change: no `--org` in the help.
+/// Someone signed in to one office sees no change: no `--office` in the help.
 #[test]
 fn says_nothing_of_organisations_in_the_help() {
     use clap::CommandFactory as _;
@@ -425,7 +425,7 @@ fn says_nothing_of_organisations_in_the_help() {
             sub = sub.find_subcommand_mut(arg).unwrap();
         }
         let help = sub.render_long_help().to_string();
-        assert!(!help.contains("--org <"), "{args:?}: {help}");
+        assert!(!help.contains("--office <"), "{args:?}: {help}");
     }
 }
 
@@ -1248,7 +1248,7 @@ async fn a_watch_prints_everything_said_in_a_channel_it_keeps_an_eye_on() {
         .await
         .unwrap_err()
         .to_string();
-    assert!(refused.contains("zirc join --org deploys"), "{refused}");
+    assert!(refused.contains("zirc join deploys"), "{refused}");
 
     let (lines, mut heard) = mpsc::unbounded_channel();
     let alpha_home = alpha.path().to_owned();
@@ -1287,7 +1287,7 @@ async fn a_watch_prints_everything_said_in_a_channel_it_keeps_an_eye_on() {
             "--repo",
             beta_clone.path().to_str().unwrap(),
             "--to",
-            "org",
+            "office",
             "deploying web to staging",
         ],
     )

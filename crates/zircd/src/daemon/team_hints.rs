@@ -21,10 +21,10 @@ impl Daemon {
             match server.list().await {
                 Ok(listing) => {
                     if let Err(err) = zirc_core::team_hints::keep(&home, &name, &listing) {
-                        tracing::warn!("couldn't keep the team's hints: {err}");
+                        tracing::warn!("couldn't keep the office's hints: {err}");
                     }
                 }
-                Err(why) => tracing::debug!("couldn't read the team's hints: {why}"),
+                Err(why) => tracing::debug!("couldn't read the office's hints: {why}"),
             }
         });
     }

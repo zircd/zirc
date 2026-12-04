@@ -172,6 +172,10 @@ pub struct Kept {
     /// What a session at each coworker's desk last said it was doing there, by coworker.
     #[serde(default)]
     pub doing: BTreeMap<String, String>,
+    /// What the last session to leave each coworker's desk left for the next, by coworker
+    /// ([`desk::HANDOVER`]): kept until a session there takes a task on.
+    #[serde(default)]
+    pub left: BTreeMap<String, String>,
     /// The coworkers whose hirer was told their desk is empty with work waiting, since a
     /// session last asked for it ([`Brain::tell_hirer`]).
     #[serde(default)]
@@ -856,6 +860,7 @@ impl Brain {
             .collect();
         Some(Handover {
             coworker: role.name.clone(),
+            left: self.kept.left.get(&role.name).cloned(),
             doing: self.kept.doing.get(&role.name).cloned(),
             recent: self
                 .kept
@@ -871,7 +876,8 @@ impl Brain {
 
     /// Keeps what `message`, said by a machine, says a session at a coworker's desk is doing
     /// there: its `taking:`, `done:` or `dropped:`, or its intent, said as the coworker
-    /// ([`Message::desk`]).
+    /// ([`Message::desk`]); or what it left for the next session there, its `handover:`,
+    /// which a session there taking a task on has read.
     fn note_doing(&mut self, message: &Message) {
         let Some(desk) = message.desk.as_deref() else {
             return;
@@ -879,6 +885,21 @@ impl Brain {
         let Some(name) = self.role(desk).map(|role| role.name.clone()) else {
             return;
         };
+        if let Event::Text { body } = &message.event
+            && let Some(note) = desk::handed_over(body)
+        {
+            let note = zirc_proto::clip_line(note, desk::MAX_NOTE);
+            if !note.is_empty() {
+                self.kept.left.insert(name, note);
+                self.changed = true;
+            }
+            return;
+        }
+        if matches!(&message.event, Event::Intent { .. })
+            || matches!(&message.event, Event::Text { body } if zirc_proto::says_taking(body))
+        {
+            self.changed |= self.kept.left.remove(&name).is_some();
+        }
         let doing = match &message.event {
             Event::Intent { summary, .. } => summary,
             Event::Text { body }

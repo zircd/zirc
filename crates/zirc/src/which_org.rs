@@ -1,6 +1,6 @@
 //! Which organisations each command acts on ([`zirc_core::which_org`]), said once for every
 //! command in [`ACTS`]: a new command fails the test until it's there, and one said to act on
-//! one organisation fails it until it takes --org.
+//! one organisation fails it until it takes --office.
 
 use std::path::Path;
 
@@ -11,15 +11,16 @@ use crate::{Cli, run};
 /// What a command acts on, on a machine signed in to several organisations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Acts {
-    /// Every organisation at once, each line saying whose: it takes no --org.
+    /// Every organisation at once, each line saying whose: it takes no --office.
     Every,
-    /// One: the one --org names, else the repository's, else the only own one. It takes
-    /// --org, which `zirc post` calls --in.
+    /// One: the one --office names, else the repository's, else the only own one. It takes
+    /// --office.
     One,
-    /// The organisation of the repository it names or is run in, which always says.
+    /// The organisation of the repository it names or is run in, which always says: `zirc
+    /// post`'s is its --repo's.
     Repo,
     /// No organisation's conversations: this machine itself, or one it names some other way,
-    /// such as `zirc orgs remove zirc`.
+    /// such as `zirc offices remove zirc`.
     Machine,
 }
 
@@ -27,10 +28,10 @@ enum Acts {
 const ACTS: &[(&str, Acts)] = &[
     ("status", Acts::Every),
     ("watch", Acts::Every),
-    ("orgs", Acts::Every),
-    ("orgs list", Acts::Every),
+    ("offices", Acts::Every),
+    ("offices list", Acts::Every),
     ("repo list", Acts::Every),
-    ("post", Acts::One),
+    ("post", Acts::Repo),
     ("dm", Acts::One),
     ("decide", Acts::One),
     ("decisions", Acts::One),
@@ -55,14 +56,14 @@ const ACTS: &[(&str, Acts)] = &[
     ("settle", Acts::Repo),
     ("ask", Acts::One),
     ("reply", Acts::One),
-    ("emit", Acts::One),
-    ("card", Acts::One),
+    ("emit", Acts::Repo),
+    ("card", Acts::Repo),
     ("task", Acts::One),
     ("wakes", Acts::One),
     ("wakes resume", Acts::One),
     ("thinking", Acts::One),
-    ("join", Acts::One),
-    ("leave", Acts::One),
+    ("join", Acts::Repo),
+    ("leave", Acts::Repo),
     ("who", Acts::One),
     ("sessions", Acts::One),
     ("catchup", Acts::One),
@@ -77,10 +78,10 @@ const ACTS: &[(&str, Acts)] = &[
     ("lease", Acts::One),
     ("lease release", Acts::One),
     ("leases", Acts::One),
-    ("team-key new", Acts::One),
-    ("team-key add", Acts::Machine),
-    ("team-key list", Acts::Every),
-    ("team-key forget", Acts::One),
+    ("office-key new", Acts::One),
+    ("office-key add", Acts::Machine),
+    ("office-key list", Acts::Every),
+    ("office-key forget", Acts::One),
     ("unseal", Acts::One),
     ("state", Acts::One),
     ("state set", Acts::One),
@@ -101,7 +102,7 @@ const ACTS: &[(&str, Acts)] = &[
     ("repo here", Acts::Repo),
     ("login", Acts::Machine),
     ("logout", Acts::Machine),
-    ("orgs remove", Acts::Machine),
+    ("offices remove", Acts::Machine),
     ("init", Acts::Machine),
     ("agents queries", Acts::Machine),
     ("queries", Acts::Machine),
@@ -171,12 +172,10 @@ fn every_command_says_which_organisations_it_acts_on() {
                  organisation, one, its repository's or none"
             );
         };
-        // post's --org is its topics'; it names an organisation with --in.
-        let names_one = flags.iter().any(|flag| flag == "org")
-            || (path == "post" && flags.iter().any(|flag| flag == "in"));
+        let names_one = flags.iter().any(|flag| flag == "office");
         match acts {
-            Acts::One => assert!(names_one, "zirc {path} acts on one: it needs --org"),
-            Acts::Every => assert!(!names_one, "zirc {path} acts on every: no --org"),
+            Acts::One => assert!(names_one, "zirc {path} acts on one: it needs --office"),
+            Acts::Every => assert!(!names_one, "zirc {path} acts on every: no --office"),
             Acts::Repo | Acts::Machine => {}
         }
     }
@@ -208,7 +207,7 @@ async fn reading_one_organisation_on_a_machine_in_two_asks_which() {
     two_organisations(home.path());
     for words in [
         &["search", "timeout"][..],
-        &["catchup", "--team"],
+        &["catchup", "--office-wide"],
         &["log"],
         &["blocked"],
     ] {
@@ -219,7 +218,7 @@ async fn reading_one_organisation_on_a_machine_in_two_asks_which() {
         let err = run(cli, &mut Vec::new()).await.unwrap_err();
         assert_eq!(
             format!("{err:#}"),
-            "this machine is in zirc and globex: say which with --org",
+            "this machine is in zirc and globex: say which with --office",
             "zirc {}",
             words.join(" ")
         );

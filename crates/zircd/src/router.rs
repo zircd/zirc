@@ -62,7 +62,7 @@ pub struct Router {
 /// `config.toml` can't say: rather than zircd panicking.
 fn no_organisation() -> Response {
     Response::Error {
-        message: "zircd serves no organisation".to_owned(),
+        message: "zircd serves no office".to_owned(),
     }
 }
 
@@ -322,8 +322,8 @@ impl Orgs {
         match orgs.as_slice() {
             [at] => Ok(*at),
             _ => bail!(
-                "this machine is signed in to several organisations ({}): say which {} \
-                 belongs to with --org",
+                "this machine is signed in to several offices ({}): say which {} belongs \
+                 to with --office",
                 self.names(&which_org::implied(&self.choices())),
                 root.display()
             ),

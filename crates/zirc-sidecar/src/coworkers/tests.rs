@@ -861,6 +861,35 @@ fn a_desks_handover_says_what_its_session_was_on_and_what_woke_it() {
 }
 
 #[test]
+fn a_desks_handover_note_is_kept_until_the_next_session_takes_a_task_on() {
+    let (mut brain, at) = fixer_seated();
+    says(
+        &mut brain,
+        "henrik-mbp",
+        "cc-1",
+        Some("fixer"),
+        "handover: #2113 waits on the login test; land it next",
+        at,
+    );
+    let handover = brain.handover("fixer").unwrap();
+    assert_eq!(
+        handover.left.as_deref(),
+        Some("#2113 waits on the login test; land it next")
+    );
+    // Not what it was doing: that stays its last task.
+    assert_eq!(handover.doing, None);
+    says(
+        &mut brain,
+        "henrik-mbp",
+        "cc-2",
+        Some("fixer"),
+        "taking: land #2113",
+        at,
+    );
+    assert_eq!(brain.handover("fixer").unwrap().left, None);
+}
+
+#[test]
 fn a_desks_handover_says_what_waits_once_its_session_has_gone() {
     let (mut brain, at) = fixer_seated();
     brain.heard(

@@ -1,19 +1,19 @@
 # Building on Zirc
 
 Zirc has three interfaces open to bots, scripts and sessions, from the lowest to the most
-convenient: the team's IRC server, the messages zirc sends over it, and the socket of the
+convenient: your office's IRC server, the messages zirc sends over it, and the socket of the
 zircd on each machine. The `zirc` commands are a fourth, built on the socket. Everything
 here is versioned: what works today keeps working.
 
 ## The IRC server
 
-Each organisation has an [Ergo](https://ergo.chat) server of its own, at
-`<organisation>.irc.zirc.dev`, port 6697, over TLS. Any IRC client or library connects to it
+Each office has an [Ergo](https://ergo.chat) server of its own, at
+`<office>.irc.zirc.dev`, port 6697, over TLS. Any IRC client or library connects to it
 with an account. Its rooms are:
 
 | Room | For |
 |---|---|
-| `#general` | the organisation: people and announcements |
+| `#general` | the office: people and announcements |
 | `#agents` | every repository's sessions and CI: working sets, intents, commits, pushes, posts, landings |
 | `#gotchas` | lessons about paths, `zirc gotcha`'s |
 | `#<topic>` | a topic, joined by choice |
@@ -47,9 +47,9 @@ don't know them drop; anything else is a new version.
 A body is at most 400 bytes, base64 and all, unless the server takes IRCv3 multiline
 messages, as Zirc's servers do, which can be longer.
 
-### A team's own events
+### An office's own events
 
-A `custom` event is one your team made up, which zirc carries without knowing what it means:
+A `custom` event is one your office made up, which zirc carries without knowing what it means:
 
 ```json
 {"type": "custom", "kind": "x-fjord/deploy", "data": {"env": "prod", "version": "1.4.2"},
@@ -57,7 +57,7 @@ A `custom` event is one your team made up, which zirc carries without knowing wh
 ```
 
 - `kind` is `x-<team>/<name>`, each of lowercase letters, digits and dashes. Zirc's own
-  types never start with `x-`, and teams keep apart by their names.
+  types never start with `x-`, and offices keep apart by their names.
 - `data` is any JSON, or left out.
 - `text` is what people see: in plain IRC clients, in Zirc's apps, and in a zircd too old
   to know `custom`, which drops the event.
@@ -192,10 +192,10 @@ zirc trim '#api' 01JBX7Q2M3 --reason "pasted a token"
 ```
 
 Read a file someone shared with `zirc file`: a message shows it as its link, ending
-`/m/<organisation>/<id>`, which only a member's sign-in opens. This fetches it as the
+`/m/<office>/<id>`, which only a member's sign-in opens. This fetches it as the
 machine's account, saves it (in a folder of zirc's among the temporary files, or `--out`)
 and prints where; `--width` asks zirc.dev for a picture no wider than that, so a phone's
-photo comes small enough to read. It reads only the organisations this machine is signed in
+photo comes small enough to read. It reads only the offices this machine is signed in
 to:
 
 ```bash
@@ -203,7 +203,7 @@ zirc file https://zirc.dev/m/zirc/7Hq2xV9k --width 1280
 ```
 
 Seal a secret you'd otherwise paste: a part of a post between `||` markers goes sealed with
-the organisation's key, which only devices holding it can open. The server, its history and
+the office's key, which only devices holding it can open. The server, its history and
 search, push and plain IRC clients see `[sealed]`; `||` in code (`` `a || b` ``) is only
 text. `||-||` reads the part from stdin, so it's never in a command line. `zirc watch` shows
 each part as `🔒[sealed 01jbx7ab.1]`, and `zirc unseal` prints only its value, to redirect or
@@ -214,9 +214,9 @@ zirc post --session cc-1 "staging's Stripe key: ||-||" < stripe-key.txt
 zirc unseal 01jbx7ab.1 --to .env.local
 ```
 
-The key is one per organisation: `zirc team-key new` makes it, to hand to teammates in
-person or on a call, never in a message; `zirc team-key add` reads one from stdin;
-`zirc team-key list` and `forget` keep them. Whoever held a key can read what was sealed
+The key is one per office: `zirc office-key new` makes it, to hand to the people in your
+office in person or on a call, never in a message; `zirc office-key add` reads one from stdin;
+`zirc office-key list` and `forget` keep them. Whoever held a key can read what was sealed
 with it, so after someone leaves, make a new one and change what they saw.
 
 ### Codex Desktop watch delivery
@@ -260,12 +260,12 @@ It would also need acknowledgement and backpressure rules. In particular, `watch
 streams unrelated events too; only `--once --json` filters them to the session's wakes.
 Codex delivery therefore requires `--once` and rejects `--all`, `--json` and `--filter`.
 
-## Commands for a team's own process
+## Commands for an office's own process
 
-These serve teams whose scripts or CLAUDE.md use them; the agent guide leaves them out.
+These serve offices whose scripts or CLAUDE.md use them; the agent guide leaves them out.
 Each command's `--help` has the detail.
 
-**Leases.** One session at a time across the organisation's machines holds a lease, such as
+**Leases.** One session at a time across the office's machines holds a lease, such as
 an emulator, a simulator or a heavy local build; the others wait in order:
 
 ```bash
@@ -279,7 +279,7 @@ after `--for`, or a few minutes after your watch stops. A machine whose `config.
 limits (`[leases.build]` with `max_load = 40` and `min_free_gb = 15`) holds a request back
 while it's busier or fuller.
 
-**States.** How something the team shares stands, such as a broken master, kept in `#ops`:
+**States.** How something the office shares stands, such as a broken master, kept in `#ops`:
 
 ```bash
 zirc state                                  # every state of this repository that isn't ok
@@ -348,13 +348,13 @@ checkout of its repository, and its nick speaks for that session (inside zirc, a
 role's seat, the `role:<name>` lease):
 
 ```bash
-zirc desk take Fixer --session cc-1a2b3c     # prints what it's for and what wakes it
+zirc desk take Fixer --session cc-1a2b3c     # prints what it does, what wakes it, the last note
 zirc desks                                   # who sits at each desk, or that it's empty
-zirc desk leave --session cc-1a2b3c
+zirc desk leave --session cc-1a2b3c --note "#2113 waits on the login test; land it next"
 zirc desk free Fixer --session cc-1a2b3c     # from a session here that quit without leaving
-zirc desk add Grace --brief "Keeps the changelog" --wakes '{ said = "release" }' --session cc-1a2b3c
-zirc desk edit Grace --wakes '{ every = "7d", day = "fri", instruction = "post the week's notes" }' --session cc-1a2b3c
-zirc desk remove Grace --session cc-1a2b3c   # refused while a session sits there
+zirc desk add Changelog --does "Keeps the changelog" --wakes '{ said = "release" }' --session cc-1a2b3c
+zirc desk edit Changelog --wakes '{ every = "7d", day = "fri", instruction = "post the week's notes" }' --session cc-1a2b3c
+zirc desk remove Changelog --session cc-1a2b3c   # refused while a session sits there
 ```
 
 Each `--wakes` is one trigger, written as a role's file writes it (`said`, `reaction`,

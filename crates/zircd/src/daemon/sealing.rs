@@ -67,7 +67,7 @@ impl Daemon {
             Opened::Value(value) => Ok(Response::Unsealed { value }),
             Opened::NoKey if keys.is_empty() => anyhow::bail!(no_key(org)),
             Opened::NoKey => anyhow::bail!(
-                "this machine doesn't hold the key {} was sealed with: add it with `zirc team-key add`",
+                "this machine doesn't hold the key {} was sealed with: add it with `zirc office-key add`",
                 said.id
             ),
             Opened::Failed => anyhow::bail!(

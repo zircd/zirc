@@ -94,8 +94,8 @@ pub(super) async fn catch_up(
         Some(_) | None if team => {
             let team = search::team(&org).with_context(|| {
                 format!(
-                    "{} wasn't signed in through zirc.dev, so it has no team history to read: \
-                     run zirc catchup without --team",
+                    "{} wasn't signed in through zirc.dev, so it has no office history to read: \
+                     run zirc catchup without --office-wide",
                     org.name()
                 )
             })?;
@@ -530,9 +530,9 @@ pub(crate) struct CatchupArgs {
     /// Up to when, as --since takes it, rather than now.
     #[arg(long)]
     pub(crate) until: Option<String>,
-    /// The whole team's conversations, as the organisation lets you read them, from
-    /// zirc.dev, rather than only what this machine heard.
-    #[arg(long)]
+    /// The whole office's conversations, as the office lets you read them, from zirc.dev,
+    /// rather than only what this machine heard.
+    #[arg(long = "office-wide", alias = "team")]
     pub(crate) team: bool,
     /// Print JSON instead of text.
     #[arg(long)]

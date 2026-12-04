@@ -107,7 +107,7 @@ pub const SEALED_FAILED: &str = "couldn't be opened";
 
 /// Why a message with sealed parts isn't sent from a device without a key: never as text.
 pub const NO_KEY_TO_SEAL: &str = "not sent: this device has no key to seal || parts with. Add \
-     your office's key from someone in your office, or run zirc team-key add";
+     your office's key from someone in your office, or run zirc office-key add";
 
 /// Why sealed parts aren't sent but in a new message or a reply.
 pub const SEALS_ONLY_SAYING: &str =

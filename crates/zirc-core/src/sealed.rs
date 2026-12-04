@@ -138,8 +138,8 @@ pub fn new_key_reminder(org: &str, id: &str) -> String {
 #[must_use]
 pub fn no_key(org: &str) -> String {
     format!(
-        "this machine has no key for {org}'s sealed parts: add the one a teammate has with \
-         `zirc team-key add`, or make the organisation's first with `zirc team-key new`"
+        "this machine has no key for {org}'s sealed parts: add the one you were handed with \
+         `zirc office-key add`, or make the office's first with `zirc office-key new`"
     )
 }
 

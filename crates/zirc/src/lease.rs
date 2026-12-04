@@ -32,7 +32,7 @@ const POLL: Duration = Duration::from_secs(1);
 pub(super) struct LeaseArgs {
     #[command(subcommand)]
     command: Option<LeaseCommand>,
-    /// What to lease, such as emulator, simulator or mac-ci: one word your team agrees on.
+    /// What to lease, such as emulator, simulator or mac-ci: one word your office agrees on.
     /// Without one, shows who holds and who's waiting for each lease.
     #[arg(value_name = "NAME")]
     lease: Option<String>,

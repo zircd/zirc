@@ -71,7 +71,7 @@ async fn observer(ergo: &Ergo, nick: &str) -> (Machine, [TempDir; 2], Watching) 
 async fn bind(machine: &Machine, rockets: &TempDir, magnets: &TempDir) -> TempDir {
     // With two organisations, a repository's organisation is asked for...
     let unsaid = machine.add_repo(None, rockets.path()).await.unwrap_err();
-    assert!(unsaid.to_string().contains("--org"), "{unsaid}");
+    assert!(unsaid.to_string().contains("--office"), "{unsaid}");
     machine.add_repo(Some(ZIRC), rockets.path()).await.unwrap();
     machine
         .add_repo(Some(GLOBEX), magnets.path())
@@ -215,7 +215,7 @@ async fn repositories_never_cross_organisations() {
     };
     assert!(
         refused.to_string().contains(&format!(
-            "this machine is in {ZIRC} and {GLOBEX}: say which with --org"
+            "this machine is in {ZIRC} and {GLOBEX}: say which with --office"
         )),
         "{refused}"
     );

@@ -42,9 +42,9 @@ pub(crate) struct Login {
     /// Replace this machine's setup, if it has one, with the login's.
     #[arg(long)]
     pub(crate) force: bool,
-    /// Add this organisation to those the machine is signed in to, or log in to it again.
-    /// Hidden, as every --org is: someone in one organisation sees no change.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// Add this office to those the machine is signed in to, or log in to it again.
+    /// Hidden, as every --office is: someone in one office sees no change.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     pub(crate) org: Option<String>,
     /// The zircd to run. Next to this zirc, or on the PATH, unless set.
     #[arg(long, env = "ZIRC_ZIRCD", hide = true)]
@@ -206,7 +206,7 @@ async fn logged_in_then(
     }
 
     let credentials = confirmed_in_browser(home, &args, out).await?;
-    // A web app that signs in to several organisations, or --org, adds to the machine's
+    // A web app that signs in to several offices, or --office, adds to the machine's
     // setup; otherwise a login for another server than the machine's is refused, as before.
     if let (Some(earlier), false) = (&earlier, args.force)
         && credentials.orgs.is_empty()
@@ -288,7 +288,7 @@ fn run_it(command: &str, next: bool, out: &mut impl Write) -> Result<()> {
     writeln!(out)?;
     writeln!(
         out,
-        "It holds this machine's connection to your team for your sessions, and prints a line \
+        "It holds this machine's connection to your office for your sessions, and prints a line \
          for each thing it does. Ctrl-C stops it. Once you'd rather it ran out of sight, \
          `zirc daemon install` runs it at login instead."
     )?;
@@ -329,7 +329,7 @@ async fn confirmed_in_browser(
     }
     writeln!(
         out,
-        "Open this link to sign in and connect this machine to your team:"
+        "Open this link to sign in and connect this machine to your office:"
     )?;
     writeln!(out)?;
     writeln!(out, "  {}", started.url)?;

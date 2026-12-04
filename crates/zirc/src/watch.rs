@@ -255,6 +255,13 @@ pub(crate) async fn starting(socket: &Path, session: Option<&str>) -> Starting {
                 None if main.is_some() => starting.unwatched = Some(missing),
                 None => starting.lines.push(missing),
             }
+            // A session's first watch here: the desks it may be asked to ask.
+            if starting.unwatched.is_none() {
+                let org = repo_here(&repos, &cwd).and_then(|repo| repo.org.as_deref());
+                starting
+                    .lines
+                    .extend(crate::desk::names_line(socket, org).await);
+            }
         }
         // In the organisation `zirc wait-for` run here would ask.
         let org = repo_here(&repos, &cwd).and_then(|repo| repo.org.as_deref());
@@ -525,10 +532,7 @@ pub(crate) fn not_in(
     let session = session.map_or_else(String::new, |session| format!(" --session {session}"));
     let join = match missing.trim_start_matches('#').split_once('/') {
         Some((_, topic)) => format!("zirc join{session} {topic}, in that repository"),
-        None => format!(
-            "zirc join{session} --org {}",
-            missing.trim_start_matches('#')
-        ),
+        None => format!("zirc join{session} {}", missing.trim_start_matches('#')),
     };
     bail!("this machine isn't in {missing}: {join} joins it")
 }

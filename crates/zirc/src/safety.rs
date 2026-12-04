@@ -14,12 +14,12 @@ use crate::search::{self, Team, one_org};
 
 #[derive(Debug, Args)]
 pub struct ReportArgs {
-    /// The account of the person to report, or whose message it is.
+    /// The account of the person to flag, or whose message it is.
     who: String,
     /// Why: harassment, hate, violence, sexual, illegal, spam or other.
     #[arg(long, value_name = "REASON")]
     reason: String,
-    /// A message to report instead of the person, by the id `zirc search` shows. Needs --in.
+    /// A message to flag instead of the person, by the id `zirc search` shows. Needs --in.
     #[arg(long, value_name = "ID", requires = "channel")]
     message: Option<String>,
     /// The room the message is in, or for a direct message the other person's nick.
@@ -28,8 +28,8 @@ pub struct ReportArgs {
     /// What to add, at most 500 characters.
     #[arg(long)]
     note: Option<String>,
-    /// Only this organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// Only this office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     org: Option<String>,
 }
 
@@ -37,8 +37,8 @@ pub struct ReportArgs {
 pub struct WhoArgs {
     /// The person's account.
     who: String,
-    /// Only this organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// Only this office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     org: Option<String>,
 }
 
@@ -47,8 +47,8 @@ pub struct BlockedArgs {
     /// Print JSON: an array on one line.
     #[arg(long)]
     json: bool,
-    /// Only this organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// Only this office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     org: Option<String>,
 }
 
@@ -57,7 +57,7 @@ async fn team(home: &Path, socket: &Path, org: Option<&str>) -> Result<Team> {
     let org = one_org(home, socket, org).await?;
     search::team(&org).with_context(|| {
         format!(
-            "{} wasn't signed in through zirc.dev, which keeps its reports and blocks",
+            "{} wasn't signed in through zirc.dev, which keeps its flags and blocks",
             org.name()
         )
     })
@@ -99,7 +99,7 @@ pub async fn report(
         .await?;
     writeln!(
         out,
-        "reported {} to {}'s owners and zirc, who act on reports within 24 hours (report {id})",
+        "flagged {} to {}'s owners and zirc, who act on flags within 24 hours (flag {id})",
         args.who, team.name
     )?;
     Ok(())
@@ -202,7 +202,7 @@ mod tests {
         .await
         .unwrap();
         assert!(
-            said.contains("reported mal") && said.contains("24 hours") && said.contains("r1"),
+            said.contains("flagged mal") && said.contains("24 hours") && said.contains("r1"),
             "{said}"
         );
         zirc(

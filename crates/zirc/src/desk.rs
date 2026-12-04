@@ -5,10 +5,10 @@
 use std::io::Write;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::Subcommand;
 use zirc_core::desk_edit;
-use zirc_core::ipc::{Request, Response};
+use zirc_core::ipc::{Request, Response, Target};
 use zirc_proto::PROGRAM;
 use zirc_proto::coworkers::Coworker;
 use zirc_proto::desk::Seat;
@@ -34,8 +34,17 @@ pub(crate) enum DeskCommand {
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
-    /// Leave the desk you sit at.
+    /// Leave the desk you sit at, with a note for the next session there.
+    ///
+    /// The note is said in #agents as the desk, and the next session to take it reads it
+    /// first. --no-note leaves with none.
     Leave {
+        /// What the next session at the desk should know: what's half done, what's next.
+        #[arg(long, value_name = "TEXT", conflicts_with = "no_note")]
+        note: Option<String>,
+        /// Leave no note.
+        #[arg(long)]
+        no_note: bool,
         /// Your session. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
@@ -92,13 +101,13 @@ pub(crate) enum DeskCommand {
     /// changes on zirc.dev. A session takes it with `zirc desk take`, and the first to sit
     /// there sets its repository.
     Add {
-        /// What people call it, such as Grace.
+        /// What people call it, such as Fixer.
         name: String,
         /// The template it starts from, such as fixer.
         #[arg(long, value_name = "TEMPLATE")]
         from: Option<String>,
-        /// What it's for: what its agent does, given to each session that sits there.
-        #[arg(long)]
+        /// What it does, given to each session that sits there.
+        #[arg(long = "does", alias = "brief", value_name = "TEXT")]
         brief: Option<String>,
         #[command(flatten)]
         wakes: Wakes,
@@ -117,8 +126,8 @@ pub(crate) enum DeskCommand {
         /// Its new name.
         #[arg(long)]
         name: Option<String>,
-        /// What it's for, in place of what it says now.
-        #[arg(long)]
+        /// What it does, in place of what it says now.
+        #[arg(long = "does", alias = "brief", value_name = "TEXT")]
         brief: Option<String>,
         #[command(flatten)]
         wakes: Wakes,
@@ -233,6 +242,50 @@ const SEEN_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// How often `zirc desk take` asks the server how the desk stands, meanwhile.
 const ASK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// What `zirc desk leave` says given neither --note nor --no-note: it asks for a note.
+const LEAVE_NOTE: &str = "leave a note for the next session at the desk, what's half done and \
+    what's next: zirc desk leave --note \"…\" (or --no-note)";
+
+/// `zirc desk leave`: says the session's `note` for the next session at the desk as the
+/// desk, in `#agents`, where the office's server keeps it ([`zirc_proto::desk::HANDOVER`]),
+/// then leaves; with neither a note nor `no_note`, asks for one ([`LEAVE_NOTE`]).
+async fn leave(
+    socket: &Path,
+    note: Option<String>,
+    no_note: bool,
+    session: String,
+    out: &mut impl Write,
+) -> Result<()> {
+    let note = match note {
+        Some(note) => Some(crate::args::words(&[note])?),
+        None if no_note => None,
+        None => bail!(LEAVE_NOTE),
+    };
+    if let Some(note) = &note {
+        let request = Request::Post {
+            repo: std::env::current_dir()?,
+            session: session.clone(),
+            text: zirc_proto::desk::handover(note),
+            to: Target::Agents,
+            app: None,
+            everyone: false,
+            reply: None,
+        };
+        let Response::Channel { .. } = ask(socket, request).await? else {
+            return Err(unexpected());
+        };
+    }
+    let Response::Done = ask(socket, Request::RoleLeave { session }).await? else {
+        return Err(unexpected());
+    };
+    if note.is_some() {
+        writeln!(out, "left the desk, and a note for the next session there")?;
+    } else {
+        writeln!(out, "left the desk")?;
+    }
+    Ok(())
+}
+
 /// `zirc desk`.
 pub(crate) async fn desk(
     socket: &Path,
@@ -278,15 +331,11 @@ pub(crate) async fn desk(
             write!(out, "{}", hint.await)?;
             Ok(())
         }
-        DeskCommand::Leave { session } => {
-            let request = Request::RoleLeave {
-                session: session_or_user(session),
-            };
-            let Response::Done = ask(socket, request).await? else {
-                return Err(unexpected());
-            };
-            Ok(writeln!(out, "left the desk")?)
-        }
+        DeskCommand::Leave {
+            note,
+            no_note,
+            session,
+        } => leave(socket, note, no_note, session_or_user(session), out).await,
         DeskCommand::Free { role, session } => {
             let request = Request::RoleFree {
                 role,
@@ -384,7 +433,7 @@ fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
         if let Some(role) = standing.listing.roles.iter().find(|r| r.name == seat.role) {
             writeln!(
                 out,
-                "  brief: {}",
+                "  what it does: {}",
                 role.brief.trim().replace('\n', "\n    ")
             )?;
         }
@@ -398,6 +447,34 @@ fn listed(standing: &Standing, out: &mut impl Write) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// What a session's first watch in a repository says of the office's desks, so it knows
+/// which names it's asked about are desks (`zirc dm --to <desk>`): none for an office with
+/// none, or a zircd that can't say.
+pub(crate) async fn names_line(socket: &Path, org: Option<&str>) -> Option<String> {
+    let Ok(Response::RoleStanding(standing)) =
+        crate::client::ask_in(socket, org, Request::RoleStanding).await
+    else {
+        return None;
+    };
+    names_of(&standing)
+}
+
+/// [`names_line`], from how the desks stand.
+fn names_of(standing: &Standing) -> Option<String> {
+    let mut names: Vec<&str> = standing
+        .seats
+        .iter()
+        .map(|seat| shown_of(standing, &seat.role))
+        .collect();
+    names.dedup();
+    (!names.is_empty()).then(|| {
+        format!(
+            "{PROGRAM}: this office's desks: {}. Ask one with {PROGRAM} dm --to <desk>",
+            names.join(", ")
+        )
+    })
 }
 
 /// The name coworker `nick` is shown by, else its nick.
@@ -542,14 +619,23 @@ mod tests {
     }
 
     #[test]
+    fn a_first_watch_names_the_desks_to_ask() {
+        assert_eq!(
+            names_of(&two_desks()).unwrap(),
+            "zirc: this office's desks: John, Mary Jane. Ask one with zirc dm --to <desk>"
+        );
+        assert_eq!(names_of(&Standing::default()), None);
+    }
+
+    #[test]
     fn desks_are_listed_by_their_one_name_then_nick() {
         let mut out = Vec::new();
         listed(&two_desks(), &mut out).unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  brief: No role \
+            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  what it does: No role \
              yet: does what it's asked in a direct message.\n  wakes on: a direct message\nMary \
-             Jane\n  nick mary_jane (monorepo): Empty, in monorepo\n  brief: No role yet: does \
+             Jane\n  nick mary_jane (monorepo): Empty, in monorepo\n  what it does: No role yet: does \
              what it's asked in a direct message.\n  wakes on: a direct message\n  sit there: \
              zirc desk take 'Mary Jane'\n"
         );

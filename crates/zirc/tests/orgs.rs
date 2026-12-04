@@ -51,7 +51,7 @@ impl Machine {
         let repo = zirc_test_ergo::git::clone("https://github.com/zirc/web.git");
         let machine = Self { home, repo };
         let added = machine
-            .until(&["repo", "add", "--org", ZIRC], "as web in #agents")
+            .until(&["repo", "add", "--office", ZIRC], "as web in #agents")
             .await;
         assert!(added.contains("as web in"), "{added}");
         machine
@@ -116,7 +116,7 @@ async fn a_decision_replaces_one_in_its_repositorys_organisation() {
     let id = id_about(&decisions, "the release day");
 
     // Run in the repository, --replaces finds the old one in the repository's organisation,
-    // with no "say which with --org" though the machine is in two.
+    // with no "say which with --office" though the machine is in two.
     let moves = ["--about", "the release day moves", "--quote", "Wednesday"];
     let second = [&decide[..], &moves, &["--replaces", &id]].concat();
     machine.zirc(&second).await.unwrap();

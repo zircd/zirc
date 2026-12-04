@@ -154,7 +154,7 @@ async fn it_asks_and_a_no_changes_nothing() {
 
 #[tokio::test]
 async fn logout_takes_an_organisation_off_by_its_name() {
-    // One of the machine's own: taken off, as `zirc orgs remove` does, and the other stays.
+    // One of the machine's own: taken off, as `zirc offices remove` does, and the other stays.
     let (path, _home, out) = run(
         &config("http://127.0.0.1:1", &["zirc", "globex"]),
         Scope::One("zirc".into()),

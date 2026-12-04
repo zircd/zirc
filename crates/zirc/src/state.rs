@@ -74,8 +74,8 @@ enum StateCommand {
         /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// The organisation, on a machine signed in to several.
-        #[arg(long = "org", value_name = "NAME", hide = true)]
+        /// The office, on a machine signed in to several.
+        #[arg(long = "office", value_name = "NAME", hide = true)]
         org: Option<String>,
     },
     /// Say you're on it: the state said again as it stands, with you as its owner.
@@ -89,8 +89,8 @@ enum StateCommand {
         /// Who's taking it. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// The organisation, on a machine signed in to several.
-        #[arg(long = "org", value_name = "NAME", hide = true)]
+        /// The office, on a machine signed in to several.
+        #[arg(long = "office", value_name = "NAME", hide = true)]
         org: Option<String>,
     },
     /// Say it isn't yours: the state said again as it stands, without you on it.
@@ -105,8 +105,8 @@ enum StateCommand {
         /// Whose it isn't. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// The organisation, on a machine signed in to several.
-        #[arg(long = "org", value_name = "NAME", hide = true)]
+        /// The office, on a machine signed in to several.
+        #[arg(long = "office", value_name = "NAME", hide = true)]
         org: Option<String>,
     },
     /// Say it's fine again: the same as zirc state set <NAME> ok.
@@ -120,8 +120,8 @@ enum StateCommand {
         /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// The organisation, on a machine signed in to several.
-        #[arg(long = "org", value_name = "NAME", hide = true)]
+        /// The office, on a machine signed in to several.
+        #[arg(long = "office", value_name = "NAME", hide = true)]
         org: Option<String>,
     },
 }

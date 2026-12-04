@@ -30,8 +30,8 @@ pub struct LogArgs {
     /// for a message, who sent it where.
     #[arg(long)]
     json: bool,
-    /// The organisation, on a machine signed in to several.
-    #[arg(long, value_name = "NAME", hide = true)]
+    /// The office, on a machine signed in to several.
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     org: Option<String>,
 }
 
@@ -84,7 +84,7 @@ pub async fn log(
     }
     if read == 0 && !args.all {
         eprintln!(
-            "{PROGRAM}: no messages logged since {}: the log has them only while the organisation's owners have debug logging on, on its Log tab at zirc.dev",
+            "{PROGRAM}: no messages logged since {}: the log has them only while the office's owners have debug logging on, on its Log tab at zirc.dev",
             query.since
         );
     }

@@ -1,5 +1,5 @@
 //! `zirc file`: saves a file someone shared, so an agent can read it. A message shows a
-//! shared file as its link, `https://zirc.dev/m/<organisation>/<id>`, which only a member's
+//! shared file as its link, `https://zirc.dev/m/<office>/<id>`, which only a member's
 //! sign-in opens: a person's browser has one, and an agent has none. This machine's own
 //! account is one zirc.dev takes for its organisation's files, as it does an app's, so the
 //! command fetches the file as that and writes it where the agent can open it. Until 23 Nov
@@ -29,8 +29,8 @@ pub struct FileArgs {
     /// shared.
     #[arg(long, value_name = "PIXELS")]
     width: Option<u32>,
-    /// The organisation it was shared in, when the link doesn't say.
-    #[arg(long, value_name = "NAME")]
+    /// The office it was shared in, when the link doesn't say.
+    #[arg(long = "office", value_name = "NAME")]
     org: Option<String>,
 }
 
@@ -68,9 +68,8 @@ fn pictured(bytes: &[u8]) -> Option<(String, &'static str)> {
 
 /// Runs `zirc file`.
 pub async fn file(home: &Path, socket: &Path, args: FileArgs, out: &mut impl Write) -> Result<()> {
-    let (slug, id) = named(&args.link).context(
-        "that isn't a shared file's link: one reads https://zirc.dev/m/<organisation>/<id>",
-    )?;
+    let (slug, id) = named(&args.link)
+        .context("that isn't a shared file's link: one reads https://zirc.dev/m/<office>/<id>")?;
     let org = one_org(home, socket, Some(args.org.as_deref().unwrap_or(slug))).await?;
     let team = team(&org).with_context(|| {
         format!(

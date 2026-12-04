@@ -125,9 +125,9 @@ pub(crate) struct ReplyArgs {
     /// Who's answering: a session's id. Defaults to $ZIRC_SESSION, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
-    /// The organisation the query came from, on a machine signed in to several.
+    /// The office the query came from, on a machine signed in to several.
     /// Defaults to whichever heard it.
-    #[arg(long, value_name = "NAME", hide = true)]
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     pub(crate) org: Option<String>,
 }
 

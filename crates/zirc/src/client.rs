@@ -65,7 +65,7 @@ pub(crate) async fn ask_in(socket: &Path, org: Option<&str>, request: Request) -
         .map_err(|err| not_running(socket, err))
 }
 
-/// The organisation a command is for: as `--org` says, or else the one the watched
+/// The organisation a command is for: as `--office` says, or else the one the watched
 /// repository it runs in belongs to. `None` leaves it to zircd, which takes the one the
 /// request's repository belongs to, or the machine's only one.
 pub(crate) async fn org_here(socket: &Path, org: OrgArg) -> Result<Option<String>> {

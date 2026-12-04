@@ -43,6 +43,26 @@ pub const RECENT: usize = 5;
 /// How much of what came a handover's line shows, in characters.
 pub const SHOWN: usize = 160;
 
+/// What starts the line a session says as its desk when it leaves it, `handover: <note>`,
+/// which the server keeps for the next session there ([`Handover::left`]): `zirc desk leave
+/// --note` says it (the user's choice, 4 Dec 2026: leaving asks for a handover note).
+pub const HANDOVER: &str = "handover:";
+
+/// The most a handover note keeps, in characters.
+pub const MAX_NOTE: usize = 500;
+
+/// The line that hands `note` over: `handover: <note>`.
+#[must_use]
+pub fn handover(note: &str) -> String {
+    format!("{HANDOVER} {}", note.trim())
+}
+
+/// The note a desk's line `text` hands over, when it starts [`HANDOVER`], whatever the case.
+#[must_use]
+pub fn handed_over(text: &str) -> Option<&str> {
+    crate::says(text, HANDOVER).then(|| text.trim_start()[HANDOVER.len()..].trim())
+}
+
 /// Something that came for a coworker: what woke it, or waits to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Came {
@@ -75,6 +95,10 @@ impl Came {
 pub struct Handover {
     /// The coworker.
     pub coworker: String,
+    /// What the last session to leave the desk left for the next, at most [`MAX_NOTE`]
+    /// characters ([`HANDOVER`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
     /// What a session at the desk last said it was doing there: its latest `taking:` or
     /// intent, said as the coworker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,7 +115,10 @@ impl Handover {
     /// Whether there's nothing to hand over: a coworker no session has sat at, nothing come.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.doing.is_none() && self.recent.is_empty() && self.waiting.is_empty()
+        self.left.is_none()
+            && self.doing.is_none()
+            && self.recent.is_empty()
+            && self.waiting.is_empty()
     }
 
     /// What `zirc desk take` prints of it, after the coworker's brief, a line each, `now`
@@ -99,6 +126,12 @@ impl Handover {
     #[must_use]
     pub fn lines(&self, now: u64) -> Vec<String> {
         let mut lines = Vec::new();
+        if let Some(left) = &self.left {
+            lines.push(format!(
+                "the last session at {} left you: {left}",
+                self.coworker
+            ));
+        }
         if let Some(doing) = &self.doing {
             lines.push(format!("{} was on: {doing}", self.coworker));
         }
@@ -136,7 +169,7 @@ pub const TAKE_UNSEEN: &str = "asked for {name}'s desk, but the office doesn't s
                                desks` says";
 
 /// Its line for what the desk does.
-pub const TAKE_BRIEF: &str = "  ↳ brief: {brief}";
+pub const TAKE_BRIEF: &str = "  ↳ what it does: {brief}";
 
 /// Its line for who added the desk, `{owner}` by nick, and how to tell them something as it.
 pub const TAKE_ADDED_BY: &str =
@@ -822,7 +855,7 @@ mod tests {
             take_lines(&role, &seat, None, Some("mattias"), true, 0),
             [
                 "you're John, at your desk in web",
-                "  ↳ brief: Fixes the build.",
+                "  ↳ what it does: Fixes the build.",
                 "  ↳ added by mattias, whom you tell as its agent with zirc desk say --to mattias \"…\"",
                 "  ↳ wakes on: a direct message",
                 "  ↳ main-fix on henrik-mbp sat at fixer's desk last: ask it with zirc ask --to \
@@ -1001,6 +1034,7 @@ mod tests {
     fn a_handover_says_what_its_coworker_was_on_what_woke_it_and_what_waits() {
         let handover = Handover {
             coworker: "john".into(),
+            left: Some("the login test waits on #2113; land it once that's in".into()),
             doing: Some("taking: fix the flaky login test".into()),
             recent: vec![came(
                 What::Wrote,
@@ -1020,6 +1054,8 @@ mod tests {
         assert_eq!(
             handover.lines(10_000),
             [
+                "the last session at john left you: the login test waits on #2113; land it \
+                 once that's in",
                 "john was on: taking: fix the flaky login test",
                 "what woke john lately:",
                 "  10 min ago, Raj wrote to it: the login page 500s",
@@ -1029,6 +1065,16 @@ mod tests {
         );
         assert!(Handover::default().lines(1).is_empty());
         assert!(Handover::default().is_empty());
+    }
+
+    #[test]
+    fn a_handover_note_is_read_back_from_its_line() {
+        assert_eq!(handover("  land #2113 next "), "handover: land #2113 next");
+        assert_eq!(
+            handed_over("Handover: land #2113 next"),
+            Some("land #2113 next")
+        );
+        assert_eq!(handed_over("taking: the login test"), None);
     }
 
     #[test]

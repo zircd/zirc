@@ -1,4 +1,4 @@
-//! Arguments several commands take: an organisation, a moment, where a post goes, its words.
+//! Arguments several commands take: an office, a moment, where a post goes, its words.
 
 use std::path::PathBuf;
 
@@ -9,13 +9,13 @@ use zirc_proto::PROGRAM;
 
 use crate::catchup;
 
-/// Which organisation a command is for, on a machine signed in to several. Hidden from
-/// `--help`, as every `--org <name>` is: someone in one organisation sees no change.
+/// Which office a command is for, on a machine signed in to several. Hidden from `--help`,
+/// as every `--office <name>` is: someone in one office sees no change.
 #[derive(Debug, Default, Args)]
 pub(crate) struct OrgArg {
-    /// The organisation, on a machine signed in to several. Defaults to the one the watched
+    /// The office, on a machine signed in to several. Defaults to the one the watched
     /// repository this is run in belongs to.
-    #[arg(long = "org", value_name = "NAME", hide = true)]
+    #[arg(long = "office", value_name = "NAME", hide = true)]
     pub(crate) name: Option<String>,
 }
 
@@ -54,27 +54,23 @@ pub(crate) fn duration_arg(text: &str) -> Result<u64, String> {
 /// Where a post goes, other than `#agents`.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub(crate) enum Scope {
-    /// The organisation's room, #general.
-    Org,
+    /// The office's room, #general.
+    Office,
 }
 
-/// Which room a post or event goes to: the organisation's `#agents`, unless one of these
+/// Which room a post or event goes to: the office's `#agents`, unless one of these
 /// says otherwise.
 #[derive(Debug, Args)]
 pub(crate) struct Destination {
     /// The repository it's about. Defaults to the current directory.
     #[arg(long)]
     repo: Option<PathBuf>,
-    /// Post to the organisation's room (#general) rather than #agents.
+    /// Post to the office's room (#general) rather than #agents.
     #[arg(long, value_enum, conflicts_with = "topic")]
     to: Option<Scope>,
-    /// Post to a topic you've joined, the organisation's #<topic>.
+    /// Post to a topic you've joined, the office's #<topic>.
     #[arg(long)]
     topic: Option<String>,
-    /// Topics are the organisation's since 20 Nov 2026: taken, and nothing more, for what
-    /// was written before.
-    #[arg(long, requires = "topic", hide = true)]
-    org: bool,
 }
 
 impl Destination {
@@ -82,7 +78,7 @@ impl Destination {
     pub(crate) fn target(self) -> (Option<PathBuf>, Target) {
         let target = match (self.to, self.topic) {
             (_, Some(name)) => Target::Topic { name },
-            (Some(Scope::Org), None) => Target::Org,
+            (Some(Scope::Office), None) => Target::Org,
             (None, None) => Target::Agents,
         };
         (self.repo, target)
