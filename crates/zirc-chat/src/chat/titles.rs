@@ -135,6 +135,19 @@ impl Chat {
         }
     }
 
+    /// An intro's first line: `This is the start of #design.` for a channel, `This is the start
+    /// of your conversation with Ada Lovelace.` for anyone or a group.
+    fn conversation_start(&self, name: &str) -> String {
+        if is_channel(name) && !is_group(name) {
+            format!("This is the start of {}.", self.short_title(name))
+        } else {
+            format!(
+                "This is the start of your conversation with {}.",
+                self.short_title(name)
+            )
+        }
+    }
+
     /// What a conversation says before anything's been said in it, as Discord's: `This is
     /// the start of #design.` and its topic, if it has one, as a second line; for a direct
     /// message, `This is the start of your conversation with Ada Lovelace.`. `None` once
@@ -145,12 +158,9 @@ impl Chat {
     #[must_use]
     pub fn intro(&self, name: &str) -> Option<Vec<String>> {
         let Some(conversation) = self.conversation(name) else {
-            return self.is_role(name).then(|| {
-                vec![format!(
-                    "This is the start of your conversation with {}.",
-                    self.short_title(name)
-                )]
-            });
+            return self
+                .is_role(name)
+                .then(|| vec![self.conversation_start(name)]);
         };
         // The server's own conversation is its notices, not anyone's to start; and while its
         // history is on its way, what it holds isn't all there is yet.
@@ -160,14 +170,7 @@ impl Chat {
         {
             return None;
         }
-        let mut lines = vec![if is_channel(name) && !is_group(name) {
-            format!("This is the start of {}.", self.short_title(name))
-        } else {
-            format!(
-                "This is the start of your conversation with {}.",
-                self.short_title(name)
-            )
-        }];
+        let mut lines = vec![self.conversation_start(name)];
         lines.extend(
             conversation
                 .topic
