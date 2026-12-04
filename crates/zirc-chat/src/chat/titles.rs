@@ -139,10 +139,19 @@ impl Chat {
     /// the start of #design.` and its topic, if it has one, as a second line; for a direct
     /// message, `This is the start of your conversation with Ada Lovelace.`. `None` once
     /// something has been said, while its history is on its way, and for the server's own
-    /// conversation.
+    /// conversation. A coworker's starts before any conversation with it is held, where
+    /// [`Chat::no_messages`] would say "No messages yet", so a new one opens on its figure
+    /// ([`Chat::intro_figure`]).
     #[must_use]
     pub fn intro(&self, name: &str) -> Option<Vec<String>> {
-        let conversation = self.conversation(name)?;
+        let Some(conversation) = self.conversation(name) else {
+            return self.is_role(name).then(|| {
+                vec![format!(
+                    "This is the start of your conversation with {}.",
+                    self.short_title(name)
+                )]
+            });
+        };
         // The server's own conversation is its notices, not anyone's to start; and while its
         // history is on its way, what it holds isn't all there is yet.
         if !conversation.entries.is_empty()

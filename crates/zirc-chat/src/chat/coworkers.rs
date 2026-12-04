@@ -619,8 +619,6 @@ mod tests {
     #[test]
     fn a_coworkers_intro_has_its_whole_figure_and_a_persons_has_none() {
         let mut chat = with_fixer();
-        // No conversation yet, so no intro, so no figure.
-        assert_eq!(chat.intro_figure("fixer"), None);
         chat.open("fixer");
         chat.open("bob");
         // Their history in, and empty: nothing said yet.
@@ -1394,17 +1392,23 @@ mod tests {
         assert!(room.iter().all(|line| line.pictured));
     }
 
-    /// A coworker nothing's been said with, whose conversation isn't held at all, says `No
-    /// messages yet` too: it has no intro, which is for a conversation held.
+    /// A coworker nothing's been said with, whose conversation isn't held at all, opens on
+    /// its intro and its whole figure, as a new one's start, not `No messages yet`.
     #[test]
-    fn a_coworker_never_written_to_says_no_messages_yet() {
+    fn a_coworker_never_written_to_opens_on_its_intro() {
         let chat = with_fixer();
         assert!(chat.conversation("fixer").is_none());
         let lines = chat.lines("fixer", utc(), false);
         assert_eq!(
-            (chat.intro("fixer"), chat.no_messages("fixer", &lines)),
-            (None, Some("No messages yet"))
+            (
+                chat.intro("fixer").map(|lines| lines.len()),
+                chat.no_messages("fixer", &lines)
+            ),
+            (Some(1), None)
         );
+        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
+        // Someone's never written to has neither: no conversation, nothing to start.
+        assert_eq!((chat.intro("bob"), chat.intro_figure("bob")), (None, None));
     }
 
     /// A coworker's conversation holding only what it doesn't draw, its desk taken, says
