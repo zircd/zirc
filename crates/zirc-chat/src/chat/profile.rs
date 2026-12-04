@@ -480,6 +480,21 @@ pub fn day_when(at: NaiveDateTime, now: NaiveDateTime) -> String {
     }
 }
 
+/// What a person's profile says under their name while they aren't here, `{nick}` theirs and
+/// `{seen}` when they were last, as [`list_when`] words it: `@bob · last seen Thu 11:50`.
+pub const PERSON_HANDLE: &str = "@{nick} · last seen {seen}";
+
+/// [`PERSON_HANDLE`] for `nick`, last seen `seen`, or `@bob` alone while that's unknown.
+#[must_use]
+pub fn person_handle(nick: &str, seen: Option<&str>) -> String {
+    match seen {
+        Some(seen) => PERSON_HANDLE
+            .replace("{nick}", nick)
+            .replace("{seen}", seen),
+        None => format!("@{nick}"),
+    }
+}
+
 /// When `at` was, on an app's clock, as a list of things from several days says it, an
 /// Activity row or a search result in every app (the user's choice, 17 Nov 2026): `14:05` on
 /// the day of `now`, `Mon 14:05` within the six days before, `3 Nov` earlier in its year and
@@ -579,6 +594,22 @@ impl Chat {
     pub fn active_at(&self, nick: &str) -> Option<DateTime<Utc>> {
         self.away(nick)?;
         self.last_active.get(&fold(nick)).copied()
+    }
+
+    /// When `nick` was last seen, while they aren't here: when they went away, or else the
+    /// last thing they said that we hold. `None` while they're here, or nothing says.
+    pub(super) fn last_seen(&self, nick: &str) -> Option<DateTime<Utc>> {
+        match self.standing(nick) {
+            Standing::Here => None,
+            _ => self.active_at(nick).or_else(|| {
+                self.conversations
+                    .iter()
+                    .flat_map(|c| &c.entries)
+                    .filter(|e| e.is_said() && e.from.eq_ignore_ascii_case(nick))
+                    .map(|e| e.time)
+                    .max()
+            }),
+        }
     }
 
     /// `nick`'s standing: here while they're in a channel we share, away as the server

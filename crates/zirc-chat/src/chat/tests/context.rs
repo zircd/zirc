@@ -1,6 +1,7 @@
 //! What zirc.dev's Office shows beside the conversation picked ([`Chat::context`]).
 
 use super::office::{live, office, utc};
+
 use super::*;
 
 #[test]
@@ -100,10 +101,42 @@ fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
     let Some(Context::Person { person: andre }) = scene.context("andre", utc()) else {
         panic!("andre is a person");
     };
-    // No sessions, no part saying so.
+    // No sessions, no part saying so; under his name, as on a coworker's page, his handle,
+    // and nothing of when he was last seen while he's here.
     assert!(andre.sessions.is_empty());
     assert_eq!(andre.sessions_heading, None);
+    assert_eq!(andre.title_line, "@andre");
     assert!(scene.context("nobody", utc()).is_none());
+}
+
+#[test]
+fn a_person_gone_says_when_they_were_last_seen_as_their_intro_does() {
+    let mut scene = office();
+    scene.clock = || Utc.with_ymd_and_hms(2026, 3, 4, 15, 0, 0).unwrap();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        "@time=2026-03-04T11:50:00.000Z :olga!u@h PRIVMSG me :hello",
+        "@time=2026-03-04T12:00:00.000Z :olga!u@h QUIT :bye",
+    ]);
+    let Some(Context::Person { person }) = scene.context("olga", utc()) else {
+        panic!("olga wrote: she's a person");
+    };
+    // When she last said something, as a list of things words a time.
+    assert_eq!(person.title_line, "@olga · last seen 11:50");
+    // Away, when she went.
+    scene.hears(&[
+        ":olga!u@h JOIN #agents",
+        "@time=2026-03-04T14:10:00.000Z :olga!u@h AWAY :lunch",
+    ]);
+    let Some(Context::Person { person }) = scene.context("olga", utc()) else {
+        panic!("olga is a person");
+    };
+    assert_eq!(person.title_line, "@olga · last seen 14:10");
+    // A coworker's says the day it joined, as its page does.
+    let Some(Context::Coworker { page, .. }) = scene.context("john", utc()) else {
+        panic!("john is a coworker");
+    };
+    assert!(page.title_line.starts_with("@john"));
 }
 
 #[test]

@@ -121,6 +121,10 @@ pub struct HereFace {
 pub struct PersonContext {
     /// Their row on the Office: face, name and how they stand, `Here · 2 sessions`.
     pub row: OfficePerson,
+    /// Under their face and name, as a coworker's page has it ([`super::CoworkerPage`]'s
+    /// `title_line`) and their direct message's intro says it: `@bob · last seen Thu 11:50`,
+    /// `@bob` while they're here (the user's choice, 4 Dec 2026).
+    pub title_line: String,
     /// [`SESSIONS`], heading their sessions: `None` while they have none, when there's no
     /// such part (the design review, 4 Dec 2026: a person with no desk read "No sessions at
     /// a desk now").
@@ -173,6 +177,7 @@ impl Chat {
             .collect();
         Some(Context::Person {
             person: Box::new(PersonContext {
+                title_line: self.badge_handle(&row.nick, offset, (self.clock)()),
                 row,
                 sessions_heading: (!sessions.is_empty()).then(|| SESSIONS.to_owned()),
                 sessions,

@@ -1801,15 +1801,24 @@ impl Chat {
         }
     }
 
-    /// What coworker `nick`'s badge says under its job, the day it was hired on a clock
-    /// `offset` from UTC: `@john · joined 27 Nov`; a person's, as their direct message's intro
-    /// says it, `@bob` ([`Chat::intro`]).
+    /// The line a profile shows under a name, the same on a badge, a direct message's intro
+    /// ([`Chat::intro`]) and the panel beside it ([`Chat::context`]), days on a clock `offset`
+    /// from UTC: a coworker's, the day it was hired, `@john · joined 27 Nov`; a person's, when
+    /// they were last seen while they aren't here, `@bob · last seen Thu 11:50` (the user's
+    /// choice, 4 Dec 2026), else `@bob`.
     pub(super) fn badge_handle(
         &self,
         nick: &str,
         offset: FixedOffset,
         now: DateTime<Utc>,
     ) -> String {
+        if !self.is_role(nick) {
+            let wall = |at: DateTime<Utc>| at.with_timezone(&offset).naive_local();
+            let seen = self
+                .last_seen(nick)
+                .map(|at| profile::list_when(wall(at), wall(now)));
+            return profile::person_handle(&fold(nick), seen.as_deref());
+        }
         let hired = self.hired_day(nick, offset, now);
         zirc_proto::coworkers::badge_handle(&fold(nick), hired.as_deref())
     }
