@@ -150,8 +150,11 @@ comes with your next wake: to go on once it's deployed, wait for it this way. Wo
 depends on another branch needn't wait: branch from it, `zirc stack
 --session <your session> <branch>`, carry on, and land when yours is ready. Where CI queues a
 stacked landing behind its base's, it lands after it with your commits alone, and tells you
-if the base's landing doesn't land; where CI refuses one, your watch wakes when the base
-lands, for `zirc stack --rebase`, and you land then. If it's deleted unlanded, never land it
+if the base's landing doesn't land; where CI folds a base still waiting into the stacked
+landing, the two land as one, tested once, each branch's commits its own session's; where CI refuses one, your watch wakes when the base
+lands, for `zirc stack --rebase`, and you land then. Where CI says your landing failed and
+is held for a fix, fix it before anything else: commit on top of the branch as you pushed it,
+never rebasing or amending it, and land again, which hands the fix to the held landing. If it's deleted unlanded, never land it
 yourself, but rebase past it. Where CI builds
 pushed branches without landing them, your watch wakes by itself when a build of a branch
 you pushed fails; to hear it pass too, `zirc wait-for --session <your session> <branch>`.

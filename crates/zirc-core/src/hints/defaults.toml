@@ -56,7 +56,7 @@ text = "It moved under your files: update before you commit. Your watch wakes wh
 [[hint]]
 kind = "push.stacked-on"
 level = "tell"
-text = "Their branch is built on yours, which hasn't landed, and their landing queues behind yours: land yours as it is if you can. Before you amend, rebase or force-push it, tell them with zirc note, and after, so they rebase onto it and land again, as a landing of other commits than theirs holds stops theirs. Never wait on them to land theirs first: it holds yours."
+text = "Their branch is built on yours, which hasn't landed, and their landing lands with yours or after it: land yours as it is if you can. Before you amend, rebase or force-push it, tell them with zirc note, and after, so they rebase onto it and land again, as a landing of other commits than theirs holds stops theirs. Never wait on them to land theirs first: it holds yours."
 
 [[hint]]
 kind = "commit"
@@ -76,7 +76,7 @@ text = "Update from the remote, and tell the user in one line. If you go on to c
 [[hint]]
 kind = "landing.yours.failed"
 level = "act"
-text = "Fix it on {branch}, land again, and say so in one line with zirc post. If your change doesn't touch what failed, run zirc state before you say so: someone may be on it."
+text = "Fix it on {branch}, land again, and say so in one line with zirc post. Held for a fix, as CI may say, it's first, before anything else: commit the fix on top of {branch} as it was pushed, never rebasing or amending it, and land again, which hands it to the held landing. If your change doesn't touch what failed, run zirc state before you say so: someone may be on it."
 
 [[hint]]
 kind = "landing.yours.conflicts"
@@ -91,7 +91,7 @@ text = "It changed your files: update onto it before committing more there, and 
 [[hint]]
 kind = "landing.yours.tried"
 level = "act"
-text = "Your try passed and landed nothing. Carry on; land {branch} when it's ready. Stacked on a branch still landing, land it now all the same: it queues behind that landing and lands after it, testing only what that doesn't cover."
+text = "Your try passed and landed nothing. Carry on; land {branch} when it's ready. Stacked on a branch still landing, land it now all the same: it lands with that landing, or after it, testing only what that doesn't cover."
 
 [[hint]]
 kind = "landing.default-broken"

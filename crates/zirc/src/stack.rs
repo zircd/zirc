@@ -168,8 +168,8 @@ async fn stack_on(zircd: &Zircd<'_>, branch: &str, drop: bool, out: &mut impl Wr
         out,
         "stacked on {branch} at {}: your watch wakes when it lands or moves, and `zirc stack \
          --rebase` then rebases yours past it. Land yours when it's ready: where CI queues a \
-         stacked landing behind its base's, it lands after it; where CI refuses one, land \
-         yours once that has.",
+         stacked landing behind its base's, it lands after it, or with it where CI folds the \
+         two into one; where CI refuses one, land yours once that has.",
         short(&tip)
     )?;
     Ok(())

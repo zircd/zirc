@@ -323,7 +323,9 @@ wakes when it lands or moves. Land yours when it's ready, without waiting for th
 queues a stacked landing behind its base's, it tests your own change on theirs now and lands
 it, your commits alone, once theirs has, testing again only what landed meanwhile reaches; if
 theirs doesn't land (failed, cancelled, replaced), yours stops and says so, and a conflict
-with what landed is said at once. Where CI refuses one, `zirc stack --session <s> --rebase`
+with what landed is said at once. Where CI folds a base whose landing hasn't started testing
+into the stacked one, the stack lands as one landing, tested once at its top, each branch's
+commits its own session's, and a failure is said to every session in it. Where CI refuses one, `zirc stack --session <s> --rebase`
 rebases yours past the head you built on once it lands, keeping your branch as it was under
 `refs/zirc/backup/` and aborting on a conflict, and you land then. The same rebase follows a
 base that moved. `zirc stack --check` fails while git alone can't land yours yet.
