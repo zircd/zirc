@@ -8,9 +8,10 @@ load("//bazel:platforms.bzl", "PLATFORMS")
 # LTO across every crate, one codegen unit, and no symbol table: zirc 19.5 to 9.9 MB on arm64
 # macOS (fat LTO alone 13.1, thin 19.9, the symbols 4.5). Nothing reads the symbols: no panic
 # hook or crash report, and a panic's message names its file and line, which aren't symbols.
-# opt-level s would save 2 MB more and panic=abort nothing stripped; neither is here, as zircd
-# runs for days (a task's panic would kill it) and does the work. Here, not in --config=release,
-# so the Mac app's release and every other build keep theirs.
+# opt-level s is the zirc CLI's alone (for_size, below), not zircd's, which runs for days and
+# does the work; panic=abort is nobody's, saving nothing stripped and a task's panic would kill
+# zircd. Here, not in --config=release, so the Mac app's release and every other build keep
+# theirs.
 _LTO = str(Label("@rules_rust//rust/settings:lto"))
 _RUSTC_FLAGS = str(Label("@rules_rust//rust/settings:extra_rustc_flags"))
 
