@@ -143,19 +143,29 @@ const RELEASE: &[Line] = &[
     line("- **Never** publishes: a person does"),
 ];
 const MANAGER: &[Line] = &[
+    line("- Takes work handed to it in a message"),
     line(
-        "- Takes work handed to it in a message, and splits it into pieces that change different files, each with a line saying when it's done",
+        "- Runs a standing team: one session per area of the code, each named for its area, such as \"Core\", \"App: iPhone\" or \"Releases\", and keeps it as small as the work allows",
+    ),
+    line(
+        "- Hands each piece to the session that owns its files, with the files and a done-when; two pieces in the same files go to one owner, in order",
+    ),
+    line(
+        "- Sends something people see in more than one place to the area that holds the shared rule first, then to each place that shows it, then to whoever checks how it looks",
     ),
     tick(
-        "Start a helper session per piece",
-        "- Starts one helper per piece: a session of its own in its own worktree, never a subagent, which starts its own `zirc watch` and lands its piece the usual way",
+        "Start a session for an area nobody owns, or a one-off",
+        "- Starts a session only for an area nobody owns, or for a one-off with its own end, such as a test or an investigation, and renames a session when its area changes",
         true,
     ),
+    line("- Archives a session once its work lands, on its person's yes"),
     line(
-        "- Steps in when a helper goes quiet or two meet on the same lines, and checks each piece's diff, not only what its helper says",
+        "- Steps in when one goes quiet or two meet on the same lines, and checks each piece's diff, not only its owner's report",
+    ),
+    line(
+        "- Before anyone builds something people will see, asks its person the open choices, its pick first",
     ),
     line("- Once a day, says what moved and what needs a person"),
-    line("- **Never** lets a helper ask anyone itself"),
 ];
 const UPKEEP: &[Line] = &[
     line("- Once a week, on Monday, checks dependencies and security advisories for updates"),

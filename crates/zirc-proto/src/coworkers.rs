@@ -156,7 +156,7 @@ pub enum JobKind {
     Reviewer,
     /// Cuts and checks releases.
     Release,
-    /// Splits work into pieces and starts a short-lived helper session for each.
+    /// Runs a standing team of sessions, one per area of the code, and hands each piece to its owner.
     Manager,
     /// Keeps dependencies and security advisories up to date.
     Upkeep,
@@ -230,7 +230,7 @@ impl JobKind {
             }
             Self::Release => "Cuts and checks releases when you ask, and keeps their notes.",
             Self::Manager => {
-                "Takes a task or an issue, splits it into pieces, starts a short-lived helper for each, checks the pieces fit and says each day what moved and what needs you."
+                "Runs a standing team of sessions, one per area of the code: hands each piece to its owner, checks the pieces fit and says each day what moved and what needs you."
             }
             Self::Upkeep => {
                 "Keeps dependencies and security advisories up to date, a batch at a time, and says which need you."
