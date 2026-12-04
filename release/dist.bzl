@@ -39,6 +39,38 @@ _each_platform = transition(
     ],
 )
 
+def _for_size_impl(settings, _attr):
+    flags = settings[_RUSTC_FLAGS]
+    return {_RUSTC_FLAGS: flags if "-Copt-level=s" in flags else flags + ["-Copt-level=s"]}
+
+# The zirc CLI optimised for size, not speed (the user's choice, 4 Dec 2026): a short-lived
+# client of zircd's socket, 9.9 to about 7.9 MB on arm64 macOS. Every crate it's built from in
+# a configuration of its own: the binary's flag alone gave 9.0 MB, its libraries already
+# optimised for speed, and they're zircd's too, which stays as it is.
+_for_size = transition(
+    implementation = _for_size_impl,
+    inputs = [_RUSTC_FLAGS],
+    outputs = [_RUSTC_FLAGS],
+)
+
+def _for_size_rule_impl(ctx):
+    binary = ctx.attr.binary[0][DefaultInfo].files_to_run.executable
+    out = ctx.actions.declare_file(ctx.label.name + "/" + binary.basename)
+    ctx.actions.symlink(output = out, target_file = binary, is_executable = True)
+    return [DefaultInfo(files = depset([out]), executable = out)]
+
+for_size = rule(
+    implementation = _for_size_rule_impl,
+    doc = "`binary`, every crate of it optimised for size (-Copt-level=s), named as it is.",
+    executable = True,
+    attrs = {
+        "binary": attr.label(cfg = _for_size, mandatory = True, executable = True),
+        "_allowlist_function_transition": attr.label(
+            default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
+        ),
+    },
+)
+
 def _every_platform_impl(ctx):
     files = depset(transitive = [dist[DefaultInfo].files for dist in ctx.attr.dist])
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
