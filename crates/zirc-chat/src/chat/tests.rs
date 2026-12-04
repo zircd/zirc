@@ -6541,18 +6541,12 @@ fn a_channel_whose_history_is_coming_says_no_messages_yet_only_once_it_is_known(
     assert!(chat.history_coming("#web"));
     let lines = chat.lines("#web", chrono::FixedOffset::east_opt(0).unwrap(), false);
     assert_eq!(
-        (
-            chat.intro("#web", chrono::FixedOffset::east_opt(0).unwrap()),
-            chat.no_messages("#web", &lines)
-        ),
+        (chat.intro("#web"), chat.no_messages("#web", &lines)),
         (None, None)
     );
     feed(&mut chat, &[":s BATCH +e chathistory #web", ":s BATCH -e"]);
     assert!(!chat.history_coming("#web"));
-    assert!(
-        chat.intro("#web", chrono::FixedOffset::east_opt(0).unwrap())
-            .is_some()
-    );
+    assert!(chat.intro("#web").is_some());
     assert_eq!(chat.no_messages("#web", &lines), None);
 }
 
@@ -7763,10 +7757,7 @@ fn says_where_a_conversation_starts_until_something_is_said() {
         ],
     );
     // Nothing said while their history is on its way: what they hold isn't all there is yet.
-    assert_eq!(
-        chat.intro("#design", chrono::FixedOffset::east_opt(0).unwrap()),
-        None
-    );
+    assert_eq!(chat.intro("#design"), None);
     feed(
         &mut chat,
         &[
@@ -7777,20 +7768,12 @@ fn says_where_a_conversation_starts_until_something_is_said() {
         ],
     );
     assert_eq!(
-        chat.intro("#design", chrono::FixedOffset::east_opt(0).unwrap())
-            .unwrap(),
+        chat.intro("#design").unwrap(),
         ["This is the start of #design.", "Colours and type"]
     );
-    assert_eq!(
-        chat.intro("#web", chrono::FixedOffset::east_opt(0).unwrap())
-            .unwrap(),
-        ["This is the start of #web."]
-    );
+    assert_eq!(chat.intro("#web").unwrap(), ["This is the start of #web."]);
     feed(&mut chat, &[":bob!u@h PRIVMSG #web :hi"]);
-    assert_eq!(
-        chat.intro("#web", chrono::FixedOffset::east_opt(0).unwrap()),
-        None
-    );
+    assert_eq!(chat.intro("#web"), None);
     // The server's own conversation has none, however quiet.
     let quiet = chat_with(Options::default());
     assert!(
@@ -7800,10 +7783,7 @@ fn says_where_a_conversation_starts_until_something_is_said() {
             .entries
             .is_empty()
     );
-    assert_eq!(
-        quiet.intro(quiet.server(), chrono::FixedOffset::east_opt(0).unwrap()),
-        None
-    );
+    assert_eq!(quiet.intro(quiet.server()), None);
 }
 
 #[test]

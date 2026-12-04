@@ -1801,11 +1801,10 @@ impl Chat {
         }
     }
 
-    /// The line a profile shows under a name, the same on a badge, a direct message's intro
-    /// ([`Chat::intro`]) and the panel beside it ([`Chat::context`]), days on a clock `offset`
-    /// from UTC: a coworker's, the day it was hired, `@john · joined 27 Nov`; a person's, when
-    /// they were last seen while they aren't here, `@bob · last seen Thu 11:50` (the user's
-    /// choice, 4 Dec 2026), else `@bob`.
+    /// The line a profile shows under a name, the same on a badge and a direct message's
+    /// panel ([`Chat::context`]), days on a clock `offset` from UTC: a coworker's, the day it
+    /// was hired, `@john · joined 27 Nov`; a person's, when they were last seen while they
+    /// aren't here, `@bob · last seen Thu 11:50` (the user's choice, 4 Dec 2026), else `@bob`.
     pub(super) fn badge_handle(
         &self,
         nick: &str,

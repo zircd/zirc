@@ -324,15 +324,6 @@ impl Chat {
         self.role_face_in(nick, self.role_pose(nick))
     }
 
-    /// The face a conversation's intro draws whole under its words, mid-sized: a coworker's,
-    /// as its row and profile draw it (the user's ask, 3 Dec 2026). `None` for anyone else,
-    /// whose face or "#" stays the mark over the words, and whenever there's no intro
-    /// ([`Chat::intro`]). One rule for every app, so none decides it by the face's kind.
-    #[must_use]
-    pub fn intro_figure(&self, name: &str) -> Option<Face> {
-        (self.is_role(name) && self.has_intro(name)).then(|| self.role_face(name))
-    }
-
     /// [`Chat::role_face`] in `pose`, for whoever knows how its desk stands already, or wants
     /// it at rest.
     #[must_use]
@@ -617,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn a_coworkers_intro_has_its_whole_figure_and_a_persons_has_none() {
+    fn every_empty_conversations_intro_is_one_plain_line() {
         let mut chat = with_fixer();
         chat.open("fixer");
         chat.open("bob");
@@ -631,13 +622,19 @@ mod tests {
                 ":s BATCH -b",
             ],
         );
-        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
-        // A direct message says who it's with: their name, then their profile's line.
-        assert_eq!(chat.intro("bob", utc()).unwrap(), ["bob", "@bob"]);
-        assert_eq!(chat.intro_figure("bob"), None);
-        // Once something's said there's no intro, and no figure with it.
+        // A person's and a coworker's alike: one line saying whose it is (the user's choice,
+        // 4 Dec 2026), never a name and profile line.
+        assert_eq!(
+            chat.intro("bob").unwrap(),
+            ["This is the start of your conversation with bob."]
+        );
+        assert_eq!(
+            chat.intro("fixer").unwrap(),
+            ["This is the start of your conversation with fixer."]
+        );
+        // Once something's said there's no intro.
         feed(&mut chat, &[":fixer!u@h PRIVMSG me :on it"]);
-        assert_eq!(chat.intro_figure("fixer"), None);
+        assert_eq!(chat.intro("fixer"), None);
     }
 
     #[test]
@@ -1377,29 +1374,27 @@ mod tests {
     }
 
     /// A coworker nothing's been said with, whose conversation isn't held at all, opens on
-    /// its intro and its whole figure, as a new one's start, not `No messages yet`.
+    /// its intro, as a new one's start, not `No messages yet`.
     #[test]
     fn a_coworker_never_written_to_opens_on_its_intro() {
         let chat = with_fixer();
         assert!(chat.conversation("fixer").is_none());
         let lines = chat.lines("fixer", utc(), false);
         assert_eq!(
+            (chat.intro("fixer"), chat.no_messages("fixer", &lines)),
             (
-                chat.intro("fixer", utc()),
-                chat.no_messages("fixer", &lines)
-            ),
-            (Some(vec!["fixer".to_owned(), "@fixer".to_owned()]), None)
+                Some(vec![
+                    "This is the start of your conversation with fixer.".to_owned()
+                ]),
+                None
+            )
         );
-        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
-        // Someone's never written to has neither: no conversation, nothing to start.
-        assert_eq!(
-            (chat.intro("bob", utc()), chat.intro_figure("bob")),
-            (None, None)
-        );
+        // Someone's never written to has none: no conversation, nothing to start.
+        assert_eq!(chat.intro("bob"), None);
     }
 
     /// A coworker's conversation holding only its desk taken, which it doesn't draw, opens on
-    /// its intro and figure as a new one's (the user's choice, 4 Dec 2026); once something's
+    /// its intro as a new one's (the user's choice, 4 Dec 2026); once something's
     /// said, neither; and with everything said folded away, `No messages yet` (3 Dec 2026).
     #[test]
     fn a_coworkers_conversation_holding_only_its_desk_taken_opens_on_its_intro() {
@@ -1413,7 +1408,7 @@ mod tests {
         from_fixer(&mut chat, "me", "08:23:00", &took.event());
         let lines = chat.lines("fixer", utc(), false);
         assert!(lines.is_empty(), "{lines:#?}");
-        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
+        assert!(chat.intro("fixer").is_some());
         assert_eq!(chat.no_messages("fixer", &lines), None);
         let said = zirc_proto::Event::Text {
             body: "Back on build 11,482.".into(),

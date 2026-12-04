@@ -172,7 +172,6 @@
   --zirc-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --zirc-label-tracking: 0.12em;
   --zirc-radius: 0px;
-  --zirc-intro-align: start;
   --zirc-avatar-saturation: 55%;
   --zirc-avatar-lightness: 38%;
   --zirc-avatar-corner: 22%;
@@ -230,14 +229,12 @@
   --zirc-avatar-desktop-list: 28px;
   --zirc-avatar-members: 32px;
   --zirc-avatar-phone-list: 44px;
-  --zirc-avatar-phone-header: 42px;
+  --zirc-avatar-phone-header: 32px;
   --zirc-avatar-desktop-header: 0px;
   --zirc-avatar-desktop-message: 36px;
   --zirc-avatar-phone-message: 40px;
   --zirc-avatar-profile: 80px;
-  --zirc-avatar-intro: 160px;
   --zirc-avatar-sheet: 72px;
-  --zirc-avatar-intro-face: 72px;
   --zirc-avatar-desktop-header-display: none;
   --zirc-message-gap-desktop: 12px;
   --zirc-message-gap-phone: 10px;

@@ -1168,11 +1168,6 @@ pub struct Design {
     /// The letter spacing of tags, in ems: the Alpha pill's (the design review, 2 Dec 2026:
     /// typed on zirc.dev and Android till then).
     pub tag_tracking_em: f32,
-    /// Where a conversation's start header sits across its width: `start`, its picture, name and
-    /// profile line left-aligned just above the composer (the user's choice, 4 Dec 2026, layout
-    /// A's mock), or `center`. Every app reads it: CSS `--zirc-intro-align`, Swift
-    /// `Design.introLeading`, Android `R.bool.zirc_intro_leading`.
-    pub intro_align: String,
     /// Spacing, `space-1` to `space-7`, in points.
     pub space: [u16; 7],
     /// A web page's width.
@@ -1601,8 +1596,9 @@ pub struct AvatarSizes {
     pub members: u16,
     /// In a phone's conversation list.
     pub phone_list: u16,
-    /// In a conversation's header on a phone: as tall as its two lines, the name's and the one
-    /// under it, so the picture's top and bottom meet theirs (the user's ask, 3 Dec 2026).
+    /// In a conversation's header on a phone: smaller than its two lines, the name's and the
+    /// one under it, as layout A's mock has it (the user's word, 4 Dec 2026: as tall as both,
+    /// 42, was a bit too big).
     pub phone_header: u16,
     /// In a conversation's header on a wide layout (web chat, zirc.dev, the Mac): 0, none, as
     /// the sidebar beside it already shows the picture (the user's choice, 4 Dec 2026). Every
@@ -1617,16 +1613,9 @@ pub struct AvatarSizes {
     pub phone_message: u16,
     /// On a profile card.
     pub profile: u16,
-    /// A coworker's whole figure over the start of its conversation, before anything's been
-    /// said (the user's ask, 3 Dec 2026: "medium sized full body picture").
-    pub intro: u16,
     /// In the head of a profile sheet, a person's, a coworker's or an agent's alike (the
     /// profile sheet, 3 Dec 2026).
     pub sheet: u16,
-    /// A person's picture over the start of a direct message with them, before anything's
-    /// been said, over their name and handle (the user's choice, 4 Dec 2026, layout A); a
-    /// coworker's is its whole figure ([`AvatarSizes::intro`]).
-    pub intro_face: u16,
 }
 
 impl AvatarSizes {
@@ -1643,7 +1632,7 @@ impl AvatarSizes {
 
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 13] {
+    pub fn all(&self) -> [(&'static str, u16); 11] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
@@ -1655,9 +1644,7 @@ impl AvatarSizes {
             ("desktop-message", self.desktop_message),
             ("phone-message", self.phone_message),
             ("profile", self.profile),
-            ("intro", self.intro),
             ("sheet", self.sheet),
-            ("intro-face", self.intro_face),
         ]
     }
 }
@@ -2071,15 +2058,13 @@ pub fn css() -> String {
         css,
         "\n:root {{\n  color-scheme: light dark;\n  \
          --zirc-font: \"{}\", {};\n  --zirc-font-mono: var(--zirc-font);\n  \
-         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n  \
-         --zirc-intro-align: {};\n{}{}{}}}\n",
+         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n{}{}{}}}\n",
         ty.family,
         ty.fallback,
         ty.ui,
         ty.ui_fallback,
         ty.label_tracking_em,
         ty.radius_px,
-        design.intro_align,
         avatar.css(),
         scales(design),
         roles(Theme::light(), "  "),
@@ -2532,13 +2517,6 @@ mod tests {
     }
 
     #[test]
-    fn a_conversations_start_header_sits_at_the_start() {
-        // Bottom-left, just above the composer (the user's choice, 4 Dec 2026), in every app.
-        assert_eq!(Design::get().intro_align, "start");
-        assert!(css().contains("--zirc-intro-align: start;"));
-    }
-
-    #[test]
     fn reads_the_design_scales() {
         let design = Design::get();
         assert_eq!(design.ui_family, "Inter");
@@ -2562,12 +2540,12 @@ mod tests {
     }
 
     #[test]
-    fn a_headers_picture_is_as_tall_as_its_two_lines() {
+    fn a_headers_picture_is_smaller_than_its_two_lines() {
         let design = Design::get();
         let text = &design.text;
-        assert_eq!(
-            design.avatar.phone_header,
-            text.list_title.on_phone().line + text.secondary.on_phone().line
+        assert!(
+            design.avatar.phone_header
+                < text.list_title.on_phone().line + text.secondary.on_phone().line
         );
     }
 

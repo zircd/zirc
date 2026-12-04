@@ -1,6 +1,5 @@
 //! What conversations are called, and making groups.
 
-use chrono::FixedOffset;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -149,20 +148,15 @@ impl Chat {
         }
     }
 
-    /// What a conversation says before anything's been said in it, as Discord's: `This is
-    /// the start of #design.` and its topic, if it has one, as a second line. A direct
-    /// message with one person or coworker says who it's with instead, its first line their
-    /// name and its second the line their profile shows under it, `@fixer · joined 24 Nov`
-    /// (the user's choice, 4 Dec 2026, layout A), days on a clock `offset` from UTC. `None`
-    /// wherever [`Chat::has_intro`] says there's none.
+    /// What a conversation says before anything's been said in it, one quiet line in the
+    /// middle of the page (the user's choice, 4 Dec 2026, over layout A's face and name):
+    /// `This is the start of #design.` and its topic, if it has one, as a second line; a
+    /// direct message, a person's or a coworker's, `This is the start of your conversation
+    /// with Henrik.` `None` wherever [`Chat::has_intro`] says there's none.
     #[must_use]
-    pub fn intro(&self, name: &str, offset: FixedOffset) -> Option<Vec<String>> {
+    pub fn intro(&self, name: &str) -> Option<Vec<String>> {
         if !self.has_intro(name) {
             return None;
-        }
-        if matches!(self.direct_kind(name), Some(DirectKind::Person)) {
-            let handle = self.badge_handle(name, offset, (self.clock)());
-            return Some(vec![self.short_title(name), handle]);
         }
         let mut lines = vec![self.conversation_start(name)];
         lines.extend(
@@ -180,8 +174,7 @@ impl Chat {
     /// in an empty DM"). Never once something has been said, while its history is on its way,
     /// nor for the server's own conversation. A coworker's starts before any conversation
     /// with it is held, and while it holds only its desk taken or left, which it doesn't draw,
-    /// where [`Chat::no_messages`] would say "No messages yet": a new one opens on its figure
-    /// ([`Chat::intro_figure`]).
+    /// where [`Chat::no_messages`] would say "No messages yet".
     #[must_use]
     pub fn has_intro(&self, name: &str) -> bool {
         let Some(conversation) = self.conversation(name) else {
