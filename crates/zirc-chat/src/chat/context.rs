@@ -27,9 +27,6 @@ pub const WHO_POSTS: &str = "Who posts here";
 /// What heads a person's sessions.
 pub const SESSIONS: &str = "Sessions";
 
-/// A person's line while none of their sessions is at a hot desk.
-pub const NO_SESSIONS: &str = "No sessions at a desk now";
-
 /// The most faces a room's Here now shows before the rest are counted.
 const FACES: usize = 8;
 
@@ -124,12 +121,12 @@ pub struct HereFace {
 pub struct PersonContext {
     /// Their row on the Office: face, name and how they stand, `Here · 2 sessions`.
     pub row: OfficePerson,
-    /// [`SESSIONS`].
-    pub sessions_heading: String,
+    /// [`SESSIONS`], heading their sessions: `None` while they have none, when there's no
+    /// such part (the design review, 4 Dec 2026: a person with no desk read "No sessions at
+    /// a desk now").
+    pub sessions_heading: Option<String>,
     /// Their sessions at hot desks, as the Office lists them.
     pub sessions: Vec<HotDesk>,
-    /// [`NO_SESSIONS`] while they have none.
-    pub no_sessions: Option<String>,
 }
 
 impl Chat {
@@ -177,8 +174,7 @@ impl Chat {
         Some(Context::Person {
             person: Box::new(PersonContext {
                 row,
-                sessions_heading: SESSIONS.to_owned(),
-                no_sessions: sessions.is_empty().then(|| NO_SESSIONS.to_owned()),
+                sessions_heading: (!sessions.is_empty()).then(|| SESSIONS.to_owned()),
                 sessions,
             }),
         })

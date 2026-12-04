@@ -88,7 +88,7 @@ fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
         panic!("henrik is a person");
     };
     assert_eq!(person.row.name, "henrik");
-    assert_eq!(person.sessions_heading, "Sessions");
+    assert_eq!(person.sessions_heading.as_deref(), Some("Sessions"));
     // cc-1 sits at John's desk: only cc-2 is at a hot desk.
     let sessions: Vec<&str> = person
         .sessions
@@ -96,16 +96,13 @@ fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
         .map(|desk| desk.conversation.as_str())
         .collect();
     assert_eq!(sessions, ["henrik-mbp/cc-2"]);
-    assert_eq!(person.no_sessions, None);
 
     let Some(Context::Person { person: andre }) = scene.context("andre", utc()) else {
         panic!("andre is a person");
     };
+    // No sessions, no part saying so.
     assert!(andre.sessions.is_empty());
-    assert_eq!(
-        andre.no_sessions.as_deref(),
-        Some("No sessions at a desk now")
-    );
+    assert_eq!(andre.sessions_heading, None);
     assert!(scene.context("nobody", utc()).is_none());
 }
 

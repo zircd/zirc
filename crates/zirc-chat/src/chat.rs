@@ -41,8 +41,8 @@ mod commit;
 mod connection;
 mod context;
 pub use context::{
-    Context, DETAILS, HEARD_TODAY, HERE_NOW, HereFace, NO_SESSIONS, PersonContext, RoomContext,
-    SESSIONS, WHO_POSTS,
+    Context, DETAILS, HEARD_TODAY, HERE_NOW, HereFace, PersonContext, RoomContext, SESSIONS,
+    WHO_POSTS,
 };
 mod conversation;
 mod desk_page;
