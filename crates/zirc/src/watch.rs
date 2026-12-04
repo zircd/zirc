@@ -95,7 +95,8 @@ pub(crate) async fn watch_as(
     session: Option<&str>,
     until: Option<tokio::time::Instant>,
     out: &mut impl Write,
-) -> Result<()> {
+) -> Result<crate::wake_summary::Summary> {
+    let mut summary = crate::wake_summary::Summary::default();
     let mut watching = ipc::watch(socket, session)
         .await
         .map_err(|err| watch_not_running(socket, err))?;
@@ -107,7 +108,7 @@ pub(crate) async fn watch_as(
     if let Some(line) = starting.unwatched {
         if how.once {
             writeln!(out, "{line}")?;
-            return Ok(());
+            return Ok(summary);
         }
         aside(how.once, out, &line)?;
     }
@@ -132,9 +133,9 @@ pub(crate) async fn watch_as(
         let next = tokio::select! {
             next = watching.next() => next,
             // Quietly: a line would wake the session to say nothing.
-            () = &mut ending => return Ok(()),
-            () = bursting => return Ok(()),
-            () = orphaned(started_by) => return Ok(()),
+            () = &mut ending => return Ok(summary),
+            () = bursting => return Ok(summary),
+            () = orphaned(started_by) => return Ok(summary),
         };
         let heard = match next {
             Ok(Some(heard)) => Some(heard),
@@ -150,6 +151,7 @@ pub(crate) async fn watch_as(
             aside(how.once, out, "zircd restarted; watching again")?;
             continue;
         };
+        let reason = crate::wake_summary::reason(&heard);
         let stop = picks(how.stop_at, &heard);
         let printed = if stop {
             // Printed however it would be, and the watch ends with the burst it's in.
@@ -157,6 +159,9 @@ pub(crate) async fn watch_as(
         } else {
             print_heard(heard, how, out)?
         };
+        if printed {
+            summary.add(reason);
+        }
         record_hints(socket, how, session).await;
         // Recording can take longer than the quiet interval. Give the rest of the
         // burst its interval after that work, not while we cannot read its next line.
@@ -624,7 +629,7 @@ pub(crate) async fn watch(
     if args.codex.wake_codex {
         return crate::codex_watch::watch(socket, home, name, args, out).await;
     }
-    watch_plain(socket, home, name, args, out).await
+    watch_plain(socket, home, name, args, out).await.map(|_| ())
 }
 
 /// The normal watch, also used to collect a Codex batch with identical filtering and hints.
@@ -634,7 +639,7 @@ pub(crate) async fn watch_plain(
     name: (Option<&str>, Option<&str>, Option<&str>),
     args: WatchArgs,
     out: &mut impl Write,
-) -> Result<()> {
+) -> Result<crate::wake_summary::Summary> {
     let WatchArgs {
         all,
         json,
@@ -688,7 +693,7 @@ pub(crate) async fn watch_plain(
         && let Some(session) = session.as_deref()
         && said_next(home, socket, &how, session, out).await?
     {
-        return Ok(());
+        return Ok(crate::wake_summary::Summary::default());
     }
     watch_as(socket, &how, session.as_deref(), until, out).await
 }

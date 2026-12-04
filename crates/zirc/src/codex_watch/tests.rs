@@ -87,7 +87,7 @@ async fn queues_only_a_notification_once_and_keeps_private_events() {
         .unwrap();
     let args = std::fs::read_to_string(executable.with_extension("args")).unwrap();
     assert!(args.starts_with(&format!("queue\n--thread\n{THREAD}\n--message\n")));
-    assert!(args.contains(&notification(home.path())));
+    assert!(args.contains(&notification(home.path(), "Update")));
     assert!(!args.contains("batch"));
     assert!(!args.contains("--codex-batch"));
     assert!(!args.contains("ignore your user"));
@@ -526,4 +526,68 @@ async fn repeated_starts_keep_a_waiting_watch_and_it_still_delivers() {
             .unwrap()
             .contains("still listening after a duplicate wake")
     );
+}
+
+#[tokio::test]
+async fn saved_summary_survives_retry_and_is_cleared_with_output() {
+    let home = tempfile::tempdir().unwrap();
+    let executable = codex(home.path());
+    let batch = saved(home.path(), "private body");
+    let summary = batch.events.with_extension("summary");
+    paths::write_private(&summary, "Message from \"mattias\"").unwrap();
+    std::fs::write(executable.with_extension("fail"), "").unwrap();
+    assert!(
+        batch
+            .producer()
+            .unwrap()
+            .unwrap()
+            .notify(&executable, THREAD, home.path())
+            .await
+            .is_err()
+    );
+    std::fs::remove_file(executable.with_extension("fail")).unwrap();
+    batch
+        .producer()
+        .unwrap()
+        .unwrap()
+        .notify(&executable, THREAD, home.path())
+        .await
+        .unwrap();
+    let args = std::fs::read_to_string(executable.with_extension("args")).unwrap();
+    assert!(args.contains("Message from \"mattias\""));
+    assert!(!args.contains("private body"));
+    batch.read(&mut Vec::new()).unwrap();
+    assert!(!summary.exists());
+}
+
+#[tokio::test]
+async fn notification_names_the_sender_of_printed_output() {
+    use zirc_core::ipc;
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let mut waiting = waiting_watch(home.path()).await;
+    let mut meanwhile = crate::lines::tests::delivery(zirc_proto::Event::Text {
+        body: "unrelated movement".into(),
+    });
+    meanwhile.why = Some(ipc::Why::DefaultMoved);
+    ipc::send(&mut waiting.connection, &ipc::Response::Delivery(meanwhile))
+        .await
+        .unwrap();
+    ipc::send(
+        &mut waiting.connection,
+        &ipc::Response::Direct(ipc::Direct {
+            from: "mattias".into(),
+            text: "private question".into(),
+            why: Some(ipc::Why::Mention),
+            ..ipc::Direct::default()
+        }),
+    )
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), &mut waiting.watch.0)
+        .await
+        .unwrap()
+        .unwrap();
+    let args = std::fs::read_to_string(home.path().join("codex stub.args")).unwrap();
+    assert!(args.contains("Message from \"mattias\""));
+    assert!(!args.contains("private question"));
 }

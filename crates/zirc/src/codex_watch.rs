@@ -120,6 +120,7 @@ impl Batch {
     fn clear(&self) -> Result<()> {
         remove_if_present(&self.queued)?;
         remove_if_present(&self.events)?;
+        remove_if_present(&self.events.with_extension("summary"))?;
         Ok(())
     }
 
@@ -151,13 +152,15 @@ impl Producer<'_> {
 
     async fn notify(&self, executable: &Path, thread: &str, home: &Path) -> Result<()> {
         let batch = self.batch;
-        {
+        let summary = {
             let _state = batch.lock()?;
             if !batch.pending()? || batch.queued.exists() {
                 return Ok(());
             }
-        }
-        let notification = notification(home);
+            std::fs::read_to_string(batch.events.with_extension("summary"))
+                .unwrap_or_else(|_| "Update".into())
+        };
+        let notification = notification(home, &summary);
         let mut cmd = Command::new(executable);
         cmd.args(["queue", "--thread", thread, "--message", &notification]);
         let output = tokio::time::timeout(QUEUE_TIMEOUT, cmd.kill_on_drop(true).output())
@@ -196,10 +199,12 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn notification(home: &Path) -> String {
+fn notification(home: &Path, summary: &str) -> String {
     // Encode the path as data, never shell code or received event text.
     let home = serde_json::json!(home);
-    format!("Zirc update · Home: {home} · read and rearm via the Zirc skill.")
+    format!(
+        "Zirc: {summary} · Home: {home} · Read and rearm via the Zirc skill, then briefly explain to the user what the saved output says woke you, who said it, and any action taken. If no output was saved, say so."
+    )
 }
 
 /// Fail before opening a watch if this CLI doesn't implement queue. Checking this each
@@ -264,13 +269,21 @@ async fn watch_for(
         if let Err(err) = &result {
             writeln!(events, "zirc watch stopped: {err:#}")?;
         }
+        {
+            let _state = batch.lock()?;
+            let summary = result.as_ref().map_or_else(
+                |_| "Watch stopped".to_owned(),
+                crate::wake_summary::Summary::text,
+            );
+            paths::write_private(&batch.events.with_extension("summary"), &summary)?;
+        }
         events.sync_all()?;
         drop(events);
         producer.publish()?;
         if !batch.pending()? {
             let _state = batch.lock()?;
             batch.clear()?;
-            return result;
+            return result.map(|_| ());
         }
     }
     producer.notify(executable, thread, home).await?;

@@ -40,6 +40,7 @@ mod tool_title;
 pub use status::BUSY;
 mod updates;
 mod wait;
+mod wake_summary;
 mod watch;
 #[cfg(test)]
 mod which_org;
