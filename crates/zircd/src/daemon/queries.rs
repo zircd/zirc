@@ -29,7 +29,6 @@ impl Daemon {
     /// its agents share its account, so a line from it is an agent's, which `zirc ask` is
     /// for. Everything else is filtered out too: anyone who can message the machine could
     /// otherwise steer its agents.
-
     ///
     /// Any line will do, with or without the `/agent` older apps start it with. Its first
     /// word may name one of the sessions working here, as `cc-1531f8` or `cc-1531f8:`, for
