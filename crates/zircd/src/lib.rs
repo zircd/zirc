@@ -37,7 +37,7 @@ use crate::router::{Call, Router};
 /// How long a restarting zircd waits for the requests it's answering.
 const RESTART_SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Tells the router the release `updated` gives was installed, as the daily check does.
+/// Tells the router the release `updated` gives was installed, as an update check does.
 async fn updated_by(
     updated: tokio::sync::oneshot::Receiver<zirc_core::update::Version>,
     calls: mpsc::UnboundedSender<Call>,
@@ -79,8 +79,9 @@ fn nothing_to_connect_to(config: &Path) -> bool {
 }
 
 /// Runs the daemon with its files in `home` until `shutdown` completes or a client asks
-/// it to stop or restart. Installed by zirc's installer, it updates itself about once a
-/// day unless `config.toml` says `auto_update = false`, and then ends to restart.
+/// it to stop or restart. Installed by zirc's installer, it updates itself when a command
+/// comes [`zirc_core::update::EVERY`] or more after its last check, unless `config.toml`
+/// says `auto_update = false`, and then ends to restart.
 ///
 /// # Errors
 ///
@@ -92,7 +93,7 @@ pub async fn run(home: PathBuf, shutdown: impl Future<Output = ()>) -> Result<En
 /// What a test stands in for, as [`run_with`] takes it, rather than wait for the real thing.
 #[derive(Default)]
 pub struct Hooks {
-    /// Says a release was installed, as the daily check does once it has installed one: zircd
+    /// Says a release was installed, as an update check does once it has installed one: zircd
     /// then restarts as after an update.
     pub updated: Option<tokio::sync::oneshot::Receiver<zirc_core::update::Version>>,
     /// The clock zircd's long windows are counted by, which the test can move ahead.
@@ -143,9 +144,8 @@ pub async fn run_with(
     let telemetry = telemetry::init(Telemetry::load(&home, Client::Zircd));
     telemetry.record(&Event::AppOpened(AppOpened {}));
     tasks.spawn(telemetry::send_every(telemetry, telemetry::EVERY));
-    if config::auto_update(&settings) {
-        tasks.spawn(update::check_daily(home.clone(), calls.clone()));
-    }
+    let updater =
+        config::auto_update(&settings).then(|| update::Updater::new(&home, calls.clone()));
     if let Some(updated) = hooks.updated {
         tasks.spawn(updated_by(updated, calls.clone()));
     }
@@ -200,7 +200,12 @@ pub async fn run_with(
     tokio::pin!(shutdown);
     while !router.stopping {
         tokio::select! {
-            Some(call) = called.recv() => router.handle(call),
+            Some(call) = called.recv() => {
+                if let (Some(updater), Call::Request(..) | Call::Watch(..)) = (&updater, &call) {
+                    updater.command_came(&mut tasks);
+                }
+                router.handle(call);
+            }
             () = router.answered() => {}
             () = &mut shutdown => break,
         }

@@ -503,14 +503,8 @@ pub fn state(home: &Path) -> PathBuf {
     home.join("update.json")
 }
 
-/// How often zircd checks: a day, unless `ZIRC_UPDATE_EVERY` gives seconds, for tests.
-#[must_use]
-pub fn every() -> Duration {
-    std::env::var("ZIRC_UPDATE_EVERY")
-        .ok()
-        .and_then(|seconds| seconds.parse().ok())
-        .map_or(Duration::from_hours(24), Duration::from_secs)
-}
+/// How long after its last check a command starts zircd's next.
+pub const EVERY: Duration = Duration::from_hours(6);
 
 /// `url`'s contents: over HTTPS, redirects included, or from a `file://` URL where `trust`
 /// allows it, for tests.

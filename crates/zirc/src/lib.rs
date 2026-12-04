@@ -983,8 +983,8 @@ enum Command {
     /// Update zirc and zircd to the latest release, and restart zircd.
     ///
     /// Only where zirc's installer put them: other builds, such as cargo's, update the way
-    /// they were installed. zircd also does this by itself about once a day; to turn that
-    /// off, put `auto_update = false` in ~/.zirc/config.toml.
+    /// they were installed. zircd also does this by itself, checking when a command runs 6
+    /// hours or more after its last check; to turn that off, put `auto_update = false` in ~/.zirc/config.toml.
     #[command(after_long_help = examples("update", ""))]
     Update {
         /// Only say whether there's a newer release.

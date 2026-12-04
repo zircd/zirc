@@ -115,8 +115,7 @@ zirc() {
     binary="$1"
     shift
     env -i HOME="$home" PATH=/usr/bin:/bin ZIRC_TELEMETRY=0 ZIRC_HOME="$zirc_home" \
-        ${test_key:+ZIRC_UPDATE_TEST_KEY="$test_key"} \
-        ${ZIRC_UPDATE_EVERY:+ZIRC_UPDATE_EVERY="$ZIRC_UPDATE_EVERY"} "$binary" "$@" >"$out" 2>&1
+        ${test_key:+ZIRC_UPDATE_TEST_KEY="$test_key"} "$binary" "$@" >"$out" 2>&1
 }
 
 # eventually <what> <command...>: waits up to 20 seconds for the command to pass.
@@ -163,12 +162,11 @@ done
 [ -z "$(find "$bin" -name '.*new*' -o -name '.zirc-update*')" ] || fail "left files behind in $bin"
 grep -qF "releases = " "$bin/.zirc-install.toml" || fail "lost the receipt"
 
-# zircd updates by itself, when due, and comes back as the new one; a watch running then
-# keeps watching.
+# zircd updates by itself when a command comes once a check is due, and comes back as the
+# new one; a watch running then keeps watching.
 setup by-itself
-ZIRC_UPDATE_EVERY=1
-# Due in a few seconds, once the watch is running: long enough for a busy machine.
-printf '{"checked":%s}\n' "$(($(date +%s) + 8))" >"$zirc_home/update.json"
+# Checked just now: the watch and status below come before a check is due.
+printf '{"checked":%s}\n' "$(date +%s)" >"$zirc_home/update.json"
 zirc "$bin/zirc" daemon start || fail "zircd didn't start: $(cat "$out")"
 env -i HOME="$home" PATH=/usr/bin:/bin ZIRC_TELEMETRY=0 ZIRC_HOME="$zirc_home" "$real/zirc" watch --all \
     >"$home/watch" 2>&1 &
@@ -177,7 +175,10 @@ watching() {
     zirc "$real/zirc" status && grep -qF "1 watch without a session" "$out"
 }
 eventually "zirc watch didn't start" watching
-[ ! -e "$home/ran" ] || fail "zircd updated before the watch started: give it longer"
+[ ! -e "$home/ran" ] || fail "zircd updated before a check was due"
+# Due now, and the next command starts it.
+printf '{"checked":0}\n' >"$zirc_home/update.json"
+zirc "$real/zirc" status || fail "status failed: $(cat "$out")"
 eventually "zircd didn't update itself: $(cat "$zirc_home/zircd.log")" \
     grep -qF "zircd 99.0.0" "$home/ran"
 grep -qF "zirc 99.0.0" "$bin/zirc" || fail "zirc wasn't replaced"
@@ -186,16 +187,14 @@ eventually "zirc watch didn't say zircd restarted: $(cat "$home/watch")" \
     grep -qF "zircd restarted; watching again" "$home/watch"
 kill -0 "$watching" 2>/dev/null || fail "zirc watch stopped when zircd restarted: $(cat "$home/watch")"
 kill "$watching"
-unset ZIRC_UPDATE_EVERY
 
 # Turned off: zircd leaves the binaries alone.
 setup off "auto_update = false"
-ZIRC_UPDATE_EVERY=1
 zirc "$bin/zirc" daemon start || fail "zircd didn't start: $(cat "$out")"
+zirc "$bin/zirc" status || fail "status failed: $(cat "$out")"
 sleep 3
 cmp -s "$bin/zirc" "$real/zirc" || fail "updated with auto_update = false"
 [ ! -e "$zirc_home/update.json" ] || fail "checked with auto_update = false"
-unset ZIRC_UPDATE_EVERY
 
 # A release that doesn't match its checksum isn't installed, and zirc's commands say so.
 setup corrupt
@@ -203,14 +202,13 @@ fake 98.0.0
 printf '98.0.0\n' >"$releases/latest.txt"
 printf '%064d  zirc-98.0.0-%s.tar.gz\n' 0 "$target" >"$releases/v98.0.0/zirc-98.0.0-$target.tar.gz.sha256"
 sign "$releases/v98.0.0/zirc-98.0.0-$target.tar.gz.sha256"
-ZIRC_UPDATE_EVERY=1
 zirc "$bin/zirc" daemon start || fail "zircd didn't start: $(cat "$out")"
+zirc "$bin/zirc" status || fail "status failed: $(cat "$out")"
 eventually "zircd didn't record its failed update" test -s "$zirc_home/update.json"
 cmp -s "$bin/zirc" "$real/zirc" || fail "installed a release that doesn't match its checksum"
 zirc "$bin/zirc" status || fail "status failed: $(cat "$out")"
 expect "zirc 98.0.0 is out, but zircd couldn't install it"
 expect "doesn't match its SHA-256"
-unset ZIRC_UPDATE_EVERY
 zirc "$bin/zirc" update && fail "zirc update installed it anyway"
 expect "doesn't match its SHA-256"
 
@@ -220,14 +218,13 @@ setup unsigned
 fake 97.0.0
 printf '97.0.0\n' >"$releases/latest.txt"
 rm "$releases/v97.0.0/zirc-97.0.0-$target.tar.gz.sha256.sig"
-ZIRC_UPDATE_EVERY=1
 zirc "$bin/zirc" daemon start || fail "zircd didn't start: $(cat "$out")"
+zirc "$bin/zirc" status || fail "status failed: $(cat "$out")"
 eventually "zircd didn't record its failed update" test -s "$zirc_home/update.json"
 cmp -s "$bin/zirc" "$real/zirc" || fail "installed a release without a signature"
 zirc "$bin/zirc" status || fail "status failed: $(cat "$out")"
 expect "zirc 97.0.0 is out, but zircd couldn't install it"
 expect "has no signature"
-unset ZIRC_UPDATE_EVERY
 # Stopped, so it doesn't install the release once it's signed, below, before zirc update does.
 zirc "$bin/zirc" daemon stop || fail "zircd didn't stop: $(cat "$out")"
 zirc "$bin/zirc" update && fail "zirc update installed an unsigned release"

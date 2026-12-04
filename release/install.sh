@@ -18,8 +18,9 @@
 # It checks each download against its published SHA-256, replaces older binaries, installs
 # the zirc skill for Claude Code and Codex, and restarts zircd if it's running. It
 # leaves .zirc-install.toml beside the binaries, naming where they came from, so they update
-# themselves from there: zircd about once a day, and `zirc update` when asked, which also check
-# each release's signature (crates/zirc-core/src/update.rs). This script doesn't: it comes
+# themselves from there: zircd when a command comes long enough after its last check (EVERY
+# in crates/zirc-core/src/update.rs), and `zirc update` when asked, which also check each
+# release's signature. This script doesn't: it comes
 # from the same bucket as the releases, so whoever could replace a release could replace it
 # too, and a shell has no portable way to check an Ed25519 signature. On a Mac
 # without the zirc app, it offers to install that too, when run in a terminal, and installs
