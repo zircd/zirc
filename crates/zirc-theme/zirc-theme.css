@@ -172,6 +172,7 @@
   --zirc-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --zirc-label-tracking: 0.12em;
   --zirc-radius: 0px;
+  --zirc-intro-align: start;
   --zirc-avatar-saturation: 55%;
   --zirc-avatar-lightness: 38%;
   --zirc-avatar-corner: 22%;

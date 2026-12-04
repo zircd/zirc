@@ -1168,6 +1168,11 @@ pub struct Design {
     /// The letter spacing of tags, in ems: the Alpha pill's (the design review, 2 Dec 2026:
     /// typed on zirc.dev and Android till then).
     pub tag_tracking_em: f32,
+    /// Where a conversation's start header sits across its width: `start`, its picture, name and
+    /// profile line left-aligned just above the composer (the user's choice, 4 Dec 2026, layout
+    /// A's mock), or `center`. Every app reads it: CSS `--zirc-intro-align`, Swift
+    /// `Design.introLeading`, Android `R.bool.zirc_intro_leading`.
+    pub intro_align: String,
     /// Spacing, `space-1` to `space-7`, in points.
     pub space: [u16; 7],
     /// A web page's width.
@@ -2062,14 +2067,15 @@ pub fn css() -> String {
         css,
         "\n:root {{\n  color-scheme: light dark;\n  \
          --zirc-font: \"{}\", {};\n  --zirc-font-mono: var(--zirc-font);\n  \
-         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n\
-         {}{}{}}}\n",
+         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n  \
+         --zirc-intro-align: {};\n{}{}{}}}\n",
         ty.family,
         ty.fallback,
         ty.ui,
         ty.ui_fallback,
         ty.label_tracking_em,
         ty.radius_px,
+        design.intro_align,
         avatar.css(),
         scales(design),
         roles(Theme::light(), "  "),
@@ -2512,6 +2518,13 @@ mod tests {
         let hex = |s: &str| u32::from_str_radix(s.trim_start_matches("U+"), 16).unwrap();
         let (start, end) = range.split_once('-').unwrap_or((range, range));
         (hex(start)..=hex(end.trim_start_matches("U+"))).contains(&hex(point))
+    }
+
+    #[test]
+    fn a_conversations_start_header_sits_at_the_start() {
+        // Bottom-left, just above the composer (the user's choice, 4 Dec 2026), in every app.
+        assert_eq!(Design::get().intro_align, "start");
+        assert!(css().contains("--zirc-intro-align: start;"));
     }
 
     #[test]
