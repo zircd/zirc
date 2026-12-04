@@ -44,9 +44,49 @@ pub const HOLD_SECONDS: u64 = 10 * 60;
 pub const SEEN_TAG: &str = "+zirc.dev/seen";
 
 /// How long a request asked with a recommendation waits for its person before it's taken as
-/// recommended, in seconds: half an hour, counted from when they first saw it, so one seen
-/// late is never taken while they read it (4 Dec 2026). One that can't be undone always waits.
+/// recommended, in seconds: half an hour from when it was asked, and never before
+/// [`SEEN_GRACE_SECONDS`] after they first saw it ([`taken_at`], the user's choice, 4 Dec
+/// 2026). One that can't be undone always waits.
 pub const WAIT_SECONDS: u64 = 30 * 60;
+
+/// How long a recommended request still waits once its person first sees it, in seconds: 5
+/// minutes, so one seen late is never taken while they read it ([`taken_at`]).
+pub const SEEN_GRACE_SECONDS: u64 = 5 * 60;
+
+/// When a request asked at `asked` with a recommendation is taken as recommended, its person
+/// having first seen it at `seen`, in seconds since the epoch, `wait` being how long it waits
+/// ([`WAIT_SECONDS`]): the later of `wait` after it was asked and [`SEEN_GRACE_SECONDS`] after
+/// it was seen, that never longer than `wait` (the user's choice, 4 Dec 2026). Asked at 10:00
+/// and first seen at 11:00, at 11:05; seen at 10:02, at 10:30.
+#[must_use]
+pub const fn taken_at(asked: u64, seen: u64, wait: u64) -> u64 {
+    let after_seen = seen.saturating_add(if SEEN_GRACE_SECONDS < wait {
+        SEEN_GRACE_SECONDS
+    } else {
+        wait
+    });
+    let after_asked = asked.saturating_add(wait);
+    if after_seen > after_asked {
+        after_seen
+    } else {
+        after_asked
+    }
+}
+
+/// What a question asked with a recommendation says of when it's taken, `answer` the answer
+/// recommended as its button says it: at `at` once its person has seen it, `Recommends Yes ·
+/// taken at 11:05 if you don't answer`; before, `Recommends Yes · taken 5 min after you see
+/// it` (the user's words, 4 Dec 2026).
+#[must_use]
+pub fn recommends(answer: &str, at: Option<&str>) -> String {
+    match at {
+        Some(at) => format!("Recommends {answer} · taken at {at} if you don't answer"),
+        None => format!(
+            "Recommends {answer} · taken {} min after you see it",
+            SEEN_GRACE_SECONDS / 60
+        ),
+    }
+}
 
 /// [`HOLD_SECONDS`] in words, as what waits says it: `10 minutes`, `a minute`.
 #[must_use]
@@ -611,6 +651,25 @@ pub fn kept_working(pushes: usize, now_on: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_recommendation_is_taken_at_the_later_of_its_wait_and_a_grace_once_seen() {
+        let (ten, wait) = (36_000, WAIT_SECONDS);
+        // Seen at 10:02: half an hour after it was asked, 10:30.
+        assert_eq!(taken_at(ten, ten + 120, wait), ten + 1800);
+        // Asked at 10:00 and first seen at 11:00: 5 minutes later, 11:05.
+        assert_eq!(taken_at(ten, ten + 3600, wait), ten + 3900);
+        // The grace is never longer than the wait (tests wait a second).
+        assert_eq!(taken_at(ten, ten + 10, 1), ten + 11);
+        assert_eq!(
+            recommends("Yes", Some("11:05")),
+            "Recommends Yes · taken at 11:05 if you don't answer"
+        );
+        assert_eq!(
+            recommends("No", None),
+            "Recommends No · taken 5 min after you see it"
+        );
+    }
+
     #[test]
     fn the_office_says_what_was_asked_when_and_whether_it_kept_working() {
         assert_eq!(

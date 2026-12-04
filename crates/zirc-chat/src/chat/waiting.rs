@@ -499,6 +499,7 @@ impl Chat {
                         "A yes can't be undone: it waits {}, which Stop ends.",
                         request::held_for()
                     )),
+                    (State::Open, None) => self.recommends(waiting, offset),
                     _ => None,
                 };
                 let yes = WaitingButton::of(WaitingAction::Yes, !no_first, sent);
@@ -589,6 +590,35 @@ impl Chat {
         asked
     }
 
+    /// When an open request's recommendation is taken if the person doesn't answer
+    /// ([`request::recommends`]): at [`request::taken_at`] once any of their apps has shown
+    /// it, and before that a while after one does. None without a yes or no recommended.
+    fn recommends(&self, waiting: &request::Waiting, offset: FixedOffset) -> Option<String> {
+        let label = match waiting.request.recommend? {
+            Answer::Yes => WaitingAction::Yes,
+            Answer::No => WaitingAction::No,
+            Answer::More | Answer::Yours => return None,
+        }
+        .label();
+        let seen = waiting
+            .msgids()
+            .filter_map(|msgid| self.office.shown_requests.get(msgid))
+            .min()
+            .copied();
+        let taken = seen.map(|seen| {
+            let asked = self
+                .conversation(request::CHANNEL)
+                .and_then(|decisions| decisions.entry(&waiting.msgid))
+                .map_or(seen, |entry| entry.time);
+            let secs = |at: DateTime<Utc>| u64::try_from(at.timestamp()).unwrap_or_default();
+            let taken = request::taken_at(secs(asked), secs(seen), request::WAIT_SECONDS);
+            let taken = DateTime::from_timestamp(i64::try_from(taken).unwrap_or(i64::MAX), 0)
+                .unwrap_or(seen);
+            super::clock(taken.with_timezone(&offset).naive_local())
+        });
+        Some(request::recommends(label, taken.as_deref()))
+    }
+
     /// The lines that say the person has the waiting item `key` in front of them, which an
     /// app calls each time it shows a question, wherever: a `TAGMSG` on each of its requests'
     /// messages in `#decisions` with [`request::SEEN_TAG`], once each. The asking machine
@@ -602,9 +632,18 @@ impl Chat {
         };
         let id = waiting.request.id.clone();
         let msgids: Vec<String> = waiting.msgids().map(str::to_owned).collect();
+        let now = (self.clock)();
         msgids
             .into_iter()
-            .filter(|msgid| self.office.shown_requests.insert(msgid.clone()))
+            .filter(
+                |msgid| match self.office.shown_requests.entry(msgid.clone()) {
+                    std::collections::hash_map::Entry::Vacant(first) => {
+                        first.insert(now);
+                        true
+                    }
+                    std::collections::hash_map::Entry::Occupied(_) => false,
+                },
+            )
             .map(|msgid| {
                 let mut line = Line::new("TAGMSG", [request::CHANNEL]);
                 line.tags = vec![

@@ -99,15 +99,16 @@ impl Open {
     }
 
     /// The answer to take it as at `now`, its session's recommendation, if it's due: still
-    /// open, `wait` past since its owner first saw it (never since it was asked, or one
-    /// seen late would be taken while they read it), and not one whose yes can't be undone,
-    /// nor one recommending "tell me more".
+    /// open, past [`request::taken_at`] (`wait` since it was asked, and a grace since its
+    /// owner first saw it, so one seen late isn't taken while they read it), and not one
+    /// whose yes can't be undone, nor one recommending "tell me more".
     fn due(&self, now: u64, wait: Duration) -> Option<Answer> {
         let request = &self.request;
         let seen = self.seen_at?;
+        let asked = self.asked_at.unwrap_or(seen);
         (request.state == State::Open
             && !request.irreversible
-            && now.saturating_sub(seen) >= wait.as_secs())
+            && now >= request::taken_at(asked, seen, wait.as_secs()))
         .then_some(request.recommend?)
         .filter(|answer| *answer != Answer::More)
     }
@@ -659,9 +660,17 @@ mod tests {
     #[test]
     fn a_recommended_request_is_due_once_seen_and_waited() {
         let wait = Duration::from_mins(30);
+        // Asked at 1000 and seen early: half an hour after it was asked.
         let yes = open(Some(Answer::Yes), false, true);
-        assert_eq!(yes.due(2899, wait), None, "not waited since seen");
-        assert_eq!(yes.due(2900, wait), Some(Answer::Yes));
+        assert_eq!(yes.due(2799, wait), None, "not waited since asked");
+        assert_eq!(yes.due(2800, wait), Some(Answer::Yes));
+        // Seen late, at 5000: five minutes after that.
+        let late = Open {
+            seen_at: Some(5000),
+            ..open(Some(Answer::Yes), false, true)
+        };
+        assert_eq!(late.due(5299, wait), None, "not five minutes since seen");
+        assert_eq!(late.due(5300, wait), Some(Answer::Yes));
         assert_eq!(
             open(Some(Answer::No), false, true).due(2900, wait),
             Some(Answer::No)

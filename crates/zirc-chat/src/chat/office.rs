@@ -1402,9 +1402,9 @@ pub(super) struct Known {
     from_host: bool,
     /// Each coworker's handover, by nick.
     handovers: HashMap<String, Handover>,
-    /// The requests' messages this app has said its person was shown
-    /// ([`Chat::question_shown`]), so each is said once.
-    pub(super) shown_requests: std::collections::HashSet<String>,
+    /// When the person was first shown each request's message, by its id: as this app said
+    /// ([`Chat::question_shown`]), so each is said once, or as another of their apps did.
+    pub(super) shown_requests: HashMap<String, DateTime<Utc>>,
 }
 
 impl Chat {

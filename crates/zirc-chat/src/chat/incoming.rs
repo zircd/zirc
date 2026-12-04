@@ -209,7 +209,7 @@ impl Chat {
         }
         let from = nick_of(line);
         let target = line.params.first().map_or("", String::as_str);
-        if self.receipt_tag(line, from) {
+        if self.receipt_tag(line, from) || self.seen_tag(line, from) {
             return Vec::new();
         }
         let (Some(id), Some((emoji, on))) = (
@@ -256,6 +256,26 @@ impl Chat {
                 self.conversations[at].touch(id);
             }
             self.receipts.insert(name, (id.to_owned(), receipt));
+        }
+        true
+    }
+
+    /// Takes `line`, a `TAGMSG` from `from`, as the word that a request was shown to its
+    /// person, if it is one ([`zirc_proto::request::SEEN_TAG`]): from another of our own
+    /// apps, it's when we first saw it, which says when the request is taken as
+    /// recommended. Anyone else's says nothing of when we saw it.
+    pub(super) fn seen_tag(&mut self, line: &Line, from: &str) -> bool {
+        if line.tag(zirc_proto::request::SEEN_TAG).is_none() {
+            return false;
+        }
+        if let Some(id) = line.tag(REPLY)
+            && from.eq_ignore_ascii_case(&self.me)
+        {
+            let time = self.time_of(line);
+            self.office
+                .shown_requests
+                .entry(id.to_owned())
+                .or_insert(time);
         }
         true
     }

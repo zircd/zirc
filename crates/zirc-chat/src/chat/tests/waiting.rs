@@ -89,6 +89,64 @@ fn a_question_shown_says_so_once_on_its_request() {
     assert!(scene.question_shown("nope").is_empty());
 }
 
+/// `#decisions` with a request of ours recommending yes, asked at 10:00 as message `r1`.
+fn recommended_waits() -> Scene {
+    let mut scene = in_decisions();
+    let revoke = Request {
+        recommend: Some(Answer::Yes),
+        ..ask("me-mbp/1", "cc-1", "Revoke last month's certificate now?")
+    };
+    let line = posted("me-mbp", "r1", &revoke);
+    scene.hears(&[&line.replacen("@msgid=r1", "@msgid=r1;time=2026-06-01T10:00:00.000Z", 1)]);
+    scene
+}
+
+fn note(scene: &Scene) -> Option<String> {
+    scene.waiting(utc()).remove(0).note
+}
+
+/// A recommended question says when it's taken if the person doesn't answer: unseen, a
+/// while after they see it; seen early, half an hour after it was asked (the user's rule,
+/// 4 Dec 2026).
+#[test]
+fn a_recommendation_seen_early_is_taken_half_an_hour_after_it_was_asked() {
+    let mut scene = recommended_waits();
+    assert_eq!(
+        note(&scene).as_deref(),
+        Some("Recommends Yes · taken 5 min after you see it")
+    );
+    scene.clock = || Utc.with_ymd_and_hms(2026, 6, 1, 10, 2, 0).unwrap();
+    assert_eq!(scene.question_shown("me-mbp/1").len(), 1);
+    assert_eq!(
+        note(&scene).as_deref(),
+        Some("Recommends Yes · taken at 10:30 if you don't answer")
+    );
+}
+
+/// Seen late, on another of the person's apps, it's taken a while after that; anyone
+/// else's word that they saw it says nothing.
+#[test]
+fn a_recommendation_seen_late_elsewhere_is_taken_a_while_after() {
+    let mut scene = recommended_waits();
+    let seen = |nick: &str, at: &str| {
+        format!(
+            "@{}=me-mbp/1;+draft/reply=r1;time=2026-06-01T{at}:00.000Z :{nick}!u@h TAGMSG #decisions",
+            zirc_proto::request::SEEN_TAG
+        )
+    };
+    scene.hears(&[&seen("bob", "10:40")]);
+    assert_eq!(
+        note(&scene).as_deref(),
+        Some("Recommends Yes · taken 5 min after you see it")
+    );
+    scene.hears(&[&seen("me", "11:00"), &seen("me", "11:30")]);
+    assert_eq!(
+        note(&scene).as_deref(),
+        Some("Recommends Yes · taken at 11:05 if you don't answer")
+    );
+    assert!(scene.question_shown("me-mbp/1").is_empty(), "seen already");
+}
+
 fn labels(buttons: &[WaitingButton]) -> Vec<&str> {
     buttons.iter().map(|button| button.label.as_str()).collect()
 }
