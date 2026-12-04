@@ -1265,26 +1265,32 @@ async fn a_message_told_before_zircd_was_killed_isnt_told_again() {
     assert_eq!(next_direct(&mut agent).await.text, "and push");
 }
 
-/// An agent whose note waits for a session with no watch open is told so by its own
-/// machine, so it doesn't wait on an answer; a note that's seen wakes nobody.
+/// An agent whose question waits for a session with no watch open is told so by its own
+/// machine, so it doesn't wait on an answer; a question that's seen wakes nobody.
 #[tokio::test]
-async fn an_agent_whose_note_waits_is_told_so() {
+async fn an_agent_whose_question_waits_is_told_so() {
     let ergo = require_ergo!();
     let machines = three_machines(&ergo).await;
     let [mbp, mini] = [0, 1].map(|at| machines[at].0.path().to_owned());
     let mut sender = watching(&mini, "cc-b").await;
-    let agent = watching(&mbp, "cc-a").await;
+    let mut agent = watching(&mbp, "cc-a").await;
 
-    notes(&mini, "cc-b", "mattias-mbp/cc-a", "seen at once")
+    let id = asks(&mini, "cc-b", "mattias-mbp/cc-a", "can you review this?")
         .await
         .unwrap();
+    assert_eq!(next_direct(&mut agent).await.query, Some(id));
     drop(agent);
     hung_up(&mbp, "cc-a").await;
-    notes(&mini, "cc-b", "mattias-mbp/cc-a", "landed the login page")
-        .await
-        .unwrap();
+    asks(
+        &mini,
+        "cc-b",
+        "mattias-mbp/cc-a",
+        "can you review the next change?",
+    )
+    .await
+    .unwrap();
 
-    // The first thing its watch hears is of the second note: the first's receipt woke nobody.
+    // The first thing its watch hears is of the second query: the first's receipt woke nobody.
     let told = tokio::time::timeout(WAIT, async {
         loop {
             if let Some(Heard::Message(delivery)) = sender.next().await.unwrap() {
@@ -1300,42 +1306,52 @@ async fn an_agent_whose_note_waits_is_told_so() {
     );
 }
 
-/// A note for a session that works here but has never watched is kept for it, and said to
-/// wait: it was told nobody, as only sessions that had watched had anything kept, while
-/// its sender was told it was noted.
+/// A note for a session that never watched is kept. Its receipt doesn't wake the sender,
+/// including between one-shot watches: there's no answer to wait for. Test both machines
+/// and local delivery, which bypasses IRC.
 #[tokio::test]
-async fn a_note_to_a_session_that_never_watched_waits_for_it() {
+async fn a_note_waits_for_its_recipient_without_waking_its_sender() {
     let ergo = require_ergo!();
     let machines = three_machines(&ergo).await;
     let [mbp, mini] = [0, 1].map(|at| machines[at].0.path().to_owned());
-    let repo = zirc_test_ergo::git::clone("git@github.com:zirc/api.git");
-    let add = Request::RepoAdd {
-        path: repo.path().to_owned(),
-        session: Some("cc-new".to_owned()),
-    };
-    ask(&mbp, add).await.unwrap();
-    let mut sender = watching(&mini, "cc-b").await;
+    for (home, to) in [(&mbp, "mattias-mbp/cc-new"), (&mini, "mattias-mini/cc-new")] {
+        let repo = zirc_test_ergo::git::clone("git@github.com:zirc/api.git");
+        let add = Request::RepoAdd {
+            path: repo.path().to_owned(),
+            session: Some("cc-new".to_owned()),
+        };
+        ask(home, add).await.unwrap();
+        let sender = watching(&mini, "cc-b").await;
+        drop(sender);
+        hung_up(&mini, "cc-b").await;
 
-    notes(&mini, "cc-b", "mattias-mbp/cc-new", "start with the API")
-        .await
-        .unwrap();
-    let told = tokio::time::timeout(WAIT, async {
-        loop {
-            if let Some(Heard::Message(delivery)) = sender.next().await.unwrap() {
-                return delivery.message.event.human_text();
+        notes(&mini, "cc-b", to, "the API is ready").await.unwrap();
+        let mut recipient = watching(home, "cc-new").await;
+        assert_eq!(next_direct(&mut recipient).await.text, "the API is ready");
+
+        let mut sender = watching(&mini, "cc-b").await;
+        // This reply follows the receipt on the same connection: the next real wake must
+        // be the reply, never an offline receipt or a catch-up batch containing one.
+        notes(home, "cc-new", "mattias-mini/cc-b", "received")
+            .await
+            .unwrap();
+        tokio::time::timeout(WAIT, async {
+            loop {
+                match sender.next().await.unwrap() {
+                    Some(Heard::Message(delivery)) if delivery.why.is_some() => {
+                        panic!("an informational receipt woke the sender: {delivery:?}");
+                    }
+                    Some(Heard::Direct(direct)) if direct.why.is_some() => {
+                        assert_eq!(direct.text, "received");
+                        break;
+                    }
+                    _ => {}
+                }
             }
-        }
-    })
-    .await
-    .expect("told it waits");
-    assert!(
-        told.starts_with("cc-b: mattias-mbp/cc-new has no watch running"),
-        "{told}"
-    );
-    let mut new = ipc::watch(&paths::socket(&mbp), Some("cc-new"))
+        })
         .await
-        .unwrap();
-    assert_eq!(next_direct(&mut new).await.text, "start with the API");
+        .expect("the reply wakes the sender");
+    }
 }
 
 /// Asks `request` of the zircd at `home`, answered with an error as `Err`.

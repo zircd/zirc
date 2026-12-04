@@ -80,7 +80,10 @@ impl Daemon {
         let receipt = Receipt {
             state,
             session: session.to_owned(),
-            sender: direct.from_session.clone(),
+            // A note asks for no answer: its sender needn't wake just because the recipient
+            // isn't watching. Keep the message's receipt, without addressing a wake to the
+            // sender. Queries still say at once that an answer will have to wait.
+            sender: direct.from_session.clone().filter(|_| !direct.note),
         };
         let Some(me) = self.client.as_ref().map(|client| client.nick().to_owned()) else {
             return;
