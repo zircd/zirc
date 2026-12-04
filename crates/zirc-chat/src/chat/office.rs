@@ -1802,8 +1802,14 @@ impl Chat {
     }
 
     /// What coworker `nick`'s badge says under its job, the day it was hired on a clock
-    /// `offset` from UTC: `@john · joined 27 Nov`.
-    fn badge_handle(&self, nick: &str, offset: FixedOffset, now: DateTime<Utc>) -> String {
+    /// `offset` from UTC: `@john · joined 27 Nov`; a person's, as their direct message's intro
+    /// says it, `@bob` ([`Chat::intro`]).
+    pub(super) fn badge_handle(
+        &self,
+        nick: &str,
+        offset: FixedOffset,
+        now: DateTime<Utc>,
+    ) -> String {
         let hired = self.hired_day(nick, offset, now);
         zirc_proto::coworkers::badge_handle(&fold(nick), hired.as_deref())
     }

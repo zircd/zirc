@@ -330,7 +330,7 @@ impl Chat {
     /// ([`Chat::intro`]). One rule for every app, so none decides it by the face's kind.
     #[must_use]
     pub fn intro_figure(&self, name: &str) -> Option<Face> {
-        (self.is_role(name) && self.intro(name).is_some()).then(|| self.role_face(name))
+        (self.is_role(name) && self.has_intro(name)).then(|| self.role_face(name))
     }
 
     /// [`Chat::role_face`] in `pose`, for whoever knows how its desk stands already, or wants
@@ -632,7 +632,8 @@ mod tests {
             ],
         );
         assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
-        assert!(chat.intro("bob").is_some());
+        // A direct message says who it's with: their name, then their profile's line.
+        assert_eq!(chat.intro("bob", utc()).unwrap(), ["bob", "@bob"]);
         assert_eq!(chat.intro_figure("bob"), None);
         // Once something's said there's no intro, and no figure with it.
         feed(&mut chat, &[":fixer!u@h PRIVMSG me :on it"]);
@@ -1375,23 +1376,6 @@ mod tests {
         );
     }
 
-    /// A direct message with one coworker draws no pictures, its text where the time column
-    /// ends; a room draws its speakers' (the user's choice, 3 Dec 2026: "No pictures in DMs").
-    #[test]
-    fn a_coworkers_direct_message_draws_no_pictures_and_a_room_does() {
-        let mut chat = with_fixer();
-        let said = zirc_proto::Event::Text {
-            body: "Back on build 11,482.".into(),
-        };
-        from_fixer(&mut chat, "me", "08:00:00", &said);
-        from_fixer(&mut chat, "#api", "08:00:00", &said);
-        let direct = chat.lines("fixer", utc(), false);
-        assert!(!direct.is_empty() && direct.iter().all(|line| !line.pictured));
-        let room = chat.lines("#api", utc(), false);
-        assert!(room.iter().any(|line| line.text.contains("Back on build")));
-        assert!(room.iter().all(|line| line.pictured));
-    }
-
     /// A coworker nothing's been said with, whose conversation isn't held at all, opens on
     /// its intro and its whole figure, as a new one's start, not `No messages yet`.
     #[test]
@@ -1401,14 +1385,17 @@ mod tests {
         let lines = chat.lines("fixer", utc(), false);
         assert_eq!(
             (
-                chat.intro("fixer").map(|lines| lines.len()),
+                chat.intro("fixer", utc()),
                 chat.no_messages("fixer", &lines)
             ),
-            (Some(1), None)
+            (Some(vec!["fixer".to_owned(), "@fixer".to_owned()]), None)
         );
         assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
         // Someone's never written to has neither: no conversation, nothing to start.
-        assert_eq!((chat.intro("bob"), chat.intro_figure("bob")), (None, None));
+        assert_eq!(
+            (chat.intro("bob", utc()), chat.intro_figure("bob")),
+            (None, None)
+        );
     }
 
     /// A coworker's conversation holding only its desk taken, which it doesn't draw, opens on

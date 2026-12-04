@@ -1,5 +1,6 @@
 //! What conversations are called, and making groups.
 
+use chrono::FixedOffset;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -149,19 +150,42 @@ impl Chat {
     }
 
     /// What a conversation says before anything's been said in it, as Discord's: `This is
-    /// the start of #design.` and its topic, if it has one, as a second line; for a direct
-    /// message, `This is the start of your conversation with Ada Lovelace.`. `None` once
-    /// something has been said, while its history is on its way, and for the server's own
-    /// conversation. A coworker's starts before any conversation with it is held, and while
-    /// it holds only its desk taken or left, which it doesn't draw, where
-    /// [`Chat::no_messages`] would say "No messages yet": a new one opens on its figure
+    /// the start of #design.` and its topic, if it has one, as a second line. A direct
+    /// message with one person or coworker says who it's with instead, its first line their
+    /// name and its second the line their profile shows under it, `@fixer · joined 24 Nov`
+    /// (the user's choice, 4 Dec 2026, layout A), days on a clock `offset` from UTC. `None`
+    /// wherever [`Chat::has_intro`] says there's none.
+    #[must_use]
+    pub fn intro(&self, name: &str, offset: FixedOffset) -> Option<Vec<String>> {
+        if !self.has_intro(name) {
+            return None;
+        }
+        if matches!(self.direct_kind(name), Some(DirectKind::Person)) {
+            let handle = self.badge_handle(name, offset, (self.clock)());
+            return Some(vec![self.short_title(name), handle]);
+        }
+        let mut lines = vec![self.conversation_start(name)];
+        lines.extend(
+            self.conversation(name)
+                .and_then(|conversation| conversation.topic.as_deref())
+                .map(str::trim)
+                .filter(|topic| !topic.is_empty())
+                .map(str::to_owned),
+        );
+        Some(lines)
+    }
+
+    /// Whether the conversation called `name` opens on its intro ([`Chat::intro`]): before
+    /// anything's been said in it, only while it's empty (the user's choice, 4 Dec 2026: "Only
+    /// in an empty DM"). Never once something has been said, while its history is on its way,
+    /// nor for the server's own conversation. A coworker's starts before any conversation
+    /// with it is held, and while it holds only its desk taken or left, which it doesn't draw,
+    /// where [`Chat::no_messages`] would say "No messages yet": a new one opens on its figure
     /// ([`Chat::intro_figure`]).
     #[must_use]
-    pub fn intro(&self, name: &str) -> Option<Vec<String>> {
+    pub fn has_intro(&self, name: &str) -> bool {
         let Some(conversation) = self.conversation(name) else {
-            return self
-                .is_role(name)
-                .then(|| vec![self.conversation_start(name)]);
+            return self.is_role(name);
         };
         // The server's own conversation is its notices, not anyone's to start; and while its
         // history is on its way, what it holds isn't all there is yet. A coworker's desk taken
@@ -171,19 +195,7 @@ impl Chat {
             .entries
             .iter()
             .any(|entry| !conversation.own_seat_change(entry));
-        if said || conversation.kind == Kind::Server || self.history_coming(name) {
-            return None;
-        }
-        let mut lines = vec![self.conversation_start(name)];
-        lines.extend(
-            conversation
-                .topic
-                .as_deref()
-                .map(str::trim)
-                .filter(|topic| !topic.is_empty())
-                .map(str::to_owned),
-        );
-        Some(lines)
+        !(said || conversation.kind == Kind::Server || self.history_coming(name))
     }
 
     /// What a conversation that shows none of its `lines` says, one muted line in the middle
@@ -208,7 +220,7 @@ impl Chat {
             && asked
             && agent(name).is_none()
             && !self.history_coming(name)
-            && self.intro(name).is_none())
+            && !self.has_intro(name))
         .then_some(super::sidebar::NO_MESSAGES)
     }
 

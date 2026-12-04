@@ -163,7 +163,7 @@ fn web(chat: &Chat, zone: FixedOffset) -> usize {
         + usize::from(chat.waiting_card(Some(chat.tab()), zone).is_some())
         + chat.threads(OPEN).len()
         + chat.member_count(OPEN)
-        + usize::from(chat.intro(OPEN).is_some())
+        + usize::from(chat.intro(OPEN, zone).is_some())
         + usize::from(chat.read_only_note(OPEN).is_some())
         + usize::from(chat.unseen(wall).is_some())
         + chat.org_header().name.len()

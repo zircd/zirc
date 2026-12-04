@@ -1378,12 +1378,6 @@ pub struct MessageSpace {
     pub gap_desktop: u16,
     /// The same on a phone.
     pub gap_phone: u16,
-    /// A message's column for its time, where it draws no picture, on a computer: a direct
-    /// message's (the user's choices, 3 Dec 2026: "No pictures in DMs", "Narrow time
-    /// column"), as wide as `23:08`, its text `gap` past it.
-    pub time_desktop: u16,
-    /// The same on a phone.
-    pub time_phone: u16,
     /// Above and below a card's words, inside its ground.
     pub card_pad_y: u16,
     /// Left and right of a card's words, inside its ground.
@@ -1395,12 +1389,10 @@ pub struct MessageSpace {
 impl MessageSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 7] {
+    pub fn all(&self) -> [(&'static str, u16); 5] {
         [
             ("gap-desktop", self.gap_desktop),
             ("gap-phone", self.gap_phone),
-            ("time-desktop", self.time_desktop),
-            ("time-phone", self.time_phone),
             ("card-pad-y", self.card_pad_y),
             ("card-pad-x", self.card_pad_x),
             ("card-max", self.card_max),
@@ -1611,9 +1603,11 @@ pub struct AvatarSizes {
     /// app reads it, never a branch of its own; phones keep [`AvatarSizes::phone_header`]. The Apple apps
     /// read the pair as they read every desktop-/phone- size (Platform.avatarPlace).
     pub desktop_header: u16,
-    /// Beside a message on the desktop.
+    /// Beside a message on the desktop: the picture at a run's start, and the column a
+    /// carried-on line's time sits in under it, every conversation alike (the user's choice,
+    /// 4 Dec 2026, layout A), so wide enough for `00:00` at the caption's size.
     pub desktop_message: u16,
-    /// Beside a message on a phone.
+    /// The same on a phone.
     pub phone_message: u16,
     /// On a profile card.
     pub profile: u16,
@@ -1623,6 +1617,10 @@ pub struct AvatarSizes {
     /// In the head of a profile sheet, a person's, a coworker's or an agent's alike (the
     /// profile sheet, 3 Dec 2026).
     pub sheet: u16,
+    /// A person's picture over the start of a direct message with them, before anything's
+    /// been said, over their name and handle (the user's choice, 4 Dec 2026, layout A); a
+    /// coworker's is its whole figure ([`AvatarSizes::intro`]).
+    pub intro_face: u16,
 }
 
 impl AvatarSizes {
@@ -1639,7 +1637,7 @@ impl AvatarSizes {
 
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 12] {
+    pub fn all(&self) -> [(&'static str, u16); 13] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
@@ -1653,6 +1651,7 @@ impl AvatarSizes {
             ("profile", self.profile),
             ("intro", self.intro),
             ("sheet", self.sheet),
+            ("intro-face", self.intro_face),
         ]
     }
 }
@@ -2231,6 +2230,20 @@ fn scales(design: &Design) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A carried-on line's time sits in the picture's column, every conversation alike (the
+    /// user's choice, 4 Dec 2026, layout A), so `00:00` at the caption's size fits it whole,
+    /// never cut to `20:5`: four tabular digits at most 0.62 em each and a colon at 0.32 em,
+    /// Inter's widest, on a computer and on a phone.
+    #[test]
+    fn a_message_pictures_column_fits_a_whole_time() {
+        let design = Design::get();
+        let caption = design.text.caption;
+        let wide = |size: u16| f32::from(size) * (4. * 0.62 + 0.32);
+        let phone = caption.phone.map_or(caption.size, |phone| phone.size);
+        assert!(wide(caption.size) <= f32::from(design.avatar.desktop_message));
+        assert!(wide(phone) <= f32::from(design.avatar.phone_message));
+    }
 
     /// The roles that are read as text, and what they're read on.
     const TEXT: [&str; 8] = [
