@@ -10,6 +10,11 @@
 //! and nor is a reaction with no account, or one from this machine's own account, which
 //! its sessions react as: a session can't answer for its person.
 //!
+//! A request asked with a recommendation is taken as recommended once
+//! [`Daemon::request_wait`] has passed since its owner first saw it with no answer from them,
+//! unless a yes can't be undone, which always waits for them (the user's choices, 4 Dec
+//! 2026). Their reaction still says otherwise for a day after.
+//!
 //! A yes to what can't be undone is held for [`Daemon::request_hold`] before it counts, and
 //! told to no one meanwhile: a 👎, a ❓ or taking the 👍 back stops it. A ❓ is answered by
 //! the session in replies under the request ([`Daemon::explain`]); the owner's own replies
@@ -74,6 +79,10 @@ struct Open {
     /// kept it, which counts as long ago.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     asked_at: Option<u64>,
+    /// When its owner was first seen to have it in front of them, in seconds since the Unix
+    /// epoch ([`Daemon::request_seen`]): until then it's never taken as recommended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seen_at: Option<u64>,
 }
 
 impl Open {
@@ -88,11 +97,29 @@ impl Open {
     fn says(&self, id: &str) -> bool {
         self.msgid.as_deref() == Some(id) || self.replies.iter().any(|reply| reply == id)
     }
+
+    /// The answer to take it as at `now`, its session's recommendation, if it's due: still
+    /// open, `wait` past since its owner first saw it (never since it was asked, or one
+    /// seen late would be taken while they read it), and not one whose yes can't be undone,
+    /// nor one recommending "tell me more".
+    fn due(&self, now: u64, wait: Duration) -> Option<Answer> {
+        let request = &self.request;
+        let seen = self.seen_at?;
+        (request.state == State::Open
+            && !request.irreversible
+            && now.saturating_sub(seen) >= wait.as_secs())
+        .then_some(request.recommend?)
+        .filter(|answer| *answer != Answer::More)
+    }
 }
 
 /// How long a yes to an irreversible request is held, unless config.toml's `request_hold`
 /// sets it (tests do).
 pub(super) const HOLD: Duration = Duration::from_secs(request::HOLD_SECONDS);
+
+/// How long a request asked with a recommendation waits for its owner, once seen, unless
+/// config.toml's `request_wait` sets it (tests do).
+pub(super) const WAIT: Duration = Duration::from_secs(request::WAIT_SECONDS);
 
 /// How long the owner's reaction on a request taken as recommended still says otherwise, in
 /// seconds: a day, by when its session has long acted on it.
@@ -158,27 +185,15 @@ impl Daemon {
         let message = self.signed(session, request.event());
         self.publish_out(CHANNEL, message, None, None)
             .context("the request wasn't sent")?;
-        // Taken as recommended at once, on a machine set to, when a yes can be undone: the
-        // owner chose it for most of some two hundred go-aheads a day (12 Nov 2026).
-        let taken = recommend.filter(|answer| {
-            *answer != Answer::More
-                && !irreversible
-                && self
-                    .config
-                    .ask(|settings| Some(crate::config::accept_recommended(settings)))
-                    .unwrap_or(false)
-        });
-        let mut open = Open {
+        let open = Open {
             request,
             msgid: None,
             held_until: None,
             replies: Vec::new(),
             taken_until: None,
             asked_at: Some(super::now()),
+            seen_at: None,
         };
-        if let Some(answer) = taken {
-            self.take_recommended(&mut open, answer);
-        }
         let who = activity::who(session, self.name_of(session).as_deref());
         self.activity
             .say(&activity::asked(&who, &open.request.by, &id));
@@ -187,24 +202,62 @@ impl Daemon {
         Ok(Response::Requested {
             id,
             channel: CHANNEL.to_owned(),
-            taken,
         })
     }
 
-    /// Takes `open`'s request as its session recommended, `answer`, and says so on its card:
-    /// the command that asked tells the session, so no watch wakes for it. It stays among
-    /// the open ones for [`OVERTURNS_FOR`], as the owner's reaction on it still counts.
-    fn take_recommended(&mut self, open: &mut Open, answer: Answer) {
+    /// Notes that `account` has the request whose message is `msgid` in front of them: when
+    /// it's its owner's word, the request may be taken as recommended once it's waited
+    /// ([`Open::due`]). Only the server's word for whose it is counts, as with a reaction.
+    pub(super) fn request_seen(&mut self, account: Option<&str>, msgid: &str) {
+        let Some(account) = account else {
+            return;
+        };
         let now = super::now();
+        let mut changed = false;
+        for open in self.requests.open.values_mut() {
+            if open.seen_at.is_none()
+                && open.msgid.as_deref() == Some(msgid)
+                && open.request.by.eq_ignore_ascii_case(account)
+            {
+                open.seen_at = Some(now);
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_requests();
+        }
+    }
+
+    /// Takes the open request `id` as its session recommended, `answer`: says so on its card,
+    /// and tells the session's watch, as an answer from its owner would. It stays among the
+    /// open ones for [`OVERTURNS_FOR`], as the owner's reaction on it still counts.
+    fn take_recommended(&mut self, id: &str, answer: Answer, now: u64) {
+        let Some(open) = self.requests.open.get_mut(id) else {
+            return;
+        };
+        let at = zirc_core::time::tag(now);
         open.request.state = State::Answered {
             answer,
             emoji: String::new(),
-            at: zirc_core::time::tag(now),
+            at: at.clone(),
             recommended: true,
         };
         open.taken_until = Some(now + OVERTURNS_FOR);
-        let session = open.request.session.clone();
-        self.publish(CHANNEL, &session, open.request.event());
+        let request = open.request.clone();
+        let msgid = open.msgid.clone().unwrap_or_default();
+        self.save_requests();
+        self.publish(CHANNEL, &request.session, request.event());
+        let answered = Answered {
+            by: request.by.clone(),
+            request,
+            answer,
+            emoji: String::new(),
+            at,
+            msgid,
+            org: None,
+            why: None,
+        };
+        self.tell_watchers(&Response::Answered(Box::new(answered)));
     }
 
     /// Withdraws the requests `ids`, still waiting, saying `why` on each one's card: no
@@ -486,6 +539,16 @@ impl Daemon {
             self.save_requests();
         }
         self.withdraw_gone(now);
+        let wait = self.request_wait;
+        let taken: Vec<(String, Answer)> = self
+            .requests
+            .open
+            .iter()
+            .filter_map(|(id, open)| Some((id.clone(), open.due(now, wait)?)))
+            .collect();
+        for (id, answer) in taken {
+            self.take_recommended(&id, answer, now);
+        }
         let due: Vec<String> = self
             .requests
             .open
@@ -560,5 +623,72 @@ impl Daemon {
             .values()
             .find(|open| open.says(to) && account.eq_ignore_ascii_case(&open.request.by))
             .map(|open| open.request.session.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A request asked at second 1000, recommending `recommend`.
+    fn open(recommend: Option<Answer>, irreversible: bool, seen: bool) -> Open {
+        Open {
+            request: Request {
+                recommend,
+                irreversible,
+                ..Request::open(
+                    "mbp/1",
+                    "cc-1",
+                    "mattias",
+                    "Add a CI node?",
+                    "a second node",
+                    "as it is",
+                )
+            },
+            msgid: Some("m1".into()),
+            held_until: None,
+            replies: Vec::new(),
+            taken_until: None,
+            asked_at: Some(1000),
+            seen_at: seen.then_some(1100),
+        }
+    }
+
+    /// Taken as recommended only once its owner has seen it and it's waited, never when it
+    /// can't be undone, and never for "tell me more" (the user's choices, 4 Dec 2026).
+    #[test]
+    fn a_recommended_request_is_due_once_seen_and_waited() {
+        let wait = Duration::from_mins(30);
+        let yes = open(Some(Answer::Yes), false, true);
+        assert_eq!(yes.due(2899, wait), None, "not waited since seen");
+        assert_eq!(yes.due(2900, wait), Some(Answer::Yes));
+        assert_eq!(
+            open(Some(Answer::No), false, true).due(2900, wait),
+            Some(Answer::No)
+        );
+        assert_eq!(
+            open(Some(Answer::Yes), false, false).due(9999, wait),
+            None,
+            "unseen"
+        );
+        assert_eq!(
+            open(Some(Answer::Yes), true, true).due(9999, wait),
+            None,
+            "irreversible"
+        );
+        assert_eq!(
+            open(None, false, true).due(9999, wait),
+            None,
+            "no recommendation"
+        );
+        assert_eq!(open(Some(Answer::More), false, true).due(9999, wait), None);
+        // Answered already, or held: not again.
+        let mut held = open(Some(Answer::Yes), false, true);
+        held.request.state = State::Held {
+            emoji: "👍".into(),
+            at: String::new(),
+            until: String::new(),
+        };
+        assert_eq!(held.due(9999, wait), None);
     }
 }

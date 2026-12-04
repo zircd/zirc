@@ -1389,7 +1389,7 @@ pub struct EmptyDesk {
 }
 
 /// What the office knows of the coworkers beyond their lines: the server's staff and seats,
-/// and what each desk hands over.
+/// what each desk hands over, and which questions its person was shown.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Known {
     /// The staff, as the server last said it, or as the app's host knows it until then
@@ -1402,6 +1402,9 @@ pub(super) struct Known {
     from_host: bool,
     /// Each coworker's handover, by nick.
     handovers: HashMap<String, Handover>,
+    /// The requests' messages this app has said its person was shown
+    /// ([`Chat::question_shown`]), so each is said once.
+    pub(super) shown_requests: std::collections::HashSet<String>,
 }
 
 impl Chat {

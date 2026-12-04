@@ -782,11 +782,6 @@ pub enum Response {
         id: String,
         /// Where it was asked.
         channel: String,
-        /// The answer taken at once, the session's own recommendation, on a machine set to
-        /// take them (`accept_recommended`): the session acts on it now, and hears on its
-        /// watch if its person later says otherwise.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        taken: Option<Answer>,
     },
     /// The answer to [`Request::Decide`].
     Decided {

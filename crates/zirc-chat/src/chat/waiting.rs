@@ -589,6 +589,33 @@ impl Chat {
         asked
     }
 
+    /// The lines that say the person has the waiting item `key` in front of them, which an
+    /// app calls each time it shows a question, wherever: a `TAGMSG` on each of its requests'
+    /// messages in `#decisions` with [`request::SEEN_TAG`], once each. The asking machine
+    /// takes a recommended request as recommended only after its owner has seen it and left
+    /// it unanswered a while (the user's choice, 4 Dec 2026). Nothing for a key that isn't
+    /// a request waiting for us, or once said.
+    pub fn question_shown(&mut self, key: &str) -> Vec<Line> {
+        let waiting = request::waiting(self.requests_heard(), &self.me);
+        let Some(waiting) = waiting.iter().find(|waiting| waiting.request.id == key) else {
+            return Vec::new();
+        };
+        let id = waiting.request.id.clone();
+        let msgids: Vec<String> = waiting.msgids().map(str::to_owned).collect();
+        msgids
+            .into_iter()
+            .filter(|msgid| self.office.shown_requests.insert(msgid.clone()))
+            .map(|msgid| {
+                let mut line = Line::new("TAGMSG", [request::CHANNEL]);
+                line.tags = vec![
+                    (request::SEEN_TAG.to_owned(), Some(id.clone())),
+                    (super::REPLY.to_owned(), Some(msgid)),
+                ];
+                line
+            })
+            .collect()
+    }
+
     /// The lines that give the waiting item `key` the answer `action`: the answer's reaction
     /// on the request's message in `#decisions`, and on each other request asking the same,
     /// as reacting there by hand does. Its machine takes it from there, and the item leaves

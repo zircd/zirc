@@ -77,8 +77,10 @@ pub const PUBLIC_ORG: &str = "public";
 
 /// Settings zirc once wrote and reads no more, at the top and in each `[[org]]`: left out
 /// before the rest is read, so a `config.toml` from before still reads, and gone from it once
-/// it's next saved. `guest` was a guest's terminal's, which zirc no longer has (20 Nov 2026).
-const RETIRED: [&str; 1] = ["guest"];
+/// it's next saved. `guest` was a guest's terminal's, which zirc no longer has (20 Nov 2026);
+/// `accept_recommended` took a recommended request at once, where now every machine waits
+/// until its person has seen it ([`Settings::request_wait`], 4 Dec 2026).
+const RETIRED: [&str; 2] = ["guest", "accept_recommended"];
 
 /// `table` without its [`RETIRED`] settings.
 fn without_retired(mut table: toml::Table) -> toml::Table {
@@ -211,13 +213,12 @@ pub struct Settings {
     /// counts ([`zirc_proto::request::HOLD_SECONDS`] unless set; tests set less).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_hold: Option<u64>,
-    /// Whether a request this machine's sessions ask with a recommendation is taken as
-    /// recommended at once, when a yes can be undone: `accept_recommended = true`. The
-    /// request is still posted, and its person's reaction still says otherwise whenever it
-    /// comes; one that can't be undone always waits for them. Unless set, every request
-    /// waits.
+    /// How long, in seconds, a request asked with a recommendation waits for its person
+    /// before it's taken as recommended, counted from when they first saw it
+    /// ([`zirc_proto::request::WAIT_SECONDS`] unless set; tests set less). One that can't be
+    /// undone always waits for them.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub accept_recommended: Option<bool>,
+    pub request_wait: Option<u64>,
     /// Whether zirc sends anonymous usage analytics: unless set to false. See
     /// [`crate::telemetry`].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,7 +266,7 @@ impl Settings {
     /// Settings read from the text of `config.toml` by a program that only reads it, an app:
     /// a setting at its top that this version doesn't know is left out and named, where
     /// [`Settings::from_toml`] refuses the file. The file is zircd's, and a newer zirc than
-    /// the app writes settings the app has never heard of: `accept_recommended` kept
+    /// the app writes settings the app has never heard of: a new setting once kept
     /// zirc for Mac 0.5.3 from starting. Which settings are known is serde's to say, so no
     /// list of them is kept here.
     ///
@@ -434,7 +435,7 @@ mod tests {
             auto_update: None,
             announce_every: None,
             request_hold: None,
-            accept_recommended: None,
+            request_wait: None,
             telemetry: None,
             posthog_key: None,
             posthog_host: None,
@@ -486,11 +487,11 @@ mod tests {
 
     #[test]
     fn an_app_skips_the_settings_it_doesnt_know() {
-        let text = "nick = \"m\"\naccept_recommended = true\nfrom_next_year = 3\n\
+        let text = "nick = \"m\"\nrequest_wait = 60\nfrom_next_year = 3\n\
                     [server]\nhost = \"zirc.irc.zirc.dev\"\n[newer]\nthan = \"this\"\n";
         let (read, skipped) = Settings::from_toml_skipping_unknown(text).unwrap();
         assert_eq!(skipped, ["from_next_year", "newer"]);
-        assert_eq!(read.accept_recommended, Some(true));
+        assert_eq!(read.request_wait, Some(60));
         assert_eq!(read.server.host, "zirc.irc.zirc.dev");
         // zircd and zirc still refuse them, as a mistyped setting is theirs to catch.
         assert!(Settings::from_toml(text).is_err());

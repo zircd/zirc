@@ -167,10 +167,14 @@ pub fn wake_limits(settings: &Settings) -> (usize, usize) {
     )
 }
 
-/// Whether a request asked with a recommendation is taken as recommended at once
-/// (`accept_recommended`): only when `settings` says so.
-pub fn accept_recommended(settings: &Settings) -> bool {
-    settings.accept_recommended.unwrap_or(false)
+/// How long a request asked with a recommendation waits for its person, once they've seen
+/// it, before it's taken as recommended, as `settings` sets it: half an hour unless set.
+pub fn request_wait(settings: &Settings) -> std::time::Duration {
+    std::time::Duration::from_secs(
+        settings
+            .request_wait
+            .unwrap_or(zirc_proto::request::WAIT_SECONDS),
+    )
 }
 
 /// How long zircd holds a yes to a request that can't be undone, as `settings` sets it: a

@@ -262,6 +262,16 @@ impl Daemon {
     /// Tells watchers of the reaction a `TAGMSG` in `target` from `from` gives or takes back,
     /// if it's one.
     pub(super) fn reacted(&mut self, target: &str, from: &str, line: &Line) {
+        if target == zirc_proto::request::CHANNEL
+            && line.tag(zirc_proto::request::SEEN_TAG).is_some()
+            && let Some(to) = line.tag("+draft/reply")
+        {
+            let account = line
+                .tag("account")
+                .filter(|account| !account.is_empty() && *account != "*");
+            self.request_seen(account, to);
+            return;
+        }
         if let Some(mut reaction) = reaction(target, from, line)
             && !self.request_reacted(&reaction)
         {

@@ -671,6 +671,8 @@ pub struct Daemon {
     pub clock: crate::clock::Clock,
     /// How long a yes to an irreversible request is held before it counts.
     pub request_hold: Duration,
+    /// How long a recommended request waits for its person, once seen, before it's taken.
+    pub request_wait: Duration,
     /// Folded nick → the account the server last said it's logged in as (`account-tag`),
     /// for those heard: a nick without one can be anyone's, on a server that lets people
     /// connect without an account.
@@ -832,6 +834,7 @@ impl Daemon {
             breaker: breaker::Breaker::default(),
             clock: crate::clock::Clock::default(),
             request_hold: requests::HOLD,
+            request_wait: requests::WAIT,
             accounts: HashMap::new(),
             machines: HashMap::new(),
             book,

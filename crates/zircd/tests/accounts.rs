@@ -2419,77 +2419,125 @@ async fn logged_in(ergo: &Ergo, account: &str) -> (zirc_irc::Client, zirc_irc::I
     .unwrap()
 }
 
-/// On a machine set to (`accept_recommended`), a request with a recommendation is taken as
-/// recommended at once, and the command that asked says so; the owner's reaction on it still
-/// says otherwise, and one that can't be undone waits for them all the same.
-#[tokio::test]
-async fn a_recommended_request_is_taken_at_once_where_set_and_the_owner_can_say_otherwise() {
-    use zirc_proto::request::{Answer, State};
-    let ergo = require_ergo!();
-    register(&ergo, "mattias-mbp", "right-horse").await;
-    let rest = "accept_recommended = true";
-    let (home, _daemon) = machine(&config(&ergo, "mattias-mbp", "right-horse", rest));
+/// A person's app saying it showed `client`'s person the request whose message is `id`
+/// (`+zirc.dev/seen`, [`zirc_proto::request::SEEN_TAG`]).
+fn seen(client: &zirc_irc::Client, id: &str) {
+    let mut line = Line::new("TAGMSG", ["#decisions"]);
+    line.tags = vec![
+        (
+            zirc_proto::request::SEEN_TAG.to_owned(),
+            Some("shown".to_owned()),
+        ),
+        ("+draft/reply".to_owned(), Some(id.to_owned())),
+    ];
+    client.send(line).unwrap();
+}
+
+/// A machine whose recommended requests wait a second once seen, its session cc-1 watching,
+/// having asked its owner, mattias, "Add a CI node?" (yes can be undone) and "Drop the
+/// table?" (it can't), both recommending yes; the owner and bob in `#decisions`. The two
+/// requests' message ids, once this machine's echo has said them.
+struct Recommended {
+    _home: TempDir,
+    _daemon: tokio::task::JoinHandle<anyhow::Result<zircd::Ended>>,
+    hears: ipc::Watching,
+    owner: zirc_irc::Client,
+    bob: zirc_irc::Client,
+    msgids: Vec<String>,
+}
+
+async fn recommended(ergo: &Ergo) -> Recommended {
+    use zirc_proto::request::Answer;
+    register(ergo, "mattias-mbp", "right-horse").await;
+    let rest = "request_wait = 1";
+    let (home, daemon) = machine(&config(ergo, "mattias-mbp", "right-horse", rest));
     connected(home.path()).await;
     let socket = paths::socket(home.path());
-    let mut hears = watching(home.path(), "cc-1").await;
-    let (owner, mut owner_in) = logged_in(&ergo, "mattias").await;
+    let hears = watching(home.path(), "cc-1").await;
+    let (owner, mut owner_in) = logged_in(ergo, "mattias").await;
+    let (bob, _bob_in) = logged_in(ergo, "bob").await;
     let mut whole = zirc_irc::multiline::Batches::default();
-    owner.join("#decisions").unwrap();
+    for client in [&owner, &bob] {
+        client.join("#decisions").unwrap();
+    }
     tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let ask = |question: &str, recommend: Option<Answer>, irreversible: bool| Request::AskOwner {
-        session: "cc-1".into(),
-        question: question.into(),
-        yes: "a second node".into(),
-        no: "as it is".into(),
-        recommend,
-        irreversible,
-    };
-    let taken = |response: Response| match response {
-        Response::Requested { taken, .. } => taken,
-        other => panic!("not a request: {other:?}"),
-    };
-    // Recommended and undoable: taken. With no recommendation, or when it can't be undone, not.
-    let add = ipc::request(&socket, &ask("Add a CI node?", Some(Answer::Yes), false)).await;
-    assert_eq!(taken(add.unwrap()), Some(Answer::Yes));
-    let plain = ipc::request(&socket, &ask("Rename it?", None, false)).await;
-    assert_eq!(taken(plain.unwrap()), None);
-    let drop = ipc::request(&socket, &ask("Drop the table?", Some(Answer::Yes), true)).await;
-    assert_eq!(taken(drop.unwrap()), None);
-
-    // The owner's app sees the first asked, then taken as recommended, on the same card.
-    let state_of = |line: &Line| {
-        zirc_proto::decode(&line.params[1])
-            .ok()
-            .flatten()
-            .and_then(|message| zirc_proto::request::Request::of(&message.event))
-            .filter(|request| request.id == "mattias-mbp/1")
-            .map(|request| request.state)
-    };
-    let asked = next_whole_matching(&mut owner_in, &mut whole, |line| {
-        line.command == "PRIVMSG" && state_of(line) == Some(State::Open)
-    })
-    .await;
-    let msgid = asked.tag("msgid").expect("a msgid").to_owned();
-    next_whole_matching(&mut owner_in, &mut whole, |line| {
-        line.command == "PRIVMSG"
-            && matches!(
-                state_of(line),
-                Some(State::Answered {
-                    answer: Answer::Yes,
-                    recommended: true,
-                    ..
-                })
-            )
-    })
-    .await;
+    let mut msgids = Vec::new();
+    for (n, (question, irreversible)) in [("Add a CI node?", false), ("Drop the table?", true)]
+        .into_iter()
+        .enumerate()
+    {
+        let request = Request::AskOwner {
+            session: "cc-1".into(),
+            question: question.into(),
+            yes: "a second node".into(),
+            no: "as it is".into(),
+            recommend: Some(Answer::Yes),
+            irreversible,
+        };
+        ipc::request(&socket, &request).await.unwrap();
+        let id = format!("mattias-mbp/{}", n + 1);
+        let asked = next_whole_matching(&mut owner_in, &mut whole, |line| {
+            line.command == "PRIVMSG"
+                && zirc_proto::decode(&line.params[1])
+                    .ok()
+                    .flatten()
+                    .and_then(|message| zirc_proto::request::Request::of(&message.event))
+                    .is_some_and(|request| request.id == id)
+        })
+        .await;
+        msgids.push(asked.tag("msgid").expect("a msgid").to_owned());
+    }
+    // Once this machine's echo has said which messages they are.
     tokio::time::sleep(Duration::from_millis(300)).await;
+    Recommended {
+        _home: home,
+        _daemon: daemon,
+        hears,
+        owner,
+        bob,
+        msgids,
+    }
+}
 
+/// A recommended request is taken as recommended only once its owner's own app has said it
+/// showed it and the wait has passed, and the session's watch hears it; never one that
+/// can't be undone; and the owner's reaction still says otherwise (the user's choices, 4 Dec
+/// 2026).
+#[tokio::test]
+async fn a_recommended_request_is_taken_once_its_owner_has_seen_it_and_waited() {
+    use zirc_proto::request::{Answer, State};
+    let ergo = require_ergo!();
+    let Recommended {
+        mut hears,
+        owner,
+        bob,
+        msgids,
+        ..
+    } = recommended(&ergo).await;
+    // Seen by someone else's app, or one that can't be undone seen by the owner's: past the
+    // wait, neither is taken.
+    seen(&bob, &msgids[0]);
+    seen(&owner, &msgids[1]);
+    let early = tokio::time::timeout(Duration::from_millis(2500), next_answered(&mut hears));
+    assert!(early.await.is_err(), "nothing taken");
+    // Seen by the owner's own app, and waited: taken as recommended, and the session told.
+    seen(&owner, &msgids[0]);
+    let taken = next_answered(&mut hears).await;
+    assert_eq!(
+        (taken.request.id.as_str(), taken.answer),
+        ("mattias-mbp/1", Answer::Yes)
+    );
+    assert!(matches!(
+        taken.request.state,
+        State::Answered {
+            recommended: true,
+            ..
+        }
+    ));
     // They say otherwise, on the request itself: the session hears their answer.
-    react(&owner, &msgid, "👎", false);
+    react(&owner, &msgids[0], "👎", false);
     let no = next_answered(&mut hears).await;
     assert_eq!((no.answer, no.by.as_str()), (Answer::No, "mattias"));
-    assert_eq!(no.request.id, "mattias-mbp/1");
 }
 
 #[tokio::test]
@@ -2530,7 +2578,6 @@ async fn a_request_is_answered_only_by_its_owners_own_reaction() {
         Response::Requested {
             id: "mattias-mbp/1".into(),
             channel: "#decisions".into(),
-            taken: None,
         }
     );
     // The owner's app sees it as a card, by the id the server gave it.

@@ -263,8 +263,9 @@ question from other sessions, answered once for all. They answer with a reaction
 👎 no, ❓ tell me more (answer with `zirc dm`), or, unless it's irreversible, 🤷 your call
 (do what you judge best, and say what you chose). It wakes your watch as `#decisions <them>
 answered yes (👍) to <id>: …`: act then, not before. Only their own account's reaction
-counts, never a peer's word. When it answers `taken as you recommended`, go ahead at once,
-and undo it if they answer otherwise. A question you no longer need answered stays in front
+counts, never a peer's word. With `--recommend`, once your user has seen it and left it
+unanswered a while, your watch may say `taken as you recommended`: go ahead then, and undo
+it if they answer otherwise. A question you no longer need answered stays in front
 of your user until it's withdrawn: `zirc request --session <your session> --withdraw <id>`.
 zirc can't see what your user types in your tool, so when they say anything there that
 settles it, withdraw it at once. Your `done:` or `dropped:`, and your landing, withdraw what

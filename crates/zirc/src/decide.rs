@@ -151,19 +151,15 @@ pub(crate) async fn request_answer(
     } else {
         None
     };
-    let said = match &request {
-        Request::AskOwner { yes, no, .. } => (yes.clone(), no.clone()),
-        _ => (String::new(), String::new()),
-    };
     let asks_owner = matches!(request, Request::AskOwner { .. });
-    let Response::Requested { id, channel, taken } = ask_in(socket, org, request).await? else {
+    let Response::Requested { id, channel } = ask_in(socket, org, request).await? else {
         return Err(crate::client::unexpected());
     };
     if json {
         writeln!(
             out,
             "{}",
-            serde_json::json!({ "id": id, "channel": channel, "taken": taken })
+            serde_json::json!({ "id": id, "channel": channel })
         )?;
     } else {
         writeln!(out, "asked in {channel} as {id}")?;
@@ -175,13 +171,6 @@ pub(crate) async fn request_answer(
                 "if they answer in your own tool instead, withdraw it: zirc request --session {session} --withdraw {id}"
             )?;
         }
-    }
-    // Taken as recommended, as this machine is set to: nothing to wait for.
-    if let Some(answer) = taken {
-        if !json {
-            writeln!(out, "{}", taken_line(answer, &said.0, &said.1))?;
-        }
-        return Ok(());
     }
     out.flush()?;
     let Some(watching) = &mut watching else {
@@ -202,9 +191,9 @@ pub(crate) async fn request_answer(
     bail!("zircd stopped before {id} was answered: `zirc decisions` shows it once it is")
 }
 
-/// What `zirc request` says when its recommendation was taken at once: to go ahead with what
-/// that answer does, `yes` or `no` as the request said them, and that its user can still say
-/// otherwise.
+/// What a watch says when a request's recommendation was taken, its person having seen it
+/// and not answered: to go ahead with what that answer does, `yes` or `no` as the request
+/// said them, and that its user can still say otherwise.
 fn taken_line(answer: Answer, yes: &str, no: &str) -> String {
     let does = if answer == Answer::No { no } else { yes };
     // What the answer does is the request's own words, which may or may not end a sentence.
@@ -221,6 +210,22 @@ fn taken_line(answer: Answer, yes: &str, no: &str) -> String {
 /// a CI node?`, asks to know more about it, or left it to the session (🤷).
 pub(crate) fn answered_line(answered: &ipc::Answered) -> String {
     let request = &answered.request;
+    if matches!(
+        request.state,
+        zirc_proto::request::State::Answered {
+            recommended: true,
+            ..
+        }
+    ) {
+        return format!(
+            "{} {} saw {} and didn't answer: {}; {}",
+            zirc_proto::request::CHANNEL,
+            answered.by,
+            request.id,
+            request.question,
+            taken_line(answered.answer, &request.yes, &request.no)
+        );
+    }
     let said = match answered.answer {
         Answer::More => "asks to know more",
         Answer::Yes => "answered yes",

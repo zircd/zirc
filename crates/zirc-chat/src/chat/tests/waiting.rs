@@ -72,6 +72,23 @@ fn revoke_waits() -> Scene {
     scene
 }
 
+/// Shown, a question says so on its request's message, once, for its machine to take it as
+/// recommended only after it's been seen (the user's choice, 4 Dec 2026).
+#[test]
+fn a_question_shown_says_so_once_on_its_request() {
+    let mut scene = revoke_waits();
+    let lines = texts(&scene.question_shown("me-mbp/1"));
+    assert_eq!(
+        lines,
+        [format!(
+            "@{}=me-mbp/1;+draft/reply=r1 TAGMSG #decisions",
+            zirc_proto::request::SEEN_TAG
+        )]
+    );
+    assert!(scene.question_shown("me-mbp/1").is_empty(), "said once");
+    assert!(scene.question_shown("nope").is_empty());
+}
+
 fn labels(buttons: &[WaitingButton]) -> Vec<&str> {
     buttons.iter().map(|button| button.label.as_str()).collect()
 }

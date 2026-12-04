@@ -2248,7 +2248,7 @@
             },
             "recommended": {
               "type": "boolean",
-              "description": "Whether nobody gave it: the session's recommendation, taken at once as the\nperson's machine is set to ([`Request::recommend`]). Their reaction on the\nrequest still says otherwise, whenever it comes."
+              "description": "Whether nobody gave it: the session's recommendation ([`Request::recommend`]),\ntaken once the person had seen it and left it unanswered [`WAIT_SECONDS`].\nTheir reaction on the request still says otherwise, for a day."
             }
           },
           "required": [
@@ -3414,17 +3414,6 @@
             "channel": {
               "type": "string",
               "description": "Where it was asked."
-            },
-            "taken": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/DecisionAnswer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The answer taken at once, the session's own recommendation, on a machine set to\ntake them (`accept_recommended`): the session acts on it now, and hears on its\nwatch if its person later says otherwise."
             }
           },
           "required": [

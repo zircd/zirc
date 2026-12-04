@@ -37,6 +37,17 @@ pub const CHANNEL: &str = "#decisions";
 /// (the user's choice, 29 Nov 2026; a minute before).
 pub const HOLD_SECONDS: u64 = 10 * 60;
 
+/// The tag on a `TAGMSG` in [`CHANNEL`] that says a person's app has the request it replies to
+/// (`+draft/reply`, the request's message) in front of them, its value the request's id: its machine's zircd may take it
+/// as recommended only after that, and only from the request's owner's account (the user's
+/// choice, 4 Dec 2026).
+pub const SEEN_TAG: &str = "+zirc.dev/seen";
+
+/// How long a request asked with a recommendation waits for its person before it's taken as
+/// recommended, in seconds: half an hour, counted from when they first saw it, so one seen
+/// late is never taken while they read it (4 Dec 2026). One that can't be undone always waits.
+pub const WAIT_SECONDS: u64 = 30 * 60;
+
 /// [`HOLD_SECONDS`] in words, as what waits says it: `10 minutes`, `a minute`.
 #[must_use]
 pub fn held_for() -> String {
@@ -121,9 +132,9 @@ pub enum State {
         emoji: String,
         /// When, in RFC 3339.
         at: String,
-        /// Whether nobody gave it: the session's recommendation, taken at once as the
-        /// person's machine is set to ([`Request::recommend`]). Their reaction on the
-        /// request still says otherwise, whenever it comes.
+        /// Whether nobody gave it: the session's recommendation ([`Request::recommend`]),
+        /// taken once the person had seen it and left it unanswered [`WAIT_SECONDS`].
+        /// Their reaction on the request still says otherwise, for a day.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(as = "Option<bool>", optional)]
         recommended: bool,
