@@ -1411,11 +1411,11 @@ mod tests {
         assert_eq!((chat.intro("bob"), chat.intro_figure("bob")), (None, None));
     }
 
-    /// A coworker's conversation holding only what it doesn't draw, its desk taken, says
-    /// `No messages yet` in place of a blank page (the user's choice, 3 Dec 2026); once
-    /// something's said, nothing more.
+    /// A coworker's conversation holding only its desk taken, which it doesn't draw, opens on
+    /// its intro and figure as a new one's (the user's choice, 4 Dec 2026); once something's
+    /// said, neither; and with everything said folded away, `No messages yet` (3 Dec 2026).
     #[test]
-    fn a_coworkers_conversation_drawing_nothing_says_no_messages_yet() {
+    fn a_coworkers_conversation_holding_only_its_desk_taken_opens_on_its_intro() {
         let mut chat = with_fixer();
         let took = SeatChange {
             role: "fixer".into(),
@@ -1426,8 +1426,8 @@ mod tests {
         from_fixer(&mut chat, "me", "08:23:00", &took.event());
         let lines = chat.lines("fixer", utc(), false);
         assert!(lines.is_empty(), "{lines:#?}");
-        assert_eq!(chat.intro("fixer"), None);
-        assert_eq!(chat.no_messages("fixer", &lines), Some("No messages yet"));
+        assert_eq!(chat.intro_figure("fixer"), Some(chat.role_face("fixer")));
+        assert_eq!(chat.no_messages("fixer", &lines), None);
         let said = zirc_proto::Event::Text {
             body: "Back on build 11,482.".into(),
         };

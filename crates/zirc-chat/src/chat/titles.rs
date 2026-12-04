@@ -152,8 +152,9 @@ impl Chat {
     /// the start of #design.` and its topic, if it has one, as a second line; for a direct
     /// message, `This is the start of your conversation with Ada Lovelace.`. `None` once
     /// something has been said, while its history is on its way, and for the server's own
-    /// conversation. A coworker's starts before any conversation with it is held, where
-    /// [`Chat::no_messages`] would say "No messages yet", so a new one opens on its figure
+    /// conversation. A coworker's starts before any conversation with it is held, and while
+    /// it holds only its desk taken or left, which it doesn't draw, where
+    /// [`Chat::no_messages`] would say "No messages yet": a new one opens on its figure
     /// ([`Chat::intro_figure`]).
     #[must_use]
     pub fn intro(&self, name: &str) -> Option<Vec<String>> {
@@ -163,11 +164,15 @@ impl Chat {
                 .then(|| vec![self.conversation_start(name)]);
         };
         // The server's own conversation is its notices, not anyone's to start; and while its
-        // history is on its way, what it holds isn't all there is yet.
-        if !conversation.entries.is_empty()
-            || conversation.kind == Kind::Server
-            || self.history_coming(name)
-        {
+        // history is on its way, what it holds isn't all there is yet. A coworker's desk taken
+        // or left isn't said in its own conversation (its header says it), so a new one whose
+        // desk a session took still opens on its intro (the user's choice, 4 Dec 2026).
+        let role = self.is_role(name);
+        let said = conversation
+            .entries
+            .iter()
+            .any(|entry| !(role && super::coworkers::seat_change_of(entry).is_some()));
+        if said || conversation.kind == Kind::Server || self.history_coming(name) {
             return None;
         }
         let mut lines = vec![self.conversation_start(name)];
