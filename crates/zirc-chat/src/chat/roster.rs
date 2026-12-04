@@ -472,6 +472,9 @@ impl Chat {
         if let Some(realname) = self.realnames.remove(&fold(old)) {
             self.realnames.insert(fold(new), realname);
         }
+        if let Some(whois) = self.whois.remove(&fold(old)) {
+            self.whois.insert(fold(new), whois);
+        }
         if let Some(owner) = self.machines.remove(&fold(old)) {
             self.machines.insert(fold(new), owner);
         }

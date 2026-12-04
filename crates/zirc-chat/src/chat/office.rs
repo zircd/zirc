@@ -2439,8 +2439,9 @@ impl Chat {
     /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
     /// everyone joins; before the person has, those in any room they're in, once each; and
     /// anyone else they have a conversation with, as someone outside their rooms who wrote to
-    /// them (the user's choice, 30 Nov 2026) or is connected (4 Dec 2026). Their machines are theirs, not people; nor are
-    /// coworkers, agents' sessions, apps, zirc's own integrations or those blocked.
+    /// them (the user's choice, 30 Nov 2026) or is connected (4 Dec 2026). Their machines are
+    /// theirs, not people; nor are coworkers, agents' sessions, apps, zirc's own integrations
+    /// or those blocked.
     fn office_people(&self) -> Vec<OfficePerson> {
         // Who's a person, for a room's members and conversation partners alike: never zirc's
         // own integrations (CI, alerts), which say things but aren't people (the design

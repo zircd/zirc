@@ -612,9 +612,10 @@ impl Chat {
         }
     }
 
-    /// `nick`'s standing: here while they're in a channel we share, away as the server
-    /// says ([`Chat::away`]). Their profile's, and their direct-message row's dot. A role's
-    /// is its holder's ([`Chat::role_standing`]), not its own nick's, which is always there.
+    /// `nick`'s standing: here while they're in a channel we share or the server said
+    /// they're connected (WHOIS), away as the server says ([`Chat::away`]). Their profile's,
+    /// and their direct-message row's dot. A role's is its holder's
+    /// ([`Chat::role_standing`]), not its own nick's, which is always there.
     #[must_use]
     pub fn standing(&self, nick: &str) -> Standing {
         if self.is_role(nick) {
@@ -623,7 +624,8 @@ impl Chat {
         let here = self
             .conversations
             .iter()
-            .any(|c| c.kind == Kind::Channel && c.has_member(nick));
+            .any(|c| c.kind == Kind::Channel && c.has_member(nick))
+            || self.heard_online(nick);
         Standing::of(here, self.away(nick))
     }
 

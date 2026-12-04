@@ -1571,9 +1571,15 @@ fn a_conversation_opened_with_someone_connected_lists_them_before_they_write() {
             .collect::<Vec<_>>()
     };
     assert_eq!(people(&scene), [("olga".to_owned(), true)]);
+    // Her face says so too, in the conversation's header as on her row.
+    assert_eq!(scene.standing("olga").presence(), Presence::Here);
+    // Renamed, she's the same person, still connected.
+    scene.hears(&[":olga!u@h NICK olga_b"]);
+    assert_eq!(people(&scene), [("olga_b".to_owned(), true)]);
     // Gone from the server before writing, she's no one again.
-    scene.hears(&[":olga!u@h QUIT :bye"]);
+    scene.hears(&[":olga_b!u@h QUIT :bye"]);
     assert!(people(&scene).is_empty());
+    assert_eq!(scene.standing("olga_b").presence(), Presence::Gone);
 }
 
 #[test]
