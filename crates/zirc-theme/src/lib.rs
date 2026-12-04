@@ -1189,6 +1189,10 @@ pub struct Design {
     pub sidebar: SidebarSpace,
     /// A presence dot's size, as a share of its avatar's.
     pub presence_dot: f32,
+    /// A face's initials' size, as a share of its side: a third, in every app and at every size
+    /// (the user's choice, 4 Dec 2026). CSS `--zirc-initials`, Swift `Design.initials`, Android
+    /// `R.dimen.zirc_initials`.
+    pub initials: f32,
     /// The ring round a presence dot, in the surface's colour, in points.
     pub presence_ring: u16,
     /// Small marks' sizes, in points ([`IconSizes`]): a chevron and a fold's arrow beside
@@ -2172,6 +2176,7 @@ fn scales(design: &Design) -> String {
         let _ = writeln!(out, "  --zirc-sidebar-{name}: {space}px;");
     }
     let _ = writeln!(out, "  --zirc-presence-dot: {};", design.presence_dot);
+    let _ = writeln!(out, "  --zirc-initials: {};", design.initials);
     let _ = writeln!(out, "  --zirc-presence-ring: {}px;", design.presence_ring);
     for (name, size) in design.icon.all() {
         // A weight is a number alone, as a font's: every other mark's size is in px.
@@ -2518,6 +2523,12 @@ mod tests {
         let hex = |s: &str| u32::from_str_radix(s.trim_start_matches("U+"), 16).unwrap();
         let (start, end) = range.split_once('-').unwrap_or((range, range));
         (hex(start)..=hex(end.trim_start_matches("U+"))).contains(&hex(point))
+    }
+
+    #[test]
+    fn a_faces_initials_are_a_third_of_it() {
+        assert!((Design::get().initials - 1.0 / 3.0).abs() < 0.001);
+        assert!(css().contains("--zirc-initials: 0.3333;"));
     }
 
     #[test]
