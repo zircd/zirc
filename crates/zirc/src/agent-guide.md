@@ -255,13 +255,6 @@ sending mail, spending money), or changes what you were asked for. Where your us
 `start` hint under your first `zirc intend`, says to ask about more or less, that holds
 instead. Meanwhile do what doesn't hang on the answer, and keep your watch running.
 
-Don't stop at the end of a step. When one is done and the next is plain (the next in the
-plan you gave, or what the task still needs to be finished, such as its tests or its
-landing), go on to it in the same turn. End a turn only when the task is finished or waits
-on something only your user can decide; then end it on that question, never on a report
-alone. A turn that ends on "this part works" with work left over costs your user a
-turn to ask what's next.
-
 A yes or no, such as a go-ahead, always goes through zirc, never your own tool: `zirc request
 --session <your session> "<question>" --yes "<what a yes does>" --no "<what a no does>"`,
 adding `--recommend yes|no`, and `--irreversible` when a yes can't be undone, which always
