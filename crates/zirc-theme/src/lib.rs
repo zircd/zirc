@@ -1435,9 +1435,14 @@ pub struct AvatarSizes {
     pub members: u16,
     /// In a phone's conversation list.
     pub phone_list: u16,
-    /// In a conversation's header: as tall as its two lines, the name's and the one under it
-    /// on a phone, so the picture's top and bottom meet theirs (the user's ask, 3 Dec 2026).
-    pub header: u16,
+    /// In a conversation's header on a phone: as tall as its two lines, the name's and the one
+    /// under it, so the picture's top and bottom meet theirs (the user's ask, 3 Dec 2026).
+    pub phone_header: u16,
+    /// In a conversation's header on a wide layout (web chat, zirc.dev, the Mac): 0, none, as
+    /// the sidebar beside it already shows the picture (the user's choice, 4 Dec 2026). Every
+    /// app reads it, never a branch of its own; phones keep [`AvatarSizes::phone_header`]. The Apple apps
+    /// read the pair as they read every desktop-/phone- size (Platform.avatarPlace).
+    pub desktop_header: u16,
     /// Beside a message on the desktop.
     pub desktop_message: u16,
     /// Beside a message on a phone.
@@ -1450,16 +1455,28 @@ pub struct AvatarSizes {
 }
 
 impl AvatarSizes {
+    /// Whether a wide layout's conversation header draws its picture, as CSS says it, which
+    /// can't hide by a size: `display: var(--zirc-avatar-desktop-header-display)`.
+    #[must_use]
+    pub fn desktop_header_display(&self) -> &'static str {
+        if self.desktop_header == 0 {
+            "none"
+        } else {
+            "flex"
+        }
+    }
+
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 10] {
+    pub fn all(&self) -> [(&'static str, u16); 11] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
             ("desktop-list", self.desktop_list),
             ("members", self.members),
             ("phone-list", self.phone_list),
-            ("header", self.header),
+            ("phone-header", self.phone_header),
+            ("desktop-header", self.desktop_header),
             ("desktop-message", self.desktop_message),
             ("phone-message", self.phone_message),
             ("profile", self.profile),
@@ -1976,6 +1993,8 @@ fn scales(design: &Design) -> String {
     for (name, size) in design.avatar.all() {
         let _ = writeln!(out, "  --zirc-avatar-{name}: {size}px;");
     }
+    let display = design.avatar.desktop_header_display();
+    let _ = writeln!(out, "  --zirc-avatar-desktop-header-display: {display};");
     for (name, space) in design.message.all() {
         let _ = writeln!(out, "  --zirc-message-{name}: {space}px;");
     }
@@ -2279,7 +2298,7 @@ mod tests {
         let design = Design::get();
         let text = &design.text;
         assert_eq!(
-            design.avatar.header,
+            design.avatar.phone_header,
             text.list_title.on_phone().line + text.secondary.on_phone().line
         );
     }
