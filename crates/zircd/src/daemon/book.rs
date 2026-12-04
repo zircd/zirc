@@ -43,10 +43,16 @@ pub(super) enum Field {
     FirstTask,
     /// Where its owner opens it: never sent to the server.
     Link,
+    /// Its agent tool's own id for it: never sent to the server.
+    ToolSession,
+    /// Its agent tool's process, as digits: never sent to the server.
+    Pid,
+    /// Where its agent tool runs, `claude-desktop`.
+    Surface,
 }
 
 impl Field {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 10] = [
         Self::Name,
         Self::Tool,
         Self::Avatar,
@@ -54,6 +60,9 @@ impl Field {
         Self::ToolTitle,
         Self::FirstTask,
         Self::Link,
+        Self::ToolSession,
+        Self::Pid,
+        Self::Surface,
     ];
 
     /// Where it's saved, in zirc's directory `home`.
@@ -66,6 +75,9 @@ impl Field {
             Self::ToolTitle => paths::session_tool_titles(home),
             Self::FirstTask => paths::session_first_tasks(home),
             Self::Link => paths::session_links(home),
+            Self::ToolSession => paths::session_tool_ids(home),
+            Self::Pid => paths::session_pids(home),
+            Self::Surface => paths::session_surfaces(home),
         }
     }
 }

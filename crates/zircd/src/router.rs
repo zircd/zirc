@@ -545,6 +545,9 @@ mod tests {
                 link: None,
                 title: None,
                 tool_title: None,
+                tool_session: None,
+                pid: None,
+                surface: None,
             },
         );
         let status =

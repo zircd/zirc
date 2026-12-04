@@ -115,7 +115,6 @@ const ACTS: &[(&str, Acts)] = &[
     ("agent-guide", Acts::Machine),
     ("agents", Acts::Repo),
     ("desks", Acts::Repo),
-    ("avatars", Acts::Machine),
     ("reference", Acts::Machine),
     ("skill install", Acts::Machine),
     ("skill uninstall", Acts::Machine),

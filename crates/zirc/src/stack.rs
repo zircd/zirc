@@ -31,7 +31,7 @@ pub(crate) struct StackArgs {
     pub(crate) drop: bool,
     #[command(flatten)]
     pub(crate) mode: Mode,
-    /// The session whose branch is stacked, whose watch is woken. Defaults to $ZIRC_SESSION.
+    /// The session whose branch is stacked, whose watch is woken. Defaults to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]

@@ -96,7 +96,7 @@ pub(crate) struct HowArgs {
     pub(crate) repo: Option<PathBuf>,
     /// The session waiting, whose messages end the wait too: a direct message or note to it,
     /// or its person's answer to its request, printed so it can act on it at once, rather than
-    /// after the wait. Defaults to $ZIRC_SESSION.
+    /// after the wait. Defaults to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     /// Wait even where no CI has said a landing here yet, as for a CI's first.

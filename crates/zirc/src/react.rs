@@ -37,7 +37,7 @@ pub struct ReactArgs {
     /// Take the reaction back.
     #[arg(long)]
     remove: bool,
-    /// Who's reacting, such as a session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's reacting, such as a session's id. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     session: Option<String>,
     #[command(flatten)]

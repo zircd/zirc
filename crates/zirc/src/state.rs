@@ -71,7 +71,7 @@ enum StateCommand {
         /// broken, must say it.
         #[arg(long, value_name = "WHEN")]
         until: Option<String>,
-        /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
+        /// Who's saying it. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         /// The office, on a machine signed in to several.
@@ -86,7 +86,7 @@ enum StateCommand {
         /// What it's the state of, such as master.
         #[arg(value_name = "NAME")]
         name: String,
-        /// Who's taking it. Defaults to $ZIRC_SESSION, then $USER.
+        /// Who's taking it. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         /// The office, on a machine signed in to several.
@@ -102,7 +102,7 @@ enum StateCommand {
         /// What it's the state of, such as master.
         #[arg(value_name = "NAME")]
         name: String,
-        /// Whose it isn't. Defaults to $ZIRC_SESSION, then $USER.
+        /// Whose it isn't. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         /// The office, on a machine signed in to several.
@@ -117,7 +117,7 @@ enum StateCommand {
         /// Why it's fine, such as the fix that landed.
         #[arg(long)]
         why: Option<String>,
-        /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
+        /// Who's saying it. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         /// The office, on a machine signed in to several.

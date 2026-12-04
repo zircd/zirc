@@ -402,8 +402,8 @@ pub(crate) struct PostArgs {
     /// What to say, or - to read it from stdin.
     #[arg(required = true, num_args = 1..)]
     pub(crate) text: Vec<String>,
-    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then
-    /// $USER.
+    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then your tool's session,
+    /// then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     /// For an integration, such as CI or a deploy bot: the short name apps show for it in
@@ -438,8 +438,8 @@ pub(crate) struct DmArgs {
     /// to this machine's owner.
     #[arg(long)]
     pub(crate) to: Option<String>,
-    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then
-    /// $USER.
+    /// Who's saying it, such as a session's id. Defaults to $ZIRC_SESSION, then your tool's session,
+    /// then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -467,7 +467,7 @@ pub(crate) struct EmitArgs {
     #[arg(long, value_name = "NAME")]
     pub(crate) app: Option<String>,
     /// Who's sending it, such as a session's id or a bot's name. Defaults to
-    /// $ZIRC_SESSION, then $USER.
+    /// $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -516,7 +516,7 @@ pub(crate) struct CardArgs {
     /// For an integration: the short name apps show for it, such as deploy.
     #[arg(long, value_name = "NAME")]
     pub(crate) app: Option<String>,
-    /// Who's sending it. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's sending it. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -530,7 +530,7 @@ pub(crate) struct ClashesArgs {
     #[arg(required = true, num_args = 1..)]
     pub(crate) paths: Vec<PathBuf>,
     /// Whose changes they are: yours, which aren't counted. Defaults to $ZIRC_SESSION,
-    /// then $USER.
+    /// then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
 }
@@ -544,8 +544,8 @@ pub(crate) struct ThinkingArgs {
     /// How long at most, such as 90s or 5m.
     #[arg(long = "for", value_name = "TIME", default_value = THINKING_FOR, value_parser = duration_arg)]
     pub(crate) seconds: u64,
-    /// Who's thinking, such as a session's id. Defaults to $ZIRC_SESSION, then
-    /// $USER.
+    /// Who's thinking, such as a session's id. Defaults to $ZIRC_SESSION, then your tool's session,
+    /// then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -564,8 +564,8 @@ pub(crate) struct TrimArgs {
     /// this machine sent as your session.
     #[arg(long, conflicts_with = "id")]
     pub(crate) last: bool,
-    /// With --last, whose message: a session's id. Defaults to $ZIRC_SESSION, then
-    /// $USER.
+    /// With --last, whose message: a session's id. Defaults to $ZIRC_SESSION, then your tool's session,
+    /// then $USER.
     #[arg(long, env = "ZIRC_SESSION", requires = "last")]
     pub(crate) session: Option<String>,
     /// Why, which the server passes on to those it tells.
@@ -578,7 +578,7 @@ pub(crate) struct TrimArgs {
 /// `zirc post`.
 pub(crate) async fn post(
     socket: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: PostArgs,
     out: &mut impl Write,
 ) -> Result<()> {
@@ -593,7 +593,7 @@ pub(crate) async fn post(
     } = args;
     let (repo, to) = to.target();
     let session = session_or_user(session);
-    name_session(socket, Some(&session), name, None).await?;
+    name_session(socket, Some(&session), tool, None).await?;
     let from_stdin = matches!(text.as_slice(), [dash] if dash == "-");
     let text = crate::sealed::with_stdin_part(words(&text)?, from_stdin, || {
         let mut read = String::new();

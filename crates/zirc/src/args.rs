@@ -135,9 +135,62 @@ pub(crate) fn session_or_user(session: Option<String>) -> String {
         .unwrap_or_else(|| "zirc".to_owned())
 }
 
+/// A variable of this process's environment, as zirc-proto's readers of it take one.
+pub(crate) fn env(key: &str) -> Option<String> {
+    std::env::var(key).ok()
+}
+
+/// `command` with every --session that `$ZIRC_SESSION` sets defaulting, past it, to the
+/// session made from the agent tool's own id for the one zirc runs in
+/// ([`zirc_proto::session_from_env`]), so a session in Claude Code or Codex needn't say it
+/// (the user's choice, 4 Dec 2026). As it was in a tool that gives none.
+#[must_use]
+pub fn session_defaults(command: clap::Command) -> clap::Command {
+    match zirc_proto::session_from_env(env) {
+        // Once a run: clap takes a default only as long as the program.
+        Some(session) => with_session(command, Box::leak(session.into_boxed_str())),
+        None => command,
+    }
+}
+
+/// [`session_defaults`], with the tool's `session`.
+fn with_session(command: clap::Command, session: &'static str) -> clap::Command {
+    command
+        .mut_args(|arg| {
+            if arg.get_id() == "session"
+                && arg.get_env() == Some(std::ffi::OsStr::new("ZIRC_SESSION"))
+            {
+                arg.default_value(session)
+            } else {
+                arg
+            }
+        })
+        .mut_subcommands(|sub| with_session(sub, session))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_in_a_tool_goes_by_the_tools_id_unless_it_says_its_own() {
+        use clap::{CommandFactory as _, FromArgMatches as _};
+        let parse = |line: &[&str]| {
+            let matches = with_session(crate::Cli::command(), "cc-e007b5")
+                .try_get_matches_from(line)
+                .unwrap();
+            let crate::Cli { command, .. } = crate::Cli::from_arg_matches(&matches).unwrap();
+            match command {
+                crate::Command::Post(post) => post.session,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(parse(&["zirc", "post", "hi"]).as_deref(), Some("cc-e007b5"));
+        assert_eq!(
+            parse(&["zirc", "post", "--session", "cc-1", "hi"]).as_deref(),
+            Some("cc-1")
+        );
+    }
 
     #[test]
     fn reads_moments_and_bare_minutes() {

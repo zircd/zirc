@@ -231,20 +231,20 @@ pub(crate) fn read(home: &Path, out: &mut impl Write) -> Result<()> {
 pub(crate) async fn watch(
     socket: &Path,
     home: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: WatchArgs,
     out: &mut impl Write,
 ) -> Result<()> {
     let thread = thread_id()?;
     let executable = std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH")
         .map_or_else(|| PathBuf::from("codex"), PathBuf::from);
-    watch_for(socket, home, name, args, out, &thread, &executable).await
+    watch_for(socket, home, tool, args, out, &thread, &executable).await
 }
 
 async fn watch_for(
     socket: &Path,
     home: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: WatchArgs,
     out: &mut impl Write,
     thread: &str,
@@ -265,7 +265,7 @@ async fn watch_for(
             events.set_len(0)?;
             events
         };
-        let result = watch_plain(socket, home, name, args, &mut events).await;
+        let result = watch_plain(socket, home, tool, args, &mut events).await;
         if let Err(err) = &result {
             writeln!(events, "zirc watch stopped: {err:#}")?;
         }

@@ -84,6 +84,9 @@ pub(super) struct LeaseState {
     runners: std::collections::BTreeMap<String, u32>,
     /// Whether a session without a watch was building, and when that was last looked at.
     building: std::collections::BTreeMap<String, (Instant, bool)>,
+    /// Whether a session without a watch had ended, its agent tool's process gone, and when
+    /// that was last looked at.
+    ended: std::collections::BTreeMap<String, (Instant, bool)>,
     /// Since when each holding request's runner has run nothing heavy.
     idle: std::collections::BTreeMap<String, Instant>,
     /// When holders were last looked at for running nothing.
@@ -488,7 +491,9 @@ impl Daemon {
             let key = (name.clone(), session.clone());
             let unwatched = (!watching.contains(&session) && self.missed.contains_key(&session))
                 .then(|| holding.unwatched.unwrap_or(at));
-            if unwatched.is_some_and(|since| at.duration_since(since) >= WATCH_GONE) {
+            if unwatched.is_some_and(|since| at.duration_since(since) >= WATCH_GONE)
+                || (unwatched.is_some() && self.ended(&session).await)
+            {
                 self.leases.held.remove(&key);
                 continue;
             }
@@ -711,8 +716,33 @@ impl Daemon {
         found
     }
 
+    /// Whether `session` has ended: the process of the agent tool it ran in, as its watch
+    /// said it ([`Field::Pid`]), is gone. A session whose tool said none hasn't, as far as
+    /// zircd knows. Reads the processes at most every [`BUILDING_EVERY`], and says what it
+    /// last found between.
+    async fn ended(&mut self, session: &str) -> bool {
+        let Some(pid) = self
+            .book
+            .get(Field::Pid, session)
+            .and_then(|pid| pid.parse::<u32>().ok())
+        else {
+            return false;
+        };
+        if let Some((at, found)) = self.leases.ended.get(session)
+            && self.clock.now().duration_since(*at) < BUILDING_EVERY
+        {
+            return *found;
+        }
+        let found = Procs::read().await.is_some_and(|procs| !procs.has(pid));
+        self.leases
+            .ended
+            .insert(session.to_owned(), (self.clock.now(), found));
+        found
+    }
+
     /// Once a second: tells each session here whose turn at a lease has come, and gives back
-    /// the leases of sessions whose watch has been gone [`WATCH_GONE`].
+    /// the leases of sessions whose watch has been gone [`WATCH_GONE`], or that have ended
+    /// ([`Self::ended`]), at once.
     pub(super) async fn lease_tick(&mut self) {
         let Some(me) = self.client.as_ref().map(|client| client.nick().to_owned()) else {
             return;
@@ -735,6 +765,12 @@ impl Daemon {
             } else {
                 let at = self.clock.now();
                 let since = *self.leases.unwatched.entry(session.clone()).or_insert(at);
+                // A session that has ended won't watch again: its desk and leases are free
+                // now rather than in three minutes (the user's choice, 4 Dec 2026).
+                if self.ended(session).await {
+                    gone.push(turn.clone());
+                    continue;
+                }
                 if at.duration_since(since) >= WATCH_GONE {
                     // A holder still building keeps its lease: its watch ended when
                     // something woke it, and the agent starts it again only once its

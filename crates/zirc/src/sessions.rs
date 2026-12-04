@@ -353,21 +353,25 @@ pub(crate) fn ago(since: u64, now: u64) -> String {
 pub(crate) async fn name_session(
     socket: &Path,
     session: Option<&str>,
-    (name, tool, avatar): (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     tool_title: Option<String>,
 ) -> Result<()> {
-    let said = name.is_some() || tool.is_some() || avatar.is_some() || tool_title.is_some();
+    let ran = Ran::here();
+    let said = tool.is_some() || tool_title.is_some() || !ran.is_empty();
     let Some(session) = session.filter(|_| said) else {
         return Ok(());
     };
     let request = Request::Name {
         session: session.to_owned(),
-        name: name.map(str::to_owned),
+        name: None,
         tool: tool.map(str::to_owned),
-        avatar: avatar.map(str::to_owned),
+        avatar: None,
         title: None,
         tool_title,
         link: None,
+        tool_session: ran.tool_session,
+        pid: ran.pid,
+        surface: ran.surface,
     };
     // A zircd that isn't running is the command's own error to say, once.
     if let Err(err) = ask(socket, request).await
@@ -378,6 +382,31 @@ pub(crate) async fn name_session(
     Ok(())
 }
 
+/// What the agent tool zirc runs in says of the session, read from zirc's own environment:
+/// its own id for it, its process and where it runs ([`zirc_proto::tool_session_id`],
+/// [`zirc_proto::tool_pid`], [`zirc_proto::tool_surface`]), for this machine's zircd.
+#[derive(Debug, Default)]
+struct Ran {
+    tool_session: Option<String>,
+    pid: Option<u32>,
+    surface: Option<String>,
+}
+
+impl Ran {
+    fn here() -> Self {
+        let env = crate::args::env;
+        Self {
+            tool_session: zirc_proto::tool_session_id(env),
+            pid: zirc_proto::tool_pid(env),
+            surface: zirc_proto::tool_surface(env),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.tool_session.is_none() && self.pid.is_none() && self.surface.is_none()
+    }
+}
+
 /// The card `json` says, if apps can draw it.
 pub(crate) fn card_named(json: &str) -> Result<zirc_proto::card::Card> {
     let card: zirc_proto::card::Card =
@@ -385,31 +414,6 @@ pub(crate) fn card_named(json: &str) -> Result<zirc_proto::card::Card> {
     card.validate()
         .map_err(|why| anyhow::anyhow!("--card can't be drawn: {why}"))?;
     Ok(card)
-}
-
-/// `id` as one of the roles `zirc avatars` lists, or a picture from before roles. Any other
-/// word is never a reason to fail the command it came with: the role its words tell
-/// ([`zirc_proto::guess_role`]), such as `builder` for `developer`, else the plain
-/// [`zirc_proto::DEFAULT_ROLE`], with a note saying which it took.
-pub(crate) fn avatar_named(id: &str) -> (&'static str, Option<String>) {
-    if let Some(role) = zirc_proto::agent_avatar(id) {
-        return (role, None);
-    }
-    let role = zirc_proto::guess_role(id).unwrap_or(zirc_proto::DEFAULT_ROLE);
-    let note = format!("{id:?} isn't a picture, so it's {role}; `{PROGRAM} avatars` lists them");
-    (role, Some(note))
-}
-
-/// "fixer       a bot with a wrench, for fixing what's broken": each role and its bot, a
-/// line each.
-pub(crate) fn avatars_text() -> String {
-    use std::fmt::Write as _;
-    zirc_proto::AGENT_AVATARS
-        .iter()
-        .fold(String::new(), |mut text, (id, about)| {
-            let _ = writeln!(text, "{id:<12} {about}");
-            text
-        })
 }
 
 /// The agent tool zirc runs in, from what it sets in the environment of the commands it
@@ -435,7 +439,7 @@ pub(crate) struct WaitForArgs {
     /// Stop waiting for the reactions --reaction names.
     #[arg(long, requires = "reactions")]
     pub(crate) drop: bool,
-    /// The session waiting, whose watch is woken. Defaults to $ZIRC_SESSION.
+    /// The session waiting, whose watch is woken. Defaults to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     #[command(flatten)]
@@ -451,7 +455,7 @@ pub(crate) struct NameArgs {
     /// Where its owner opens the session; never sent to the chat server.
     #[arg(long)]
     pub(crate) link: Option<String>,
-    /// The session: a session's id. Defaults to $ZIRC_SESSION.
+    /// The session: a session's id. Defaults to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: String,
 }
@@ -459,7 +463,7 @@ pub(crate) struct NameArgs {
 // `zirc task`'s arguments: their doc comments are its --help.
 #[derive(Debug, Args)]
 pub(crate) struct TaskArgs {
-    /// The session: a session's id. Defaults to $ZIRC_SESSION.
+    /// The session: a session's id. Defaults to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: String,
     /// For a landing, which claims the task (`//ops:land` asks it): the one you're on, else
@@ -497,7 +501,7 @@ pub(crate) struct WhoArgs {
     /// to where you are, and who changed them lately, to ask. Run before you change them.
     pub(crate) paths: Vec<PathBuf>,
     /// With paths, whose changes are yours, which aren't counted. Defaults to
-    /// $ZIRC_SESSION, then $USER.
+    /// $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     /// Only who works on this path, such as oss/apps/mac, relative to the
@@ -639,7 +643,7 @@ async fn state_waits(
 /// `zirc name`.
 pub(crate) async fn name(
     socket: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: NameArgs,
     out: &mut impl Write,
 ) -> Result<()> {
@@ -648,10 +652,9 @@ pub(crate) async fn name(
         link,
         session,
     } = args;
-    let (name, tool, avatar) = name;
     // Nothing to set: what it goes by, its name or its branch's ([`zirc_proto::address`]),
     // as the landing queue asks, else nothing.
-    if name.is_none() && tool.is_none() && avatar.is_none() && title.is_none() && link.is_none() {
+    if tool.is_none() && title.is_none() && link.is_none() {
         let Response::LocalSessions { sessions } = ask(socket, Request::LocalSessions).await?
         else {
             return Err(crate::client::unexpected());
@@ -667,12 +670,15 @@ pub(crate) async fn name(
     }
     let request = Request::Name {
         session: session.clone(),
-        name: name.map(str::to_owned),
+        name: None,
         tool: tool.map(str::to_owned),
-        avatar: avatar.map(str::to_owned),
+        avatar: None,
         title,
         tool_title: None,
         link,
+        tool_session: None,
+        pid: None,
+        surface: None,
     };
     let Response::Done = ask(socket, request).await? else {
         return Err(crate::client::unexpected());
@@ -918,22 +924,6 @@ mod tests {
             .to_string();
         assert_eq!(refused, "--card can't be drawn: it has no title");
         assert!(card_named("{}").is_err());
-    }
-
-    #[test]
-    fn lists_the_roles_and_takes_older_pictures_and_other_words() {
-        let list = avatars_text();
-        assert_eq!(list.lines().count(), 17);
-        assert!(list.starts_with("agent        a plain bot"), "{list}");
-        assert_eq!(avatar_named("Fixer"), ("fixer", None));
-        assert_eq!(avatar_named("Rocket"), ("rocket", None));
-        let (role, note) = avatar_named("developer");
-        assert_eq!(role, "builder");
-        assert!(
-            note.unwrap()
-                .contains("\"developer\" isn't a picture, so it's builder")
-        );
-        assert_eq!(avatar_named("unicorn").0, "agent");
     }
 
     #[test]

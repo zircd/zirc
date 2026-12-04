@@ -565,7 +565,7 @@ pub(crate) struct WatchArgs {
     pub(crate) json: bool,
     /// The session watching: what concerns it is judged by the repositories added with
     /// its name, and messages for this machine's other sessions are left out. Defaults
-    /// to $ZIRC_SESSION.
+    /// to $ZIRC_SESSION, then your tool's session.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
     /// A jq filter, run on the JSON of everything heard, whether it concerns you or
@@ -623,7 +623,7 @@ fn level(word: &str) -> Result<Level, String> {
 pub(crate) async fn watch(
     socket: &Path,
     home: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: WatchArgs,
     out: &mut impl Write,
 ) -> Result<()> {
@@ -631,16 +631,16 @@ pub(crate) async fn watch(
         return crate::codex_watch::read(home, out);
     }
     if args.codex.wake_codex {
-        return crate::codex_watch::watch(socket, home, name, args, out).await;
+        return crate::codex_watch::watch(socket, home, tool, args, out).await;
     }
-    watch_plain(socket, home, name, args, out).await.map(|_| ())
+    watch_plain(socket, home, tool, args, out).await.map(|_| ())
 }
 
 /// The normal watch, also used to collect a Codex batch with identical filtering and hints.
 pub(crate) async fn watch_plain(
     socket: &Path,
     home: &Path,
-    name: (Option<&str>, Option<&str>, Option<&str>),
+    tool: Option<&str>,
     args: WatchArgs,
     out: &mut impl Write,
 ) -> Result<crate::wake_summary::Summary> {
@@ -659,8 +659,8 @@ pub(crate) async fn watch_plain(
         ..
     } = args;
     // The title its tool shows, read each time a watch starts: so it keeps in step.
-    let tool_title = crate::tool_title::here(name.1);
-    name_session(socket, session.as_deref(), name, tool_title).await?;
+    let tool_title = crate::tool_title::here(tool);
+    name_session(socket, session.as_deref(), tool, tool_title).await?;
     let filter = filter
         .as_deref()
         .map(|jq| filter_of(jq, "--filter"))

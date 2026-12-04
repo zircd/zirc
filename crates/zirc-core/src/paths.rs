@@ -190,6 +190,26 @@ pub fn session_links(home: &Path) -> PathBuf {
     home.join("session-links.json")
 }
 
+/// Each session's agent tool's own id for it ([`zirc_proto::tool_session_id`]), by session:
+/// kept on this machine, never sent to the chat server.
+#[must_use]
+pub fn session_tool_ids(home: &Path) -> PathBuf {
+    home.join("session-tool-ids.json")
+}
+
+/// Each session's agent tool's process ([`zirc_proto::tool_pid`]), by session: kept on this
+/// machine, never sent to the chat server.
+#[must_use]
+pub fn session_pids(home: &Path) -> PathBuf {
+    home.join("session-pids.json")
+}
+
+/// Where each session's agent tool runs ([`zirc_proto::tool_surface`]), by session.
+#[must_use]
+pub fn session_surfaces(home: &Path) -> PathBuf {
+    home.join("session-surfaces.json")
+}
+
 /// Which agent tool sessions on this machine run in ([`crate::ipc::Request::Name`]), kept
 /// across restarts.
 #[must_use]

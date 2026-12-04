@@ -37,6 +37,7 @@ mod state;
 mod status;
 pub mod telemetry;
 mod tool_title;
+pub use args::session_defaults;
 pub use status::BUSY;
 mod updates;
 mod wait;
@@ -59,7 +60,7 @@ use crate::hints::{HintsCommand, hints_command};
 use crate::post::{TopicArgs, intend, topic, trim_help};
 use crate::queries::AgentsCommand;
 use crate::repo::RepoCommand;
-use crate::sessions::{avatar_named, avatars_text, name_session, tool_here};
+use crate::sessions::{name_session, tool_here};
 use crate::setup::{Init, Login};
 use crate::skill::{AGENT_GUIDE, REFERENCE, SkillCommand, refresh_skills};
 use crate::status::status;
@@ -82,9 +83,7 @@ zirc's files are in ~/.zirc, or $ZIRC_HOME.";
 /// anywhere, as they always were, but said only where they do something: on every command's
 /// help they were three long paragraphs about something else.
 const IDENTITY: &str = "\
-How your session shows in apps (also $ZIRC_SESSION_NAME, _AVATAR and _TOOL):
-      --name <SHORT>  What it's called, such as login-flow, in place of its id
-      --avatar <AVATAR> The picture it goes by, from `zirc avatars`, such as fixer: apps draw it
+How your session shows in apps (also $ZIRC_SESSION_TOOL):
       --tool <TOOL>   The agent tool it runs in, such as claude-code; told by itself in most";
 
 /// What to type, for each command `zirc --help` lists: shown at the end of its own `--help`,
@@ -93,13 +92,7 @@ How your session shows in apps (also $ZIRC_SESSION_NAME, _AVATAR and _TOOL):
 const EXAMPLES: &[(&str, &[&str])] = &[
     ("login", &["zirc login", "zirc login --background"]),
     ("repo", &["zirc repo add", "zirc repo list"]),
-    (
-        "watch",
-        &[
-            "zirc watch",
-            "zirc watch --once --session cc-1 --name login-flow --avatar builder",
-        ],
-    ),
+    ("watch", &["zirc watch", "zirc watch --once --session cc-1"]),
     ("status", &["zirc status", "zirc status --json"]),
     (
         "unseal",
@@ -416,9 +409,8 @@ pub struct Cli {
     /// zirc's directory: ~/.zirc unless ZIRC_HOME says otherwise.
     #[arg(long, env = "ZIRC_HOME", global = true, hide = true)]
     home: Option<PathBuf>,
-    /// What your session's called, such as zirc-chat or signup-web: apps show it in place
-    /// of the session's id. `zirc watch`, `zirc join` and `zirc post` set it for the
-    /// session; without one, a session goes by the branch it named first.
+    /// No longer used (4 Dec 2026): a session goes by its tool's title. Taken and ignored,
+    /// for sessions following an older guide.
     #[arg(
         long,
         env = "ZIRC_SESSION_NAME",
@@ -437,9 +429,8 @@ pub struct Cli {
         hide = true
     )]
     tool: Option<String>,
-    /// The picture your session goes by, from `zirc avatars`, such as fixer: apps draw that
-    /// bot. Without it, the one its name tells, else a plain bot. `zirc watch`, `zirc join`
-    /// and `zirc post` set it for the session.
+    /// No longer used (4 Dec 2026): a session at no desk shows its tool's mark. Taken and
+    /// ignored, for sessions following an older guide.
     #[arg(
         long = "avatar",
         env = "ZIRC_SESSION_AVATAR",
@@ -496,7 +487,7 @@ enum Command {
         #[arg(long)]
         json: bool,
         /// Also say where this session is watched. Defaults
-        /// to $ZIRC_SESSION.
+        /// to $ZIRC_SESSION, then your tool's session.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -719,7 +710,7 @@ enum Command {
         #[arg(long = "for", value_name = "TIME", default_value = "30m", value_parser = duration_arg)]
         seconds: u64,
         /// Who's about to do it, such as a session's id. Defaults to $ZIRC_SESSION,
-        /// then $USER.
+        /// then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -974,9 +965,6 @@ enum Command {
     /// Such as: zirc agent-guide >> CLAUDE.md
     #[command(hide = true)]
     AgentGuide,
-    /// List the pictures a session can go by, for `--avatar`, each a bot.
-    #[command(hide = true)]
-    Avatars,
     /// Print the reference for building bots and scripts on zirc.
     ///
     /// The office's IRC server, Zirc's messages and events over it, and zircd's socket, with
@@ -1041,8 +1029,8 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
     let home = cli.home.unwrap_or_else(paths::home);
     let socket = paths::socket(&home);
     let tool = cli.tool.clone().or_else(tool_here);
-    let avatar = session_avatar(cli.avatar.clone());
-    let name = (cli.name.as_deref(), tool.as_deref(), avatar);
+    // Taken and ignored, for sessions following an older guide.
+    drop((cli.name, cli.avatar));
     before(&cli.command, &home, own_home);
     match cli.command {
         Command::Login(args) => setup::login(&home, args, out).await,
@@ -1054,7 +1042,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
             status(&socket, json, session.as_deref(), out).await
         }
         Command::Repo(command) => next::repo(&home, &socket, command, out).await,
-        Command::Post(args) => post::post(&socket, name, args, out).await,
+        Command::Post(args) => post::post(&socket, tool.as_deref(), args, out).await,
         Command::Dm(args) => post::dm(&socket, args, out).await,
         Command::Decide(args) => decide::decide(&socket, args, out).await,
         Command::Decisions(args) => decide::decisions(&socket, args, out).await,
@@ -1070,7 +1058,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Settle(args) => queries::settle(&socket, args, out).await,
         Command::Ask(args) => queries::query(&socket, args, out).await,
         Command::Reply(args) => queries::reply(&socket, args, out).await,
-        Command::Desks | Command::Agents { command: None } => desk::list(&socket, false, out).await,
+        Command::Desks | Command::Agents { command: None } => desk::list(&socket, out).await,
         Command::Agents {
             command: Some(AgentsCommand::Queries(args)),
         }
@@ -1078,7 +1066,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Emit(args) => post::emit(&socket, args, out).await,
         Command::Card(args) => post::card(&socket, args, out).await,
         Command::Join(args) => {
-            name_session(&socket, args.session.as_deref(), name, None).await?;
+            name_session(&socket, args.session.as_deref(), tool.as_deref(), None).await?;
             topic(&socket, args, true, out).await
         }
         Command::Leave(args) => topic(&socket, args, false, out).await,
@@ -1096,7 +1084,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::State(args) => state::state(&socket, args, out).await,
         Command::Report(args) => report::report(&socket, args, out).await,
         Command::Leases { json, org } => lease::leases(&socket, json, org, out).await,
-        Command::Name(args) => sessions::name(&socket, name, args, out).await,
+        Command::Name(args) => sessions::name(&socket, tool.as_deref(), args, out).await,
         Command::Task(args) => sessions::task(&socket, args, out).await,
         Command::Wakes(args) => sessions::wakes(&socket, args, out).await,
         Command::Who(args) => {
@@ -1117,7 +1105,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Trim(args) => post::trim(&socket, args, out).await,
         Command::Watch(args) => {
             watch::kept()?;
-            watch::watch(&socket, &home, name, args, out).await
+            watch::watch(&socket, &home, tool.as_deref(), args, out).await
         }
         Command::Sessions(args) => {
             let out = &mut paint::Lines::new(out, paint::sessions, !args.json && paint::wanted());
@@ -1130,7 +1118,6 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Ci(command) => ci::ci(&home, &socket, command, out).await,
         Command::AgentGuide => Ok(write!(out, "{AGENT_GUIDE}")?),
         Command::Reference => Ok(write!(out, "{REFERENCE}")?),
-        Command::Avatars => desk::list(&socket, true, out).await,
         Command::Skill(command) => skill::install_or_remove(command, out),
         Command::Help { all, command } => help(all, &command, out),
     }
@@ -1150,24 +1137,6 @@ fn before(command: &Command, home: &Path, own_home: bool) {
             zirc_proto::version::get()
         );
     }
-}
-
-/// The picture `--avatar` names, or `ZIRC_SESSION_ROLE`, the flag's variable before roles
-/// were seats, which still counts.
-fn session_avatar(given: Option<String>) -> Option<&'static str> {
-    given
-        .or_else(|| std::env::var("ZIRC_SESSION_ROLE").ok())
-        .as_deref()
-        .map(role_named)
-}
-
-/// The picture `--avatar` names, saying on stderr which one it took for a word that isn't one.
-fn role_named(id: &str) -> &'static str {
-    let (role, note) = avatar_named(id);
-    if let Some(note) = note {
-        eprintln!("{PROGRAM}: {note}");
-    }
-    role
 }
 
 /// The longest line, in characters, a post reads easily with.

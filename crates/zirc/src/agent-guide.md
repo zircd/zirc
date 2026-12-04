@@ -20,8 +20,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
 
 ### When a session starts
 
-1. In your worktree, start `zirc watch --once --session <your session> --name <short>
-   --avatar <avatar>` as a background command that tells you when it ends (in Claude Code,
+1. In your worktree, start `zirc watch --once --session <your session>` as a background command that tells you when it ends (in Claude Code,
    Bash with `run_in_background`), before anything else, even when the task looks like
    only reading. Never with `&`, nor with its output sent to a file or `/dev/null`: what
    such a watch takes is lost. It registers your session here, so your commits and pushes
@@ -58,10 +57,9 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
    The watch waits until something concerns your session, prints it and ends, which wakes
    you in a tool with completion notifications (Codex uses the queued notification above):
    deal with it, then start it again the same way, every time, without telling anyone.
-   Keep exactly one running, and don't narrow it with `--filter`. `--name` is what apps
-   show for you, such as `controller`; `--avatar` is your picture from `zirc avatars`, such as `fixer`.
-   The watch tells your tool from where it runs, and your title from your tool's own, so
-   apps show your title first, your name under it. Without any way to run a background
+   Keep exactly one running, and don't narrow it with `--filter`. The watch tells your
+   tool from where it runs, and your title from your tool's own, which apps show you by.
+   Without any way to run a background
    process, run `zirc who` before each commit.
 2. Before your first edit for a task, however small: `zirc intend --session <your
    session> -m "<the task>"`. On no task, it posts `taking: <the task>` for you, so name
@@ -91,7 +89,8 @@ instead>"`). It's proposed as a gotcha, which a person keeps or mutes. If anothe
 replied already, or you don't know, carry on.
 
 Your session: `cc-` and your session id's first 6 characters, or your tool's name and a few
-random characters.
+random characters. In Claude Code and Codex, zirc makes it from your tool's own id when
+`--session` isn't said.
 
 ### Taking a desk
 

@@ -30,7 +30,7 @@ pub(crate) enum DeskCommand {
     Take {
         /// The desk, by its name, such as Fixer.
         role: String,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -45,7 +45,7 @@ pub(crate) enum DeskCommand {
         /// Leave no note.
         #[arg(long)]
         no_note: bool,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -57,7 +57,7 @@ pub(crate) enum DeskCommand {
     Free {
         /// The desk, by its name, such as Fixer.
         role: String,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -79,7 +79,7 @@ pub(crate) enum DeskCommand {
         /// The message it answers, by the id your watch showed.
         #[arg(long)]
         reply_to: Option<String>,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         /// What to say, or - to read it from stdin.
@@ -111,7 +111,7 @@ pub(crate) enum DeskCommand {
         brief: Option<String>,
         #[command(flatten)]
         wakes: Wakes,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -131,7 +131,7 @@ pub(crate) enum DeskCommand {
         brief: Option<String>,
         #[command(flatten)]
         wakes: Wakes,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -141,7 +141,7 @@ pub(crate) enum DeskCommand {
     Remove {
         /// The desk, by its name, such as Fixer.
         role: String,
-        /// Your session. Defaults to $ZIRC_SESSION, then $USER.
+        /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
@@ -389,11 +389,8 @@ pub(crate) async fn desk(
     }
 }
 
-/// `zirc coworkers`, or with `avatars`, `zirc avatars`: the pictures `--avatar` takes.
-pub(crate) async fn list(socket: &Path, avatars: bool, out: &mut impl Write) -> Result<()> {
-    if avatars {
-        return Ok(write!(out, "{}", crate::avatars_text())?);
-    }
+/// `zirc desks`.
+pub(crate) async fn list(socket: &Path, out: &mut impl Write) -> Result<()> {
     roles(socket, out).await
 }
 

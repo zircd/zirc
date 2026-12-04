@@ -1306,6 +1306,71 @@ pub fn tool_from_env(var: impl Fn(&str) -> Option<String>) -> Option<&'static st
     })
 }
 
+/// The variables an agent tool gives its commands its own id for the session in, and what
+/// the session's zirc id made from it starts with ([`session_from_env`]).
+const TOOL_SESSION_IDS: [(&str, &str); 2] = [
+    ("CLAUDE_CODE_SESSION_ID", "cc"),
+    ("CODEX_THREAD_ID", "codex"),
+];
+
+/// How much of the tool's id a session's zirc id keeps: `cc-0a4200`.
+const SESSION_ID_KEEPS: usize = 6;
+
+/// The tool's own id for the session zirc runs in, whole, as `var` gives it: what a session's
+/// zirc id is made from ([`session_from_env`]), kept by its machine's zircd alone.
+pub fn tool_session_id(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    TOOL_SESSION_IDS
+        .iter()
+        .find_map(|(key, _)| var(key).filter(|id| !id.trim().is_empty()))
+}
+
+/// The session's zirc id, made from its tool's own id as `var` gives it: the tool's prefix
+/// and the id's first letters and digits, `cc-0a4200`, as the agent guide has sessions make
+/// it by hand. So `--session` needn't be said in a tool that gives one (the user's choice,
+/// 4 Dec 2026). `None` in a tool that gives none.
+pub fn session_from_env(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    TOOL_SESSION_IDS.iter().find_map(|(key, prefix)| {
+        let kept: String = var(key)?
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(SESSION_ID_KEEPS)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        (!kept.is_empty()).then(|| format!("{prefix}-{kept}"))
+    })
+}
+
+/// The process of the agent tool zirc runs in, as `var` gives it (Claude Code's
+/// `CLAUDE_PID`): kept by its machine's zircd alone, which so knows when the session itself
+/// has ended, not just its watch.
+pub fn tool_pid(var: impl Fn(&str) -> Option<String>) -> Option<u32> {
+    var("CLAUDE_PID")?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|pid| *pid > 1)
+}
+
+/// Where the agent tool zirc runs in runs, as `var` gives it (Claude Code's
+/// `CLAUDE_CODE_ENTRYPOINT`), plain as [`session_tool`] makes a tool: `claude-desktop`.
+/// [`surface_name`] says it for people.
+pub fn tool_surface(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    plain(&var("CLAUDE_CODE_ENTRYPOINT")?, MAX_SESSION_NAME)
+}
+
+/// Where a session runs, [`tool_surface`]'s word, as people read it wherever it's shown:
+/// `Desktop app` for `claude-desktop`; a word zirc doesn't know as it came.
+#[must_use]
+pub fn surface_name(surface: &str) -> String {
+    match surface {
+        "claude-desktop" => "Desktop app",
+        "cli" => "Terminal",
+        "claude-vscode" => "VS Code",
+        other => other,
+    }
+    .to_owned()
+}
+
 /// `tool` as the agent tool a session runs in, plain as [`session_name`] makes a name:
 /// [`CLAUDE_CODE`], [`CODEX`], or another tool's own short name. `None` when nothing is
 /// left.
@@ -2498,6 +2563,54 @@ mod tests {
             Some(CODEX)
         );
         assert_eq!(tool_from_env(env(&[("CODEX_THREAD_ID", "")])), None);
+    }
+
+    #[test]
+    fn reads_the_tools_own_id_process_and_surface_from_the_environment() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        assert_eq!(
+            session_from_env(env(&[("CLAUDE_CODE_SESSION_ID", "E007B533-b070-43a8")])).as_deref(),
+            Some("cc-e007b5")
+        );
+        assert_eq!(
+            session_from_env(env(&[("CODEX_THREAD_ID", "019a-77f0-aa")])).as_deref(),
+            Some("codex-019a77")
+        );
+        assert_eq!(
+            session_from_env(env(&[("CLAUDE_CODE_SESSION_ID", "-")])),
+            None
+        );
+        assert_eq!(
+            tool_session_id(env(&[("CODEX_THREAD_ID", "019a-77f0")])).as_deref(),
+            Some("019a-77f0")
+        );
+        assert_eq!(tool_pid(env(&[("CLAUDE_PID", "4242")])), Some(4242));
+        assert_eq!(tool_pid(env(&[("CLAUDE_PID", "1")])), None);
+        assert_eq!(
+            tool_surface(env(&[("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")])).as_deref(),
+            Some("claude-desktop")
+        );
+        assert_eq!(surface_name("claude-desktop"), "Desktop app");
+        assert_eq!(surface_name("sdk-ts"), "sdk-ts");
+    }
+
+    #[test]
+    fn tells_the_other_agent_tools_from_the_environment() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
         assert_eq!(tool_from_env(env(&[("CURSOR_AGENT", "1")])), Some(CURSOR));
         assert_eq!(tool_from_env(env(&[("GEMINI_CLI", "1")])), Some(GEMINI));
         assert_eq!(tool_from_env(env(&[("OPENCODE", "1")])), Some(OPENCODE));

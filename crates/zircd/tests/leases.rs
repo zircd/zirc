@@ -438,6 +438,9 @@ async fn waiting_command_and_watch(tool: Option<&str>, wakes: bool) {
         avatar: None,
         title: None,
         tool_title: None,
+        tool_session: None,
+        pid: None,
+        surface: None,
         link: None,
     })
     .await;

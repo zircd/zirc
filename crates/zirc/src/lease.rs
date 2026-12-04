@@ -36,7 +36,7 @@ pub(super) struct LeaseArgs {
     /// Without one, shows who holds and who's waiting for each lease.
     #[arg(value_name = "NAME")]
     lease: Option<String>,
-    /// Who's asking, such as a session's id. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's asking, such as a session's id. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     session: Option<String>,
     /// How long to hold it once it's yours, such as 20m or 1h; 20m unless said. Asking
@@ -61,7 +61,7 @@ enum LeaseCommand {
         /// The lease.
         #[arg(value_name = "NAME")]
         lease: String,
-        /// Who's giving it back. Defaults to $ZIRC_SESSION, then $USER.
+        /// Who's giving it back. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
         #[command(flatten)]

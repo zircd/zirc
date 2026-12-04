@@ -40,7 +40,7 @@ pub(super) struct ReportArgs {
     /// The CI build it was seen in.
     #[arg(long)]
     build: Option<String>,
-    /// Who's saying it. Defaults to $ZIRC_SESSION, then $USER.
+    /// Who's saying it. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     session: Option<String>,
     #[command(flatten)]

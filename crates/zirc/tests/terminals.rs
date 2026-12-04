@@ -222,8 +222,6 @@ async fn the_terminals_are_as_stored() {
         "intend",
         "--session",
         "cc-7d3a",
-        "--name",
-        "main-fix",
         "tests/e2e/reconnect.rs",
         "tests/e2e/harness.rs",
         "-m",

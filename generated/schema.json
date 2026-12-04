@@ -5597,6 +5597,29 @@
                 "null"
               ],
               "description": "Where its owner opens it, such as a `claude://` link: kept on this machine, and\nonly ever given over this socket ([`Request::LocalSessions`])."
+            },
+            "tool_session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its agent tool's own id for it ([`zirc_proto::tool_session_id`]): kept on this\nmachine."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Its agent tool's process ([`zirc_proto::tool_pid`]): kept on this machine, which so\nknows when the session has ended, not just its watch."
+            },
+            "surface": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Where its agent tool runs ([`zirc_proto::tool_surface`]): `claude-desktop`."
             }
           },
           "required": [

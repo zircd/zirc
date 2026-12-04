@@ -171,9 +171,13 @@ impl Daemon {
                 title,
                 tool_title,
                 link,
+                tool_session,
+                pid,
+                surface,
             } => {
                 let titles = (title.as_deref(), tool_title.as_deref());
                 let (tool, link) = (tool.as_deref(), link.as_deref());
+                self.keep_ran(&session, tool_session, pid, surface.as_deref())?;
                 self.name_session(&session, name, tool, avatar, titles, link)?
             }
             Request::Queries { set } => self.queries(set)?,
@@ -464,6 +468,29 @@ impl Daemon {
         self.publish_sealed(&said.target, message, Some(&said.id), sealed);
         self.task_ended(session, text);
         Ok(Response::channel(said.target))
+    }
+
+    /// Keeps what `session`'s agent tool says of it: its own id, its process and where it
+    /// runs ([`Request::Name`]).
+    fn keep_ran(
+        &mut self,
+        session: &str,
+        tool_session: Option<String>,
+        pid: Option<u32>,
+        surface: Option<&str>,
+    ) -> Result<()> {
+        for (field, said) in [
+            (Field::ToolSession, tool_session),
+            (Field::Pid, pid.map(|pid| pid.to_string())),
+            (Field::Surface, surface.and_then(zirc_proto::session_tool)),
+        ] {
+            if let Some(said) = said {
+                self.book
+                    .set(field, session, said)
+                    .context("couldn't save what the session's tool says of it")?;
+            }
+        }
+        Ok(())
     }
 
     /// Names `session`, and keeps its tool, avatar, titles and link ([`Request::Name`]).

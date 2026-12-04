@@ -212,6 +212,9 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
             avatar: None,
             title: Some("Desktop:  3f review\nfixes".into()),
             tool_title: None,
+            tool_session: None,
+            pid: None,
+            surface: None,
             link: Some(link.into()),
         })
         .await;
@@ -257,6 +260,22 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
     assert!(sessions.is_empty());
 }
 
+/// `cc-1` named with `tool`, `title` and `tool_title`, and nothing else.
+fn named_cc1(tool: Option<&str>, title: Option<&str>, tool_title: Option<&str>) -> Request {
+    Request::Name {
+        session: "cc-1".into(),
+        name: None,
+        tool: tool.map(str::to_owned),
+        avatar: None,
+        title: title.map(str::to_owned),
+        tool_title: tool_title.map(str::to_owned),
+        tool_session: None,
+        pid: None,
+        surface: None,
+        link: None,
+    }
+}
+
 #[tokio::test]
 async fn a_sessions_card_says_its_tool_then_titles_it_by_task_its_tools_title_or_its_own() {
     let ergo = require_ergo!();
@@ -274,18 +293,11 @@ async fn a_sessions_card_says_its_tool_then_titles_it_by_task_its_tools_title_or
             break (card.title, card.tool);
         }
     };
-    let name = |tool: Option<&str>, title: Option<&str>, tool_title: Option<&str>| Request::Name {
-        session: "cc-1".into(),
-        name: None,
-        tool: tool.map(str::to_owned),
-        avatar: None,
-        title: title.map(str::to_owned),
-        tool_title: tool_title.map(str::to_owned),
-        link: None,
-    };
     // Its watch says only its tool: the card says so, untitled, so its owner reads
     // "<person> · Claude Code".
-    alpha.request(name(Some("claude-code"), None, None)).await;
+    alpha
+        .request(named_cc1(Some("claude-code"), None, None))
+        .await;
     let tool = Some("claude-code".to_owned());
     assert_eq!(card().await, (None, tool.clone()));
     // Its first task titles it; a later one doesn't.
@@ -303,17 +315,19 @@ async fn a_sessions_card_says_its_tool_then_titles_it_by_task_its_tools_title_or
     assert_eq!(card().await, (Some("the login page".into()), tool.clone()));
     // The title its tool shows wins over the task, read again as each watch starts.
     alpha
-        .request(name(None, None, Some("Login page:  phones")))
+        .request(named_cc1(None, None, Some("Login page:  phones")))
         .await;
     assert_eq!(
         card().await,
         (Some("Login page: phones".into()), tool.clone())
     );
     // `zirc name --title` wins over both; the tool's title read again changes nothing.
-    alpha.request(name(None, Some("Given"), None)).await;
+    alpha.request(named_cc1(None, Some("Given"), None)).await;
     assert_eq!(card().await, (Some("Given".into()), tool.clone()));
-    alpha.request(name(None, None, Some("Renamed again"))).await;
-    alpha.request(name(Some("codex"), None, None)).await;
+    alpha
+        .request(named_cc1(None, None, Some("Renamed again")))
+        .await;
+    alpha.request(named_cc1(Some("codex"), None, None)).await;
     assert_eq!(card().await, (Some("Given".into()), Some("codex".into())));
 }
 
@@ -362,6 +376,9 @@ async fn a_session_with_no_name_goes_by_its_branch_until_it_names_itself() {
             avatar: None,
             title: None,
             tool_title: None,
+            tool_session: None,
+            pid: None,
+            surface: None,
             link: None,
         })
         .await;
@@ -391,6 +408,9 @@ async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
             avatar: Some("Rocket".into()),
             title: None,
             tool_title: None,
+            tool_session: None,
+            pid: None,
+            surface: None,
             link: None,
         })
         .await;
@@ -402,6 +422,9 @@ async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
         avatar: Some("unicorn".into()),
         title: None,
         tool_title: None,
+        tool_session: None,
+        pid: None,
+        surface: None,
         link: None,
     };
     let refused = ipc::request(&alpha.socket(), &unknown).await.unwrap_err();

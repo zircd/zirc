@@ -420,6 +420,17 @@ pub enum Request {
         /// only ever given over this socket ([`Request::LocalSessions`]).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         link: Option<String>,
+        /// Its agent tool's own id for it ([`zirc_proto::tool_session_id`]): kept on this
+        /// machine.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool_session: Option<String>,
+        /// Its agent tool's process ([`zirc_proto::tool_pid`]): kept on this machine, which so
+        /// knows when the session has ended, not just its watch.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<u32>,
+        /// Where its agent tool runs ([`zirc_proto::tool_surface`]): `claude-desktop`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surface: Option<String>,
     },
     /// This machine's named sessions, with their titles and links, for its owner's apps:
     /// answered with [`Response::LocalSessions`].

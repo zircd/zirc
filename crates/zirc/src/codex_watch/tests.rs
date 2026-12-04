@@ -238,7 +238,7 @@ async fn a_watch_failure_is_saved_and_wakes_the_chat_without_putting_it_in_the_p
     watch_for(
         &home.path().join("absent.sock"),
         home.path(),
-        (None, None, None),
+        None,
         watch_args(),
         &mut output,
         THREAD,
@@ -269,7 +269,7 @@ async fn retry_delivers_the_saved_batch_without_starting_a_new_watch() {
     watch_for(
         &home.path().join("absent.sock"),
         home.path(),
-        (None, None, None),
+        None,
         watch_args(),
         &mut output,
         THREAD,
@@ -365,7 +365,7 @@ fn start_watch(home: &Path) -> RunningWatch {
         watch_for(
             &directory.join("zircd.sock"),
             &directory,
-            (None, None, None),
+            None,
             watch_args(),
             &mut Vec::new(),
             THREAD,
@@ -494,7 +494,7 @@ async fn repeated_starts_keep_a_waiting_watch_and_it_still_delivers() {
         watch_for(
             &socket,
             home.path(),
-            (None, None, None),
+            None,
             watch_args(),
             &mut output,
             THREAD,
