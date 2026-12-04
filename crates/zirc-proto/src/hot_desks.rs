@@ -1,10 +1,10 @@
 //! The office's hot desks: everyone's agent sessions that sit at no coworker's desk, as the
-//! apps' Office tab and zirc.dev's Coworkers tab draw them, after the coworkers' badges. A
-//! session is in the office while a watch of its is open, and for [`AWAY_SHOWN_SECS`] after
-//! (the user's choice, 27 Nov 2026: "remove from view when offline for more than 5 minutes");
-//! the rest fold under one line, `29 away` ([`away`]), which opens to show them. What each
-//! badge says, and which are shown, is decided here once ([`hot_desks`]): zirc-chat reads it
-//! for the apps, and zirc.dev through zirc-media's wasm.
+//! apps' Office tab and zirc.dev's Coworkers tab draw them, after the coworkers' badges.
+//! They're ordered by the time each one's row shows, and the newest [`SHOWN`] are shown, with
+//! any asking the person; the rest fold under one line, `29 more` ([`more`]), which opens to
+//! show them (the user's choices, 4 Dec 2026: by time, not by presence). What each badge says,
+//! and which are shown, is decided here once ([`hot_desks`]): zirc-chat reads it for the apps,
+//! and zirc.dev through zirc-media's wasm.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -24,28 +24,21 @@ pub const YOUR: &str = "Your";
 /// (no "hot desk": the user's choice, 2 Dec 2026).
 pub const LABEL: &str = "an agent at no desk";
 
-/// How long a session is still shown at its hot desk once no watch of its is open, in
-/// seconds: 5 minutes (the user's choice, 27 Nov 2026). Most watches restart within seconds.
-pub const AWAY_SHOWN_SECS: u64 = 5 * 60;
+/// How many hot desks are shown before the rest fold under [`MORE`], those asking the person
+/// among them, though however many ask are shown (the user's choices, 2 Dec 2026: "Working,
+/// capped at 8", and 4 Dec 2026: as many as were shown, by time).
+pub const SHOWN: usize = 8;
 
-/// The line the hot desks no longer shown fold under, `{n}` how many: `29 away`.
-pub const AWAY: &str = "{n} away";
+/// The line the hot desks not shown fold under, `{n}` how many: `29 more`.
+pub const MORE: &str = "{n} more";
 
 /// Between the parts of a badge's line: `Henrik's · Claude Code`.
 const SEPARATOR: &str = " · ";
 
-/// Whether a session is in the office at `now` (seconds since the epoch): a watch of its is
-/// open (`online`), or its last closed (`away_since`) less than [`AWAY_SHOWN_SECS`] ago. One
-/// away since no one knows when is not.
+/// The line `n` folded hot desks are under: `29 more` ([`MORE`]), `1 more`.
 #[must_use]
-pub fn in_office(online: bool, away_since: Option<u64>, now: u64) -> bool {
-    online || away_since.is_some_and(|since| now.saturating_sub(since) < AWAY_SHOWN_SECS)
-}
-
-/// The line `n` folded hot desks are under: `29 away` ([`AWAY`]), `1 away`.
-#[must_use]
-pub fn away(n: usize) -> String {
-    AWAY.replace("{n}", &n.to_string())
+pub fn more(n: usize) -> String {
+    MORE.replace("{n}", &n.to_string())
 }
 
 /// One session at a hot desk, as the reader knows it ([`hot_desks`]).
@@ -83,8 +76,9 @@ pub struct Seen {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub asking: bool,
-    /// When it was last heard from, in seconds since the epoch: what it last said or took on,
-    /// as the reader's chat knows it. What the desks are ordered by ([`last_active`]).
+    /// The time its row shows, in seconds since the epoch: the newest line in the reader's
+    /// conversation with it, or when it last said or took something on where there's none, or
+    /// while it asks. What the desks are ordered by ([`last_active`]); None shows no time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<u64>,
 }
@@ -131,13 +125,13 @@ pub struct Badge {
 pub struct HotDesks {
     /// What heads them: [`HEADING`].
     pub heading: String,
-    /// Those in the office ([`in_office`]) or asking the person ([`Seen::asking`]), online
-    /// first, then by name.
+    /// The newest [`SHOWN`], and every one asking the person ([`Seen::asking`]), newest first
+    /// ([`last_active`]).
     pub shown: Vec<Badge>,
-    /// The line the rest fold under, `29 away` ([`away`]); None while none are.
+    /// The line the rest fold under, `29 more` ([`more`]); None while none are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<String>,
-    /// The rest, by name, shown once [`HotDesks::away`] is opened.
+    /// The rest, in the same order, shown once [`HotDesks::away`] is opened.
     pub folded: Vec<Badge>,
     /// Every one in the order the Agents page lists them ([`agents_page`]).
     #[serde(default)]
@@ -196,7 +190,7 @@ pub fn agents_page(facts: &Facts) -> Vec<PageRow> {
         b.asking
             .cmp(&a.asking)
             .then_with(|| faded(a).cmp(&faded(b)))
-            .then_with(|| last_active(b, facts.now).cmp(&last_active(a, facts.now)))
+            .then_with(|| last_active(b).cmp(&last_active(a)))
             .then_with(|| natural(&a.name, &b.name))
             .then_with(|| a.key.cmp(&b.key))
     });
@@ -297,38 +291,43 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// When `seen` was last active, at `now`, for ordering the desks (the user's choice, 28 Nov
-/// 2026: newest activity first, in every app): when it was last heard from, else when its
-/// watch closed, else now while one is open; never, for one with none of these.
+/// Where `seen` goes among the desks, the greater the higher (the user's choices, 4 Dec 2026):
+/// by the time its row shows ([`Seen::active`]), newest first; one showing no time below every
+/// one that does, those connected first, then the newest gone.
 #[must_use]
-pub fn last_active(seen: &Seen, now: u64) -> u64 {
-    seen.active
-        .or(seen.away_since)
-        .unwrap_or(if seen.online { now } else { 0 })
+pub fn last_active(seen: &Seen) -> (bool, u64) {
+    match seen.active {
+        Some(at) => (true, at),
+        None if seen.online => (false, u64::MAX),
+        None => (false, seen.away_since.unwrap_or(0)),
+    }
 }
 
-/// The hot desks of the sessions `facts` says were seen, at its `now`: those in the office,
-/// then the rest folded, each the most recently active first, by name where that's the same,
-/// then by key.
+/// The hot desks of the sessions `facts` says were seen: the newest [`SHOWN`] ([`last_active`])
+/// and every one asking the person, then the rest folded, in the same order, by name where two
+/// stand the same, then by key.
 #[must_use]
 pub fn hot_desks(facts: &Facts) -> HotDesks {
-    let (mut shown, mut folded): (Vec<&Seen>, Vec<&Seen>) = facts
-        .seen
-        .iter()
-        .partition(|s| s.asking || in_office(s.online, s.away_since, facts.now));
-    let newest = |a: &&Seen, b: &&Seen| {
-        last_active(b, facts.now)
-            .cmp(&last_active(a, facts.now))
+    let mut seen: Vec<&Seen> = facts.seen.iter().collect();
+    seen.sort_by(|a, b| {
+        last_active(b)
+            .cmp(&last_active(a))
             .then_with(|| natural(&a.name, &b.name))
             // Then by its key, so two desks of one name and time never swap places between
             // one look and the next (the design review, 1 Dec 2026).
             .then_with(|| a.key.cmp(&b.key))
-    };
-    shown.sort_by(newest);
-    folded.sort_by(newest);
+    });
+    let mut room = SHOWN.saturating_sub(seen.iter().filter(|s| s.asking).count());
+    let (shown, folded): (Vec<&Seen>, Vec<&Seen>) = seen.into_iter().partition(|s| {
+        let shows = s.asking || room > 0;
+        if !s.asking && shows {
+            room -= 1;
+        }
+        shows
+    });
     HotDesks {
         heading: HEADING.to_owned(),
-        away: (!folded.is_empty()).then(|| away(folded.len())),
+        away: (!folded.is_empty()).then(|| more(folded.len())),
         shown: shown.into_iter().map(|s| badge(s, &facts.taken)).collect(),
         folded: folded.into_iter().map(|s| badge(s, &facts.taken)).collect(),
         page: agents_page(facts),
@@ -365,51 +364,40 @@ mod tests {
     }
 
     #[test]
-    fn a_session_is_in_the_office_while_online_and_five_minutes_after() {
-        let now = 10_000;
-        assert!(in_office(true, None, now));
-        assert!(in_office(false, Some(now - 60), now));
-        assert!(in_office(false, Some(now - AWAY_SHOWN_SECS + 1), now));
-        assert!(!in_office(false, Some(now - AWAY_SHOWN_SECS), now));
-        assert!(!in_office(false, None, now));
-    }
-
-    #[test]
-    fn those_away_longer_fold_under_one_line() {
+    fn the_newest_shown_fold_the_rest_under_one_line_and_keep_those_asking() {
         let now = 100_000;
+        let at = |name: &str, active: u64, online: bool| Seen {
+            active: Some(active),
+            ..seen(name, online, (!online).then_some(now - 60))
+        };
+        // Ten timed rows, newest `t9`, and one asking that said nothing for a day.
+        let mut rows: Vec<Seen> = (0..10)
+            .map(|n| at(&format!("t{n}"), now - 1000 + n, n % 2 == 0))
+            .collect();
+        rows.push(Seen {
+            asking: true,
+            ..at("asks", now - 86_400, false)
+        });
         let desks = hot_desks(&Facts {
-            seen: vec![
-                seen("zeta", false, Some(now - 3600)),
-                seen("beta", false, Some(now - 30)),
-                seen("gamma", true, None),
-                seen("alpha", false, Some(now - 50_000)),
-                seen("delta", false, None),
-            ],
+            seen: rows,
             taken: Vec::new(),
             now,
         });
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
         assert_eq!(desks.heading, "Agents");
-        assert_eq!(names(&desks.shown), ["gamma", "beta"]);
-        assert_eq!(names(&desks.folded), ["zeta", "alpha", "delta"]);
-        assert_eq!(desks.away.as_deref(), Some("3 away"));
-        assert_eq!(away(1), "1 away");
+        assert_eq!(
+            names(&desks.shown),
+            ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "asks"]
+        );
+        assert_eq!(names(&desks.folded), ["t2", "t1", "t0"]);
+        assert_eq!(desks.away.as_deref(), Some("3 more"));
+        assert_eq!(more(1), "1 more");
         let one = Facts {
             seen: vec![seen("a", true, None)],
             taken: Vec::new(),
             now,
         };
         assert_eq!(hot_desks(&one).away, None);
-        // One asking the person stays, however long it's been away.
-        let asking = Facts {
-            seen: vec![Seen {
-                asking: true,
-                ..seen("tls", false, Some(now - 3600))
-            }],
-            taken: Vec::new(),
-            now,
-        };
-        assert_eq!(names(&hot_desks(&asking).shown), ["tls"]);
     }
 
     #[test]
@@ -441,25 +429,32 @@ mod tests {
     }
 
     #[test]
-    fn the_desks_are_the_most_recently_active_first() {
+    fn the_desks_go_by_the_time_their_rows_show_those_showing_none_last() {
         let now = 100_000;
         let desks = hot_desks(&Facts {
             seen: vec![
                 Seen {
                     active: Some(now - 600),
-                    ..seen("quiet", true, None)
+                    ..seen("quiet", false, Some(now - 30))
                 },
+                seen("connected", true, None),
                 Seen {
                     active: Some(now - 5),
                     ..seen("busy", true, None)
                 },
                 seen("left", false, Some(now - 60)),
+                seen("left-long-ago", false, Some(now - 6000)),
             ],
             taken: Vec::new(),
             now,
         });
         let names: Vec<_> = desks.shown.iter().map(|b| b.name.as_str()).collect();
-        assert_eq!(names, ["busy", "left", "quiet"]);
+        // Offline or not, a row showing a time goes by it; those showing none come after,
+        // connected first, then the newest gone.
+        assert_eq!(
+            names,
+            ["busy", "quiet", "connected", "left", "left-long-ago"]
+        );
     }
 
     #[test]

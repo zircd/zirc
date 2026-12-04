@@ -315,29 +315,28 @@ pub struct Office {
     /// What heads the sessions with no name of their own on the board, after the badges:
     /// [`UNNAMED`] (the user's word, 1 Dec 2026), where the Unnamed row opens.
     pub hot_desks_heading: String,
-    /// Beside it: how many of those shown are online, `3 working`. `None` while none are.
+    /// Beside it: how many are online, folded or not, `3 working`. `None` while none are.
     pub hot_desks_count: Option<String>,
     /// Beside the hot desks' heading in place of [`Office::hot_desks_count`] while there are
     /// none at all, [`NONE_YET`] (the user's choice, 30 Nov 2026).
     pub hot_desks_none: Option<String>,
-    /// Everyone's sessions at hot desks while they're in the office: online, or away less
-    /// than five minutes ([`zirc_proto::hot_desks::in_office`]), online first.
+    /// The newest of everyone's sessions at hot desks, by the time each row shows, and any
+    /// asking the person ([`zirc_proto::hot_desks::hot_desks`]).
     pub hot_desks: Vec<HotDesk>,
-    /// The line the rest fold under, `29 away`, which opens to show them; `None` while none
+    /// The line the rest fold under, `29 more`, which opens to show them; `None` while none
     /// are.
     pub hot_desks_away: Option<String>,
-    /// The rest, by name, shown once [`Office::hot_desks_away`] is opened.
+    /// The rest, in the same order, shown once [`Office::hot_desks_away`] is opened.
     pub hot_desks_folded: Vec<HotDesk>,
     /// Beside the people's heading: how many are here, `2 here`. `None` while nobody is.
     pub people_count: Option<String>,
     /// The hot desks a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
     /// many more): any that asked the person first, which never hides (2 Dec 2026), then the
-    /// working ones as the office orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all; one
-    /// not working is always among [`Office::hot_desks_hidden`] ("Working, capped at 8").
+    /// others [`Office::hot_desks`] shows, in its order, [`super::SIDEBAR_HOT_DESKS`] in all.
     pub hot_desks_shown: Vec<HotDesk>,
     /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
     pub hot_desks_more: Option<String>,
-    /// The rest: the office's other hot desks, then those away.
+    /// The rest: [`Office::hot_desks_folded`].
     pub hot_desks_hidden: Vec<HotDesk>,
     /// What each part says beside its heading while it's folded ([`SectionFold`]).
     pub folds: OfficeFolds,
@@ -409,29 +408,15 @@ impl HeadingOpens {
     }
 }
 
-/// A sidebar's few of the hot desks `hot_desks`, and the rest with `folded` after them:
-/// whoever asked the person first, wherever it stands, then the working ones as the office
-/// orders them, up to [`super::SIDEBAR_HOT_DESKS`] in all; one not working, idle or away, is
-/// always among the rest, room or not (the user's choices, 2 Dec 2026: agents at no desk in
-/// their own part, a session that asked first; "Working, capped at 8").
+/// A sidebar's few of the hot desks, `hot_desks` being those [`zirc_proto::hot_desks`] shows,
+/// and the rest, `folded`, after them: whoever asked the person first, wherever it stands, then
+/// the others in the office's order (the user's choices, 2 Dec 2026: agents at no desk in their
+/// own part, a session that asked first; 4 Dec 2026: by the time each row shows).
 fn sidebar_pick(hot_desks: &[HotDesk], folded: &[HotDesk]) -> (Vec<HotDesk>, Vec<HotDesk>) {
     let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
         hot_desks.iter().partition(|desk| desk.question.is_some());
-    let room = super::SIDEBAR_HOT_DESKS.saturating_sub(asked.len());
-    let at_work: Vec<&HotDesk> = others
-        .iter()
-        .copied()
-        .filter(|desk| desk.online)
-        .take(room)
-        .collect();
-    let rest = others
-        .iter()
-        .filter(|desk| !at_work.iter().any(|w| w.conversation == desk.conversation))
-        .map(|desk| (*desk).clone())
-        .chain(folded.iter().cloned())
-        .collect();
-    let shown = asked.into_iter().chain(at_work).cloned().collect();
-    (shown, rest)
+    let shown = asked.into_iter().chain(others).cloned().collect();
+    (shown, folded.to_vec())
 }
 
 /// The office's hot desks as [`Chat::hot_desks`] draws them: those shown, the line the rest
@@ -2115,6 +2100,13 @@ impl Chat {
                     .filter(|_| !online)
                     .map_or(at, |since| at.min(since))
             });
+        let chat = self.preview(&super::agent_channel(nick, session));
+        // What it's ordered by is the time its row shows ([`Chat::hot_desk_row`]): the newest
+        // line in your conversation with it, unless it asks you; else when it was last active.
+        let shows = match &chat {
+            Some(chat) if asking.is_none() => u64::try_from(chat.at.timestamp()).ok(),
+            _ => active,
+        };
         let seen = zirc_proto::hot_desks::Seen {
             key: super::agent_channel(nick, session),
             session: session.to_owned(),
@@ -2126,7 +2118,7 @@ impl Chat {
             online,
             away_since,
             asking: asking.is_some(),
-            active,
+            active: shows,
         };
         let presence = super::RowPresence::of(
             asking.is_some(),
@@ -2145,7 +2137,7 @@ impl Chat {
             active,
             presence,
             named_whose,
-            chat: self.preview(&super::agent_channel(nick, session)),
+            chat,
         };
         (seen, desk)
     }
@@ -2218,13 +2210,19 @@ impl Chat {
             .filter(|c| c.desk != DeskState::Empty)
             .count();
         // On something: a coworker working, or a hot desk online that doesn't ask.
-        let online_desks = hot_desks.iter().filter(|d| d.online).count();
+        // Every one, folded or not: a session folded by time may still be at work.
+        let online_desks = hot_desks
+            .iter()
+            .chain(&hot_desks_folded)
+            .filter(|d| d.online)
+            .count();
         let busy = coworkers
             .iter()
             .filter(|c| c.desk == DeskState::Working)
             .count()
             + hot_desks
                 .iter()
+                .chain(&hot_desks_folded)
                 .filter(|d| d.online && d.question.is_none())
                 .count();
         let (mine, people): (Vec<OfficePerson>, Vec<OfficePerson>) = self
@@ -2255,7 +2253,7 @@ impl Chat {
         folds.coworkers.short = seated_of;
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
-        let hot_desks_more = more_count(hot_desks_hidden.len(), None);
+        let hot_desks_more = hot_desks_away.clone();
         let agents_page = AgentsPage::of(
             &page,
             hot_desks.iter().chain(&hot_desks_folded),

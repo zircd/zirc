@@ -374,46 +374,43 @@ fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_
 }
 
 #[test]
-fn hot_desks_show_who_is_in_the_office_and_fold_the_rest_under_one_line() {
+fn hot_desks_go_by_the_time_each_row_shows_and_fold_past_eight() {
     let mut scene = office();
-    // Online, away a minute, away ten minutes, away three hours; cc-7 was named once and
-    // then left out of its machine's list: ended.
+    // Online, online, away ten minutes; cc-7 was named once and then left out of its
+    // machine's list: ended.
     scene.hears(&[
         &live_away("me-mbp", &["cc-7"], &[]),
-        &live_away(
-            "henrik-mbp",
-            &["cc-1", "cc-2"],
-            &[("cc-3", -1), ("cc-4", -10), ("cc-5", -180)],
-        ),
+        &live_away("henrik-mbp", &["cc-2", "cc-3"], &[("cc-4", -10)]),
         &live_away("me-mbp", &[], &[]),
     ]);
-    let office = scene.office(utc());
     let conversations = |desks: &[HotDesk]| {
         desks
             .iter()
             .map(|d| d.conversation.clone())
             .collect::<Vec<_>>()
     };
-    // cc-1 sits at John's desk; the rest are hot desks.
-    assert_eq!(
-        conversations(&office.hot_desks),
-        ["henrik-mbp/cc-2", "henrik-mbp/cc-3"]
-    );
-    assert_eq!(office.hot_desks_away.as_deref(), Some("2 away"));
-    assert_eq!(
-        conversations(&office.hot_desks_folded),
-        ["henrik-mbp/cc-4", "henrik-mbp/cc-5"]
-    );
-    assert!(office.hot_desks_folded.iter().all(|d| !d.online));
-    // Back online, it's in the office again, and nothing's folded.
-    scene.hears(&[&live_away("henrik-mbp", &["cc-2", "cc-4"], &[("cc-3", -1)])]);
+    // Nothing said: none shows a time, so those connected first, then the newest gone.
     let office = scene.office(utc());
     assert_eq!(
         conversations(&office.hot_desks),
-        ["henrik-mbp/cc-2", "henrik-mbp/cc-4", "henrik-mbp/cc-3"]
+        ["henrik-mbp/cc-2", "henrik-mbp/cc-3", "henrik-mbp/cc-4"]
     );
     assert_eq!(office.hot_desks_away, None);
-    assert!(office.hot_desks_folded.is_empty());
+    // A line in its conversation gives cc-4's row a time, which puts it above those with none,
+    // away though it is (the user's choice, 4 Dec 2026: by the time the row shows).
+    scene.hears(&[&dm("henrik-mbp", "cc-4", "Rebased onto master", 0)]);
+    let office = scene.office(utc());
+    assert_eq!(office.hot_desks[0].conversation, "henrik-mbp/cc-4");
+    // Past eight, the rest fold under one line, those working among them still counted.
+    let many = [
+        "cc-2", "cc-3", "cc-5", "cc-6", "cc-8", "cc-9", "cc-a", "cc-b",
+    ];
+    scene.hears(&[&live_away("henrik-mbp", &many, &[("cc-4", -10)])]);
+    let office = scene.office(utc());
+    assert_eq!(office.hot_desks.len(), zirc_proto::hot_desks::SHOWN);
+    assert_eq!(conversations(&office.hot_desks_folded), ["henrik-mbp/cc-b"]);
+    assert_eq!(office.hot_desks_away.as_deref(), Some("1 more"));
+    assert_eq!(office.hot_desks_count.as_deref(), Some("8 working"));
 }
 
 #[test]

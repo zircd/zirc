@@ -45,30 +45,35 @@ fn conversations(desks: &[HotDesk]) -> Vec<&str> {
 }
 
 #[test]
-fn a_sidebar_lists_the_working_hot_desks_up_to_eight_then_how_many_more() {
+fn a_sidebar_lists_the_newest_eight_hot_desks_then_how_many_more() {
     let mut scene = office();
     let online = [
         "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c", "cc-d",
     ];
     scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -2)])]);
     let office = scene.office(utc());
-    // The first eight working, in the office's order; never the one away, though it's in
-    // the office still (the user's choice, 2 Dec 2026: "Working, capped at 8").
+    // The first eight in the office's order: none shows a time, so those connected come
+    // first (the user's choices, 2 Dec 2026: "capped at 8"; 4 Dec 2026: by time).
     assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
     assert!(office.hot_desks_shown.iter().all(|desk| desk.online));
-    assert!(office.hot_desks.iter().any(|desk| !desk.online));
-    // The other two working and the one away.
-    assert_eq!(office.hot_desks_hidden.len(), 3);
+    // The other two working and the one away, last.
+    assert_eq!(
+        conversations(&office.hot_desks_hidden),
+        ["henrik-mbp/cc-c", "henrik-mbp/cc-d", "henrik-mbp/cc-8"]
+    );
     assert_eq!(office.hot_desks_more.as_deref(), Some("3 more"));
 }
 
 #[test]
-fn a_sidebar_with_room_still_holds_back_one_not_working() {
+fn a_sidebar_with_room_shows_one_gone_too_after_those_connected() {
     let mut scene = office();
     scene.hears(&[&live_away("henrik-mbp", &["cc-2"], &[("cc-8", -2)])]);
     let office = scene.office(utc());
-    assert_eq!(conversations(&office.hot_desks_shown), ["henrik-mbp/cc-2"]);
-    assert_eq!(conversations(&office.hot_desks_hidden), ["henrik-mbp/cc-8"]);
+    assert_eq!(
+        conversations(&office.hot_desks_shown),
+        ["henrik-mbp/cc-2", "henrik-mbp/cc-8"]
+    );
+    assert!(office.hot_desks_hidden.is_empty());
 }
 
 #[test]
@@ -89,11 +94,10 @@ fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
     ];
     scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
     let office = scene.office(utc());
-    assert!(office.hot_desks.len() > SIDEBAR_HOT_DESKS);
+    assert!(office.hot_desks.len() + office.hot_desks_folded.len() > SIDEBAR_HOT_DESKS);
     // First, wherever the office puts it (the user's choice, 2 Dec 2026), and the sidebar
     // still a few rows.
     assert_eq!(office.hot_desks_shown[0].conversation, "me-mbp/cc-9");
-    assert_ne!(office.hot_desks[0].conversation, "me-mbp/cc-9");
     assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
     assert!(office.hot_desks_hidden.iter().all(|d| d.question.is_none()));
     assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("asked you"));

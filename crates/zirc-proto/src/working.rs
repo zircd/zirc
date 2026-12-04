@@ -67,7 +67,7 @@ pub struct Session {
     /// How many messages from people wait for it, when it's away.
     pub waiting: u32,
     /// When its last watch closed, in seconds since the epoch, while it's away: what the
-    /// office's hot desks fold it by ([`crate::hot_desks::in_office`]).
+    /// Agents page fades it by ([`crate::hot_desks::agents_page`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub away_since: Option<u64>,
