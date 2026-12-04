@@ -1263,7 +1263,11 @@ fn leaves_and_closes_and_doesnt_rejoin_what_was_left() {
 #[test]
 fn opens_private_conversations_and_their_history() {
     let mut chat = Scene::in_api();
-    assert_eq!(texts(&chat.open("bob")), ["CHATHISTORY LATEST bob * 200"]);
+    // Its history, and who is on the other side ([`Chat::office`]'s people).
+    assert_eq!(
+        texts(&chat.open("bob")),
+        ["CHATHISTORY LATEST bob * 200", "WHOIS bob"]
+    );
     assert_eq!(chat.selected().name, "bob");
     assert!(texts(&chat.open("Bob")).is_empty());
     let sent = feed(

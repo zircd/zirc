@@ -189,6 +189,11 @@ impl Chat {
                 lines.push(self.latest(target(name)));
             }
             lines.extend(self.ask_read(name));
+            // Who's on the other side, so the office's people can list them before they
+            // write (the user's choice, 4 Dec 2026); an agent's session is no one to ask.
+            if agent(name).is_none() {
+                lines.extend(self.whois(name));
+            }
         }
         lines
     }
@@ -377,6 +382,9 @@ impl Chat {
                 self.presence.quit(from);
                 self.live_gone(from, time);
                 self.away.remove(&fold(from));
+                if let Some(whois) = self.whois.get_mut(&fold(from)) {
+                    whois.online = false;
+                }
                 for at in 0..self.conversations.len() {
                     let conversation = &mut self.conversations[at];
                     if conversation.remove_member(from)

@@ -20,6 +20,9 @@ pub(super) struct Whois {
     pub(super) account: Option<String>,
     pub(super) idle_since: Option<DateTime<Utc>>,
     pub(super) signed_on: Option<DateTime<Utc>>,
+    /// Whether the server said they're connected (311) and they haven't quit since: someone
+    /// known as a person before they write ([`Chat::office`]'s people).
+    pub(super) online: bool,
 }
 
 /// Someone, as far as zirc knows: [`Chat::profile`].
@@ -724,7 +727,17 @@ impl Chat {
         let nick = fold(param(1));
         match line.command.as_str() {
             "311" => {
-                self.realnames.insert(nick, param(5).to_owned());
+                self.realnames.insert(nick.clone(), param(5).to_owned());
+                // Its host says whether it's a machine or a coworker, not a person: learnt,
+                // never unlearnt, as the office's staff says who its coworkers are already.
+                let host = param(3);
+                if zirc_proto::names::role_from_host(host).is_some() {
+                    self.roles.insert(nick.clone());
+                }
+                if let Some(owner) = zirc_proto::names::owner_from_host(host) {
+                    self.machines.insert(nick.clone(), owner.to_owned());
+                }
+                self.whois.entry(nick).or_default().online = true;
             }
             "330" => {
                 self.whois.entry(nick).or_default().account =
@@ -744,6 +757,13 @@ impl Chat {
             }
             _ => {}
         }
+    }
+
+    /// Whether the server said `nick` is connected (WHOIS) and they haven't quit since.
+    pub(super) fn heard_online(&self, nick: &str) -> bool {
+        self.whois
+            .get(&fold(nick))
+            .is_some_and(|whois| whois.online)
     }
 
     /// Asks the server about `nick` (WHOIS): their account, how long they've been idle and

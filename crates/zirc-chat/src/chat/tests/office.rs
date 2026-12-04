@@ -1546,6 +1546,37 @@ fn someone_outside_the_rooms_who_writes_is_one_of_the_offices_people() {
 }
 
 #[test]
+fn a_conversation_opened_with_someone_connected_lists_them_before_they_write() {
+    let mut scene = office();
+    scene.hears(&[":me!u@h JOIN #agents"]);
+    // Opening it asks the server who's there.
+    assert!(scene.open("olga").iter().any(|l| l.command == "WHOIS"));
+    // A coworker's host says it's no person, and someone offline isn't known yet.
+    scene.open("ada");
+    scene.open("bo");
+    scene.hears(&[
+        ":srv 311 me olga u h * :Olga Berg",
+        &format!(
+            ":srv 311 me ada u {} * :Ada",
+            zirc_proto::names::role_host("ada")
+        ),
+        ":srv 401 me bo :No such nick/channel",
+    ]);
+    let people = |scene: &Scene| {
+        scene
+            .office(utc())
+            .people
+            .iter()
+            .map(|p| (p.nick.clone(), p.here))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(people(&scene), [("olga".to_owned(), true)]);
+    // Gone from the server before writing, she's no one again.
+    scene.hears(&[":olga!u@h QUIT :bye"]);
+    assert!(people(&scene).is_empty());
+}
+
+#[test]
 fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
     let mut scene = office();
     scene.hears(&[":me!u@h JOIN #agents"]);

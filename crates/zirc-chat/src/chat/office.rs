@@ -2430,7 +2430,7 @@ impl Chat {
     /// The office's people, as [`Office::people`] lists them: those in `#agents`, which
     /// everyone joins; before the person has, those in any room they're in, once each; and
     /// anyone else they have a conversation with, as someone outside their rooms who wrote to
-    /// them (the user's choice, 30 Nov 2026). Their machines are theirs, not people; nor are
+    /// them (the user's choice, 30 Nov 2026) or is connected (4 Dec 2026). Their machines are theirs, not people; nor are
     /// coworkers, agents' sessions, apps, zirc's own integrations or those blocked.
     fn office_people(&self) -> Vec<OfficePerson> {
         // Who's a person, for a room's members and conversation partners alike: never zirc's
@@ -2471,11 +2471,15 @@ impl Chat {
                 )
             })
             .chain(self.conversation_partners().filter(a_person).map(|person| {
-                // Here only as a room we're in says: the server tells nothing of anyone else.
+                // Here as a room we're in says, or as the server answered on opening the
+                // conversation (WHOIS): it tells nothing else of anyone else.
                 let here = self.conversations().iter().any(|c| {
-                    c.kind == super::Kind::Channel
+                    (c.kind == super::Kind::Channel
                         && self.is_in(&c.name)
-                        && c.has_member(&person.nick)
+                        && c.has_member(&person.nick))
+                        || (c.kind == super::Kind::Query
+                            && c.is(&person.nick)
+                            && self.heard_online(&c.name))
                 });
                 super::PersonRow {
                     person,
@@ -2578,18 +2582,21 @@ impl Chat {
         }
     }
 
-    /// Those who wrote to the person in a conversation of their own, as people: never a
-    /// machine, an agent's session, the person themself or someone blocked. Only who wrote:
-    /// a conversation the person opened is no one yet, as a coworker just added is until the
-    /// office's staff says so (zirc.dev's coworkers.spec: Ada, added, was picked as a person).
+    /// Those who wrote to the person in a conversation of their own, or whom the server said
+    /// is connected when the person opened one (the user's choice, 4 Dec 2026), as people:
+    /// never a machine, an agent's session, the person themself or someone blocked. A
+    /// conversation opened with someone offline is no one yet, as a coworker just added is
+    /// until the office's staff says so (zirc.dev's coworkers.spec: Ada, added, was picked as
+    /// a person).
     fn conversation_partners(&self) -> impl Iterator<Item = super::Person> + '_ {
         self.conversations()
             .iter()
             .filter(|c| {
                 c.kind == super::Kind::Query
-                    && c.entries
-                        .iter()
-                        .any(|e| e.from.eq_ignore_ascii_case(&c.name))
+                    && (self.heard_online(&c.name)
+                        || c.entries
+                            .iter()
+                            .any(|e| e.is_said() && e.from.eq_ignore_ascii_case(&c.name)))
                     && c.standing != super::Attendance::Left
                     && !c.name.eq_ignore_ascii_case(&self.me)
                     && super::agent(&c.name).is_none()
