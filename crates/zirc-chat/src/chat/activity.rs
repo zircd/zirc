@@ -37,6 +37,10 @@ pub const REACTED: &str = "reacted";
 pub fn asked() -> String {
     zirc_proto::home::ASKED_YOU.to_lowercase()
 }
+
+/// What a question's row says, after its asker's name, once it was withdrawn, so it no
+/// longer reads as still asking.
+pub const WITHDREW: &str = "withdrew a question";
 /// What a landing's row says it is, by how it stands ([`landing_words`]).
 pub const LANDING_FAILED: &str = "landing failed";
 /// A landing that landed, CI having named us on it: the office's word for one.
@@ -323,13 +327,33 @@ impl Chat {
     }
 
     /// `item`, as the office's server kept it, as Activity's row of it.
-    fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
+    pub(super) fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
         let kind = ActivityKind::of(item.kind);
-        // A session's question opens its own conversation, as its hot desk does.
-        let conversation = item.session.as_deref().map_or_else(
-            || item.conversation.clone(),
-            |session| super::conversation::agent_channel(&item.from, session),
-        );
+        let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
+        // A session's question opens its own conversation, as its hot desk does, and is
+        // asked by it, by its name, never its machine's; one seated at a desk is its
+        // coworker's, in the coworker's one conversation (the user's choice, 4 Dec 2026).
+        let (conversation, said) = match item.session.as_deref() {
+            Some(session) => {
+                let room = super::conversation::agent_channel(&item.from, session);
+                match self.folds_into_role(&room) {
+                    Some(role) => (role.clone(), said_by(&role, at)),
+                    None => (
+                        room,
+                        Entry {
+                            kind: EntryKind::Zirc(zirc_proto::Message::new(
+                                session,
+                                zirc_proto::Event::Text {
+                                    body: String::new(),
+                                },
+                            )),
+                            ..said_by(&item.from, at)
+                        },
+                    ),
+                }
+            }
+            None => (item.conversation.clone(), said_by(&item.from, at)),
+        };
         let place = self.title(&conversation);
         let alone = !zirc_proto::names::is_channel(&conversation);
         let what = match (kind, item.emoji.as_deref(), item.state) {
@@ -337,15 +361,15 @@ impl Chat {
             (ActivityKind::Reaction, None, _) => REACTED.to_owned(),
             (ActivityKind::Reply, ..) => REPLIED.to_owned(),
             (ActivityKind::Mention, ..) => MENTIONED.to_owned(),
+            (ActivityKind::Question, _, Some(ActivityState::Withdrawn)) => WITHDREW.to_owned(),
             (ActivityKind::Question, ..) => asked(),
             (ActivityKind::Landing, _, state) => landing_words(state).to_owned(),
         };
-        let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
         ActivityRow {
             kind,
             conversation,
             key: item.msgid.clone(),
-            speaker: self.line_speaker(&said_by(&item.from, at)),
+            speaker: self.line_speaker(&said),
             headline: if alone {
                 what.clone()
             } else {

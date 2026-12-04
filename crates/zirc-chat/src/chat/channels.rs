@@ -178,6 +178,11 @@ impl Chat {
         if is_channel(name) {
             return self.join(&[name.to_owned()]);
         }
+        // A session at a desk has no room of its own: its desk's conversation is the one
+        // (the user's choice, 4 Dec 2026), whatever link or row named the session.
+        if let Some(role) = self.folds_into_role(name) {
+            return self.open(&role);
+        }
         let fresh = self.position(name).is_none();
         let at = match agent(name) {
             Some((nick, session)) => self.ensure_agent(nick, session),

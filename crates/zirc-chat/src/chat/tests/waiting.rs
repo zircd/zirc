@@ -437,9 +437,8 @@ fn an_answered_requests_card_and_preview_name_its_person_as_they_show() {
     );
 }
 
-#[test]
-fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
-    // Our cc-1 sits at John's desk and asks us something in #decisions.
+/// Our cc-1, sitting at John's desk, asking us something in #decisions.
+fn john_asks() -> Scene {
     let mut scene = revoke_waits();
     let holder = zirc_proto::desk::Holder {
         machine: "me-mbp".into(),
@@ -468,6 +467,12 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
         }],
         staff: zirc_proto::coworkers::Staff::default(),
     });
+    scene
+}
+
+#[test]
+fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
+    let scene = john_asks();
     let office = scene.office(utc());
     let john = &office.coworkers[0];
     assert_eq!(
@@ -493,6 +498,23 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
         scene.coworker_page("john", utc()).unwrap().pill,
         "Asked you"
     );
+}
+
+/// One conversation per desk (the user's choice, 4 Dec 2026): a seated session's question
+/// opens its coworker's conversation, never the session's room beside it, and the
+/// coworker's shows what the session asked in #decisions, chipped with its room.
+#[test]
+fn a_coworkers_question_opens_and_shows_in_its_one_conversation() {
+    let scene = john_asks();
+    let office = scene.office(utc());
+    let question = office.coworkers[0].question.as_ref().unwrap();
+    assert_eq!(question.opens, "john");
+    let lines = scene.lines("john", utc(), false);
+    let asked = lines
+        .iter()
+        .find(|line| line.question.is_some())
+        .expect("the request in John's conversation");
+    assert_eq!(asked.room.as_deref(), Some(zirc_proto::request::CHANNEL));
 }
 
 /// The line of `#decisions` that carries a request's question.

@@ -177,6 +177,11 @@ impl Chat {
     /// where [`Chat::no_messages`] would say "No messages yet".
     #[must_use]
     pub fn has_intro(&self, name: &str) -> bool {
+        // A coworker's is one conversation per desk, which shows what its seated session
+        // says in the rooms too (the user's choice, 4 Dec 2026): any of that is said there.
+        if self.is_role(name) && self.role_said(name) {
+            return false;
+        }
         let Some(conversation) = self.conversation(name) else {
             return self.is_role(name);
         };

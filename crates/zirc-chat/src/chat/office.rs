@@ -1097,7 +1097,8 @@ pub struct OfficeQuestion {
     pub more: String,
     /// The button that opens the asking session's conversation: [`OPEN`].
     pub open: String,
-    /// That conversation, `henrik-mbp/cc-1`.
+    /// That conversation: the coworker's, `john`, for a session at its desk; else the
+    /// session's own, `henrik-mbp/cc-1`.
     pub opens: String,
 }
 
@@ -1690,7 +1691,12 @@ impl Chat {
             kept_working: self.kept_working(&asked.machine, &asked.session, asked.at, now),
             more: MORE_ANSWERS.to_owned(),
             open: OPEN.to_owned(),
-            opens: super::agent_channel(&asked.machine, &asked.session),
+            // At a desk, the coworker's conversation: one per desk (the user's choice, 4 Dec
+            // 2026), never its session's room beside it.
+            opens: {
+                let room = super::agent_channel(&asked.machine, &asked.session);
+                self.folds_into_role(&room).unwrap_or(room)
+            },
         }
     }
 

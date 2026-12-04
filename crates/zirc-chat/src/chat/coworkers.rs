@@ -916,6 +916,48 @@ mod tests {
         }
     }
 
+    /// A question the office's server kept for Activity is asked by its session's name,
+    /// never its machine's, and once the session sits at a desk, by the coworker, opening
+    /// the desk's one conversation (the user's choice, 4 Dec 2026); taken back, it says so.
+    #[test]
+    fn a_kept_question_is_asked_by_the_desk_its_session_sits_at() {
+        let mut chat = with_fixer();
+        from_cc1(
+            &mut chat,
+            "me",
+            "08:00:00",
+            zirc_proto::Event::Text {
+                body: "on the flaky test".into(),
+            },
+        );
+        let mut item = zirc_proto::push::ActivityItem {
+            id: "q:henrik-mbp/1".into(),
+            kind: zirc_proto::push::ActivityKind::Question,
+            conversation: zirc_proto::request::CHANNEL.into(),
+            from: "henrik-mbp".into(),
+            msgid: "q1".into(),
+            at_ms: 1,
+            text: "Land it?".into(),
+            emoji: None,
+            state: Some(zirc_proto::push::ActivityState::Open),
+            request: Some("henrik-mbp/1".into()),
+            session: Some("cc-1".into()),
+        };
+        let row = chat.kept_row(&item);
+        assert_eq!(row.conversation, "henrik-mbp/cc-1");
+        assert_eq!(row.speaker.name, "main-fix");
+        cc1_takes_the_fixer(&mut chat, "09:00:00");
+        let row = chat.kept_row(&item);
+        assert_eq!(row.conversation, "fixer");
+        assert_eq!(row.speaker.name, chat.person_speaker("fixer").name);
+        assert_eq!(row.headline, super::super::activity::asked());
+        item.state = Some(zirc_proto::push::ActivityState::Withdrawn);
+        assert_eq!(
+            chat.kept_row(&item).headline,
+            super::super::activity::WITHDREW
+        );
+    }
+
     #[test]
     fn a_role_and_the_session_holding_it_are_one_row_in_messages() {
         let mut chat = with_fixer();
@@ -962,7 +1004,70 @@ mod tests {
                 .iter()
                 .any(|line| line.text.contains("on the flaky test"))
         );
-        // Left, the session has its own row again.
+        // Opened by its own name, from a link or a question, it's the fixer's conversation:
+        // one per desk (the user's choice, 4 Dec 2026).
+        let _ = chat.open("henrik-mbp/cc-1");
+        assert_eq!(chat.selected().name, "fixer");
+    }
+
+    /// A coworker whose desk a session has just taken, with nothing said by either, still
+    /// opens on its intro: the seat taken isn't said in its one conversation.
+    #[test]
+    fn a_desk_just_taken_with_nothing_said_opens_on_its_intro() {
+        let mut chat = with_fixer();
+        cc1_takes_the_fixer(&mut chat, "09:00:00");
+        assert!(chat.has_intro("fixer"));
+        from_cc1(
+            &mut chat,
+            "#api",
+            "09:10:00",
+            zirc_proto::Event::Text {
+                body: "looking at the flaky test".into(),
+            },
+        );
+        assert!(
+            !chat.has_intro("fixer"),
+            "its session said something in a room"
+        );
+    }
+
+    /// What a session said at a desk stays the coworker's, in the coworker's conversation,
+    /// once it has left (the user's choice, 4 Dec 2026); what it said before it sat
+    /// doesn't, and the session has its own row again.
+    #[test]
+    fn what_a_session_said_at_a_desk_stays_the_coworkers_once_it_leaves() {
+        let mut chat = with_fixer();
+        from_cc1(
+            &mut chat,
+            "me",
+            "08:00:00",
+            zirc_proto::Event::Text {
+                body: "on the flaky test".into(),
+            },
+        );
+        cc1_takes_the_fixer(&mut chat, "09:00:00");
+        let at_desk = Message {
+            name: Some("fixer".into()),
+            desk: Some("fixer".into()),
+            ..Message::new(
+                "cc-1",
+                zirc_proto::Event::Text {
+                    body: "fixed the flaky test".into(),
+                },
+            )
+        };
+        let host = zirc_proto::names::machine_host("henrik");
+        feed(
+            &mut chat,
+            &[&at(
+                "09:30:00",
+                Some("h0930"),
+                &format!(
+                    ":henrik-mbp!u@{host} PRIVMSG me :{}",
+                    zirc_proto::encode(&at_desk).unwrap()
+                ),
+            )],
+        );
         let left = SeatChange {
             role: "fixer".into(),
             repository: "monorepo".into(),
@@ -970,7 +1075,20 @@ mod tests {
             took: false,
         };
         from_fixer(&mut chat, "#api", "10:00:00", &left.event());
-        assert!(names(&chat).contains(&"henrik-mbp/cc-1".to_owned()));
+        assert!(
+            chat.direct_rows()
+                .iter()
+                .any(|row| row.name == "henrik-mbp/cc-1")
+        );
+        let said = |text: &str| {
+            chat.lines("fixer", utc(), false)
+                .iter()
+                .any(|line| line.text.contains(text))
+        };
+        assert!(said("fixed the flaky test"));
+        assert!(!said("on the flaky test"));
+        // Said there, so it no longer starts on its intro.
+        assert!(!chat.has_intro("fixer"));
     }
 
     /// The fixer held by henrik's cc-1, woken in `#api` four times by a web pod's alert,

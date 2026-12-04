@@ -398,7 +398,7 @@ impl Chat {
     }
 
     /// Someone who speaks as themselves, a person or a desk, by `nick`: by its one name.
-    fn person_speaker(&self, nick: &str) -> Speaker {
+    pub(super) fn person_speaker(&self, nick: &str) -> Speaker {
         let name = if self.coworker_of(nick).is_some() {
             self.coworker_name(nick)
         } else {

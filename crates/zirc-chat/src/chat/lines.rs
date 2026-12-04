@@ -10,7 +10,7 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::conversation::{Conversation, Entry, agent, fold};
+use super::conversation::{Conversation, Entry, EntryKind, Kind, agent, fold};
 use super::face::{Face, LineSpeaker};
 use super::flat::{RichBlock, RichSpan, is_plain};
 use super::incident::IncidentCard;
@@ -815,13 +815,21 @@ impl Chat {
             return Vec::new();
         };
         let with_wakes;
-        let conversation = if conversation.kind == super::Kind::Query && self.is_role(name) {
-            with_wakes = self.with_role_wakes(conversation);
-            &with_wakes
+        let (conversation, rooms) = if conversation.kind == super::Kind::Query && self.is_role(name)
+        {
+            let (merged, rooms) = self.with_role_wakes(conversation);
+            with_wakes = merged;
+            let rooms = with_wakes
+                .entries
+                .iter()
+                .zip(rooms)
+                .filter_map(|(entry, room)| Some((std::ptr::from_ref(entry), room?)))
+                .collect();
+            (&with_wakes, rooms)
         } else {
-            conversation
+            (conversation, HashMap::new())
         };
-        let mut lines = Layout::new(self, conversation, offset, HashMap::new()).lines(people_only);
+        let mut lines = Layout::new(self, conversation, offset, rooms).lines(people_only);
         if Self::is_agents_room(name) {
             super::agents_room::fold_started_work(&mut lines);
         }
@@ -832,33 +840,79 @@ impl Chat {
 
     /// Our conversation with a role, with the role's wakes said in the rooms in among what we
     /// and it said, in time order (the user's choice, 25 Nov 2026, as mock `PhoneOnCall`):
-    /// what a tool or a trigger woke it for, which its holder's machine said, and what we
-    /// and its holder said to each other, whose row folds into the role's (the user's
-    /// choice, 26 Nov 2026; [`Chat::role_wakes`]). The wakes stay the room's, so they count
-    /// nothing unread here and push nothing.
-    fn with_role_wakes(&self, conversation: &Conversation) -> Conversation {
-        let mut merged = conversation.clone();
-        merged
+    /// what a tool or a trigger woke it for, which its holder's machine said, and everything
+    /// its holder said and asked, its direct messages and its activity in the rooms (its
+    /// posts, its requests in `#decisions`), each room's line with its room's chip: one
+    /// conversation per desk (the user's choice, 4 Dec 2026), whose holder's own row folds
+    /// into the role's ([`Chat::role_wakes`], [`Chat::agent_activity`]). The wakes and the
+    /// activity stay their rooms', so they count nothing unread here and push nothing. With
+    /// it, the room each entry was said in, `None` for what was said here. What a session
+    /// said at the desk stays here after it leaves ([`zirc_proto::Message::desk`]).
+    fn with_role_wakes(&self, conversation: &Conversation) -> (Conversation, Vec<Option<String>>) {
+        let mut found: Vec<super::ActivityEntry> = conversation
             .entries
-            .extend(self.role_wakes(&conversation.name).into_iter().cloned());
-        if let Some(holder) = self
-            .holder_conversation(&conversation.name)
-            .and_then(|name| self.conversation(&name))
-        {
-            merged.entries.extend(holder.entries.iter().cloned());
+            .iter()
+            .chain(self.role_wakes(&conversation.name))
+            .map(|entry| super::ActivityEntry {
+                entry: entry.clone(),
+                room: None,
+            })
+            .collect();
+        if let Some(holder) = self.holder_conversation(&conversation.name) {
+            found.extend(self.agent_activity(&holder));
         }
-        merged.entries.sort_by_key(|entry| entry.time);
+        // And what any session said at the desk, which stays the coworker's once it has
+        // left (the user's choice, 4 Dec 2026): to us, and in the rooms we're in.
+        let role = conversation.name.as_str();
+        for other in self.conversations.iter().filter(|other| {
+            (other.kind == Kind::Channel && other.joined)
+                || (other.kind == Kind::Query && agent(&other.name).is_some())
+        }) {
+            let room = (other.kind == Kind::Channel).then(|| other.name.clone());
+            found.extend(
+                other
+                    .entries
+                    .iter()
+                    .filter(|entry| match &entry.kind {
+                        EntryKind::Zirc(message) => message.desk_of(|desk| desk == role).is_some(),
+                        _ => false,
+                    })
+                    .map(|entry| super::ActivityEntry {
+                        entry: entry.clone(),
+                        room: room.clone(),
+                    }),
+            );
+        }
+        found.sort_by_key(|activity| activity.entry.time);
         // Each once, a line by its id and a wake by its own, however many ways it came: a
         // wake relayed to us by the role as well as said in a room.
         let mut seen = std::collections::HashSet::new();
-        merged.entries.retain(|entry| {
+        found.retain(|activity| {
+            let entry = &activity.entry;
             let key = woke_of(entry)
                 .and_then(|woke| woke.wake)
                 .map(|wake| format!("wake {wake}"))
                 .or_else(|| entry.id.clone());
             key.is_none_or(|key| seen.insert(key))
         });
-        merged
+        let mut merged = conversation.clone();
+        merged.entries = found
+            .iter()
+            .map(|activity| activity.entry.clone())
+            .collect();
+        (
+            merged,
+            found.into_iter().map(|activity| activity.room).collect(),
+        )
+    }
+
+    /// Whether anything is said in the coworker `role`'s one conversation beyond its own
+    /// entries ([`Chat::with_role_wakes`]): a wake, or what a session said at its desk.
+    pub(super) fn role_said(&self, role: &str) -> bool {
+        let empty = Conversation::new(role, Kind::Query);
+        let own = self.conversation(role).unwrap_or(&empty);
+        let (merged, _) = self.with_role_wakes(own);
+        merged.entries.len() > own.entries.len()
     }
 
     /// The agent session `name`'s conversation (`<machine>/<session>`) as its lines: its
