@@ -167,6 +167,22 @@ pub async fn reconcile(
     operator: &Operator,
     desired: &Desired,
 ) -> Result<Outcome, String> {
+    reconcile_with(api, operator, desired, &BTreeSet::new()).await
+}
+
+/// [`reconcile`], where `added` are the rooms only for who's added to them
+/// ([`set_audience`]): each keeps the voices of whoever's in it, and gives their machines
+/// theirs, where any other room no team has is left with the owners' ops alone.
+///
+/// # Errors
+///
+/// As [`reconcile`].
+pub async fn reconcile_with(
+    api: &Api,
+    operator: &Operator,
+    desired: &Desired,
+    added: &BTreeSet<String>,
+) -> Result<Outcome, String> {
     let others = if desired.owners.is_empty() {
         BTreeSet::new()
     } else {
@@ -201,11 +217,130 @@ pub async fn reconcile(
         if outcome.contains_key(name) {
             continue;
         }
-        let result = session.channel(name, &owners, None).await;
+        let result = if added.contains(name) {
+            session
+                .only_added(name, &owners, &existing, desired.machines.as_ref())
+                .await
+        } else {
+            session.channel(name, &owners, None).await
+        };
         outcome.insert(name.clone(), result.err());
     }
     let _ = session.client.quit("done");
     Ok(outcome)
+}
+
+/// Makes `room` only for who's added to it, or for everyone in the office again (the user's
+/// choice, 5 Dec 2026). Only for who's added, it's invite-only and secret (`+is`): nobody
+/// outside it sees it among the office's rooms or joins it without an `INVITE`, which an
+/// owner in it gives. Everyone in it then gets a persistent voice, and so does each of their
+/// machines and other clients, which lets them back in whenever they connect: a person's
+/// account is always-on and never leaves, their machines' aren't. Said again for a room
+/// that's already so, it gives whoever was invited since, and their machines, theirs
+/// ([`keep_added`] does as much every few minutes). For everyone again, the modes and every
+/// voice go.
+///
+/// # Errors
+///
+/// When it can't reach Ergo or log in, or Ergo refuses.
+pub async fn set_audience(
+    api: &Api,
+    operator: &Operator,
+    room: &str,
+    only_added: bool,
+    owners: &BTreeSet<String>,
+    machines: Option<&crate::machines::Owners>,
+) -> Result<(), String> {
+    let (client, mut incoming, existing, _turn) = log_in(api, operator).await?;
+    let mut session = Session {
+        client,
+        incoming: &mut incoming,
+    };
+    let owners = all("+o", opped(owners, &existing));
+    let result = if only_added {
+        session.only_added(room, &owners, &existing, machines).await
+    } else {
+        let open = session.channel(room, &owners, Some(false)).await;
+        open.and_then(|()| session.send(Line::new("SAMODE", [room, "-s"])))
+    };
+    let _ = session.client.quit("done");
+    result
+}
+
+/// Gives whoever joined `rooms` since, each only for who's added to it, and their machines,
+/// the voice that lets them back in ([`set_audience`]); the rooms it couldn't, with why.
+///
+/// # Errors
+///
+/// When it can't reach Ergo or log in.
+pub async fn keep_added(
+    api: &Api,
+    operator: &Operator,
+    rooms: &BTreeSet<String>,
+    owners: &BTreeSet<String>,
+    machines: Option<&crate::machines::Owners>,
+) -> Result<Outcome, String> {
+    if rooms.is_empty() {
+        return Ok(Outcome::new());
+    }
+    let (client, mut incoming, existing, _turn) = log_in(api, operator).await?;
+    let mut session = Session {
+        client,
+        incoming: &mut incoming,
+    };
+    let owners = all("+o", opped(owners, &existing));
+    let mut outcome = Outcome::new();
+    for room in rooms {
+        let result = session.only_added(room, &owners, &existing, machines).await;
+        outcome.insert(room.clone(), result.err());
+    }
+    let _ = session.client.quit("done");
+    Ok(outcome)
+}
+
+/// How [`describe`] went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Described {
+    /// The room has the description now.
+    Done,
+    /// Whoever asked isn't in the room, so it's as it was.
+    NotIn,
+}
+
+/// Gives `room` the description `about` (its topic; empty for none) for a person with any of
+/// the accounts `asking`, if one of them is in the room: anyone in a room may describe it
+/// (the user's choice, 5 Dec 2026), where Ergo itself lets only its ops (`+t`). Said by the
+/// founder, who joins for it and leaves, as for a room's header.
+///
+/// # Errors
+///
+/// When it can't reach Ergo or log in, there's no such room, or Ergo refuses.
+pub async fn describe(
+    api: &Api,
+    operator: &Operator,
+    room: &str,
+    about: &str,
+    asking: &[String],
+) -> Result<Described, String> {
+    let (client, mut incoming, _existing, _turn) = log_in(api, operator).await?;
+    let mut session = Session {
+        client,
+        incoming: &mut incoming,
+    };
+    let result = async {
+        let present = session.present(room).await?;
+        if !asking.iter().any(|account| present.contains(account)) {
+            return Ok(Described::NotIn);
+        }
+        session.send(Line::new("JOIN", [room]))?;
+        session.joined(room).await?;
+        let said = session.say_header(room, about).await;
+        session.send(Line::new("PART", [room]))?;
+        said.map(|()| Described::Done)
+    }
+    .await;
+    let _ = session.client.quit("done");
+    result
 }
 
 /// Gives the owners ops in the channels made since `done`, which it returns with them, as
@@ -447,6 +582,56 @@ impl Session<'_> {
         }
         self.header(name).await;
         Ok(())
+    }
+
+    /// One room only for who's added to it ([`set_audience`]): invite-only and secret, with
+    /// the owners' ops, a voice for every other account in it, and one for each machine or
+    /// other client of anyone in it.
+    async fn only_added(
+        &mut self,
+        name: &str,
+        owners: &BTreeMap<String, &'static str>,
+        existing: &[String],
+        machines: Option<&crate::machines::Owners>,
+    ) -> Result<(), String> {
+        let present = self.present(name).await?;
+        let mut modes = owners.clone();
+        for account in existing {
+            if modes.contains_key(account) || account == FOUNDER {
+                continue;
+            }
+            let theirs = crate::machines::owner_in(machines, account)
+                .is_some_and(|owner| present.contains(&owner));
+            if theirs || present.contains(account) {
+                modes.insert(account.clone(), "+v");
+            }
+        }
+        self.channel(name, &modes, Some(true)).await?;
+        self.send(Line::new("SAMODE", [name, "+s"]))
+    }
+
+    /// The accounts of everyone in a channel, lowercase, the always-on with no client
+    /// connected among them. As the operator, who's told of a secret channel's too.
+    async fn present(&mut self, name: &str) -> Result<BTreeSet<String>, String> {
+        // WHOX: each member's account (`0` for none).
+        self.send(Line::new("WHO", [name, "%a"]))?;
+        let mut accounts = BTreeSet::new();
+        loop {
+            let line = self
+                .until(
+                    |l| matches!(l.command.as_str(), "354" | "315"),
+                    |l| l.command == "403",
+                )
+                .await?;
+            if line.command == "315" {
+                return Ok(accounts);
+            }
+            if let Some(account) = line.params.last()
+                && account != "0"
+            {
+                accounts.insert(account.to_lowercase());
+            }
+        }
     }
 
     /// Gives `name` its header, the topic every app shows under its name, when it's a room

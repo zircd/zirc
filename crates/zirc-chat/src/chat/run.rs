@@ -214,6 +214,14 @@ impl Chat {
             Command::Group(nicks) => Ran::Send(self.create_group(&nicks)),
             Command::Invite(nicks) if nicks.is_empty() => note(said::INVITE_NEEDS),
             Command::Invite(nicks) if is_group(name) => Ran::Send(self.add_to_group(name, &nicks)),
+            // To a room: the person invited is told, and takes it up themself. It's how an
+            // owner adds people to a room only for who's added (`room_edit`).
+            Command::Invite(nicks) if is_channel(name) && !server => Ran::Send(
+                nicks
+                    .iter()
+                    .map(|nick| Line::new("INVITE", [nick.as_str(), name]))
+                    .collect(),
+            ),
             Command::Invite(_) => note(said::NOT_A_GROUP),
             Command::Join(channels) => Ran::Send(self.join(&channels)),
             Command::Part { channel, reason } => {

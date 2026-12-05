@@ -8780,9 +8780,10 @@ fn a_typed_line_is_said_and_a_command_carried_out_as_every_app_does() {
         Ran::Card("ada".into())
     );
     assert_eq!(ran(&mut chat, "#api", "/nick neo"), Ran::Nick("neo".into()));
+    // To the room shown; where there's none to invite to, it says so.
     assert_eq!(
-        ran(&mut chat, "#api", "/invite ada"),
-        Ran::Note(said::NOT_A_GROUP.into())
+        sends(&ran(&mut chat, "#api", "/invite ada bob")),
+        ["INVITE ada #api", "INVITE bob #api"]
     );
     // In a direct conversation, /close is the app's; /part needs a channel.
     let _ = ran(&mut chat, "#api", "/query ada");

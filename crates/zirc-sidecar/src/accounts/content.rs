@@ -38,6 +38,8 @@
 //!   /log` (`{"logins", "access"}`: the login log and this API's access log, newest first);
 //!   and a room's figures and its deletion, with everything said in it (`GET` and `DELETE
 //!   /rooms?name=`, [`zirc_proto::rooms`]), never one of Zirc's own.
+//! - a person, never a machine: `PUT /rooms?name=` ([`super::rooms::change`]), a room's
+//!   description if they're in it, and who it's for if they're an owner.
 //!
 //! Every change, and every export, goes in the access log, beside Ergo's history on the
 //! server's own disk ([`Access`]), which owners read at `GET /log`. Reads don't.
@@ -57,7 +59,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -269,7 +271,8 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         .route(&at(zirc_proto::coworkers::DESK_PATH), post(sit_at_desk))
         .route(&at(zirc_proto::desk::HANDOVER_PATH), get(desk_handover))
         .route(&at("/playbook/usage"), get(playbook_usage))
-        .route(&at("/playbook/uses"), get(playbook_uses));
+        .route(&at("/playbook/uses"), get(playbook_uses))
+        .route(&at(zirc_proto::rooms::PATH), put(super::rooms::change));
     let owners = Router::new()
         .route(&at("/messages"), get(find_messages))
         .route(&at("/messages/{msgid}"), delete(remove_message))

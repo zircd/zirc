@@ -1,11 +1,16 @@
 //! A room opened from the Rooms page, to change it (the user's choice, 5 Dec 2026: a row's ⋯
-//! opens it in place, a sheet on a phone): its name, its description, Leave, and for an
-//! owner Delete, which asks first in [`RoomDelete`]'s words. Every word, and who's
+//! opens it in place, a sheet on a phone): its name, its description, who it's for, Leave,
+//! and for an owner Delete, which asks first in [`RoomDelete`]'s words. Every word, and who's
 //! offered what, is said here; who may is the server's to decide ([`zirc_proto::rooms`]), and
 //! what's left out here only spares a press it would refuse.
 //!
-//! - **Name**: shown, and fixed. One of Zirc's own rooms says why ([`NAME_FIXED`]).
-//! - **Description**: the room's topic, which anyone in it changes ([`Chat::describe_room`]).
+//! - **Name**: shown, and fixed: a room's name never changes ([`NAME_KEPT`]), and one of
+//!   Zirc's own rooms says whose it is ([`NAME_FIXED`]).
+//! - **Description**: the room's topic, which anyone in it changes, through its server
+//!   ([`Chat::room_change`]): Ergo itself lets only a room's ops.
+//! - **Who it's for**: everyone in the office, or only who's added, an owner's to choose
+//!   and never of Zirc's own rooms ([`RoomAudience`]). Nobody else is shown it: only an
+//!   owner is told how a room stands ([`Chat::learn_room`]).
 //! - **Leave**: as everywhere, asked first ([`Chat::leave_prompt`]).
 //! - **Delete…**: an owner's, never of Zirc's own rooms. There's no archive: a room nobody
 //!   speaks in folds on the page ([`super::room_directory`]), and this is the one way to
@@ -15,7 +20,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use ts_rs::TS;
 use zirc_proto::role::Role;
-use zirc_proto::rooms::{Figures, SNAPSHOT_DAYS};
+use zirc_proto::rooms::{Change, Figures, SNAPSHOT_DAYS, may_set_audience};
 
 use super::profile::day_when;
 use super::{Chat, fold};
@@ -24,6 +29,22 @@ use super::{Chat, fold};
 pub const NAME: &str = "Name";
 /// Why one of Zirc's own rooms keeps its name.
 pub const NAME_FIXED: &str = "Zirc's room: its name is fixed";
+/// That any other room keeps its name too.
+pub const NAME_KEPT: &str = "A room keeps its name";
+/// What who a room is for is under.
+pub const AUDIENCE: &str = "Who it's for";
+/// A room anyone in the office sees among the rooms and joins.
+pub const EVERYONE: &str = "Everyone in the office";
+/// Under [`EVERYONE`], chosen.
+pub const EVERYONE_NOTE: &str = "Anyone in the office can see it and join.";
+/// A room only who's added sees and joins.
+pub const ONLY_ADDED: &str = "Only who's added";
+/// Under [`ONLY_ADDED`], chosen: what it does, and how people are added today.
+pub const ONLY_ADDED_NOTE: &str = "Nobody else can see it or join. Whoever's in it now stays. \
+     To add someone, type /invite and their name in the room: they join from the note \
+     they get, and their sessions can a few minutes later.";
+/// Who chooses who a room is for.
+pub const AUDIENCE_HINT: &str = "Owners choose this.";
 /// What the room's description, its topic, is under.
 pub const DESCRIPTION: &str = "Description";
 /// Under the description's field.
@@ -45,8 +66,9 @@ pub struct RoomEdit {
     pub title: String,
     /// [`NAME`].
     pub name_label: String,
-    /// Why its name is fixed, for one of Zirc's own rooms: [`NAME_FIXED`].
-    pub name_fixed: Option<String>,
+    /// That its name is fixed: [`NAME_FIXED`] for one of Zirc's own rooms, [`NAME_KEPT`]
+    /// for any other.
+    pub name_fixed: String,
     /// [`DESCRIPTION`].
     pub about_label: String,
     /// Its description as it stands, empty with none.
@@ -55,6 +77,9 @@ pub struct RoomEdit {
     pub about_hint: String,
     /// Whether the person may change the description: anyone in the room.
     pub describes: bool,
+    /// Who it's for, where the person may choose and the server has said how it stands;
+    /// `None` elsewhere.
+    pub audience: Option<RoomAudience>,
     /// What leaves it, for a room the person's in.
     pub leave: Option<String>,
     /// What to ask before leaving ([`Chat::leave_prompt`]).
@@ -65,6 +90,34 @@ pub struct RoomEdit {
     pub save: String,
     /// What closes it with nothing changed.
     pub cancel: String,
+}
+
+/// Who a room is for, as its opened room lets an owner choose ([`RoomEdit::audience`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoomAudience {
+    /// [`AUDIENCE`].
+    pub label: String,
+    /// The choices in order: everyone in the office, then only who's added.
+    pub choices: Vec<RoomAudienceChoice>,
+    /// [`AUDIENCE_HINT`].
+    pub hint: String,
+}
+
+/// One of [`RoomAudience::choices`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct RoomAudienceChoice {
+    /// What it's called: [`EVERYONE`] or [`ONLY_ADDED`].
+    pub label: String,
+    /// What choosing it does, shown under the choices while it's the one chosen.
+    pub note: String,
+    /// What [`Chat::room_change`] takes for it: whether the room is only for who's added.
+    pub only_added: bool,
+    /// Whether the room stands so now.
+    pub chosen: bool,
 }
 
 /// What's asked before a room is deleted ([`Chat::room_delete`]), top to bottom.
@@ -92,15 +145,21 @@ pub struct RoomDelete {
 }
 
 impl RoomDelete {
-    /// Whether `typed` is the room's name, so the button may be pressed: as written, but for
-    /// its case, a leading `#` and the space around it.
+    /// Whether `typed` is the room's name, so the button may be pressed ([`typed`]).
     #[must_use]
     pub fn typed(&self, typed: &str) -> bool {
-        typed
-            .trim()
-            .trim_start_matches('#')
-            .eq_ignore_ascii_case(&self.word)
+        self::typed(&self.word, typed)
     }
+}
+
+/// Whether `typed` is `word`, the name [`RoomDelete::word`] wants typed: as written, but for
+/// its case, a leading `#` and the space around it.
+#[must_use]
+pub fn typed(word: &str, typed: &str) -> bool {
+    typed
+        .trim()
+        .trim_start_matches('#')
+        .eq_ignore_ascii_case(word)
 }
 
 /// How much was said in a room and when, as the first of [`RoomDelete::lines`] says it, on
@@ -137,8 +196,15 @@ impl Chat {
         }
     }
 
+    /// Whether the room `name`'s server tells us how it stands ([`Chat::learn_room`]): only
+    /// who may delete it or choose who it's for, so nobody else need ask.
+    #[must_use]
+    pub fn learns_room(&self, name: &str) -> bool {
+        zirc_proto::rooms::may_delete(self.role(), name) || may_set_audience(self.role(), name)
+    }
+
     /// Takes in what `figures.name`'s server keeps of it, as its content API says
-    /// ([`zirc_proto::rooms::PATH`]): what deleting it would delete.
+    /// ([`zirc_proto::rooms::PATH`]): what deleting it would delete, and who it's for.
     pub fn learn_room(&mut self, figures: Figures) {
         self.known_rooms
             .figures
@@ -165,11 +231,17 @@ impl Chat {
             name: name.to_owned(),
             title: name.trim_start_matches('#').to_owned(),
             name_label: NAME.to_owned(),
-            name_fixed: zirc_proto::own_room(name).then(|| NAME_FIXED.to_owned()),
+            name_fixed: if zirc_proto::own_room(name) {
+                NAME_FIXED
+            } else {
+                NAME_KEPT
+            }
+            .to_owned(),
             about_label: DESCRIPTION.to_owned(),
             about,
             about_hint: DESCRIPTION_HINT.to_owned(),
             describes: joined,
+            audience: self.room_audience(name),
             leave: joined.then(|| super::conversation_menu::LEAVE.to_owned()),
             leave_prompt: joined.then(|| self.leave_prompt(name)),
             delete: zirc_proto::rooms::may_delete(self.role(), name).then(|| DELETE.to_owned()),
@@ -209,21 +281,57 @@ impl Chat {
         })
     }
 
-    /// Sets the room `name`'s description, its topic, to `about`, or to none when it's
-    /// empty: what [`RoomEdit`]'s Save sends when the field changed. Nothing when it's as it
-    /// was, or we aren't in the room.
-    pub fn describe_room(&mut self, name: &str, about: &str) -> Vec<zirc_line::Line> {
-        let about = about.trim();
-        let Some(room) = self.conversation(name).filter(|room| room.joined) else {
-            return Vec::new();
-        };
-        if room.topic.as_deref().map_or("", str::trim) == about {
-            return Vec::new();
+    /// Who the room `name` is for, for whoever may choose ([`may_set_audience`]) once the
+    /// server has said how it stands ([`Chat::learn_room`]).
+    fn room_audience(&self, name: &str) -> Option<RoomAudience> {
+        if !may_set_audience(self.role(), name) {
+            return None;
         }
-        vec![zirc_line::Line::new(
-            "TOPIC",
-            [name.to_owned(), about.to_owned()],
-        )]
+        let only_added = self.known_rooms.figures.get(&fold(name))?.only_added;
+        let choice = |label: &str, note: &str, added: bool| RoomAudienceChoice {
+            label: label.to_owned(),
+            note: note.to_owned(),
+            only_added: added,
+            chosen: added == only_added,
+        };
+        Some(RoomAudience {
+            label: AUDIENCE.to_owned(),
+            choices: vec![
+                choice(EVERYONE, EVERYONE_NOTE, false),
+                choice(ONLY_ADDED, ONLY_ADDED_NOTE, true),
+            ],
+            hint: AUDIENCE_HINT.to_owned(),
+        })
+    }
+
+    /// What [`RoomEdit`]'s Save asks the room `name`'s server to change
+    /// ([`zirc_proto::rooms::Change`]), given the description's field and the audience
+    /// chosen: only what differs from how it stands and the person may change, and `None`
+    /// when that's nothing. The description then comes back as the room's topic, for
+    /// everyone; [`Chat::room_changed`] takes in the rest.
+    #[must_use]
+    pub fn room_change(&self, name: &str, about: &str, only_added: bool) -> Option<Change> {
+        let edit = self.room_edit(name)?;
+        let about = about.split_whitespace().collect::<Vec<_>>().join(" ");
+        let change = Change {
+            about: (edit.describes && about != edit.about).then_some(about),
+            only_added: edit
+                .audience
+                .and_then(|audience| audience.choices.into_iter().find(|choice| choice.chosen))
+                .filter(|chosen| chosen.only_added != only_added)
+                .map(|_| only_added),
+        };
+        (change != Change::default()).then_some(change)
+    }
+
+    /// The server made `change` to the room `name`: who it's for is as it says now.
+    pub fn room_changed(&mut self, name: &str, change: &Change) {
+        if let (Some(only_added), Some(figures)) = (
+            change.only_added,
+            self.known_rooms.figures.get_mut(&fold(name)),
+        ) {
+            figures.only_added = only_added;
+        }
     }
 
     /// The server deleted the room `name` with everything said in it

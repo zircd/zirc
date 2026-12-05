@@ -636,12 +636,31 @@ impl Client {
         path: &str,
         params: &[(&str, String)],
     ) -> Result<Option<T>, Error> {
+        self.ask_server(reqwest::Method::GET, access, path, params, None)
+            .await
+    }
+
+    /// What the server's content API answers to `method` at `path` with `params`, and `body`
+    /// as JSON when there's one, or `None` when it refuses the token.
+    async fn ask_server<T: serde::de::DeserializeOwned>(
+        &self,
+        method: reqwest::Method,
+        access: &ContentAccess,
+        path: &str,
+        params: &[(&str, String)],
+        body: Option<&serde_json::Value>,
+    ) -> Result<Option<T>, Error> {
         let url = format!("{}{path}", access.base.trim_end_matches('/'));
         let url =
             reqwest::Url::parse_with_params(&url, params).map_err(|_| Error::Unavailable {
                 web: access.base.clone(),
             })?;
-        let response = self.http.get(url).bearer_auth(&access.token).send().await?;
+        let asked = self.http.request(method, url).bearer_auth(&access.token);
+        let asked = match body {
+            Some(body) => asked.json(body),
+            None => asked,
+        };
+        let response = asked.send().await?;
         if response.status() == StatusCode::UNAUTHORIZED {
             return Ok(None);
         }
@@ -675,6 +694,84 @@ impl Client {
                 return Ok(None);
             };
             match self.get_from_server(&access, path, &[]).await? {
+                Some(answer) => return Ok(Some(answer)),
+                None => self.forget_content(account),
+            }
+        }
+        Ok(None)
+    }
+
+    /// What the organisation's own server keeps of the room `name`, for whoever may delete
+    /// it ([`zirc_proto::rooms::Figures`]): an owner's to ask. `None` where the server answers
+    /// no content itself, or refuses the token twice.
+    ///
+    /// # Errors
+    ///
+    /// When the server can't be reached or refuses, as it does anyone but an owner.
+    pub async fn room_figures(
+        &self,
+        account: &Account,
+        name: &str,
+    ) -> Result<Option<zirc_proto::rooms::Figures>, Error> {
+        self.of_room(reqwest::Method::GET, account, name, None)
+            .await
+    }
+
+    /// Changes the room `name` on the organisation's own server, answered with what it
+    /// changed ([`zirc_proto::rooms::Change`]): its description, for anyone in it, and who
+    /// it's for, for an owner. `None` where the server answers no content itself, or refuses
+    /// the token twice.
+    ///
+    /// # Errors
+    ///
+    /// When the server can't be reached or refuses, saying why.
+    pub async fn change_room(
+        &self,
+        account: &Account,
+        name: &str,
+        change: &zirc_proto::rooms::Change,
+    ) -> Result<Option<zirc_proto::rooms::Change>, Error> {
+        let body = serde_json::to_value(change).unwrap_or_default();
+        self.of_room(reqwest::Method::PUT, account, name, Some(&body))
+            .await
+    }
+
+    /// Deletes the room `name` with everything said in it, on the organisation's own server
+    /// ([`zirc_proto::rooms::Deleted`]): an owner's, and nothing undoes it. `None` where the
+    /// server answers no content itself, or refuses the token twice.
+    ///
+    /// # Errors
+    ///
+    /// When the server can't be reached or refuses: anyone but an owner, one of Zirc's own
+    /// rooms, a name no room has.
+    pub async fn delete_room(
+        &self,
+        account: &Account,
+        name: &str,
+    ) -> Result<Option<zirc_proto::rooms::Deleted>, Error> {
+        self.of_room(reqwest::Method::DELETE, account, name, None)
+            .await
+    }
+
+    /// `method` at [`zirc_proto::rooms::PATH`] for the room `name`, as `account`.
+    async fn of_room<T: serde::de::DeserializeOwned>(
+        &self,
+        method: reqwest::Method,
+        account: &Account,
+        name: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<Option<T>, Error> {
+        let params = [("name", name.to_owned())];
+        // A token refused (it ended early, or the server's key changed) is asked for again once.
+        for _ in 0..2 {
+            let Some(access) = self.content_access(account).await else {
+                return Ok(None);
+            };
+            let path = zirc_proto::rooms::PATH;
+            let answer = self
+                .ask_server(method.clone(), &access, path, &params, body)
+                .await?;
+            match answer {
                 Some(answer) => return Ok(Some(answer)),
                 None => self.forget_content(account),
             }

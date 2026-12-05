@@ -119,6 +119,9 @@ pub struct DirectoryRoom {
     pub unread: bool,
     /// [`JOIN`], for a room the person isn't in.
     pub join: Option<String>,
+    /// Whether its ⋯ opens anything ([`Chat::room_edit`]): a room the person's in, or one
+    /// they may delete.
+    pub more: bool,
     /// What leaves it, for a room the person's in: [`super::conversation_menu::LEAVE`], asked first in
     /// [`DirectoryRoom::leave_prompt`]'s words.
     pub leave: Option<String>,
@@ -191,6 +194,7 @@ impl Chat {
             last,
             unread: row.unread,
             join: None,
+            more: true,
             leave: Some(super::conversation_menu::LEAVE.to_owned()),
             leave_prompt: Some(self.leave_prompt(&row.name)),
             name: row.name,
@@ -213,6 +217,7 @@ impl Chat {
             last,
             unread: false,
             join: Some(JOIN.to_owned()),
+            more: self.room_delete(&name).is_some(),
             leave: None,
             leave_prompt: None,
             name,

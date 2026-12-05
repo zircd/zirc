@@ -150,7 +150,9 @@ pub use wide::{
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod room_edit;
-pub use room_edit::{RoomDelete, RoomEdit};
+pub use room_edit::{
+    RoomAudience, RoomAudienceChoice, RoomDelete, RoomEdit, typed as room_delete_typed,
+};
 mod recent_wakes;
 mod repo_tree;
 mod reported;

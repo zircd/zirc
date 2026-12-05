@@ -35,7 +35,8 @@ pub enum Command {
     Query(String),
     /// `/group nick…`: make a group direct message with these people.
     Group(Vec<String>),
-    /// `/invite nick…`: let people into the group shown, as its maker.
+    /// `/invite nick…`: let people into the group shown, as its maker, or invite them to
+    /// the room shown, which its server lets a room's ops do.
     Invite(Vec<String>),
     /// `/close`: stop showing the conversation shown, leaving it if it's a channel.
     Close,
@@ -92,8 +93,8 @@ pub mod said {
     pub const TAKES_NO_MESSAGES: &str = "this conversation takes no messages";
     /// What's typed in a channel we aren't in.
     pub const JOIN_FIRST: &str = "join a room first";
-    /// `/invite` outside a group.
-    pub const NOT_A_GROUP: &str = "/invite adds people to a group: start one with /group";
+    /// `/invite` outside a room or a group.
+    pub const NOT_A_GROUP: &str = "/invite adds people to the room or group you're in";
     /// `/invite` alone.
     pub const INVITE_NEEDS: &str = "/invite needs a nick";
     /// `/part` alone outside a channel.

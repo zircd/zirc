@@ -98,6 +98,7 @@ use zirc_proto::desired::Visibility;
 mod connected;
 pub mod content;
 mod playbook;
+mod rooms;
 
 // The sidecar flattens this beside the exporter's `Options`: each needs a group of its own.
 #[derive(Clone, Debug, clap::Args)]
@@ -158,6 +159,8 @@ struct Ergo {
     owners: tokio::sync::Mutex<Owners>,
     /// Whose each machine is, as zirc.dev says.
     machines: crate::machines::Machines,
+    /// The rooms only for who's added to them ([`rooms::Added`]).
+    added: rooms::Added,
     /// The invite-only team channels the controller last asked for, to let a new account in
     /// at once if it's one of theirs ([`admit`]).
     invite_only: tokio::sync::Mutex<Vec<teams::Channel>>,
@@ -220,6 +223,10 @@ struct Owners {
 
 /// How often the sidecar looks for channels made since, to give the owners ops in.
 const SWEEP: Duration = Duration::from_secs(30);
+
+/// How many sweeps pass between looks at the rooms only for who's added ([`rooms::keep`]):
+/// five minutes, as each look logs the founder in.
+const KEEP_ADDED_EVERY: u32 = 10;
 
 /// Serves the account endpoint until the process ends, and meanwhile keeps the people's
 /// accounts made before it set them always-on ([`keep_people_on`]).
@@ -355,8 +362,13 @@ async fn retire_workflow_accounts(ergo: Arc<Ergo>) {
 /// Every so often, gives the owners ops in the channels made since (`teams::sweep`).
 async fn sweep(ergo: Arc<Ergo>) {
     let mut every = tokio::time::interval(SWEEP);
+    let mut ticks = 0_u32;
     loop {
         every.tick().await;
+        ticks = ticks.wrapping_add(1);
+        if ticks.is_multiple_of(KEEP_ADDED_EVERY) {
+            rooms::keep(&ergo).await;
+        }
         let mut owners = ergo.owners.lock().await;
         match teams::sweep(&ergo.api, &ergo.operator, &owners.accounts, &owners.done).await {
             Ok(outcome) => {
@@ -421,6 +433,7 @@ fn ergo(options: &Options, api: Api, history: PathBuf) -> Arc<Ergo> {
         says: tokio::sync::Semaphore::new(SAYS),
         owners: tokio::sync::Mutex::default(),
         machines: crate::machines::Machines::beside(&history),
+        added: rooms::Added::beside(&history),
         invite_only: tokio::sync::Mutex::default(),
         seen: tokio::sync::Mutex::new(usage::Seen::beside(&history)),
         integrations: std::sync::Mutex::default(),
@@ -935,7 +948,8 @@ async fn set_teams(
     if was.is_some_and(|was| was != desired.visibility) {
         announce(&ergo, desired.visibility).await;
     }
-    match teams::reconcile(&ergo.api, &ergo.operator, &desired).await {
+    let added = ergo.added.all();
+    match teams::reconcile_with(&ergo.api, &ergo.operator, &desired, &added).await {
         Ok(outcome) => {
             info!(channels = outcome.len(), "teams set");
             *owners = Owners {
@@ -1690,7 +1704,7 @@ async fn purge_channels(State(ergo): State<Arc<Ergo>>, Json(asked): Json<PurgeAs
     for channel in &asked.channels {
         match purge_one(&ergo, channel).await {
             Ok(done) => purged.push(done),
-            Err(Stopped::History(answer)) => return answer,
+            Err(Stopped::History(why)) => return history_failed(why),
             Err(Stopped::Ergo(why)) => {
                 failed = Some(format!("{channel}: {why}"));
                 break;
@@ -1712,8 +1726,8 @@ async fn purge_channels(State(ergo): State<Arc<Ergo>>, Json(asked): Json<PurgeAs
 
 /// Why purging a channel stopped.
 enum Stopped {
-    /// Ergo's history couldn't be read: the answer to give, with nothing purged.
-    History(Response),
+    /// Ergo's history couldn't be read, with nothing purged: why ([`history_failed`]).
+    History(String),
     /// The operator couldn't log in, or a service refused: what it said.
     Ergo(String),
 }
@@ -1726,8 +1740,8 @@ async fn purge_one(ergo: &Ergo, channel: &str) -> Result<crate::purge::Purged, S
     let target = channel.to_owned();
     let ids = match tokio::task::spawn_blocking(move || trim::msgids_in(&history, &target)).await {
         Ok(Ok(ids)) => ids,
-        Ok(Err(failure)) => return Err(Stopped::History(history_failed(failure))),
-        Err(failure) => return Err(Stopped::History(history_failed(failure))),
+        Ok(Err(failure)) => return Err(Stopped::History(failure.to_string())),
+        Err(failure) => return Err(Stopped::History(failure.to_string())),
     };
     match crate::purge::purge(&ergo.operator, channel, ids).await {
         Ok(done) => {
@@ -1775,6 +1789,7 @@ async fn room_figures(State(ergo): State<Arc<Ergo>>, Query(asked): Query<RoomAsk
     let target = name.clone();
     match tokio::task::spawn_blocking(move || trim::said_in(&history, &target)).await {
         Ok(Ok((messages, first, last))) => Json(zirc_proto::rooms::Figures {
+            only_added: ergo.added.has(&name),
             name,
             messages,
             first,
@@ -1812,14 +1827,16 @@ async fn delete_room(State(ergo): State<Arc<Ergo>>, Query(asked): Query<RoomAske
     match purge_one(&ergo, &name).await {
         Ok(done) => {
             let scrubbed = scrub_purged(&ergo).await;
-            info!(channel = %name, scrubbed, "an owner deleted a room");
+            ergo.added.set(&name, false);
+            // Never which room: the sidecar's log goes to Cloud Logging.
+            info!(scrubbed, "an owner deleted a room");
             Json(zirc_proto::rooms::Deleted {
                 name,
                 messages: u64::try_from(done.deleted).unwrap_or(u64::MAX),
             })
             .into_response()
         }
-        Err(Stopped::History(answer)) => answer,
+        Err(Stopped::History(why)) => history_failed(why),
         Err(Stopped::Ergo(why)) => {
             // Some of its messages may have gone before it stopped: none is left on disk.
             scrub_purged(&ergo).await;

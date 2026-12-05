@@ -2,7 +2,7 @@
 //! before one is deleted ([`Chat::room_delete`]).
 
 use super::*;
-use zirc_proto::rooms::Figures;
+use zirc_proto::rooms::{Change, Figures};
 
 /// In #api and #support, which has a topic; `role` is mine in the organisation.
 fn in_support(role: &str) -> Scene {
@@ -27,7 +27,8 @@ fn a_member_changes_a_rooms_description_and_leaves_it_and_nothing_else() {
         ("#support", "support")
     );
     assert_eq!(edit.name_label, "Name");
-    assert_eq!(edit.name_fixed, None);
+    assert_eq!(edit.name_fixed, "A room keeps its name");
+    assert_eq!(edit.audience, None);
     assert_eq!(edit.about_label, "Description");
     assert_eq!(edit.about, "Questions from people trying zirc");
     assert_eq!(
@@ -61,10 +62,7 @@ fn an_owner_may_delete_a_room() {
 fn zircs_own_rooms_keep_their_name_and_only_take_a_description_and_leave() {
     let scene = in_support("owner");
     let edit = scene.room_edit("#agents").unwrap();
-    assert_eq!(
-        edit.name_fixed.as_deref(),
-        Some("Zirc's room: its name is fixed")
-    );
+    assert_eq!(edit.name_fixed, "Zirc's room: its name is fixed");
     assert!(edit.describes);
     assert_eq!(edit.leave.as_deref(), Some("Leave"));
     assert_eq!(edit.delete, None);
@@ -78,7 +76,13 @@ fn a_room_im_not_in_shows_what_the_server_listed_and_offers_no_description_or_le
     assert_eq!(edit.about, "Tests that fail some of the time");
     assert!(!edit.describes);
     assert_eq!((edit.leave, edit.leave_prompt), (None, None));
-    // An owner may still delete it.
+    // An owner may still delete it, so its row's ⋯ opens; a member's has nothing to open.
+    let flakes = |scene: &Scene| {
+        let others = scene.room_directory().others;
+        others.into_iter().find(|room| room.name == "#flakes")
+    };
+    assert!(flakes(&scene).unwrap().more);
+    assert!(!flakes(&in_support("member")).unwrap().more);
     assert_eq!(edit.delete.as_deref(), Some("Delete…"));
 }
 
@@ -113,6 +117,7 @@ fn deleting_a_room_asks_first_saying_what_goes_and_wants_its_name_typed() {
         messages: 214,
         first: Some(at("2026-10-12")),
         last: Some(at("2026-10-29")),
+        only_added: false,
     });
     let ask = scene.room_delete("#support").unwrap();
     assert_eq!(ask.ask, "Delete #support and everything said in it?");
@@ -152,6 +157,7 @@ fn the_delete_prompt_counts_one_message_one_day_and_none() {
         messages: 1,
         first: Some(at),
         last: Some(at),
+        only_added: false,
     };
     scene.learn_room(figures.clone());
     assert_eq!(
@@ -168,22 +174,78 @@ fn the_delete_prompt_counts_one_message_one_day_and_none() {
 }
 
 #[test]
-fn saving_a_description_sets_the_rooms_topic_only_when_it_changed() {
-    let mut scene = in_support("member");
+fn saving_asks_the_server_only_for_what_changed() {
+    let scene = in_support("member");
+    let about = |about: &str| {
+        Some(Change {
+            about: Some(about.to_owned()),
+            only_added: None,
+        })
+    };
     assert_eq!(
-        scene.describe_room("#support", " Questions from people trying zirc "),
-        Vec::<Line>::new()
+        scene.room_change("#support", " Questions from people trying zirc ", false),
+        None
     );
     assert_eq!(
-        scene.describe_room("#support", "Help with zirc"),
-        [Line::new("TOPIC", ["#support", "Help with zirc"])]
+        scene.room_change("#support", "Help with\n zirc", false),
+        about("Help with zirc")
     );
-    // None at all clears it; a room I'm not in is not mine to describe.
+    // None at all clears it; a room I'm not in is not mine to describe, and who a room is
+    // for is no member's to say.
+    assert_eq!(scene.room_change("#support", "", true), about(""));
+    assert_eq!(scene.room_change("#flakes", "Flaky", false), None);
+}
+
+#[test]
+fn an_owner_chooses_who_a_room_is_for_once_the_server_says_how_it_stands() {
+    let mut scene = in_support("owner");
+    assert_eq!(scene.room_edit("#support").unwrap().audience, None);
+    for room in ["#support", "#agents"] {
+        scene.learn_room(Figures {
+            name: room.to_owned(),
+            ..Figures::default()
+        });
+    }
+    let audience = scene.room_edit("#support").unwrap().audience.unwrap();
     assert_eq!(
-        scene.describe_room("#support", ""),
-        [Line::new("TOPIC", ["#support", ""])]
+        (audience.label.as_str(), audience.hint.as_str()),
+        ("Who it's for", "Owners choose this.")
     );
-    assert_eq!(scene.describe_room("#flakes", "Flaky"), Vec::<Line>::new());
+    let choices: Vec<_> = audience
+        .choices
+        .iter()
+        .map(|c| (c.label.as_str(), c.only_added, c.chosen))
+        .collect();
+    assert_eq!(
+        choices,
+        [
+            ("Everyone in the office", false, true),
+            ("Only who's added", true, false)
+        ]
+    );
+    // How people are added today is said where it's chosen.
+    assert!(
+        audience.choices[1]
+            .note
+            .contains("type /invite and their name in the room")
+    );
+    // Never of one of Zirc's own rooms, which are everyone's.
+    assert_eq!(scene.room_edit("#agents").unwrap().audience, None);
+
+    let same = "Questions from people trying zirc";
+    assert_eq!(scene.room_change("#support", same, false), None);
+    let change = scene.room_change("#support", same, true).unwrap();
+    assert_eq!(
+        change,
+        Change {
+            about: None,
+            only_added: Some(true)
+        }
+    );
+    scene.room_changed("#support", &change);
+    let audience = scene.room_edit("#support").unwrap().audience.unwrap();
+    assert!(audience.choices[1].chosen && !audience.choices[0].chosen);
+    assert_eq!(scene.room_change("#support", same, true), None);
 }
 
 #[test]
