@@ -24,6 +24,7 @@ pub mod desk;
 pub mod desk_edit;
 pub mod device_key;
 pub mod files;
+pub mod fold;
 pub mod forge;
 pub mod glossary;
 pub mod gotchas;

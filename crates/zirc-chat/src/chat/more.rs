@@ -27,9 +27,7 @@ pub struct Shown {
     pub more: Option<More>,
 }
 
-/// What an open fold's toggle says to close it, its chevron turned down (the user's choice, 5
-/// Dec 2026).
-pub const SHOW_LESS: &str = "Show less";
+pub use zirc_proto::fold::SHOW_LESS;
 
 /// A fold hides at least this many lines, or there's none: all of it shows, with no toggle
 /// (the user's rule, 5 Dec 2026: a "Show all" that showed one more line). Counted as written:

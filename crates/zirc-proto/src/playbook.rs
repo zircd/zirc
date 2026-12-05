@@ -533,8 +533,8 @@ pub const WORDS: Words = Words {
     quiet: "Snooze for 30 days",
     unquiet: "Unsnooze",
     quieted: "snoozed",
-    more: "More",
-    less: "Less",
+    more: crate::fold::SHOW_MORE,
+    less: crate::fold::SHOW_LESS,
     defaults: "Zirc's defaults",
     defaults_about: "What a session hears where the team has no hint of its own. Turn one off to hear nothing.",
 };
