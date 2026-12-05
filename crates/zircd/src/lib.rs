@@ -192,9 +192,7 @@ pub async fn run_with(
         daemon.clock = hooks.clock.clone();
         // One book of what sessions go by, whichever organisation's repository they work in.
         daemon.book = book.clone();
-        if let Some(wait) = hooks.ask_wait {
-            daemon.ask_wait = wait;
-        }
+        daemon.ask_wait = hooks.ask_wait.unwrap_or(daemon.ask_wait);
         daemon.activity.also.clone_from(&hooks.activity);
         daemons.spawn(daemon::run(daemon, received));
         // zirc.dev's public server, by the name every client gives it, watches no repositories.
