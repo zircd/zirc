@@ -811,6 +811,11 @@ impl<'a> Landing<'a> {
 
     /// Takes in a later event of the same landing: the card says what it says now.
     fn absorb(&mut self, later: Landing<'a>) {
+        // What it put in production, if it's a deploy that passed, before its parts move in.
+        let deployed = later
+            .card
+            .as_ref()
+            .and_then(|now| Deployed::of(&later, now.state));
         if later.stages.iter().any(Stage::lands) {
             self.outcome = later.outcome;
         }
@@ -837,6 +842,7 @@ impl<'a> Landing<'a> {
                 was: was.state,
                 state: now.state,
                 note: now.note.clone(),
+                deployed,
             });
         }
         if later.card.is_some() {
@@ -1136,6 +1142,9 @@ pub struct Landing<'a> {
     pub repo: Option<&'a str>,
     /// The commit's full id, when CI's data gives it.
     pub sha: Option<&'a str>,
+    /// On a deploy's event, the apps it says production now runs, as CI's data gives them
+    /// (`deployed`): `web`.
+    pub deployed: Vec<&'a str>,
     /// The failed targets its line names, each with its test results' page, as CI's data
     /// gives them (`failed`): `//web:e2e` and its link.
     pub failed: Vec<(&'a str, &'a str)>,
@@ -1168,7 +1177,49 @@ pub struct Update {
     pub state: State,
     /// Its note, when it has one: who pressed what and how it went, or an error.
     pub note: Option<String>,
+    /// When it's production running the landing, what runs and at which commit.
+    pub deployed: Option<Deployed>,
 }
+
+/// What a deploy put in production, as its card's update says it where it came
+/// ([`Pointer::parts`]): `✓ Deployed web 5baa2d4 · <the card's title>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deployed {
+    /// The apps, as CI names them: `web`, `controller alert-bridge`.
+    pub apps: String,
+    /// The commit, short, when CI's data gives it.
+    pub commit: Option<String>,
+    /// The commit's page on its forge, when CI's data gives its repository.
+    pub link: Option<String>,
+}
+
+impl Deployed {
+    /// What `landing`'s event, a deploy whose card now stands at `state`, put in
+    /// production: `None` for anything but a deploy that passed and names its apps.
+    fn of(landing: &Landing<'_>, state: State) -> Option<Self> {
+        if landing.kind != zirc_proto::ci::DEPLOY_KIND
+            || state != State::Passed
+            || landing.deployed.is_empty()
+        {
+            return None;
+        }
+        let commit = landing
+            .sha
+            .map(|sha| sha.chars().take(7).collect::<String>());
+        Some(Self {
+            apps: landing.deployed.join(" "),
+            link: landing
+                .repo
+                .zip(landing.sha)
+                .map(|(repo, sha)| zirc_proto::forge::commit_link(repo, sha)),
+            commit,
+        })
+    }
+}
+
+/// How a deploy's line starts: `Deployed web 5baa2d4` (the user's choice, 5 Dec 2026, "the
+/// short line").
+pub const DEPLOYED: &str = "Deployed";
 
 /// How many of a card's updates show under it before the earlier ones fold away, behind
 /// one "Show N earlier updates" control ([`super::more::updates_label`]).
@@ -1219,6 +1270,9 @@ impl Pointer<'_> {
     /// web · deploy 42: running → failed ↑`.
     #[must_use]
     pub fn parts(&self) -> Parts {
+        if let Some(deployed) = &self.update.deployed {
+            return self.deployed(deployed);
+        }
         let icon = match self.update.state {
             State::Passed => Icon::Landed,
             State::Failed => Icon::Failed,
@@ -1243,11 +1297,53 @@ impl Pointer<'_> {
         }
     }
 
-    /// Its line as plain text: `zirc-alerts updated web · deploy 42: running → failed ↑`.
+    /// A deploy's update as one short muted line, its commit linked and nothing else: `✓
+    /// Deployed web 5baa2d4 · Header's office button in the neutral button style`, which
+    /// apps cut with `…` (the user's choice, 5 Dec 2026, "Yes, the short line"), not `zirc-ci
+    /// updated <title>: passed · deployed to production: web at 5baa2d4 ✓ ↑`.
+    fn deployed(&self, deployed: &Deployed) -> Parts {
+        let mut verb = format!("{DEPLOYED} {}", deployed.apps);
+        if let Some(commit) = &deployed.commit {
+            verb.push(' ');
+            verb.push_str(commit);
+        }
+        if !self.title.is_empty() {
+            verb.push_str(" · ");
+            verb.push_str(&self.title);
+        }
+        Parts {
+            icon: Icon::Landed,
+            actor: String::new(),
+            session: None,
+            owner: None,
+            actor_detail: None,
+            to: None,
+            compact: true,
+            verb,
+            details: String::new(),
+            paths: Vec::new(),
+            links: deployed
+                .commit
+                .clone()
+                .zip(deployed.link.clone())
+                .into_iter()
+                .collect(),
+            time: self.entry.time,
+            until: self.entry.time,
+            commit: None,
+        }
+    }
+
+    /// Its line as plain text: `zirc-alerts updated web · deploy 42: running → failed ↑`;
+    /// a deploy's, `Deployed web 5baa2d4 · Fix the login form`.
     #[must_use]
     pub fn text(&self) -> String {
         let parts = self.parts();
-        format!("{} {}", parts.actor, parts.verb)
+        [parts.actor, parts.verb]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -1351,6 +1447,11 @@ fn landing<'a>(entry: &'a Entry, message: &'a Message, continues: bool) -> Optio
             .collect(),
         repo: field("repo"),
         sha: field("commit"),
+        deployed: data
+            .get("deployed")
+            .and_then(|deployed| deployed.as_array())
+            .map(|apps| apps.iter().filter_map(|app| app.as_str()).collect())
+            .unwrap_or_default(),
         failed: data
             .get("failed")
             .and_then(|failed| failed.as_array())

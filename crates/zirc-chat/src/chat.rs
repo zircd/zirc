@@ -308,8 +308,8 @@ pub use thread::{ThreadLink, thread_name};
 pub use titles::{NOTHING_JOINED, NothingJoined, SERVER_TITLE, TitleOpens};
 pub use typing::{EVERY as TYPING_EVERY, SESSION_TAG, TYPING_TAG, Typist, typing_words};
 pub use view::{
-    EVENT_MARK, Icon, Item, LANDING_KIND, Landing, Membership, Outcome, Parts, Pointer,
-    RECONNECT_GAP, SenderKind, Stage, UPDATES_SHOWN, Update, ZIRC_LABEL, actor, app_label,
+    DEPLOYED, Deployed, EVENT_MARK, Icon, Item, LANDING_KIND, Landing, Membership, Outcome, Parts,
+    Pointer, RECONNECT_GAP, SenderKind, Stage, UPDATES_SHOWN, Update, ZIRC_LABEL, actor, app_label,
     day_label, is_system, people_only, sender_kind, trail_stubs,
 };
 pub use waiting::{

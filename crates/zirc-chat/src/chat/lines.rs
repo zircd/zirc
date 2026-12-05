@@ -3895,6 +3895,73 @@ pub(in crate::chat) mod tests {
         assert_eq!(outcome(&chat), Some(Icon::Failed));
     }
 
+    /// CI saying `text` of fix-login's landing, build 771, as a `kind` event with `more` in
+    /// its data, its card as CI makes it.
+    fn ci_said(
+        chat: &mut Chat,
+        time: &str,
+        id: &str,
+        kind: &str,
+        more: serde_json::Value,
+        text: &str,
+    ) {
+        let mut data = serde_json::json!({
+            "landing": "monorepo/771", "build": "771", "state": "passed", "branch": "fix-login",
+            "subject": "Header's office button in the neutral button style",
+            "repo": "https://github.com/zircd/monorepo",
+            "commit": "5baa2d4e0f1a2b3c4d5e6f708192a3b4c5d6e7f8",
+        });
+        if let (Some(data), serde_json::Value::Object(more)) = (data.as_object_mut(), more) {
+            data.extend(more);
+        }
+        let card = zirc_proto::ci::landing_card(&data, text).expect("a card");
+        let event = Event::Custom {
+            kind: String::from(kind),
+            data: card.into_data(data),
+            text: text.into(),
+        };
+        let posted = crate::chat::EntryKind::Zirc(Message::new("ci", event));
+        put(chat, "zirc-ci", time, id, posted);
+    }
+
+    #[test]
+    fn a_deploy_further_down_is_one_short_line_its_commit_linked() {
+        let mut chat = chat();
+        let landed = "cc-1: landed fix-login as 5baa2d4 (build 771)";
+        let none = serde_json::json!({});
+        let landing = crate::chat::LANDING_KIND;
+        ci_said(&mut chat, "09:00:00", "l1", landing, none, landed);
+        let nice = crate::chat::EntryKind::Message("nice".into());
+        put(&mut chat, "bob", "09:03:00", "m1", nice);
+        let deployed = "cc-1: deployed to production: web at 5baa2d4 ✓";
+        let web = serde_json::json!({"deployed": ["web"]});
+        let deploy = zirc_proto::ci::DEPLOY_KIND;
+        ci_said(&mut chat, "09:05:00", "l2", deploy, web, deployed);
+        let lines = api(&chat);
+        let pointer = lines.last().unwrap();
+        assert_eq!(pointer.shape, RowShape::Pointer, "{lines:#?}");
+        // One short muted line (the user's choice, 5 Dec 2026): what runs, at which commit,
+        // and what it is; no `updated`, no `↑`.
+        assert_eq!(
+            pointer.text,
+            "Deployed web 5baa2d4 · Header's office button in the neutral button style"
+        );
+        let system = pointer.system.as_ref().unwrap();
+        assert_eq!(system.icon, Icon::Landed);
+        let spans: String = system
+            .verb_links
+            .iter()
+            .map(|span| span.text.as_str())
+            .collect();
+        assert_eq!(spans, system.verb, "the spans are the whole line");
+        let commit = "/commit/5baa2d4e0f1a2b3c4d5e6f708192a3b4c5d6e7f8";
+        assert!(
+            system.verb_links.iter().any(|span| span.text == "5baa2d4"
+                && matches!(&span.kind, RichSpanKind::Link { url } if url.ends_with(commit))),
+            "{system:#?}"
+        );
+    }
+
     #[test]
     fn a_cards_updates_show_under_it_and_its_latest_is_said_where_it_came() {
         let mut chat = chat();
