@@ -25,6 +25,9 @@ pub const NEW_DAYS: u32 = 7;
 /// Where a person says the new lessons look right, for the office.
 pub const SEEN_PATH: &str = "/playbook/seen";
 
+/// How many lines of one of Zirc's hints show under its heading before [`Words::more`].
+pub const PREVIEW_LINES: u32 = 2;
+
 /// How many lessons an opened area shows before the rest fold away ([`Area::more`]).
 pub const FOLDED: usize = 3;
 
@@ -478,6 +481,10 @@ pub struct Words {
     pub unquiet: &'static str,
     /// After how many of a row's lessons are quiet, in its head: `1 snoozed`.
     pub quieted: &'static str,
+    /// Shows the rest of one of Zirc's hints' words, past [`PREVIEW_LINES`].
+    pub more: &'static str,
+    /// Folds them back.
+    pub less: &'static str,
     /// The row of Zirc's own hints, at the foot of the hints' section.
     pub defaults: &'static str,
     /// Under it, opened.
@@ -526,6 +533,8 @@ pub const WORDS: Words = Words {
     quiet: "Snooze for 30 days",
     unquiet: "Unsnooze",
     quieted: "snoozed",
+    more: "More",
+    less: "Less",
     defaults: "Zirc's defaults",
     defaults_about: "What a session hears where the team has no hint of its own. Turn one off to hear nothing.",
 };
@@ -734,15 +743,13 @@ pub struct Area {
 pub struct DefaultHint {
     /// Its id, which turning it on or off names ([`DEFAULT_PATH`]).
     pub id: String,
-    /// What happens: `When your landing fails`.
-    pub moment: String,
+    /// Its heading: what happens, then its conditions in words ([`when_words`]), as
+    /// `When others change your files · when every path is a lockfile`.
+    pub heading: String,
     /// Its level: `Act`.
     pub level: String,
-    /// Its conditions in words ([`when_words`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub when: Option<String>,
-    /// What it says.
+    /// What it says, under its heading, its first [`PREVIEW_LINES`] shown until
+    /// [`Words::more`] opens the rest.
     pub text: String,
     /// Whether it's on for the office.
     pub on: bool,
@@ -1054,9 +1061,11 @@ fn defaults(off: &[String], filter: &str) -> Option<Defaults> {
             let item = DefaultHint {
                 on: !off.contains(&id),
                 id,
-                moment: moment.words.to_owned(),
+                heading: match when {
+                    Some(when) => format!("{}{DOT}{when}", moment.words),
+                    None => moment.words.to_owned(),
+                },
                 level: level_words(hint.level).to_owned(),
-                when,
                 text: hint.text.clone(),
             };
             match families.last_mut() {
@@ -1380,6 +1389,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         ),
         format!("const PLAYBOOK_PATH = {PATH:?};"),
         format!("const PLAYBOOK_FOLDED = {FOLDED};"),
+        format!("const PLAYBOOK_PREVIEW_LINES = {PREVIEW_LINES};"),
         format!("const PLAYBOOK_SEEN_PATH = {SEEN_PATH:?};"),
         format!("const PLAYBOOK_SUGGESTION_PATH = {SUGGESTION_PATH:?};"),
         format!("const PLAYBOOK_GOTCHA_PATH = {GOTCHA_PATH:?};"),

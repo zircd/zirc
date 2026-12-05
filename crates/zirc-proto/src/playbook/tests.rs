@@ -351,6 +351,11 @@ fn zircs_hints_fold_at_the_foot_and_a_quiet_lesson_says_until_when() {
     let starting = zircs.families[0].hints.len();
     assert_eq!(zircs.families[0].count, format!("{starting} hints · 1 off"));
     assert!(!zircs.families[0].opened);
+    let lockfile = &zircs.families[1].hints[1];
+    assert_eq!(
+        lockfile.heading,
+        "When someone else changes your files · when every path is a lockfile"
+    );
     let row = &page.families[0].moments[0];
     assert_eq!(row.quiet.as_deref(), Some("1 snoozed"));
     assert_eq!(row.hints[0].quiet.as_deref(), Some("Snoozed until 28 Dec"));
