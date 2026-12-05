@@ -419,6 +419,28 @@ fn a_header_line_never_claims_more_than_its_mark() {
     );
 }
 
+/// A session named by its task reads it as it wrote it, its first letter too, in its row and
+/// its header alike (the user's choice, 5 Dec 2026: "As the session wrote it").
+#[test]
+fn a_task_name_reads_as_the_session_wrote_it() {
+    let mut scene = office();
+    let taking = Message::new(
+        "cc-9",
+        Event::Text {
+            body: "taking: the old export".into(),
+        },
+    );
+    scene.hears(&[
+        &live("henrik-mbp", &["cc-9"], &[]),
+        &said_at("11:58", "henrik-mbp", &taking),
+    ]);
+    let office = scene.office(utc());
+    assert_eq!(office.sessions.first().unwrap().name, "the old export");
+    let called = scene.sessions_called();
+    let named = scene.session_named(&called, "cc-9", Some("henrik-mbp"));
+    assert_eq!(named.as_deref(), Some("the old export"));
+}
+
 /// Two untitled sessions with no task yet read apart: the second by its key carries a number
 /// (the user's choice, 5 Dec 2026: no two rows read the same).
 #[test]
