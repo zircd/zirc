@@ -61,14 +61,15 @@ $(cat "$out")"
 
 # The latest release, into ~/.local/bin, which isn't on the PATH.
 install latest || fail "install failed: $(cat "$out")"
-for binary in zirc zircd zirc-remote; do
+for binary in zirc zirc-remote; do
     [ -x "$home/.local/bin/$binary" ] || fail "no $binary in ~/.local/bin"
 done
+[ ! -e "$home/.local/bin/zircd" ] || fail "installed zircd, which zirc runs now"
 [ "$("$home/.local/bin/zirc" --version)" = "zirc $version" ] || fail "zirc isn't $version"
 grep -qF "version: $version" "$home/.claude/skills/zirc/SKILL.md" || fail "no zirc skill"
 grep -qF "releases = \"file://$releases\"" "$home/.local/bin/.zirc-install.toml" ||
     fail "no receipt saying where zirc came from"
-expect "Installed zirc, zircd and zirc-remote $version in ~/.local/bin"
+expect "Installed zirc and zirc-remote $version in ~/.local/bin"
 # shellcheck disable=SC2016 # the profile line, as printed, with $HOME in it
 expect 'export PATH="$HOME/.local/bin:$PATH"'
 expect "isn't on your PATH"

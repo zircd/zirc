@@ -20,7 +20,7 @@ It ships with zirc.
 
 ## Install
 
-`zirc-remote` comes with every zirc release, beside `zirc` and `zircd`:
+`zirc-remote` comes with every zirc release, beside `zirc`:
 
 ```bash
 curl -fsSL https://zirc.dev/install | sh

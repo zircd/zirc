@@ -7,12 +7,17 @@ load(":dist.bzl", "every_platform")
 
 exports_files(["install.sh"])
 
-# The zirc CLI optimised for size, not speed (the user's choice, 4 Dec 2026): a short-lived
-# client of zircd's socket, 9.9 to about 7.9 MB on arm64 macOS. Every crate of it, in a
-# configuration of its own: the binary's flag alone gave 9.0 MB, its libraries optimised for
-# speed, as zircd's and zirc-remote's stay.
+# zirc optimised for size, not speed (the user's choice, 4 Dec 2026): a short-lived client of
+# zircd's socket, 9.9 to about 7.9 MB on arm64 macOS. Every crate of it, in a configuration of
+# its own: the binary's flag alone gave 9.0 MB. But zircd, in the same binary since 0.1.85 as
+# `zirc daemon run`, which runs for days and does the work, optimised for speed: its crate and
+# zirc-irc, its connection (the user's choice, 5 Dec 2026).
 small(
     name = "zirc_small",
+    fast = [
+        "crates/zircd",
+        "crates/zirc-irc",
+    ],
     opt_level = "s",
     target = "//crates/zirc",
 )
@@ -24,9 +29,8 @@ small(
         name = "dist_" + platform.replace("-", "_"),
         srcs = [
             ":zirc_small",
-            "//crates/zircd",
             # The binaries a release has (crates/zirc-core/src/update.rs BINARIES: change
-            # both, and install.sh).
+            # both, and install.sh), and zircd, zirc again (package.sh).
             "//crates/zirc-remote",
             "//:LICENSE-APACHE",
             "//:LICENSE-MIT",
@@ -35,7 +39,7 @@ small(
             "zirc-{}-{}.tar.gz".format(VERSION, platform),
             "zirc-{}-{}.tar.gz.sha256".format(VERSION, platform),
         ],
-        cmd = "$(execpath package.sh) $(OUTS) $(execpath :zirc_small) $(execpath //crates/zircd) $(execpath //crates/zirc-remote) -- $(execpath //:LICENSE-APACHE) $(execpath //:LICENSE-MIT)",
+        cmd = "$(execpath package.sh) $(OUTS) $(execpath :zirc_small) $(execpath //crates/zirc-remote) -- $(execpath //:LICENSE-APACHE) $(execpath //:LICENSE-MIT)",
         target_compatible_with = ["//bazel:" + platform],
         tools = ["package.sh"],
     )
@@ -126,18 +130,16 @@ sh_test(
     ],
 )
 
-# zirc and zircd say the version they're built as, to people and to their libraries.
+# zirc, and zircd in it, say the version they're built as, to people and to their libraries.
 sh_test(
     name = "versions_test",
     srcs = ["versions_test.sh"],
     args = [
         "$(rootpath //crates/zirc)",
-        "$(rootpath //crates/zircd)",
         VERSION,
     ],
     data = [
         "//crates/zirc",
-        "//crates/zircd",
     ],
     tags = [
         "kind:integration",

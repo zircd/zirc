@@ -1,4 +1,5 @@
-//! `zirc daemon`: starting, stopping and restarting zircd.
+//! `zirc daemon`: running zircd, which is zirc's binary run as `zirc daemon run`, and starting,
+//! stopping and restarting it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -10,9 +11,10 @@ use clap::Subcommand;
 use zirc_core::ipc::{self, Request, Response};
 use zirc_core::paths;
 use zirc_proto::PROGRAM;
+use zirc_proto::onboarding::ZIRCD_COMMAND;
 
 use crate::client::{not_running, shown, tail};
-use crate::service;
+use zircd::service;
 
 /// How long `daemon start` and `daemon stop` wait for zircd.
 pub(crate) const DAEMON_WAIT: Duration = Duration::from_secs(10);
@@ -25,27 +27,31 @@ pub(crate) const RESTART_WAIT: Duration = Duration::from_secs(90);
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DaemonCommand {
+    /// Run zircd here, in this terminal: a line for each thing it does. Ctrl-C stops it.
+    ///
+    /// zircd is this machine's one connection to your office: it watches the repositories
+    /// `zirc repo add` names, tells their rooms about edits, commits and pushes, and serves
+    /// every other zirc command over a socket in zirc's directory. Run it in a terminal tab
+    /// of its own to watch it work, its log in zircd.log there; `zirc daemon install` runs it
+    /// at login instead.
+    Run {
+        /// What to log, as a tracing filter such as zircd=debug.
+        #[arg(long, env = "ZIRC_LOG", value_name = "FILTER", default_value = "info")]
+        log: String,
+    },
     /// Start zircd in the background: by its login service once installed.
     ///
     /// Once `zirc daemon install` (or `zirc login --background`) has set zircd up to run at
     /// login, launchd or systemd starts it, apart from this shell. Otherwise it runs in a
     /// process group of its own, so stopping this shell doesn't stop it, but with nothing to
-    /// restart it. To watch what it does, run `zircd` in a terminal tab instead.
-    Start {
-        /// The zircd to run. Next to this zirc, or on the PATH, unless set.
-        #[arg(long, env = "ZIRC_ZIRCD", hide = true)]
-        zircd: Option<PathBuf>,
-    },
+    /// restart it. To watch what it does, run `zirc daemon run` in a terminal tab instead.
+    Start,
     /// Stop zircd.
     Stop,
     /// Restart zircd from its binary, as after an update: watches carry on.
     Restart,
     /// Run zircd at login, and keep it running: launchd on macOS, systemd on Linux.
-    Install {
-        /// The zircd to run. Next to this zirc, or on the PATH, unless set.
-        #[arg(long, env = "ZIRC_ZIRCD", hide = true)]
-        zircd: Option<PathBuf>,
-    },
+    Install,
     /// Stop running zircd at login.
     Uninstall,
 }
@@ -117,7 +123,7 @@ pub(crate) fn socket_id(socket: &Path) -> Option<SocketId> {
     })
 }
 
-pub(crate) async fn start(home: &Path, zircd: &Path, out: &mut impl Write) -> Result<()> {
+pub(crate) async fn start(home: &Path, zirc: &Path, out: &mut impl Write) -> Result<()> {
     let socket = paths::socket(home);
     if ipc::request(&socket, &Request::Status).await.is_ok() {
         writeln!(out, "zircd is already running")?;
@@ -136,13 +142,14 @@ pub(crate) async fn start(home: &Path, zircd: &Path, out: &mut impl Write) -> Re
             .append(true)
             .open(&log_path)?;
         Some(
-            detached(zircd)
+            detached(zirc)
+                .args(service::RUN)
                 .env("ZIRC_HOME", home)
                 .stdin(Stdio::null())
                 .stdout(log.try_clone()?)
                 .stderr(log)
                 .spawn()
-                .with_context(|| format!("starting {}", zircd.display()))?,
+                .with_context(|| format!("starting {} daemon run", zirc.display()))?,
         )
     };
 
@@ -172,12 +179,12 @@ pub(crate) async fn start(home: &Path, zircd: &Path, out: &mut impl Write) -> Re
     }
 }
 
-/// zircd as a process of its own: in a new process group, so stopping the shell or the
+/// `program` as a process of its own: in a new process group, so stopping the shell or the
 /// agent that ran `zirc daemon start` doesn't stop it too. It keeps that shell's environment
 /// and session; only `zirc daemon install`'s service runs it apart from both.
-pub(crate) fn detached(zircd: &Path) -> Process {
+pub(crate) fn detached(program: &Path) -> Process {
     use std::os::unix::process::CommandExt as _;
-    let mut command = Process::new(zircd);
+    let mut command = Process::new(program);
     command.process_group(0);
     command
 }
@@ -217,21 +224,21 @@ pub(crate) fn configured(home: &Path) -> Result<()> {
 }
 
 /// The command that runs zircd for `home` in a terminal, as people run it until they put it
-/// in the background: `zircd`, by its whole path when the PATH's isn't `zircd`'s, and with
-/// `--home` when `home` isn't zirc's usual directory.
-pub(crate) fn foreground(home: &Path, zircd: &Path) -> String {
+/// in the background: `zirc daemon run`, by zirc's whole path when the PATH's `zirc` isn't
+/// `zirc`, and with `--home` when `home` isn't zirc's usual directory.
+pub(crate) fn foreground(home: &Path, zirc: &Path) -> String {
     let on_path = std::env::var_os("PATH").is_some_and(|path| {
-        let found = zircd.canonicalize().ok();
+        let found = zirc.canonicalize().ok();
         std::env::split_paths(&path).any(|dir| {
-            dir.join("zircd")
+            dir.join(PROGRAM)
                 .canonicalize()
                 .is_ok_and(|it| found.as_ref() == Some(&it))
         })
     });
-    let command = if zircd == Path::new("zircd") || on_path {
-        "zircd".to_owned()
+    let command = if zirc == Path::new(PROGRAM) || on_path {
+        ZIRCD_COMMAND.to_owned()
     } else {
-        shown(zircd)
+        format!("{} {}", shown(zirc), service::RUN.join(" "))
     };
     if home == paths::home() {
         command
@@ -240,10 +247,9 @@ pub(crate) fn foreground(home: &Path, zircd: &Path) -> String {
     }
 }
 
-/// The command that runs zircd for `home` in a terminal ([`foreground`]), with the zircd
-/// next to this zirc or the PATH's.
+/// The command that runs zircd for `home` in a terminal ([`foreground`]), with this zirc.
 fn foreground_here(home: &Path) -> String {
-    zircd_binary(None).map_or_else(|_| "zircd".to_owned(), |zircd| foreground(home, &zircd))
+    this_zirc().map_or_else(|_| ZIRCD_COMMAND.to_owned(), |zirc| foreground(home, &zirc))
 }
 
 /// What a command that needs zircd says when it isn't running for `home`: how to start it.
@@ -279,17 +285,13 @@ pub(crate) fn watch_not_running_said(home: &Path) -> String {
     )
 }
 
-/// The zircd to run: the one asked for, the one next to this zirc, or the PATH's.
-pub(crate) fn zircd_binary(asked: Option<PathBuf>) -> Result<PathBuf> {
-    if let Some(path) = asked {
-        return Ok(path);
+/// This zirc's binary, which runs zircd as `zirc daemon run`: `ZIRC_BINARY`'s when set, as
+/// tests that run zirc's commands in their own process set it to the built zirc.
+pub(crate) fn this_zirc() -> Result<PathBuf> {
+    if let Some(zirc) = std::env::var_os("ZIRC_BINARY") {
+        return Ok(PathBuf::from(zirc));
     }
-    let sibling = std::env::current_exe()?.with_file_name("zircd");
-    Ok(if sibling.exists() {
-        sibling
-    } else {
-        PathBuf::from("zircd")
-    })
+    std::env::current_exe().context("finding zirc's own binary")
 }
 
 /// `zirc daemon`.
@@ -300,9 +302,11 @@ pub(crate) async fn daemon(
     out: &mut impl Write,
 ) -> Result<()> {
     match command {
-        DaemonCommand::Start { zircd } => {
+        // Run in main.rs, before any runtime starts: zircd starts its own.
+        DaemonCommand::Run { .. } => bail!("zirc daemon run runs before any command does"),
+        DaemonCommand::Start => {
             configured(home)?;
-            start(home, &zircd_binary(zircd)?, out).await
+            start(home, &this_zirc()?, out).await
         }
         DaemonCommand::Stop => stop(socket, out).await,
         DaemonCommand::Restart => {
@@ -311,9 +315,9 @@ pub(crate) async fn daemon(
             }
             Ok(())
         }
-        DaemonCommand::Install { zircd } => {
+        DaemonCommand::Install => {
             configured(home)?;
-            service::install(home, &zircd_binary(zircd)?, out)
+            service::install(home, &this_zirc()?, out)
         }
         DaemonCommand::Uninstall => service::uninstall(out),
     }

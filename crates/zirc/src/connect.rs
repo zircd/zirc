@@ -452,11 +452,7 @@ fn outcome(said: &[Said]) -> String {
 
 /// Bold, where `out` is a terminal's.
 fn bold(text: &str) -> String {
-    if crate::paint::wanted() {
-        format!("\x1b[1m{text}\x1b[0m")
-    } else {
-        text.to_owned()
-    }
+    crate::paint::strong(text)
 }
 
 /// Makes the organisation a new CI token for the repository and keeps it as its secret.

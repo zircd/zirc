@@ -48,11 +48,7 @@ pub(crate) fn line(step: &Step) -> String {
         zirc_proto::onboarding::NEXT_PREFIX,
         zirc_proto::onboarding::words(step.next_line, None)
     );
-    if crate::paint::wanted() {
-        format!("\x1b[1m{line}\x1b[0m")
-    } else {
-        line
-    }
+    crate::paint::strong(&line)
 }
 
 /// Ends a command with the person's next step, after a blank line, and tells zirc.dev the

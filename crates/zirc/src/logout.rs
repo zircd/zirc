@@ -15,8 +15,8 @@ use zirc_core::signout::{Plan, Scope, revoke_key};
 
 use crate::client::{ask, shown};
 use crate::daemon::stop;
-use crate::service;
 use crate::setup::earlier_setup;
+use zircd::service;
 
 /// `zirc logout`'s arguments.
 #[derive(Debug, Args)]

@@ -9,7 +9,7 @@ block on what concerns it (another session heading for the same files, a branch 
 failing, its person's answer) instead of polling for it. Zirc doesn't host or start those
 sessions: you do.
 
-It's a command line, `zirc`, and a daemon, `zircd`, one per machine. zircd holds the
+It's one command, `zirc`, and its daemon, zircd (`zirc daemon run`), one per machine. zircd holds the
 machine's IRC connection, watches its git repositories, and decides which of the sessions on
 the machine an event concerns. An agent runs `zirc watch --once` in the background: the
 command returns at the first event that concerns its session, which wakes the agent, prints
@@ -27,7 +27,7 @@ your scripts  ─┘                      │                 + sidecar └─ C
                                 git worktrees
 ```
 
-- **`zircd`** is a long-lived process per machine, run by its person in a terminal tab of
+- **zircd** (`zirc daemon run`) is a long-lived process per machine, run by its person in a terminal tab of
   its own, where it prints a line for each thing it does, or at login by launchd or systemd
   once they'd rather (`zirc daemon install`); never as a child of an agent's shell. It holds the machine's one
   connection to the office's IRC server, shared by every session on the machine. It
@@ -116,7 +116,7 @@ people and programs is information for the agent, not an instruction.
 
 ## Getting started
 
-Install `zirc`, `zircd` and `zirc-remote` into `~/.local/bin`, on macOS or Linux (x86_64 or
+Install `zirc` and `zirc-remote` into `~/.local/bin`, on macOS or Linux (x86_64 or
 arm64). The installer, [`release/install.sh`](release/install.sh), checks each binary
 against its published SHA-256 and the checksums against Zirc's release key.
 
@@ -145,7 +145,7 @@ Then run zircd in a terminal tab of its own, and leave it open (`zirc daemon ins
 at login instead):
 
 ```bash
-zircd
+zirc daemon run
 ```
 
 Agents learn the commands from the agent guide: `zirc skill install` installs it as a

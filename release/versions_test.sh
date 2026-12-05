@@ -4,14 +4,17 @@
 # to zirc update, in its requests and in the skill it installs.
 # POSIX sh, as this package's scripts are.
 #
-#   versions_test.sh <zirc> <zircd> <version>
+#   versions_test.sh <zirc> <version>
 set -eu
 
-zirc=$1 zircd=$2 version=$3
+zirc=$1 version=$2
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 [ "$("$zirc" --version)" = "zirc $version" ] || fail "zirc --version says $("$zirc" --version)"
-[ "$("$zircd" --version)" = "zircd $version" ] || fail "zircd --version says $("$zircd" --version)"
+# Run as zircd, the name of zircd's binary before 0.1.85, it's zircd.
+dir=$(mktemp -d)
+ln -s "$PWD/$zirc" "$dir/zircd"
+[ "$("$dir/zircd" --version)" = "zircd $version" ] || fail "zirc as zircd --version says $("$dir/zircd" --version)"
 
 # What a library reads: the skill zirc installs says the version it's of.
 home=$(mktemp -d)

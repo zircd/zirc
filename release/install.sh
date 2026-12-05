@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs zirc's released binaries, zirc, zircd and zirc-remote:
+# Installs zirc's released binaries, zirc (which runs zircd too) and zirc-remote:
 #
 #   curl -fsSL https://zirc.dev/install | sh
 #
@@ -150,7 +150,7 @@ main() {
     fi
     mkdir -p "$install_dir"
     # The binaries a release has (crates/zirc-core/src/update.rs BINARIES: change both).
-    for binary in zirc zircd zirc-remote; do
+    for binary in zirc zirc-remote; do
         [ -f "$tmp/$name/$binary" ] || die "$name.tar.gz has no $binary"
         # Copy, then rename over the old one: a running zircd keeps its own file, and macOS
         # doesn't kill it for a binary changed underneath it.
@@ -160,13 +160,20 @@ main() {
     done
     # Older releases had a zirc-tui, the terminal client, since removed.
     rm -f "$install_dir/zirc-tui"
+    # And a zircd of its own until 0.1.85, now zirc's `zirc daemon run`. One running, or a unit
+    # that runs it at login, may still run that file: zirc as zircd, until zircd, restarting as
+    # zirc daemon run below, rewrites the unit and removes it.
+    if [ -f "$install_dir/zircd" ]; then
+        cp "$install_dir/zirc" "$install_dir/.zircd.new"
+        mv -f "$install_dir/.zircd.new" "$install_dir/zircd"
+    fi
     # What `zirc update` and zircd read, to update themselves from the same releases.
     {
         say "# zirc's installer put zirc here: it updates itself from these releases."
         say "releases = \"$download_url\""
     } >"$install_dir/.zirc-install.toml"
     zirc="$install_dir/zirc"
-    say "Installed zirc, zircd and zirc-remote $version in $(shown "$install_dir")"
+    say "Installed zirc and zirc-remote $version in $(shown "$install_dir")"
 
     case ":$PATH:" in
         *":$install_dir:"*) on_path=yes ;;
@@ -198,7 +205,7 @@ main() {
             # Or the same in a conversation with an agent, as zirc says it (setup_guide.rs).
             "$zirc" setup-guide --next
             say ""
-            say "For a server of your own instead: zirc init --server <host>, then zircd"
+            say "For a server of your own instead: zirc init --server <host>, then zirc daemon run"
         fi
     fi
 

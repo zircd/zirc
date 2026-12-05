@@ -8,6 +8,7 @@
 //! Each says what happened and to whom, with the time, and never what anyone wrote: who's
 //! told of what is the person's to watch, what was said stays in their apps.
 
+use zirc_core::ansi::{Style, styled};
 use zirc_core::ipc::Why;
 use zirc_proto::request::Withdrawal;
 use zirc_proto::session::Ended;
@@ -36,20 +37,58 @@ impl Activity {
         }
     }
 
-    /// Says `what`, at the local time.
+    /// Says `what`, at the local time: in colour where a terminal shows it ([`painted`]).
     pub(crate) fn say(&mut self, what: &str) {
-        let at = chrono::Local::now().format("%H:%M");
-        let line = match &self.org {
-            Some(org) => format!("{at} {org}: {what}"),
-            None => format!("{at} {what}"),
-        };
-        println!("{line}");
+        let at = chrono::Local::now().format("%H:%M").to_string();
+        let org = self.org.as_deref();
+        println!("{}", said(&at, org, what, zirc_core::ansi::wanted()));
+        // As printed, but plain, whatever the terminal.
         if let Some(also) = &self.also {
-            let _ = also.send(line);
+            let _ = also.send(said(&at, org, what, false));
         }
         #[cfg(test)]
         self.said.push(what.to_owned());
     }
+}
+
+/// A line as [`Activity::say`] prints it: `<time> [<org>: ]<what>`, painted when `paint`.
+fn said(at: &str, org: Option<&str>, what: &str, paint: bool) -> String {
+    if !paint {
+        return match org {
+            Some(org) => format!("{at} {org}: {what}"),
+            None => format!("{at} {what}"),
+        };
+    }
+    let org = org.map_or_else(String::new, |org| {
+        format!("{}: ", styled(Style::Strong, org))
+    });
+    format!("{} {org}{}", styled(Style::Quiet, at), painted(what))
+}
+
+/// What zircd did, in colour: who joined or left, the connection made or lost, the rest as
+/// any line of zirc's.
+fn painted(what: &str) -> String {
+    if let Some(who) = what.strip_suffix(" joined") {
+        return format!(
+            "{} {}",
+            styled(Style::Who, who),
+            styled(Style::Good, "joined")
+        );
+    }
+    if let Some((who, why)) = what.split_once(" left: ") {
+        return format!(
+            "{} {}",
+            styled(Style::Who, who),
+            styled(Style::Quiet, &format!("left: {why}"))
+        );
+    }
+    if let Some(rest) = what.strip_prefix("connected ") {
+        return format!("{} {}", styled(Style::Good, "connected"), rest);
+    }
+    if what.starts_with("lost the connection") {
+        return styled(Style::Warn, what);
+    }
+    zirc_core::ansi::words(what)
 }
 
 /// A session as a line names it: by its name, with its id, or by its id alone.
@@ -153,6 +192,23 @@ mod tests {
 
     fn paths(paths: &[&str]) -> Vec<String> {
         paths.iter().map(|&path| path.to_owned()).collect()
+    }
+
+    #[test]
+    fn paints_its_lines_only_for_a_terminal() {
+        assert_eq!(
+            said("09:41", None, "cc-1 joined", false),
+            "09:41 cc-1 joined"
+        );
+        assert_eq!(said("09:41", Some("acme"), "x", false), "09:41 acme: x");
+        assert_eq!(
+            said("09:41", Some("acme"), "cc-1 joined", true),
+            "\x1b[2m09:41\x1b[0m \x1b[1macme\x1b[0m: \x1b[1mcc-1\x1b[0m \x1b[32mjoined\x1b[0m"
+        );
+        assert_eq!(
+            zirc_core::ansi::plain(&said("09:41", None, "connected to irc:6697 as mbp", true)),
+            "09:41 connected to irc:6697 as mbp"
+        );
     }
 
     #[test]

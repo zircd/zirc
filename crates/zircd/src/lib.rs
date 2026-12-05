@@ -1,6 +1,8 @@
 //! zircd: the per-machine daemon that holds zirc's IRC connections, one per organisation
 //! the machine is signed in to, watches repositories for edits, commits and pushes, and
-//! serves the `zirc` CLI over a Unix socket.
+//! serves the `zirc` CLI over a Unix socket. It runs in zirc's binary, as `zirc daemon run`
+//! ([`main`]); until 0.1.85 it was a binary of its own, `zircd`, which zirc's binary still
+//! runs as when started by that name.
 
 mod activity;
 pub mod children;
@@ -8,6 +10,7 @@ mod cli;
 mod clock;
 mod config;
 mod daemon;
+mod foreground;
 mod git;
 mod irc;
 mod left;
@@ -15,6 +18,7 @@ pub mod log;
 mod procs;
 mod room;
 mod router;
+pub mod service;
 mod socket;
 mod update;
 
@@ -32,6 +36,7 @@ pub use crate::cli::Cli;
 pub use crate::clock::Clock;
 pub use crate::daemon::UPDATE_EVERY;
 use crate::daemon::{Daemon, Input, Org};
+pub use crate::foreground::main;
 use crate::router::{Call, Router};
 
 /// How long a restarting zircd waits for the requests it's answering.

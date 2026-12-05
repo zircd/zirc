@@ -1,6 +1,6 @@
-load("//bazel:rust.bzl", "zirc_rust_binary")
+load("//bazel:rust.bzl", "zirc_rust_library")
 
-zirc_rust_binary(
+zirc_rust_library(
     name = "zircd",
     surface = "daemon",
     ergo = True,

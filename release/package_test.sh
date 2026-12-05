@@ -41,8 +41,16 @@ elif command -v setfattr >/dev/null 2>&1; then
 fi
 "$package" "$tmp/zirc-0.0.0-test.tar.gz" "$tmp/zirc-0.0.0-test.tar.gz.sha256" "$tmp/in/zirc" -- "$tmp/in/LICENSE"
 clean "$tmp/zirc-0.0.0-test.tar.gz"
-[ "$(tar -tzf "$tmp/zirc-0.0.0-test.tar.gz" | sort | tr '\n' ' ')" = "zirc-0.0.0-test/ zirc-0.0.0-test/LICENSE zirc-0.0.0-test/zirc " ] || {
+[ "$(tar -tzf "$tmp/zirc-0.0.0-test.tar.gz" | sort | tr '\n' ' ')" = "zirc-0.0.0-test/ zirc-0.0.0-test/LICENSE zirc-0.0.0-test/zirc zirc-0.0.0-test/zircd " ] || {
     echo "FAIL: unexpected entries: $(tar -tzf "$tmp/zirc-0.0.0-test.tar.gz")" >&2
+    exit 1
+}
+
+# zircd, for updaters before 0.1.85, is zirc again: unpacked, the same bytes.
+mkdir "$tmp/out"
+tar -xzf "$tmp/zirc-0.0.0-test.tar.gz" -C "$tmp/out"
+cmp -s "$tmp/out/zirc-0.0.0-test/zirc" "$tmp/out/zirc-0.0.0-test/zircd" || {
+    echo "FAIL: zircd isn't zirc in the archive" >&2
     exit 1
 }
 

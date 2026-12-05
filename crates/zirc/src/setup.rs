@@ -15,10 +15,10 @@ use zirc_proto::PROGRAM;
 use zirc_proto::login::{Credentials, LoginRequest};
 
 use crate::client::{shown, tail};
-use crate::daemon::{foreground, restart, stop, zircd_binary};
+use crate::daemon::{foreground, restart, stop, this_zirc};
 use crate::repo::RepoCommand;
-use crate::service;
 use crate::skill::install_skills;
+use zircd::service;
 
 #[derive(Debug, Args)]
 #[expect(
@@ -46,9 +46,6 @@ pub(crate) struct Login {
     /// Hidden, as every --office is: someone in one office sees no change.
     #[arg(long = "office", value_name = "NAME", hide = true)]
     pub(crate) org: Option<String>,
-    /// The zircd to run. Next to this zirc, or on the PATH, unless set.
-    #[arg(long, env = "ZIRC_ZIRCD", hide = true)]
-    pub(crate) zircd: Option<PathBuf>,
     /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
     #[arg(long, hide = true)]
     pub(crate) skills: Option<PathBuf>,
@@ -75,7 +72,6 @@ impl Login {
             no_daemon: false,
             force: false,
             org: None,
-            zircd: std::env::var_os("ZIRC_ZIRCD").map(PathBuf::from),
             skills: None,
             join: None,
             new_office: None,
@@ -267,7 +263,7 @@ async fn logged_in_then(
         )?;
         // A zircd started by hand stops first, so the one at login is the only one.
         let _ = stop(&socket, &mut std::io::sink()).await;
-        service::install(home, &zircd_binary(args.zircd)?, &mut std::io::sink())?;
+        service::install(home, &this_zirc()?, &mut std::io::sink())?;
         return connected_to(home, true, next, out).await;
     }
     // One running in a terminal already starts again there, connecting as the login says.
@@ -284,7 +280,7 @@ async fn logged_in_then(
         }
         return connected_to(home, false, next, out).await;
     }
-    run_it(&foreground(home, &zircd_binary(args.zircd)?), next, out)
+    run_it(&foreground(home, &this_zirc()?), next, out)
 }
 
 /// Says how to run zircd, `command`, in a terminal tab, to watch it work, and, unless `next`
@@ -553,8 +549,8 @@ mod tests {
             async move { run(cli, &mut Vec::new()).await }
         };
         for args in [
-            &["zirc", "daemon", "start", "--zircd", "/nonexistent"][..],
-            &["zirc", "daemon", "install", "--zircd", "/nonexistent"],
+            &["zirc", "daemon", "start"][..],
+            &["zirc", "daemon", "install"],
             &["zirc", "status"],
             &["zirc", "who"],
         ] {
@@ -599,8 +595,6 @@ mod tests {
             "--web",
             &web,
             "--no-browser",
-            "--zircd",
-            "/opt/zirc/zircd",
             "--skills",
             skills.path().to_str().unwrap(),
         ])
@@ -612,7 +606,12 @@ mod tests {
         let mut out = Vec::new();
         run(cli, &mut out).await.unwrap();
         let out = String::from_utf8(out).unwrap();
-        let command = format!("/opt/zirc/zircd --home {}", shown(home.path()));
+        // This test's binary, as zirc's: zirc daemon run, by its whole path.
+        let command = format!(
+            "{} daemon run --home {}",
+            shown(&crate::daemon::this_zirc().unwrap()),
+            shown(home.path())
+        );
         assert!(
             out.contains(&format!(
                 "Next, run zircd in a terminal tab of its own, and leave it open:\n\n  {command}\n\n"

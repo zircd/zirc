@@ -1,5 +1,6 @@
-//! zircd's command line: little to set, as it's run in a terminal as it is, or at login by
-//! `zirc daemon install`, but `--help` says what it is and how it's run.
+//! zircd's command line: little to set, as it's run in a terminal as it is (`zirc daemon
+//! run`), or at login by `zirc daemon install`. As `zircd`, the name of its binary until
+//! 0.1.85, which a unit installed then runs until zircd rewrites it, `--help` says what it is.
 
 use std::path::PathBuf;
 
@@ -12,6 +13,7 @@ edits, commits and pushes, and serves the zirc commands over a socket in zirc's 
 
 Run it in a terminal tab of its own to watch it work: a line for each thing it does, its
 log in zircd.log in zirc's directory. Ctrl-C stops it, as SIGTERM and zirc daemon stop do.
+  zirc daemon run       Run zircd in this terminal: zircd is zirc's now
   zirc daemon install   Run zircd at login instead, and keep it running";
 
 /// The zirc daemon: this machine's one connection to the team's IRC server.
@@ -28,6 +30,19 @@ pub struct Cli {
     /// `-?` asks for help too, as `-h` does.
     #[arg(short = '?', action = ArgAction::Help, hide = true)]
     question_mark: Option<bool>,
+}
+
+impl Cli {
+    /// zircd for `home` (zirc's usual directory if none), logging what `log` says, as `zirc
+    /// daemon run` runs it.
+    #[must_use]
+    pub fn new(home: Option<PathBuf>, log: String) -> Self {
+        Self {
+            home,
+            log,
+            question_mark: None,
+        }
+    }
 }
 
 #[cfg(test)]

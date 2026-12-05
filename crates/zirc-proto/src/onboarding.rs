@@ -397,7 +397,8 @@ pub const REPO_ADD_COMMAND: &str = "zirc repo add";
 /// What runs zircd, the computer's one connection for its agents, in a terminal tab of its
 /// own, where it shows a line for each thing it does: what [`REPO_ADD_COMMAND`] waits for
 /// once it's signed the computer in. [`ZIRCD_BACKGROUND_COMMAND`] runs it at login instead.
-pub const ZIRCD_COMMAND: &str = "zircd";
+/// zircd runs in zirc's binary since 0.1.85, which had a `zircd` of its own before.
+pub const ZIRCD_COMMAND: &str = "zirc daemon run";
 
 /// What runs zircd at login instead, out of sight, and keeps it running: launchd on macOS,
 /// systemd on Linux. Offered only once a computer is known to work (the user's choice, 30 Nov
@@ -411,7 +412,7 @@ pub const ZIRCD_BACKGROUND_ABOUT: &str =
     "It works. When you'd rather zircd ran out of sight, at login, instead of in its tab:";
 
 /// What step 3 says over [`ZIRCD_COMMAND`], under its first commands.
-pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run zircd in a terminal tab of its own, and leave it open to watch what it does for your agents:";
+pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run it in a terminal tab of its own, and leave it open to watch what it does for your agents:";
 
 /// From when zirc.dev records the seven steps as they're reached, in RFC 3339: one reached
 /// before then is history, which zirc.dev's sweep and the backfill record as filled in, so the

@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use clap::Parser as _;
@@ -448,16 +448,21 @@ fn state_help_says_to_wait_for_it_not_to_poll() {
     assert!(!help.contains("for a script to stop on"), "{help}");
 }
 
+/// Whether the built zirc's there to run zircd with, `zirc daemon run`, as under bazel test:
+/// `ZIRC_BINARY`, relative to this test's directory, where zircd starts too.
+fn zirc_binary() -> bool {
+    std::env::var_os("ZIRC_BINARY").is_some()
+}
+
 #[tokio::test]
 async fn starts_zircd_detached_and_stops_it() {
     let ergo = require_ergo!();
-    let Some(zircd) = std::env::var_os("ZIRC_ZIRCD").map(PathBuf::from) else {
-        eprintln!("ZIRC_ZIRCD isn't set: run this with bazel test");
+    if !zirc_binary() {
+        eprintln!("ZIRC_BINARY isn't set: run this with bazel test");
         return;
-    };
-    let zircd = std::env::current_dir().unwrap().join(zircd);
+    }
     let home = home(&ergo, "gamma").await;
-    let start = ["daemon", "start", "--zircd", zircd.to_str().unwrap()];
+    let start = ["daemon", "start"];
 
     let started = zirc(home.path(), &start).await.unwrap();
     assert!(started.starts_with("zircd is running"), "{started}");
@@ -475,21 +480,15 @@ async fn starts_zircd_detached_and_stops_it() {
 
 #[tokio::test]
 async fn explains_a_daemon_that_cannot_start() {
-    let Some(zircd) = std::env::var_os("ZIRC_ZIRCD").map(PathBuf::from) else {
+    if !zirc_binary() {
         return;
-    };
-    let zircd = std::env::current_dir().unwrap().join(zircd);
+    }
     // No config.toml: zircd exits at once, and zirc says why.
     let home = tempfile::Builder::new()
         .prefix("zirc")
         .tempdir_in("/tmp")
         .unwrap();
-    let err = zirc(
-        home.path(),
-        &["daemon", "start", "--zircd", zircd.to_str().unwrap()],
-    )
-    .await
-    .unwrap_err();
+    let err = zirc(home.path(), &["daemon", "start"]).await.unwrap_err();
     assert!(err.to_string().contains("zirc init"), "{err:#}");
 }
 

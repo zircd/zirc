@@ -1,5 +1,6 @@
-//! zirc: the CLI. Every command is a short-lived client of zircd over its Unix socket and
-//! never opens an IRC connection of its own; zircd runs in a terminal, or at login.
+//! zirc: the CLI. Every command but `zirc daemon run` is a short-lived client of zircd over
+//! its Unix socket and never opens an IRC connection of its own; zircd runs in the same
+//! binary as `zirc daemon run` ([`daemon_run`]), in a terminal, or at login.
 
 mod args;
 mod catchup;
@@ -18,7 +19,7 @@ mod lines;
 mod log;
 mod logout;
 mod next;
-mod paint;
+pub mod paint;
 mod playbook;
 mod post;
 mod queries;
@@ -28,7 +29,6 @@ mod report;
 mod safety;
 mod sealed;
 mod search;
-mod service;
 mod sessions;
 mod setup;
 mod setup_guide;
@@ -70,13 +70,13 @@ use crate::updates::say_update;
 /// The end of `zirc --help`: what to run first.
 const GETTING_STARTED: &str = "\
 Getting started:
-  zirc login       Log in at zirc.dev, and set this machine up
-  zircd            Run zircd, in a terminal tab of its own
-  zirc repo add    Watch the repository you're in
-  zirc watch       Follow what's worth knowing in it
+  zirc login        Log in at zirc.dev, and set this machine up
+  zirc daemon run   Run zircd, in a terminal tab of its own
+  zirc repo add     Watch the repository you're in
+  zirc watch        Follow what's worth knowing in it
 
 Or, for a server of your own:
-  zirc init --server <host>   Say which server to connect to, then run zircd
+  zirc init --server <host>   Say which server to connect to, then zirc daemon run
 
 zirc's files are in ~/.zirc, or $ZIRC_HOME.";
 
@@ -240,7 +240,14 @@ const EXAMPLES: &[(&str, &[&str])] = &[
             "zirc ci tokens",
         ],
     ),
-    ("daemon", &["zirc daemon install", "zirc daemon restart"]),
+    (
+        "daemon",
+        &[
+            "zirc daemon run",
+            "zirc daemon install",
+            "zirc daemon restart",
+        ],
+    ),
     ("update", &["zirc update", "zirc update --check"]),
     ("skill", &["zirc skill install"]),
     ("block", &["zirc block mal"]),
@@ -378,13 +385,21 @@ fn help_template() -> String {
 /// names, such as `repo add`.
 fn help(all: bool, path: &[String], out: &mut impl Write) -> Result<()> {
     use clap::CommandFactory as _;
-    let mut command = Cli::command();
+    let mut command = Cli::command().styles(help_styles());
     command.build();
+    // clap's own styles where a terminal reads it, as `--help` has them.
+    let styled = |help: clap::builder::StyledStr| {
+        if paint::wanted() {
+            help.ansi().to_string()
+        } else {
+            help.to_string()
+        }
+    };
     if path.is_empty() {
         if all {
             write!(out, "{}", listed(true))?;
         } else {
-            write!(out, "{}", command.render_help())?;
+            write!(out, "{}", styled(command.render_help()))?;
         }
         return Ok(());
     }
@@ -394,7 +409,7 @@ fn help(all: bool, path: &[String], out: &mut impl Write) -> Result<()> {
             .find_subcommand_mut(name)
             .ok_or_else(|| anyhow::anyhow!("{PROGRAM} has no command {}", path.join(" ")))?;
     }
-    write!(out, "{}", found.render_long_help())?;
+    write!(out, "{}", styled(found.render_long_help()))?;
     Ok(())
 }
 
@@ -414,6 +429,15 @@ pub struct Cli {
     /// zirc's directory: ~/.zirc unless ZIRC_HOME says otherwise.
     #[arg(long, env = "ZIRC_HOME", global = true, hide = true)]
     home: Option<PathBuf>,
+    /// When to colour what it prints: at a terminal (auto), always, as for less -R, or never.
+    #[arg(
+        long,
+        global = true,
+        value_name = "WHEN",
+        default_value = "auto",
+        hide = true
+    )]
+    color: Color,
     /// No longer used (4 Dec 2026): a session goes by its tool's title. Taken and ignored,
     /// for sessions following an older guide.
     #[arg(
@@ -993,9 +1017,9 @@ enum Command {
     #[command(subcommand)]
     #[command(after_long_help = examples("skill", ""))]
     Skill(SkillCommand),
-    /// Start, stop or install zircd.
+    /// Run zircd, or start, stop or install it.
     ///
-    /// Start, stop, or install zircd as a login service.
+    /// Run zircd here, or start, stop, or install it as a login service.
     #[command(subcommand)]
     #[command(after_long_help = examples("daemon", ""))]
     Daemon(DaemonCommand),
@@ -1034,12 +1058,61 @@ pub fn stopped_reading(err: &anyhow::Error) -> bool {
     })
 }
 
+/// How `--help` and clap's errors look at a terminal, in `zirc_core::ansi`'s palette:
+/// headings bold, what to type as code, what to fill in quiet, errors red.
+#[must_use]
+pub fn help_styles() -> clap::builder::Styles {
+    use clap::builder::styling::{AnsiColor, Effects, Styles};
+    Styles::styled()
+        .header(Effects::BOLD.into())
+        .usage(Effects::BOLD.into())
+        .literal(AnsiColor::Cyan.on_default())
+        .placeholder(Effects::DIMMED.into())
+        .error(AnsiColor::Red.on_default() | Effects::BOLD)
+        .valid(AnsiColor::Green.on_default())
+        .invalid(AnsiColor::Yellow.on_default())
+}
+
+/// `--color`'s choices.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum Color {
+    Auto,
+    Always,
+    Never,
+}
+
+impl From<Color> for zirc_core::ansi::When {
+    fn from(color: Color) -> Self {
+        match color {
+            Color::Auto => Self::Auto,
+            Color::Always => Self::Always,
+            Color::Never => Self::Never,
+        }
+    }
+}
+
+/// zircd, when `cli` is `zirc daemon run`: run in this process ([`zircd::main`]) before any
+/// runtime starts, as it starts its own.
+#[must_use]
+pub fn daemon_run(cli: &Cli) -> Option<zircd::Cli> {
+    match &cli.command {
+        Command::Daemon(DaemonCommand::Run { log }) => {
+            Some(zircd::Cli::new(cli.home.clone(), log.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Runs `cli`, writing what it prints to `out`.
 ///
 /// # Errors
 ///
 /// When the command fails, including when zircd isn't running for a command that needs it.
 pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
+    zirc_core::ansi::choose(cli.color.into());
+    // At a terminal, what it writes in colour, a line at a time (`paint`).
+    let (rule, on) = painted(&cli.command);
+    let out = &mut paint::Lines::new(out, rule, on && paint::wanted());
     // zirc's own home, not a test's or a throwaway one, whose runs leave the real skill be.
     let own_home = cli.home.is_none();
     let home = cli.home.unwrap_or_else(paths::home);
@@ -1053,10 +1126,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Logout(args) => logout::logout(&home, args, out).await,
         Command::Offices { command } => logout::orgs(&home, command, out).await,
         Command::Init(init) => setup::init(&home, init, out),
-        Command::Status { json, session } => {
-            let out = &mut paint::Lines::new(out, paint::status, !json && paint::wanted());
-            status(&socket, json, session.as_deref(), out).await
-        }
+        Command::Status { json, session } => status(&socket, json, session.as_deref(), out).await,
         Command::Repo(command) => next::repo(&home, &socket, command, out).await,
         Command::Post(args) => post::post(&socket, tool.as_deref(), args, out).await,
         Command::Dm(args) => post::dm(&socket, args, out).await,
@@ -1093,20 +1163,14 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
             session,
         } => intend(&socket, &home, paths, message, seconds, session, out).await,
         Command::Clashes(args) => post::clashes(&socket, args, out).await,
-        Command::Lease(args) => {
-            let out = &mut paint::Lines::new(out, paint::lease, args.lists() && paint::wanted());
-            lease::lease(&socket, args, out).await
-        }
+        Command::Lease(args) => lease::lease(&socket, args, out).await,
         Command::State(args) => state::state(&socket, args, out).await,
         Command::Report(args) => report::report(&socket, args, out).await,
         Command::Leases { json, org } => lease::leases(&socket, json, org, out).await,
         Command::Name(args) => sessions::name(&socket, tool.as_deref(), args, out).await,
         Command::Task(args) => sessions::task(&socket, args, out).await,
         Command::Wakes(args) => sessions::wakes(&socket, args, out).await,
-        Command::Who(args) => {
-            let out = &mut paint::Lines::new(out, paint::who, args.lists() && paint::wanted());
-            sessions::who(&socket, args, out).await
-        }
+        Command::Who(args) => sessions::who(&socket, args, out).await,
         Command::Search(args) => search::search(&home, &socket, args, out).await,
         Command::File(args) => file::file(&home, &socket, args, out).await,
         Command::Flag(args) => safety::report(&home, &socket, &args, out).await,
@@ -1123,10 +1187,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
             watch::kept()?;
             watch::watch(&socket, &home, tool.as_deref(), args, out).await
         }
-        Command::Sessions(args) => {
-            let out = &mut paint::Lines::new(out, paint::sessions, !args.json && paint::wanted());
-            sessions::sessions(&socket, args, out).await
-        }
+        Command::Sessions(args) => sessions::sessions(&socket, args, out).await,
         Command::Daemon(command) => daemon::daemon(&home, &socket, command, out).await,
         Command::Update { check } => updates::update(&home, check, out).await,
         Command::Thinking(args) => post::thinking(&socket, args, out).await,
@@ -1137,6 +1198,22 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Reference => Ok(write!(out, "{REFERENCE}")?),
         Command::Skill(command) => skill::install_or_remove(command, out),
         Command::Help { all, command } => help(all, &command, out),
+    }
+}
+
+/// How `command`'s lines are painted at a terminal, and whether they are: not what's for a
+/// program (JSON) or another tool (the guides, Markdown), and each list in its own way.
+fn painted(command: &Command) -> (fn(&str) -> String, bool) {
+    match command {
+        Command::Status { json, .. } => (paint::status, !json),
+        Command::Lease(args) => (paint::lease, args.lists()),
+        Command::Who(args) => (paint::who, args.lists()),
+        Command::Sessions(args) => (paint::sessions, !args.json),
+        Command::State(_) => (paint::state, true),
+        Command::Desks | Command::Agents { command: None } => (paint::desks, true),
+        Command::Help { .. } => (paint::help, true),
+        Command::AgentGuide | Command::Reference => (zirc_core::ansi::line, false),
+        _ => (zirc_core::ansi::line, true),
     }
 }
 

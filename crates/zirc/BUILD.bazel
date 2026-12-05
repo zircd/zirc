@@ -8,12 +8,13 @@ zirc_rust_binary(
     # with the Mac's load over 100: medium.
     test_size = "small",
     test_data = [
-        "//crates/zircd",
+        ":zirc",
         "//fixtures/home:terminals.json",
     ],
     test_env = {
-        # `zirc daemon start` in the integration tests starts this zircd.
-        "ZIRC_ZIRCD": "$(rootpath //crates/zircd)",
+        # `zirc daemon start` in the integration tests, which run zirc's commands in their own
+        # process, starts zircd as this zirc's `zirc daemon run`.
+        "ZIRC_BINARY": "$(rootpath :zirc)",
         # What zirc.dev's terminals show, which tests/terminals.rs makes (fixtures/home).
         "ZIRC_TERMINALS": "$(rootpath //fixtures/home:terminals.json)",
     },

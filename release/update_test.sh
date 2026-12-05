@@ -55,7 +55,7 @@ sign "$releases/v$version/$(basename "$checksum")"
 real="$tmp/real"
 mkdir -p "$real"
 tar -xzf "$archive" -C "$tmp"
-cp "$tmp/$name/zirc" "$tmp/$name/zircd" "$tmp/$name/zirc-remote" "$real/"
+cp "$tmp/$name/zirc" "$tmp/$name/zirc-remote" "$real/"
 
 fail() {
     printf 'FAIL: %s\n' "$*" >&2
@@ -80,7 +80,7 @@ sha256() {
 fake() {
     staged="$tmp/fake/zirc-$1-$target"
     mkdir -p "$staged" "$releases/v$1"
-    for binary in zirc zircd zirc-remote; do
+    for binary in zirc zirc-remote; do
         # shellcheck disable=SC2016 # the script's own variables, expanded when it runs
         printf '#!/bin/sh\necho "%s %s $*" >>"$HOME/ran"\nexec "%s" "$@"\n' \
             "$binary" "$1" "$real/$binary" >"$staged/$binary"
@@ -149,14 +149,14 @@ zirc "$bin/zirc" update --check || fail "update --check failed: $(cat "$out")"
 expect "zirc 99.0.0 is out (this is $version)"
 cmp -s "$bin/zirc" "$real/zirc" || fail "update --check changed zirc"
 
-# zirc update replaces the binaries and restarts zircd, which then runs the new zircd.
+# zirc update replaces the binaries and restarts zircd, which then runs the new zirc's.
 setup by-hand "auto_update = false"
 zirc "$bin/zirc" daemon start || fail "zircd didn't start: $(cat "$out")"
 zirc "$bin/zirc" update || fail "update failed: $(cat "$out")"
 expect "updated zirc $version → 99.0.0 in ~/.local/bin"
 expect "zircd restarted, running $version"
-grep -qF "zircd 99.0.0" "$home/ran" || fail "the new zircd didn't run"
-for binary in zirc zircd; do
+grep -qF "zirc 99.0.0 daemon run" "$home/ran" || fail "the new zirc's zircd didn't run"
+for binary in zirc zirc-remote; do
     grep -qF "$binary 99.0.0" "$bin/$binary" || fail "$binary wasn't replaced"
 done
 [ -z "$(find "$bin" -name '.*new*' -o -name '.zirc-update*')" ] || fail "left files behind in $bin"
@@ -180,13 +180,31 @@ eventually "zirc watch didn't start" watching
 printf '{"checked":0}\n' >"$zirc_home/update.json"
 zirc "$real/zirc" status || fail "status failed: $(cat "$out")"
 eventually "zircd didn't update itself: $(cat "$zirc_home/zircd.log")" \
-    grep -qF "zircd 99.0.0" "$home/ran"
+    grep -qF "zirc 99.0.0 daemon run" "$home/ran"
 grep -qF "zirc 99.0.0" "$bin/zirc" || fail "zirc wasn't replaced"
 grep -qF "installing zirc 99.0.0" "$zirc_home/zircd.log" || fail "zircd didn't log the update"
 eventually "zirc watch didn't say zircd restarted: $(cat "$home/watch")" \
     grep -qF "zircd restarted; watching again" "$home/watch"
 kill -0 "$watching" 2>/dev/null || fail "zirc watch stopped when zircd restarted: $(cat "$home/watch")"
 kill "$watching"
+
+# A zircd running as the zircd binary that releases before 0.1.85 had, beside zirc, as the
+# installer left it: updated, it starts again as zirc daemon run. (Then it removes that zircd,
+# which zircd's unit tests show: here the fake release's zirc runs this checkout's from
+# elsewhere.)
+setup legacy "auto_update = false"
+cp "$bin/zirc" "$bin/zircd"
+env -i HOME="$home" PATH=/usr/bin:/bin ZIRC_TELEMETRY=0 ZIRC_HOME="$zirc_home" "$bin/zircd" \
+    >"$home/zircd.out" 2>&1 &
+running() {
+    zirc "$real/zirc" status
+}
+eventually "zirc as zircd didn't start: $(cat "$home/zircd.out")" running
+zirc "$bin/zirc" update || fail "update failed: $(cat "$out")"
+expect "zircd restarted, running $version"
+grep -qF "zirc 99.0.0 daemon run" "$home/ran" || fail "zircd didn't start again as zirc daemon run"
+grep -qF "zirc 99.0.0" "$bin/zircd" || fail "the zircd binary wasn't updated as zirc"
+zirc "$real/zirc" daemon stop || fail "zircd didn't stop: $(cat "$out")"
 
 # Turned off: zircd leaves the binaries alone.
 setup off "auto_update = false"

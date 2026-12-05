@@ -1,6 +1,6 @@
 [package]
 name = "zirc"
-description = "The zirc CLI: short-lived clients of zircd."
+description = "The zirc CLI: short-lived clients of zircd, and zircd itself as `zirc daemon run`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,8 +21,8 @@ serde_json.workspace = true
 tokio.workspace = true
 zirc-core.workspace = true
 zirc-proto.workspace = true
+zircd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 zirc-test-ergo.workspace = true
-zircd.workspace = true

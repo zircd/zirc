@@ -6,7 +6,7 @@
 //!
 //! An update reads the releases' `latest.txt`, downloads that version's archive for this
 //! platform, checks it against its published SHA-256, signed with zirc's release key
-//! ([`RELEASE_KEY`]), and replaces `zirc` and `zircd` one by one, each written beside the old
+//! ([`RELEASE_KEY`]), and replaces `zirc` and `zirc-remote` one by one, each written beside the old
 //! one and renamed over it, so a running program keeps its own file and nothing ever sees
 //! half a binary.
 //!
@@ -45,10 +45,16 @@ pub const RELEASE_KEY: &str = "7da026b48ec6c4b8e0fc6d8bf25714dafd0f98628d329c2d4
 /// in place of [`RELEASE_KEY`], and allows `file://` releases.
 pub const TEST_KEY: &str = "ZIRC_UPDATE_TEST_KEY";
 
-/// The binaries a release has: zirc, zircd, and zirc-remote, the host that serves a config's
-/// commands to its owner (docs/remote.md). release/BUILD.bazel packs them and
-/// release/install.sh installs them: change all three.
-const BINARIES: [&str; 3] = ["zirc", "zircd", "zirc-remote"];
+/// The binaries a release has: zirc, which runs zircd too, and zirc-remote, the host that
+/// serves a config's commands to its owner (docs/remote.md). release/BUILD.bazel packs
+/// them and release/install.sh installs them: change all three.
+const BINARIES: [&str; 2] = ["zirc", "zirc-remote"];
+
+/// zircd's own binary until 0.1.85, now zirc's `zirc daemon run`. Releases still carry it, as
+/// zirc again, for older updaters, which refuse one without it (release/package.sh). Where
+/// one is left, as a unit or a zircd running may still run it, it's replaced with zirc, which
+/// runs zircd when run by that name, until zircd removes it (zircd's `service::retire`).
+const LEGACY: &str = "zircd";
 
 /// Binaries older releases had, removed on updating: the terminal client's, since removed.
 const RETIRED: [&str; 1] = ["zirc-tui"];
@@ -332,7 +338,7 @@ impl Install {
     /// # Errors
     ///
     /// When the checksum isn't signed with the release key, the archive can't be downloaded,
-    /// doesn't match its checksum, lacks `zirc` or `zircd`, or the binaries can't be
+    /// doesn't match its checksum, lacks `zirc` or `zirc-remote`, or the binaries can't be
     /// replaced. Binaries replaced before a failure stay replaced, each one whole.
     pub async fn install(&self, version: Version) -> Result<(), Error> {
         let name = format!("zirc-{version}-{}", target());
@@ -418,6 +424,16 @@ impl Install {
             std::fs::copy(&from, &next).map_err(io)?;
             std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
             std::fs::rename(&next, &to).map_err(io)?;
+        }
+        let legacy = self.dir.join(LEGACY);
+        if legacy.is_file() {
+            let next = self
+                .dir
+                .join(format!(".{LEGACY}.new-{}", std::process::id()));
+            let io = |err| Error::Io(format!("replacing {}", legacy.display()), err);
+            std::fs::copy(unpacked.join(PROGRAM), &next).map_err(io)?;
+            std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
+            std::fs::rename(&next, &legacy).map_err(io)?;
         }
         for binary in RETIRED {
             let gone = self.dir.join(binary);
@@ -734,6 +750,11 @@ mod tests {
                 format!("new {binary}")
             );
         }
+        // zircd, from before 0.1.85, is zirc now, until zircd removes it.
+        assert_eq!(
+            std::fs::read_to_string(releases.bin.path().join("zircd")).unwrap(),
+            "new zirc"
+        );
         // Nothing left behind but the binaries and the receipt: the retired zirc-tui is gone.
         let mut left: Vec<String> = std::fs::read_dir(releases.bin.path())
             .unwrap()

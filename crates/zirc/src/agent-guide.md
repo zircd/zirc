@@ -45,7 +45,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      --session <your session>` starts watching it; when it asks which office, ask
      the user, then add `--office <name>`; never guess.
    - If zircd isn't running, never start it yourself: tell your user once how, as the watch
-     says (`zircd` in a terminal tab of its own, or `zirc daemon install` to keep it
+     says (`zirc daemon run` in a terminal tab of its own, or `zirc daemon install` to keep it
      running), and carry on without zirc until they say it's up. If the watch says this
      machine isn't set up, or its account was renamed or revoked, tell the user once (they set a
      machine up with `zirc login`) and leave zirc out of the rest of the session, unless they

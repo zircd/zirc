@@ -119,6 +119,7 @@ const ACTS: &[(&str, Acts)] = &[
     ("reference", Acts::Machine),
     ("skill install", Acts::Machine),
     ("skill uninstall", Acts::Machine),
+    ("daemon run", Acts::Machine),
     ("daemon start", Acts::Machine),
     ("daemon stop", Acts::Machine),
     ("daemon restart", Acts::Machine),

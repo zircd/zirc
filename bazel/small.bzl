@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 LTO = str(Label("@rules_rust//rust/settings:lto"))
 RUSTC_FLAGS = str(Label("@rules_rust//rust/settings:extra_rustc_flags"))
+PER_CRATE = str(Label("@rules_rust//rust/settings:per_crate_rustc_flag"))
 
 # Fat LTO across every crate, and one codegen unit (4 Dec 2026): zirc 19.5 to 9.9 MB on arm64
 # macOS with its symbols stripped (fat LTO alone 13.1); the phones' core, Android's arm64
@@ -22,15 +23,22 @@ SMALL = {
 def _small_impl(settings, attr):
     # An enum, not a string: compared as one, every build is unoptimised.
     if str(settings["//command_line_option:compilation_mode"]) != "opt":
-        return {LTO: settings[LTO], RUSTC_FLAGS: settings[RUSTC_FLAGS]}
+        return {LTO: settings[LTO], RUSTC_FLAGS: settings[RUSTC_FLAGS], PER_CRATE: settings[PER_CRATE]}
     wanted = SMALL[RUSTC_FLAGS] + (["-Copt-level=" + attr.opt_level] if attr.opt_level else [])
     flags = settings[RUSTC_FLAGS]
-    return {LTO: SMALL[LTO], RUSTC_FLAGS: flags + [flag for flag in wanted if flag not in flags]}
+    # Each fast crate's own -Copt-level=3, after the rest: rustc takes the last.
+    fast = ["{}/@-Copt-level=3".format(package) for package in attr.fast]
+    per_crate = settings[PER_CRATE]
+    return {
+        LTO: SMALL[LTO],
+        RUSTC_FLAGS: flags + [flag for flag in wanted if flag not in flags],
+        PER_CRATE: per_crate + [flag for flag in fast if flag not in per_crate],
+    }
 
 _small = transition(
     implementation = _small_impl,
-    inputs = ["//command_line_option:compilation_mode", LTO, RUSTC_FLAGS],
-    outputs = [LTO, RUSTC_FLAGS],
+    inputs = ["//command_line_option:compilation_mode", LTO, RUSTC_FLAGS, PER_CRATE],
+    outputs = [LTO, RUSTC_FLAGS, PER_CRATE],
 )
 
 def _small_rule_impl(ctx):
@@ -44,8 +52,11 @@ def _small_rule_impl(ctx):
 small = rule(
     implementation = _small_rule_impl,
     doc = """`target`, a Rust binary or library, built SMALL in an optimised build (-c opt) and
-    as it is in any other; with `opt_level` (s or z), every crate of it optimised for size.""",
+    as it is in any other; with `opt_level` (s or z), every crate of it optimised for size, but
+    those in the packages `fast` names (such as crates/zircd), optimised for speed. Each
+    crate's own code, that is: fat LTO then optimises the whole for `opt_level`.""",
     attrs = {
+        "fast": attr.string_list(),
         "opt_level": attr.string(values = ["", "s", "z"]),
         "target": attr.label(cfg = _small, mandatory = True),
         "_allowlist_function_transition": attr.label(

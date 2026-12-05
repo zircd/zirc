@@ -76,7 +76,7 @@ zirc init --server irc.example.com
 ```
 
 ```bash
-zircd
+zirc daemon run
 ```
 
 Every office has a server of its own, and every clone of a project shares its

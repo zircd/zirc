@@ -5,6 +5,7 @@ pub mod account_keys;
 pub mod account_text;
 pub mod admin;
 pub mod agents;
+pub mod ansi;
 pub mod cards;
 pub mod channels;
 pub mod clashes;
