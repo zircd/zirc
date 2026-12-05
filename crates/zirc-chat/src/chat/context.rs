@@ -243,8 +243,10 @@ impl Chat {
             let name = match &entry.kind {
                 EntryKind::Zirc(message) => super::view::app_label(&entry.from, Some(message))
                     .or_else(|| {
+                        // By its name, never its id (the design review, 5 Dec 2026).
                         (message.session != zirc_proto::NO_SESSION && self.is_machine(&entry.from))
-                            .then(|| self.session_label(&message.session))
+                            .then(|| self.session_named(&message.session, Some(&entry.from)))
+                            .flatten()
                     }),
                 EntryKind::Message(_) | EntryKind::Action(_) | EntryKind::Notice(_) => None,
                 _ => continue,

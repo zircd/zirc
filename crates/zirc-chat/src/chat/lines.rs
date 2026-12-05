@@ -2147,17 +2147,15 @@ impl<'a> Layout<'a> {
                 .clone()
                 .or_else(|| landing.url.map(str::to_owned)),
             // The name people see for it, as its row says it: on the machine CI says, else
-            // the one its commits came from, else the one zircd says runs it.
-            session: landing.session.map(|id| {
-                match data
+            // the one its commits came from, else the one zircd says runs it; never its id,
+            // and none for one nothing knows (the design review, 5 Dec 2026).
+            session: landing.session.and_then(|id| {
+                let machine = data
                     .machine
                     .clone()
                     .or_else(|| self.machine_of(branch, id))
-                    .or_else(|| self.chat.session_machine(id, None))
-                {
-                    Some(machine) => self.chat.agent_label(&machine, id),
-                    None => self.chat.session_label(id),
-                }
+                    .or_else(|| self.heard_from(id).map(str::to_owned));
+                self.chat.session_named(id, machine.as_deref())
             }),
             subject: data.subject,
             after: data.stacked_on.into_iter().map(|on| on.branch).collect(),
@@ -2451,16 +2449,19 @@ impl<'a> Layout<'a> {
         )
     }
 
-    fn session(&self, id: String) -> SessionName {
-        // The machine it was last heard from here, if zircd hasn't said which runs it.
-        let seen = self
-            .conversation
+    /// The machine the agent session `session` was last heard from here: where it runs,
+    /// when zircd hasn't said.
+    fn heard_from(&self, session: &str) -> Option<&str> {
+        self.conversation
             .entries
             .iter()
             .rev()
-            .find(|entry| entry.agent_session() == Some(id.as_str()))
-            .map(|entry| entry.from.as_str());
-        let named = self.chat.session_named(&id, seen);
+            .find(|entry| entry.agent_session() == Some(session))
+            .map(|entry| entry.from.as_str())
+    }
+
+    fn session(&self, id: String) -> SessionName {
+        let named = self.chat.session_named(&id, self.heard_from(&id));
         SessionName {
             aside: named
                 .as_deref()

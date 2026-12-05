@@ -280,7 +280,9 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         (Some("●"), "Landing", "warning")
     );
     // Its session as people see it, on the machine its commits came from, never its id.
-    let who = chat().agent_label("me-mbp", "cc-1");
+    let who = chat()
+        .session_named("cc-1", Some("me-mbp"))
+        .unwrap_or_default();
     assert_eq!(card.detail, format!(" · build 771 · {who}"));
     assert_eq!(
         card.link.as_ref().map(|link| link.label.as_str()),
@@ -319,7 +321,7 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         (card.state, card.state_mark.as_deref()),
         (BranchState::Failed, Some("✕"))
     );
-    assert_eq!(card.detail, " · build 771 · cc-1 · in Test");
+    assert_eq!(card.detail, " · build 771 · Me-mbp's session · in Test");
     // Its two commits behind their count, closed until pressed (the user's choice, 3 Dec 2026).
     let commits = card.commits.as_ref().unwrap();
     assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
@@ -345,7 +347,10 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         .iter()
         .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
         .collect();
-    assert_eq!(words, "cc-1 · fix-login landed · build\u{a0}772 · Log");
+    assert_eq!(
+        words,
+        "Me-mbp's session · fix-login landed · build\u{a0}772 · Log"
+    );
     assert_eq!(cards[1].1.state, BranchState::Pushed);
 }
 
