@@ -280,7 +280,9 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         (Some("●"), "Landing", "warning")
     );
     // Its session as people see it, on the machine its commits came from, never its id.
-    let who = chat().session_named("cc-1", Some("me-mbp")).unwrap();
+    let chat = chat();
+    let who = chat.session_named(&chat.sessions_called(), "cc-1", Some("me-mbp"));
+    let who = who.unwrap();
     assert_eq!(card.detail, format!(" · build 771 · {who}"));
     assert_eq!(
         card.link.as_ref().map(|link| link.label.as_str()),

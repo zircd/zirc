@@ -119,6 +119,7 @@ pub mod push;
 mod rich;
 mod role;
 mod roster;
+pub use roster::Called;
 mod row_menu;
 mod run;
 mod scroll;

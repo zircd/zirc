@@ -238,6 +238,7 @@ impl Chat {
     /// gives them (an app's label, a session's name, a person's): the first few, and how
     /// many more.
     fn posters(&self, entries: &[super::Entry]) -> (Vec<String>, Option<String>) {
+        let called = self.sessions_called();
         let mut said: Vec<(String, usize)> = Vec::new();
         for entry in entries {
             let name = match &entry.kind {
@@ -245,7 +246,9 @@ impl Chat {
                     .or_else(|| {
                         // By its name, never its id (the design review, 5 Dec 2026).
                         (message.session != zirc_proto::NO_SESSION && self.is_machine(&entry.from))
-                            .then(|| self.session_named(&message.session, Some(&entry.from)))
+                            .then(|| {
+                                self.session_named(&called, &message.session, Some(&entry.from))
+                            })
                             .flatten()
                     }),
                 EntryKind::Message(_) | EntryKind::Action(_) | EntryKind::Notice(_) => None,

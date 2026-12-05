@@ -2166,6 +2166,7 @@ impl Chat {
         // Each desk as read, by its key, for its row once the rule has placed it.
         let mut read: HashMap<String, DeskRead> = HashMap::new();
         let words = self.last_words();
+        let called = self.sessions_called();
         let seen: Vec<zirc_proto::sessions::Seen> = sessions
             .into_iter()
             .filter(|(nick, session)| self.desk_of(nick, session).is_none())
@@ -2174,13 +2175,13 @@ impl Chat {
                 let said = said
                     .map(|(at, body)| (*at, self.first_line(body)))
                     .filter(|(_, line)| !line.is_empty());
-                let (seen, desk) = self.session_read(&nick, &session, asked, said);
+                let (seen, desk) = self.session_read(&called, &nick, &session, asked, said);
                 read.insert(seen.key.clone(), desk);
                 seen
             })
             .collect();
         let desks = zirc_proto::sessions::sessions(&zirc_proto::sessions::Facts {
-            seen: numbered(seen),
+            seen,
             now: u64::try_from(now.timestamp()).unwrap_or_default(),
         });
         let drawn = |badges: Vec<zirc_proto::sessions::Badge>| -> Vec<SessionRow> {
@@ -2278,6 +2279,7 @@ impl Chat {
     /// names it (the user's choices, 29 Nov 2026).
     fn session_read<'a>(
         &self,
+        called: &super::Called,
         nick: &str,
         session: &str,
         asked: &'a [Asked],
@@ -2293,23 +2295,17 @@ impl Chat {
         let owner = self.whose(nick).map(|(owner, _)| self.owner_name(&owner));
         let mine = owner.as_deref() == Some(super::speaker::YOU);
         let tool = self.session_tools.get(session);
-        // What it's on, worked out once: its name, its row's words and its face's pose read it.
+        // What it's on, worked out once: its row's words and its face's pose read it.
         let now_on = self.doing_words(nick, session, (self.clock)());
-        // Its title, else the task it took on, else what its intent says it's on: an untitled
-        // session goes by its task (the user's choice, 5 Dec 2026, "Its task").
-        let titled = Some(self.agent_title(nick, session))
-            .filter(|titled| titled != session)
-            .or_else(|| now_on.clone())
-            .unwrap_or_else(|| session.to_owned());
-        // With none of these yet, its row says whose it is and its tool, `Henrik's Claude
-        // Code` (the user's choice, 30 Nov 2026), its bare id only while whose it is isn't
-        // known either; two alike are told apart by a number ([`numbered`]).
-        let named_whose = titled == session && owner.is_some();
-        let name = match &owner {
-            Some(owner) if named_whose => {
-                zirc_proto::capitalised(&super::whose_tool(owner, tool.map(String::as_str)))
-            }
-            _ => titled,
+        // As every line and chip calls it ([`Chat::sessions_called`]): its title, else its task,
+        // else whose it is, numbered where two would read the same; its bare id only while
+        // whose it is isn't known.
+        let untitled = self.agent_title(nick, session) == session && now_on.is_none();
+        let named_whose = untitled && owner.is_some();
+        let name = if owner.is_some() || !untitled {
+            called.of(self, nick, session)
+        } else {
+            session.to_owned()
         };
         let mono = name == session;
         let asking = asked_by(asked, nick, session);
@@ -3236,21 +3232,4 @@ fn asked_by<'a>(asked: &'a [Asked], machine: &str, session: &str) -> Option<&'a 
     asked
         .iter()
         .find(|asked| zirc_proto::session::same(&asked.machine, &asked.session, machine, session))
-}
-
-/// `seen` with no two named alike: the second and later of a name, by their keys' order,
-/// which a session keeps all its life, carry a number after it, `Your Claude Code 2`, so
-/// no two rows read the same (the user's choice, 5 Dec 2026).
-fn numbered(mut seen: Vec<zirc_proto::sessions::Seen>) -> Vec<zirc_proto::sessions::Seen> {
-    let mut order: Vec<usize> = (0..seen.len()).collect();
-    order.sort_by(|a, b| seen[*a].key.cmp(&seen[*b].key));
-    let mut count: HashMap<String, usize> = HashMap::new();
-    for at in order {
-        let had = count.entry(seen[at].name.clone()).or_default();
-        *had += 1;
-        if *had > 1 {
-            seen[at].name = format!("{} {had}", seen[at].name);
-        }
-    }
-    seen
 }

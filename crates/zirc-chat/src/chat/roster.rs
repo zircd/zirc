@@ -1,5 +1,7 @@
 //! Who is here - people and their machines, agent sessions, and who is away.
 
+use std::collections::HashMap;
+
 use super::{
     BACKGROUND_AWAY, BTreeMap, Chat, DateTime, Entry, EntryKind, IDLE_AFTER_SECS, IDLE_AWAY, Kind,
     LOCKED_AWAY, Line, Message, Person, PersonRow, Presence, PresenceMap, Utc, agent, away_line,
@@ -98,36 +100,73 @@ impl Chat {
             .unwrap_or_else(|| session.to_owned())
     }
 
-    /// What a line says the agent session `session` is, never its id (the design review, 5
-    /// Dec 2026): the name it goes by, else its row's title ([`Chat::agent_label`]), else
-    /// whose it is, as its lines are headed, `Your session` or `Henrik Sandberg's Claude
-    /// Code`; `None` for a session the office knows nothing of. Its machine is the one
-    /// zircd says runs it, else `seen`, where it was last heard.
-    #[must_use]
-    pub fn session_named(&self, session: &str, seen: Option<&str>) -> Option<String> {
-        if let Some(name) = self.session_names.get(session) {
-            return Some(name.clone());
+    /// What every row, line and chip calls the agent session `session` on the machine
+    /// `machine`, before [`Chat::sessions_called`] numbers it: the desk it sits at, else its
+    /// title, else the task it took on, else what its intent says it's on (the user's choice,
+    /// 5 Dec 2026, "Its task"), else whose it is and its tool, `Your session`, `Henrik
+    /// Sandberg's Claude Code`. Never its id (the design review, 5 Dec 2026).
+    pub(super) fn session_base(&self, machine: &str, session: &str) -> String {
+        let label = self.agent_label(machine, session);
+        if label != session {
+            return label;
         }
+        if let Some(on) = self.doing_words(machine, session, (self.clock)()) {
+            return on;
+        }
+        let owner = self.owner_name(self.owner_of(machine));
+        let tool = (self.session_tools.get(session).cloned())
+            .or_else(|| self.presence.tool_of(machine, session));
+        let (whose, _) = super::agent_name(None, &owner, tool.as_deref());
+        zirc_proto::capitalised(&whose)
+    }
+
+    /// What every row, line and chip calls each agent session its machines name, by its
+    /// conversation, `henrik-mbp/cc-2` ([`Chat::session_base`]), no two alike: the second and
+    /// later of a name by their conversations' order, which a session keeps all its life,
+    /// carry a number, `Henrik's session 2` (the user's choice, 5 Dec 2026: no two rows read
+    /// the same). Ids are random, so `2` isn't always the younger.
+    #[must_use]
+    pub fn sessions_called(&self) -> Called {
+        let mut named: Vec<(String, String)> = self
+            .named_sessions()
+            .into_iter()
+            .map(|(nick, session)| {
+                let base = self.session_base(&nick, &session);
+                (super::agent_channel(&nick, &session), base)
+            })
+            .collect();
+        named.sort();
+        let mut count: HashMap<String, usize> = HashMap::new();
+        let called = named
+            .into_iter()
+            .map(|(key, base)| {
+                let had = count.entry(base.clone()).or_default();
+                *had += 1;
+                let name = if *had > 1 {
+                    format!("{base} {had}")
+                } else {
+                    base
+                };
+                (key, name)
+            })
+            .collect();
+        Called(called)
+    }
+
+    /// What a line says the agent session `session` is, as `called` names it, never its id:
+    /// `None` for a session the office knows nothing of. Its machine is the one zircd says
+    /// runs it, else `seen`, where it was last heard.
+    #[must_use]
+    pub fn session_named(
+        &self,
+        called: &Called,
+        session: &str,
+        seen: Option<&str>,
+    ) -> Option<String> {
         let machine = self
             .session_machine(session, None)
-            .or_else(|| seen.map(str::to_owned));
-        let title = machine
-            .as_deref()
-            .map(|machine| self.agent_label(machine, session))
-            .filter(|label| label != session)
-            .or_else(|| {
-                self.session_titles
-                    .get(session)
-                    .and_then(|(_, card)| card.title.clone())
-            });
-        if title.is_some() {
-            return title;
-        }
-        let machine = machine?;
-        let owner = self.owner_name(self.owner_of(&machine));
-        let tool = self.presence.tool_of(&machine, session);
-        let (whose, _) = super::agent_name(None, &owner, tool.as_deref());
-        Some(zirc_proto::capitalised(&whose))
+            .or_else(|| seen.map(str::to_owned))?;
+        Some(called.of(self, &machine, session))
     }
 
     /// What the agent session `session` on the machine `nick` is called on its row, header
@@ -555,5 +594,22 @@ impl Chat {
             }
         }
         Vec::new()
+    }
+}
+
+/// Each agent session's name, by its conversation ([`Chat::sessions_called`]), worked out once
+/// for all that read it.
+#[derive(Debug, Clone, Default)]
+pub struct Called(HashMap<String, String>);
+
+impl Called {
+    /// What the session `session` on `machine` is called: as worked out, else, for one its
+    /// machine doesn't name, [`Chat::session_base`].
+    #[must_use]
+    pub fn of(&self, chat: &Chat, machine: &str, session: &str) -> String {
+        self.0
+            .get(&super::agent_channel(machine, session))
+            .cloned()
+            .unwrap_or_else(|| chat.session_base(machine, session))
     }
 }

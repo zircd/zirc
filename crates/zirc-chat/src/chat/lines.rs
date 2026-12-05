@@ -1155,6 +1155,8 @@ struct Layout<'a> {
     /// What each commit's, push's and landing's line in a room says of its branch
     /// ([`super::branch::branch_cards`]).
     branches: Vec<super::branch::Fact>,
+    /// Each session's name, worked out once for every line that names one.
+    called: super::Called,
 }
 
 impl<'a> Layout<'a> {
@@ -1174,6 +1176,7 @@ impl<'a> Layout<'a> {
             wakes: Vec::new(),
             outcomes: Vec::new(),
             branches: Vec::new(),
+            called: chat.sessions_called(),
         }
     }
 
@@ -2155,7 +2158,8 @@ impl<'a> Layout<'a> {
                     .clone()
                     .or_else(|| self.machine_of(branch, id))
                     .or_else(|| self.heard_from(id).map(str::to_owned));
-                self.chat.session_named(id, machine.as_deref())
+                self.chat
+                    .session_named(&self.called, id, machine.as_deref())
             }),
             subject: data.subject,
             after: data.stacked_on.into_iter().map(|on| on.branch).collect(),
@@ -2461,7 +2465,9 @@ impl<'a> Layout<'a> {
     }
 
     fn session(&self, id: String) -> SessionName {
-        let named = self.chat.session_named(&id, self.heard_from(&id));
+        let named = self
+            .chat
+            .session_named(&self.called, &id, self.heard_from(&id));
         SessionName {
             aside: named
                 .as_deref()
@@ -3436,9 +3442,11 @@ pub(in crate::chat) mod tests {
         assert_eq!(
             system.session,
             Some(SessionName {
+                // As its row names it, by its task, not the name its watch made up (the
+                // user's choice, 5 Dec 2026).
                 id: "cc-1".into(),
-                label: "checkout".into(),
-                aside: "· checkout".into(),
+                label: "tidy the form".into(),
+                aside: "· tidy the form".into(),
             })
         );
         // A commit's paths aren't said in its line.

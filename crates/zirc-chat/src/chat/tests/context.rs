@@ -61,6 +61,35 @@ fn a_session_posting_in_a_room_is_named_among_who_posts_never_by_its_id() {
     assert_eq!(room.posters, ["Henrik's session"]);
 }
 
+/// A numbered session reads the same in its office row as among who posts (the design
+/// review, 5 Dec 2026): both read `Chat::sessions_called`.
+#[test]
+fn a_numbered_session_reads_the_same_in_its_row_and_among_who_posts() {
+    let mut scene = office();
+    let posted = Message::new(
+        "cc-5",
+        Event::Text {
+            body: "on it".into(),
+        },
+    );
+    scene.hears(&[
+        ":me!u@h JOIN #api",
+        ":henrik-mbp!u@machine/henrik JOIN #api",
+        &live("henrik-mbp", &["cc-4", "cc-5"], &[]),
+        &zirc("henrik-mbp", &posted),
+    ]);
+    let Some(Context::Room { room }) = scene.context("#api", utc()) else {
+        panic!("#api is a room");
+    };
+    let office = scene.office(utc());
+    let row = office
+        .sessions
+        .iter()
+        .find(|row| row.conversation == "henrik-mbp/cc-5");
+    assert_eq!(row.unwrap().name, "Henrik's session 2");
+    assert_eq!(room.posters, ["Henrik's session 2"]);
+}
+
 #[test]
 fn a_rooms_topic_leads_its_column_and_its_header_says_only_who_is_in_it() {
     let mut scene = office();
