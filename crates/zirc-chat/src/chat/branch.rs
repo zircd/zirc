@@ -579,7 +579,12 @@ impl Built {
             let page = ci.and_then(|ci| ci.page.as_ref());
             if let Some(build) = ci.and_then(|ci| ci.build.as_ref()) {
                 parts.push(apart());
-                parts.push(linked(&format!("build {build}"), CardStyle::Muted, page));
+                // One link that never breaks between its word and its number.
+                parts.push(linked(
+                    &format!("build\u{a0}{build}"),
+                    CardStyle::Muted,
+                    page,
+                ));
             }
             if let Some(page) = page {
                 parts.push(apart());

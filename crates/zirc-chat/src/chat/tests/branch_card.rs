@@ -339,7 +339,7 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         .iter()
         .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
         .collect();
-    assert_eq!(words, "cc-1 · fix-login landed · build 772 · Log");
+    assert_eq!(words, "cc-1 · fix-login landed · build\u{a0}772 · Log");
     assert_eq!(cards[1].1.state, BranchState::Pushed);
 }
 
