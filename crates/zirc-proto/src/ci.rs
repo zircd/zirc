@@ -482,51 +482,56 @@ pub fn landing_card(data: &serde_json::Value, text: &str) -> Option<Card> {
     data.state.as_ref()?;
     let state = data.state().unwrap_or_default();
     let build = data.build.as_deref().unwrap_or_default();
-    // Its headline is what it's about, the commit's subject, with its branch and build beside
-    // it; without one, its branch and build.
+    // Its headline is what it's about, the commit's subject; without one, its branch, or its
+    // build. Its fields say them all again under it.
     let title = match (&data.subject, &data.branch) {
         (Some(subject), _) => subject.clone(),
-        (None, Some(branch)) => format!("{branch} · build {build}"),
+        (None, Some(branch)) => branch.clone(),
         (None, None) => format!("build {build}"),
     };
-    let mut links = Vec::new();
-    if let Some(url) = &data.url {
-        links.push(Link {
-            label: "Log".into(),
-            url: url.clone(),
-        });
-    }
-    for failed in &data.failed {
-        links.push(Link {
+    // Only what failed has a link of its own: the build's and the commit's are the fields'
+    // values (the user's choice, 5 Dec 2026).
+    let mut links: Vec<Link> = data
+        .failed
+        .iter()
+        .map(|failed| Link {
             label: crate::clip(&failed.target, 24),
             url: failed.results.clone(),
+        })
+        .collect();
+    // One row of label and value, each value a link to its page where CI said it: the
+    // branch to its forge's, the build to its log, the commit to its forge's.
+    let linked = |text: String, url: Option<String>| match url {
+        Some(url) => format!("[{text}]({url})"),
+        None => text,
+    };
+    let mut fields = Vec::new();
+    if let Some(branch) = &data.branch {
+        fields.push(Field {
+            label: "branch".into(),
+            value: linked(
+                crate::clip(branch, 40),
+                data.repo
+                    .as_deref()
+                    .map(|repo| crate::forge::branch_link(repo, branch)),
+            ),
         });
     }
-    let mut fields = Vec::new();
-    if data.subject.is_some() {
-        if let Some(branch) = &data.branch {
-            fields.push(Field {
-                label: "branch".into(),
-                value: crate::clip(branch, 40),
-            });
-        }
-        if !build.is_empty() {
-            fields.push(Field {
-                label: "build".into(),
-                value: build.to_owned(),
-            });
-        }
+    if !build.is_empty() {
+        fields.push(Field {
+            label: "build".into(),
+            value: linked(build.to_owned(), data.url.clone()),
+        });
     }
     if let Some(commit) = &data.commit {
         fields.push(Field {
             label: "commit".into(),
-            value: commit.chars().take(7).collect(),
-        });
-    }
-    if let (Some(repo), Some(commit)) = (&data.repo, &data.commit) {
-        links.push(Link {
-            label: "Commit".into(),
-            url: format!("{repo}/commit/{commit}"),
+            value: linked(
+                commit.chars().take(7).collect(),
+                data.repo
+                    .as_deref()
+                    .map(|repo| crate::forge::commit_link(repo, commit)),
+            ),
         });
     }
     links.truncate(4);
@@ -554,6 +559,7 @@ pub fn landing_card(data: &serde_json::Value, text: &str) -> Option<Card> {
         .collect::<Vec<_>>()
         .join(" ");
     let note = note.trim_end_matches([' ', ':']);
+    let note = if restates(note, &data) { "" } else { note };
     let mut card = Card {
         state,
         about: session.map(str::to_owned),
@@ -570,6 +576,22 @@ pub fn landing_card(data: &serde_json::Value, text: &str) -> Option<Card> {
         card.steps.clear();
     }
     card.validate().ok().map(|()| card)
+}
+
+/// Whether `note`, a landing's line, says only what its card's fields and state do already:
+/// `landed fix-login as abc1234 (build 7)`, left off the card (the user's choice, 5 Dec 2026),
+/// though plain IRC clients still show it as the event's text.
+fn restates(note: &str, data: &Data) -> bool {
+    let build = data.build.as_deref().unwrap_or_default();
+    note.split_whitespace()
+        .map(|word| word.trim_matches(['(', ')', ':', ',', '.', '`']))
+        .all(|word| {
+            word.is_empty()
+                || matches!(word, "landed" | "as" | "build")
+                || word == build
+                || data.branch.as_deref() == Some(word)
+                || (word.len() >= 7 && data.commit.as_deref().is_some_and(|c| c.starts_with(word)))
+        })
 }
 
 #[cfg(test)]
@@ -751,6 +773,52 @@ mod tests {
                 .map(|f| (f.label.as_str(), f.value.as_str()))
                 .collect::<Vec<_>>(),
             [("branch", "report-block-core"), ("build", "1620")]
+        );
+    }
+
+    /// Its fields are one row, each value a link to its page; only failed targets keep links of
+    /// their own; and a line that only says what the fields do is no note.
+    #[test]
+    fn a_landings_fields_link_and_its_note_says_only_what_they_dont() {
+        let data = serde_json::json!({
+            "landing": "monorepo/14976", "build": "14976", "state": "passed", "session": "cc-9",
+            "branch": "zirc-0.1.85", "subject": "zirc 0.1.85", "commit": "4707d366df00",
+            "repo": "https://github.com/zircd/monorepo",
+            "url": "https://zirc.dev/builds/14976",
+        });
+        let card = landing_card(
+            &data,
+            "cc-9: landed zirc-0.1.85 as 4707d36 (build 14976) https://zirc.dev/builds/14976",
+        )
+        .unwrap();
+        assert_eq!(
+            card.fields
+                .iter()
+                .map(|f| (f.label.as_str(), f.value.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "branch",
+                    "[zirc-0.1.85](https://github.com/zircd/monorepo/tree/zirc-0.1.85)"
+                ),
+                ("build", "[14976](https://zirc.dev/builds/14976)"),
+                (
+                    "commit",
+                    "[4707d36](https://github.com/zircd/monorepo/commit/4707d366df00)"
+                ),
+            ]
+        );
+        assert!(card.links.is_empty() && card.note.is_none());
+        let mut failed = data.clone();
+        failed["state"] = serde_json::json!("failed");
+        failed["failed"] = serde_json::json!([{"target": "//web:e2e", "results": "https://zirc.dev/test-results/1"}]);
+        let card =
+            landing_card(&failed, "cc-9: build 14976 of zirc-0.1.85 failed: 1 target").unwrap();
+        assert_eq!(card.links.len(), 1);
+        assert_eq!(card.links[0].label, "//web:e2e");
+        assert_eq!(
+            card.note.as_deref(),
+            Some("build 14976 of zirc-0.1.85 failed: 1 target")
         );
     }
 
