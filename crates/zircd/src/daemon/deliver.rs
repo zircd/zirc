@@ -70,11 +70,7 @@ impl Daemon {
         }
         let stale = self.stale_intent(response);
         self.telling += 1;
-        let mut reasons: Vec<Option<Why>> = self
-            .watchers
-            .iter()
-            .map(|watcher| self.news_why(response, watcher.session.as_deref(), &stale))
-            .collect();
+        let mut reasons = self.live_reasons(response, &stale);
         // Told another's branch changes its files, a session waits for it to land.
         self.follow_branches(response, &reasons);
         self.hold_reports(response, &mut reasons);
@@ -167,6 +163,22 @@ impl Daemon {
         self.broadcast_told(response);
         self.say_trips();
         self.show_thinking(thinking);
+    }
+
+    /// Why each reachable watch needs `response`. A closed or full watch must not consume
+    /// background context or count a live wake: its session's missed-message path keeps
+    /// what it couldn't hear instead. Keep one entry per watcher, including those skipped.
+    fn live_reasons(&self, response: &Response, stale: &BTreeSet<String>) -> Vec<Option<Why>> {
+        self.watchers
+            .iter()
+            .map(|watcher| {
+                if watcher.reachable() {
+                    self.news_why(response, watcher.session.as_deref(), stale)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     /// Keeps what woke each session, as its watch is told it (`dressed`, by `reasons`), for
