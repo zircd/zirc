@@ -182,7 +182,7 @@ pub use activity::{
 };
 pub use agent_activity::{
     AGENTS_GLYPH, AGENTS_LABEL, ActivityEntry, AgentHeader, AgentIntro, REMOVE_FROM_MESSAGES,
-    ReadOnlyNote, activity_conversation,
+    ReadOnlyNote, THIS_SESSION, activity_conversation,
 };
 pub use agent_card::{AgentCard, MESSAGE, OPEN_SESSION};
 pub use avatar::{initials, nick_degrees};

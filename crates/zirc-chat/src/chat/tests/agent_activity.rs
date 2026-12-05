@@ -180,7 +180,7 @@ fn a_teammates_agent_is_read_only_with_a_button_to_its_owner() {
     assert_eq!(
         chat.read_only_note("bob-laptop/cc-9"),
         Some(ReadOnlyNote {
-            text: "Only Bob Lee can message cc-9".into(),
+            text: "Only Bob Lee can message this session".into(),
             button: "Message Bob Lee".into(),
             dm: "bob".into(),
             remove: String::new(),
@@ -216,7 +216,7 @@ fn a_conversation_with_nothing_yet_says_so_and_has_an_intro() {
     assert_eq!(chat.agent_empty("me-mbp/cc-3"), None, "its DM is something");
     assert_eq!(
         chat.agent_empty("me-mbp/cc-4").as_deref(),
-        Some("Nothing from cc-4 yet. What it says, changes and lands shows here.")
+        Some("Nothing from this session yet. What it says, changes and lands shows here.")
     );
     assert_eq!(chat.agent_empty("bob"), None);
     let intro = chat.agent_intro("me-mbp/cc-3").unwrap();

@@ -8635,14 +8635,14 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
     );
     assert_eq!(
         serde_json::to_value(super::agent_activity::ReadOnlyNote {
-            text: "Only Henrik Sandberg can message checkout".into(),
+            text: "Only Henrik Sandberg can message this session".into(),
             button: "Message Henrik Sandberg".into(),
             dm: "henrik".into(),
             remove: String::new(),
         })
         .unwrap(),
         json!({
-            "text": "Only Henrik Sandberg can message checkout",
+            "text": "Only Henrik Sandberg can message this session",
             "button": "Message Henrik Sandberg",
             "dm": "henrik",
             "remove": "",

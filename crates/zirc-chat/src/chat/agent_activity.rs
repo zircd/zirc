@@ -42,7 +42,7 @@ pub struct ActivityEntry {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct ReadOnlyNote {
-    /// The line: `Only Henrik Sandberg can message checkout`, or `checkout ended 6 days ago on
+    /// The line: `Only Henrik Sandberg can message this session`, or `This session ended 6 days ago on
     /// your mbp. Messages can't reach it`.
     pub text: String,
     /// The button: `Message Henrik Sandberg`, or `Message your mbp's sessions`. Empty, as is
@@ -58,6 +58,11 @@ pub struct ReadOnlyNote {
     pub remove: String,
 }
 
+/// How a session's own conversation names it in its notes, never by its id, which its Details
+/// has (newcomer simplification 4, 5 Dec 2026): `Only Henrik Sandberg can message this
+/// session`, `This session ended 6 days ago on your mbp`.
+pub const THIS_SESSION: &str = "this session";
+
 /// What an ended agent's note offers besides: takes its conversation out of Messages.
 pub const REMOVE_FROM_MESSAGES: &str = "Remove from Messages";
 
@@ -69,7 +74,8 @@ pub struct AgentIntro {
     /// Where it runs, `Claude Code · mbp`, wherever its tool or machine is known, whether or
     /// not it registered a title.
     pub place: Option<String>,
-    /// Its id, `cc-4e21`, in mono.
+    /// Its id, `cc-4e21`: what apps look its card up by, never shown here, as its Details
+    /// has it (newcomer simplification 4, 5 Dec 2026).
     pub session: String,
 }
 
@@ -210,7 +216,7 @@ impl Chat {
         };
         let who = self.owner_name(&owner);
         Some(ReadOnlyNote {
-            text: format!("Only {who} can message {}", self.session_label(session)),
+            text: format!("Only {who} can message {THIS_SESSION}"),
             button: format!("Message {who}"),
             dm: owner,
             remove: String::new(),
@@ -220,7 +226,7 @@ impl Chat {
     /// The note in place of the composer of our agent `session` on the machine `nick`, which
     /// has ended: when, as far as anyone knows, by when it last listened or was last heard.
     fn ended_note(&self, nick: &str, session: &str) -> ReadOnlyNote {
-        let who = self.session_label(session);
+        let who = zirc_proto::capitalised(THIS_SESSION);
         let ended = self
             .listened_at(nick, session)
             .or_else(|| self.heard(nick, session))
@@ -302,18 +308,15 @@ impl Chat {
     }
 
     /// What the conversation with the agent session `name` says while it has nothing to
-    /// show: `Nothing from checkout yet. What it says, changes and lands shows here.`
+    /// show: `Nothing from this session yet. What it says, changes and lands shows here.`
     /// `None` once [`Chat::agent_activity`] has anything, while its history is on its way,
     /// and for other conversations.
     #[must_use]
     pub fn agent_empty(&self, name: &str) -> Option<String> {
-        let (_, session) = agent(name)?;
+        agent(name)?;
         // Not while its history is on its way: what it holds isn't all there is yet.
         (self.agent_activity(name).is_empty() && !self.history_coming(name)).then(|| {
-            format!(
-                "Nothing from {} yet. What it says, changes and lands shows here.",
-                self.session_label(session)
-            )
+            format!("Nothing from {THIS_SESSION} yet. What it says, changes and lands shows here.")
         })
     }
 
