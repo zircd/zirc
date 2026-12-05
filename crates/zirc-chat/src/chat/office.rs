@@ -1798,10 +1798,7 @@ impl Chat {
         };
         // Its first line as read, not as typed: a bullet's `- ` and bold's `**` aren't words.
         match does.and_then(|does| does.lines().map(str::trim).find(|line| !line.is_empty())) {
-            Some(line) => line
-                .strip_prefix("- ")
-                .unwrap_or(line)
-                .replace("**", ""),
+            Some(line) => line.strip_prefix("- ").unwrap_or(line).replace("**", ""),
             None => self.coworker_job(nick).unwrap_or_default(),
         }
     }

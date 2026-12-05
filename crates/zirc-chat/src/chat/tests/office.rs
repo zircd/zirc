@@ -503,7 +503,11 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     // 1 Dec 2026: "No job yet" under "Fixer · @john").
     let john = scene.desk_page("john", utc()).unwrap();
     let fixer = zirc_proto::coworkers::JobKind::Fixer;
-    assert_eq!(john.job_line, fixer.line(), "no role's name before what it does");
+    assert_eq!(
+        john.job_line,
+        fixer.line(),
+        "no role's name before what it does"
+    );
     assert_eq!(
         john.about[0].text.split(' ').next(),
         fixer.line().split(' ').next()
@@ -541,8 +545,16 @@ fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
         coworkers: vec![
-            desk("tests", Vec::new(), Some("You make tests fail only for real bugs.\n\nKeep your watch running.")),
-            desk("john", vec!["fixer".into()], Some("- **Fix** master first.\n- Then the rest.")),
+            desk(
+                "tests",
+                Vec::new(),
+                Some("You make tests fail only for real bugs.\n\nKeep your watch running."),
+            ),
+            desk(
+                "john",
+                vec!["fixer".into()],
+                Some("- **Fix** master first.\n- Then the rest."),
+            ),
             desk("idle", Vec::new(), Some("  ")),
         ],
         jobs: Vec::new(),
