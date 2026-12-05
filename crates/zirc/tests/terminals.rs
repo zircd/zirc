@@ -192,9 +192,15 @@ async fn the_terminals_are_as_stored() {
     let henrik = Machine::new(&ergo, "henrik-mbp", "henrik").await;
     let raj = Machine::new(&ergo, "raj-studio", "raj").await;
     let ci = Machine::new(&ergo, "ci-runner", "ci").await;
+    // Raj's zircd runs in a terminal tab of its own, as the home page's hero shows it.
+    let (tab, mut raj_tab) = mpsc::unbounded_channel();
     for machine in [&henrik, &raj, &ci] {
         let home = machine.home.path().to_owned();
-        tokio::spawn(zircd::run(home, std::future::pending()));
+        let hooks = zircd::Hooks {
+            activity: (machine.home.path() == raj.home.path()).then(|| tab.clone()),
+            ..zircd::Hooks::default()
+        };
+        tokio::spawn(zircd::run_with(home, std::future::pending(), hooks));
     }
     until(&henrik, &["status"], "connected").await;
     until(&raj, &["status"], "connected").await;
@@ -278,6 +284,7 @@ async fn the_terminals_are_as_stored() {
 
     terminals.push(("decide", deciding(&henrik).await));
     terminals.push(("watch", watch));
+    terminals.push(("zircd", zircd_tab(&mut raj_tab)));
 
     let mut now = serde_json::Map::new();
     for (name, terminal) in terminals {
@@ -293,6 +300,21 @@ async fn the_terminals_are_as_stored() {
     }
     let now = serde_json::to_string_pretty(&Value::Object(now)).unwrap() + "\n";
     same_as_stored(&stored, &now);
+}
+
+/// Raj's zircd's tab: `zircd`, then each line it printed of what it did all morning, at the
+/// morning's time.
+fn zircd_tab(tab: &mut mpsc::UnboundedReceiver<String>) -> Terminal {
+    let mut terminal = Terminal::new("zircd");
+    terminal.lines.push(json!({ "command": "zircd" }));
+    let mut lines = Vec::new();
+    while let Ok(line) = tab.try_recv() {
+        // `09:41 what it did`: the time is when the test ran.
+        let what = line.split_once(' ').map_or(line.as_str(), |(_, what)| what);
+        lines.push(format!("09:33 {what}"));
+    }
+    terminal.printed(&lines);
+    terminal
 }
 
 /// Getting started: Henrik watches the repository from her clone, as zirc.dev's home page shows

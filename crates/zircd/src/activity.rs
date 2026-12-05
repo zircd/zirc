@@ -17,6 +17,8 @@ use zirc_proto::session::Ended;
 pub(crate) struct Activity {
     /// The organisation's name, said before each line on a machine signed in to several.
     org: Option<String>,
+    /// Where each line goes as well, as printed ([`crate::Hooks::activity`]).
+    pub(crate) also: Option<tokio::sync::mpsc::UnboundedSender<String>>,
     /// Each line said, without its time, for tests to read.
     #[cfg(test)]
     pub(crate) said: Vec<String>,
@@ -28,6 +30,7 @@ impl Activity {
     pub(crate) fn new(org: &str, several: bool) -> Self {
         Self {
             org: several.then(|| org.to_owned()),
+            also: None,
             #[cfg(test)]
             said: Vec::new(),
         }
@@ -36,9 +39,13 @@ impl Activity {
     /// Says `what`, at the local time.
     pub(crate) fn say(&mut self, what: &str) {
         let at = chrono::Local::now().format("%H:%M");
-        match &self.org {
-            Some(org) => println!("{at} {org}: {what}"),
-            None => println!("{at} {what}"),
+        let line = match &self.org {
+            Some(org) => format!("{at} {org}: {what}"),
+            None => format!("{at} {what}"),
+        };
+        println!("{line}");
+        if let Some(also) = &self.also {
+            let _ = also.send(line);
         }
         #[cfg(test)]
         self.said.push(what.to_owned());

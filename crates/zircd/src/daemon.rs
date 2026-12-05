@@ -523,7 +523,7 @@ const RESTORE_AT_ONCE: usize = 4;
 pub struct Daemon {
     home: PathBuf,
     /// What it says it does, a line each ([`crate::activity`]).
-    activity: crate::activity::Activity,
+    pub(crate) activity: crate::activity::Activity,
     /// `config.toml`, read again when it changes ([`crate::config::File`]).
     config: crate::config::File,
     org: Org,

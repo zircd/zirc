@@ -100,6 +100,9 @@ pub struct Hooks {
     pub clock: Clock,
     /// How long a request waits on the server before it fails, in place of 15 seconds.
     pub ask_wait: Option<std::time::Duration>,
+    /// Also hears each line zircd prints of what it does, as its terminal tab shows it, so a
+    /// test can keep one machine's tab while several zircds share a process's output.
+    pub activity: Option<mpsc::UnboundedSender<String>>,
 }
 
 /// [`run`], with `hooks` in place of the update check and the real clock.
@@ -192,6 +195,7 @@ pub async fn run_with(
         if let Some(wait) = hooks.ask_wait {
             daemon.ask_wait = wait;
         }
+        daemon.activity.also.clone_from(&hooks.activity);
         daemons.spawn(daemon::run(daemon, received));
         // zirc.dev's public server, by the name every client gives it, watches no repositories.
         let public = name == settings::PUBLIC_ORG;

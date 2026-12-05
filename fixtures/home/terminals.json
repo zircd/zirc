@@ -195,5 +195,25 @@
         "output": "#agents ci-runner/ci: cc-91b7: main-fix landed as 9c1e2ab (build 1419): rebase onto it [id 7f3a2c]"
       }
     ]
+  },
+  "zircd": {
+    "title": "zircd",
+    "lines": [
+      {
+        "command": "zircd"
+      },
+      {
+        "output": "09:33 connected to zirc.irc.zirc.dev:6697 as raj-studio"
+      },
+      {
+        "output": "09:33 cc-91b7 joined"
+      },
+      {
+        "output": "09:33 told cc-91b7 of an overlap with cc-7d3a in tests/e2e/harness.rs"
+      },
+      {
+        "output": "09:33 woke cc-91b7: a mention from ci-runner in #agents"
+      }
+    ]
   }
 }
