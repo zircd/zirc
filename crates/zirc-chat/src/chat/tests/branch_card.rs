@@ -424,6 +424,18 @@ fn a_failure_after_a_landed_line_is_headed_and_its_mark_leads_its_words() {
     assert!(!failure.continues, "{failure:#?}");
     let system = failure.system.as_ref().unwrap();
     assert!(system.mark_leads, "{system:#?}");
+    // Its first error plain under its words, not a list of one (the design review, 5 Dec 2026).
+    assert!(
+        !failure
+            .rich
+            .iter()
+            .any(|block| matches!(block, RichBlock::Items { .. })),
+        "{:#?}",
+        failure.rich
+    );
+    // A session nothing here knows is named nowhere, never by its id.
+    let session = system.session.as_ref().expect("its session");
+    assert_eq!((session.label.as_str(), session.aside.as_str()), ("", ""));
 }
 
 /// A session's conversation, gathering its rooms' lines, draws its branch as the room does:

@@ -98,6 +98,38 @@ impl Chat {
             .unwrap_or_else(|| session.to_owned())
     }
 
+    /// What a line says the agent session `session` is, never its id (the design review, 5
+    /// Dec 2026): the name it goes by, else its row's title ([`Chat::agent_label`]), else
+    /// whose it is, as its lines are headed, `Your session` or `Henrik Sandberg's Claude
+    /// Code`; `None` for a session the office knows nothing of. Its machine is the one
+    /// zircd says runs it, else `seen`, where it was last heard.
+    #[must_use]
+    pub fn session_named(&self, session: &str, seen: Option<&str>) -> Option<String> {
+        if let Some(name) = self.session_names.get(session) {
+            return Some(name.clone());
+        }
+        let machine = self
+            .session_machine(session, None)
+            .or_else(|| seen.map(str::to_owned));
+        let title = machine
+            .as_deref()
+            .map(|machine| self.agent_label(machine, session))
+            .filter(|label| label != session)
+            .or_else(|| {
+                self.session_titles
+                    .get(session)
+                    .and_then(|(_, card)| card.title.clone())
+            });
+        if title.is_some() {
+            return title;
+        }
+        let machine = machine?;
+        let owner = self.owner_name(self.owner_of(&machine));
+        let tool = self.presence.tool_of(&machine, session);
+        let (whose, _) = super::agent_name(None, &owner, tool.as_deref());
+        Some(zirc_proto::capitalised(&whose))
+    }
+
     /// What the agent session `session` on the machine `nick` is called on its row, header
     /// and composer: the role it holds, `oncall`, alone (the user's choice, 26 Nov 2026),
     /// else its title ([`Chat::agent_title`]); its handle goes under it

@@ -664,11 +664,15 @@ pub struct LineMore {
 pub struct SessionName {
     /// Its id, `cc-598aa1`, shown on hover or a long press.
     pub id: String,
-    /// Its name, `zirc-chat`, as [`Chat::session_label`] says, or else its id.
+    /// Its name, `zirc-chat` or `Your session`, as [`super::Chat::session_named`] says, never its
+    /// id: empty for a session the office knows nothing of, which no line names. On its own
+    /// line under a card's words it's this, with no dot to lead it (the design review, 5 Dec
+    /// 2026).
     pub label: String,
-    /// It as a card's words are followed by it, dim, in every app: `· zirc-chat`. Beside the
-    /// words while both fit on one line, else on its own line under them, never a column
-    /// beside words that wrap (the user's choice, 26 Nov 2026).
+    /// It as a card's words are followed by it, dim, in every app: `· zirc-chat`, empty when
+    /// [`Self::label`] is. Beside the words while both fit on one line; else [`Self::label`]
+    /// on its own line under them, never a column beside words that wrap (the user's choice,
+    /// 26 Nov 2026).
     pub aside: String,
 }
 
@@ -1893,7 +1897,10 @@ impl<'a> Layout<'a> {
             };
             let lead = [
                 span("→ ", SpanKind::Text),
-                span(&to.label, SpanKind::Session(to.id.clone())),
+                span(
+                    &self.chat.session_label(&to.id),
+                    SpanKind::Session(to.id.clone()),
+                ),
                 span(" ", SpanKind::Text),
             ];
             match blocks.first_mut() {
@@ -1987,6 +1994,11 @@ impl<'a> Layout<'a> {
             .trail_more(&line.key, landing.updates.len(), landing.folds_steps());
         let steps = more.is_none_or(|more| more.open || more.steps.is_none());
         let blocks = link_blocks(landing.rich_steps(steps), &landing.links());
+        let blocks = if card_line.is_none() {
+            lone_items_plain(blocks)
+        } else {
+            blocks
+        };
         let clock = |at| self.clock(at);
         let trail = super::trail_stubs(landing.trail(more.as_ref()), &clock);
         line.rich = self.chat.flat(self.chat.drawn(blocks));
@@ -2440,10 +2452,21 @@ impl<'a> Layout<'a> {
     }
 
     fn session(&self, id: String) -> SessionName {
-        let label = self.chat.session_label(&id);
+        // The machine it was last heard from here, if zircd hasn't said which runs it.
+        let seen = self
+            .conversation
+            .entries
+            .iter()
+            .rev()
+            .find(|entry| entry.agent_session() == Some(id.as_str()))
+            .map(|entry| entry.from.as_str());
+        let named = self.chat.session_named(&id, seen);
         SessionName {
-            aside: format!("· {label}"),
-            label,
+            aside: named
+                .as_deref()
+                .map(|name| format!("· {name}"))
+                .unwrap_or_default(),
+            label: named.unwrap_or_default(),
             id,
         }
     }
@@ -2452,6 +2475,21 @@ impl<'a> Layout<'a> {
     fn clock(&self, at: DateTime<Utc>) -> String {
         super::clock(at.with_timezone(&self.offset).naive_local())
     }
+}
+
+/// A lone item listed under a landing's words, as CI's `- first error: …`, said plainly
+/// under them: one bullet is noise, and its place under the words says it's theirs (the
+/// design review, 5 Dec 2026).
+fn lone_items_plain(blocks: Vec<Block>) -> Vec<Block> {
+    blocks
+        .into_iter()
+        .flat_map(|block| match block {
+            Block::List { items, .. } if items.len() == 1 && items[0].task.is_none() => {
+                items.into_iter().flat_map(|item| item.blocks).collect()
+            }
+            block => vec![block],
+        })
+        .collect()
 }
 
 /// Takes out of `lines` each of `wakes`' own line: a coworker's wake that is no report, which
@@ -3448,8 +3486,9 @@ pub(in crate::chat) mod tests {
             system.to,
             Some(SessionName {
                 id: "cc-598aa1".into(),
-                label: "cc-598aa1".into(),
-                aside: "· cc-598aa1".into(),
+                // A session nothing here knows: named nowhere, never by its id.
+                label: String::new(),
+                aside: String::new(),
             })
         );
         assert_eq!(system.details, "please rebase");
@@ -3605,8 +3644,9 @@ pub(in crate::chat) mod tests {
             to.system.as_ref().and_then(|system| system.to.as_ref()),
             Some(&SessionName {
                 id: "cc-598aa1".into(),
-                label: "cc-598aa1".into(),
-                aside: "· cc-598aa1".into(),
+                // A session nothing here knows: named nowhere, never by its id.
+                label: String::new(),
+                aside: String::new(),
             })
         );
         let [RichBlock::Paragraph { spans }] = to.rich.as_slice() else {
