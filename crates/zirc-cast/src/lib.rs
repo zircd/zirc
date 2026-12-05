@@ -403,7 +403,7 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "5d57e805c8";
+pub const CAST_VERSION: &str = "aef6a59d3d";
 
 /// Which of a character's three pictures (the user's choice, 5 Dec 2026: "separate the bust
 /// picture from the desk picture"): its bust, the figure alone on nothing, which every app draws
@@ -747,11 +747,11 @@ pub fn still_typescript() -> Vec<String> {
             union = Kind::ALL.map(|kind| format!("{:?}", kind.name())).join(" | "),
             len = CAST_VERSION.len()
         ),
-        // Kind::Bust's sizes, for a bust drawn at any size: its picture at 1x and 2x.
+        // Kind::size_for of the bust, drawn `points` wide at any size: its picture at 1x and 2x.
         format!(
-            "function characterBust(still: string): {{ src: string; srcSet: string }} {{ return {{ src: characterStill(still, \"bust\", {one}), srcSet: `${{characterStill(still, \"bust\", {one})}} 1x, ${{characterStill(still, \"bust\", {two})}} 2x` }}; }}",
-            one = Kind::Bust.sizes()[0],
-            two = Kind::Bust.sizes()[1],
+            "function characterBust(still: string, points: number): {{ src: string; srcSet: string }} {{ const width = (pixels: number) => (pixels <= {small} ? {small} : {large}); const one = characterStill(still, \"bust\", width(points)); return {{ src: one, srcSet: `${{one}} 1x, ${{characterStill(still, \"bust\", width(points * 2))}} 2x` }}; }}",
+            small = Kind::Bust.sizes()[0],
+            large = Kind::Bust.sizes()[1],
         ),
         // Kind::aspect of the whole scene, as CSS's aspect-ratio has it.
         format!(
@@ -855,7 +855,7 @@ mod tests {
         );
         let typescript = still_typescript().join("\n");
         assert!(typescript.contains(r#"kind: "bust" | "full" | "scene", size: number"#));
-        assert!(typescript.contains(r#"characterStill(still, "bust", 256)} 2x"#));
+        assert!(typescript.contains("(pixels <= 128 ? 128 : 256)"));
         assert!(typescript.contains("CHARACTER_SCENE_ASPECT = \"4 / 3\""));
     }
 
