@@ -205,6 +205,10 @@ pub struct Logo {
     pub wordmark_weight: u16,
     /// The name's letter spacing, in ems.
     pub wordmark_tracking_em: f32,
+    /// The name's capitals' height in Inter Bold, in ems, which the tile stands as high as:
+    /// for apps that set the name themselves, whose type can't say it. zirc-theme-art's
+    /// test checks it against the font.
+    pub wordmark_cap_em: f32,
     /// The space between the tile and the name, in the name's ems.
     pub wordmark_tile_gap_em: f32,
     /// The tile, and the braid set in it.
