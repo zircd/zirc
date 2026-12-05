@@ -393,8 +393,35 @@ impl Doing {
 }
 
 /// Whether `words` say again what `title` says, or the other way round, whatever their
-/// capitals: `Reconnect_resumes_history on main` under `Fix reconnect_resumes_history on main`.
+/// capitals: the shorter's words run whole in the longer, and are at least half of them
+/// (the design review, 5 Dec 2026). `Reconnect_resumes_history on main` says `Fix
+/// reconnect_resumes_history on main` again; `Fix the login form` doesn't say `Fix` again.
 fn says_again(title: &str, words: &str) -> bool {
-    let (title, words) = (title.trim().to_lowercase(), words.trim().to_lowercase());
-    !title.is_empty() && !words.is_empty() && (title.contains(&words) || words.contains(&title))
+    let split =
+        |text: &str| -> Vec<String> { text.split_whitespace().map(str::to_lowercase).collect() };
+    let (title, words) = (split(title), split(words));
+    let (short, long) = if title.len() <= words.len() {
+        (title, words)
+    } else {
+        (words, title)
+    };
+    !short.is_empty()
+        && short.len() * 2 >= long.len()
+        && long.windows(short.len()).any(|run| run == short.as_slice())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_line_says_its_title_again_only_in_most_of_its_words() {
+        let again = super::says_again;
+        assert!(again(
+            "Fix reconnect_resumes_history on main",
+            "Reconnect_resumes_history on main"
+        ));
+        assert!(again("the login page", "The login page"));
+        assert!(!again("Fix", "Fix the login form"));
+        assert!(!again("login", "Logging in"));
+        assert!(!again("", "Active now"));
+    }
 }
