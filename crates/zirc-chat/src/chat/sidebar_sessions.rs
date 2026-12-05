@@ -1,14 +1,15 @@
 //! The sidebar's Sessions, sorted by what the person would do next (newcomer simplification
 //! 7; the user's choices, 5 Dec 2026): those asking the person, every one, under
-//! [`ASKING_YOU`]; then those with something unread in their conversation, the newest
-//! [`NEW_SHOWN`], under [`NEW_SINCE`]; then one row for the rest, [`SessionsQuiet`], which
-//! opens the Sessions page listing them all. Every app, phones too, draws these and nothing
-//! of its own.
+//! [`ASKING_YOU`]; then those with something unread in their conversation, or opened so this
+//! visit, the newest [`NEW_SHOWN`], under [`NEW_SINCE`]; then one row for the rest, [`SessionsQuiet`], which
+//! unfolds them in place (the user's choice, 5 Dec 2026, after it first opened the Sessions
+//! page). Every app, phones too, draws these and nothing of its own.
 
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::office::{HeadingOpens, SessionRow};
+use super::Chat;
+use super::office::SessionRow;
 
 /// What heads the sessions waiting on the person's answer.
 pub const ASKING_YOU: &str = "Asking you";
@@ -43,7 +44,7 @@ pub struct SessionGroup {
 }
 
 /// The one row the rest fold under: `12 more working quietly` over `Nothing new for you`,
-/// with a `›`; pressed, it opens what Sessions' heading opens, the page of them all.
+/// with a chevron; pressed, it unfolds them under it, and folds them again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -55,12 +56,8 @@ pub struct SessionsQuiet {
     pub line: String,
     /// Whether one folded is unread, which bolds its title as a row's name.
     pub bold: bool,
-    /// What it opens: [`HeadingOpens::Agents`].
-    pub opens: HeadingOpens,
     /// What a screen reader says of it: `12 more working quietly, Nothing new for you`.
     pub label: String,
-    /// What a screen reader hints it does: [`HeadingOpens::hint`].
-    pub hint: String,
 }
 
 /// The sidebar's Sessions: its groups, the row the rest fold under, and the rest.
@@ -70,21 +67,27 @@ pub struct SidebarSessions {
     pub groups: Vec<SessionGroup>,
     /// The row the rest fold under; `None` while none are.
     pub quiet: Option<SessionsQuiet>,
-    /// The rest, in the office's order: an app lists one of them only while it's open.
+    /// The rest, in the office's order, listed under the quiet row while it's unfolded, and the
+    /// one open beside the list while it's folded.
     pub hidden: Vec<SessionRow>,
 }
 
 impl SidebarSessions {
-    /// The sidebar's pick of `rows`, the office's sessions at no desk in its order.
+    /// The sidebar's pick of `rows`, the office's sessions at no desk in its order, those in
+    /// `opened` (opened while unread, this visit) keeping their place among the new.
     #[must_use]
-    pub fn of<'a>(rows: impl IntoIterator<Item = &'a SessionRow>) -> Self {
+    pub fn of<'a>(
+        rows: impl IntoIterator<Item = &'a SessionRow>,
+        opened: &std::collections::HashSet<String>,
+    ) -> Self {
         let mut asking = Vec::new();
         let mut new = Vec::new();
         let mut hidden = Vec::new();
         for row in rows {
+            let new_here = row.row.bold || opened.contains(&row.conversation);
             if row.question.is_some() {
                 asking.push(row.clone());
-            } else if row.row.bold && new.len() < NEW_SHOWN {
+            } else if new_here && new.len() < NEW_SHOWN {
                 new.push(row.clone());
             } else {
                 hidden.push(row.clone());
@@ -117,6 +120,17 @@ impl SidebarSessions {
     }
 }
 
+impl Chat {
+    /// The sidebar's pick of `rows`, those the person opened while unread this visit kept
+    /// among the new ([`SidebarSessions::of`]).
+    pub(super) fn sidebar_sessions<'a>(
+        &self,
+        rows: impl IntoIterator<Item = &'a SessionRow>,
+    ) -> SidebarSessions {
+        SidebarSessions::of(rows, &self.opened_unread)
+    }
+}
+
 impl SessionsQuiet {
     /// The row for `hidden`, under groups when `above`; `None` for none.
     fn of(hidden: &[SessionRow], above: bool) -> Option<Self> {
@@ -134,14 +148,11 @@ impl SessionsQuiet {
             (false, false) => format!("{n} sessions"),
         };
         let line = if bold { MORE_NEW } else { NOTHING_NEW }.to_owned();
-        let opens = HeadingOpens::Agents;
         Some(Self {
             label: format!("{title}, {line}"),
-            hint: opens.hint().to_owned(),
             title,
             line,
             bold,
-            opens,
         })
     }
 }

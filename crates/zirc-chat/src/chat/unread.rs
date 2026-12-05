@@ -35,6 +35,9 @@ impl Chat {
         self.reading = Reading::AtEnd;
         self.first_shown = false;
         let conversation = &mut self.conversations[at];
+        if conversation.unread > 0 {
+            self.opened_unread.insert(conversation.name.clone());
+        }
         conversation.unread = 0;
         conversation.mentions = 0;
         let mut lines = self.mark(at);
@@ -130,6 +133,9 @@ impl Chat {
             self.divider = None;
         }
         let conversation = &mut self.conversations[at];
+        if conversation.unread > 0 {
+            self.opened_unread.insert(conversation.name.clone());
+        }
         conversation.unread = 0;
         conversation.mentions = 0;
         self.mark(at)

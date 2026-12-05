@@ -55,9 +55,9 @@ fn grouped(office: &Office) -> Vec<(&str, Vec<&str>)> {
 }
 
 #[test]
-fn a_sidebar_folds_sessions_with_nothing_new_under_one_row_that_opens_the_page() {
+fn a_sidebar_folds_sessions_with_nothing_new_under_one_row() {
     // Newcomer simplification 7 (the user's choices, 5 Dec 2026): no rows that look the
-    // same, one row saying how many work quietly, which opens the Sessions page.
+    // same, one row saying how many work quietly, which unfolds them.
     let mut scene = office();
     let online = [
         "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b",
@@ -70,9 +70,7 @@ fn a_sidebar_folds_sessions_with_nothing_new_under_one_row_that_opens_the_page()
     assert_eq!(quiet.title, "8 working quietly");
     assert_eq!(quiet.line, NOTHING_NEW);
     assert!(!quiet.bold);
-    assert_eq!(quiet.opens, HeadingOpens::Agents);
     assert_eq!(quiet.label, "8 working quietly, Nothing new for you");
-    assert_eq!(quiet.hint, HeadingOpens::Agents.hint());
     assert_eq!(office.sessions_none, None);
 }
 
@@ -104,6 +102,23 @@ fn a_session_with_something_unread_is_new_since_you_looked_the_rest_quiet_under_
     let quiet = office.sessions_quiet.unwrap();
     assert_eq!(quiet.title, "3 more working quietly");
     assert_eq!(quiet.line, "Nothing new for you");
+}
+
+#[test]
+fn a_new_session_opened_keeps_its_place_until_the_person_leaves() {
+    // Read, it's no longer bold, but it stays where it was rather than folding under the
+    // person's pointer (the user's choice, 5 Dec 2026).
+    let mut scene = office();
+    scene.hears(&[
+        &live_away("henrik-mbp", &["cc-2", "cc-3"], &[]),
+        &live_away("me-mbp", &["cc-9"], &[]),
+        &dm("me-mbp", "cc-9", "Landed playbook-core", 1),
+    ]);
+    let _ = scene.mark_read("me-mbp/cc-9");
+    let office = scene.office(utc());
+    assert_eq!(grouped(&office), [("new", vec!["me-mbp/cc-9"])]);
+    assert!(!office.sessions_groups[0].rows[0].row.bold);
+    assert_eq!(office.sessions_quiet.unwrap().line, NOTHING_NEW);
 }
 
 #[test]

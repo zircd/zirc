@@ -626,6 +626,10 @@ pub struct Chat {
     /// Whether the person said they know how the office works, its intro's Got it
     /// ([`Chat::set_intro_done`]): apps keep it per organisation, as the sidebar's folds.
     intro_done: bool,
+    /// The conversations opened while something in them was unread, this visit: a session's
+    /// keeps its place under the sidebar's New since you looked until the person leaves or
+    /// reloads, rather than folding under their pointer (the user's choice, 5 Dec 2026).
+    opened_unread: std::collections::HashSet<String>,
     /// How many times the office's server said, live, that it kept new firsts
     /// ([`zirc_proto::onboarding::FIRST_KIND`]): only ever more, for an app to look again at
     /// what's been reached, as zirc.dev's Get started does ([`Chat::firsts_heard`]).
@@ -853,6 +857,7 @@ impl Chat {
             office_heard: false,
             office_unreached: false,
             intro_done: false,
+            opened_unread: std::collections::HashSet::new(),
             firsts_heard: 0,
             keeps_channels: false,
             asked: HashSet::new(),

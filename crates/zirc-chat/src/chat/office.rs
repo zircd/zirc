@@ -377,10 +377,10 @@ pub struct Office {
     /// simplification 7, the user's choices, 5 Dec 2026): those asking them, then those new
     /// since they looked, each group only while it has a row ([`super::SidebarSessions`]).
     pub sessions_groups: Vec<super::SessionGroup>,
-    /// Under them, the one row the rest fold under, which opens the Sessions page: `12 more
-    /// working quietly · Nothing new for you`. `None` when every one is shown.
+    /// Under them, the one row the rest fold under, which unfolds them: `12 more working
+    /// quietly · Nothing new for you`. `None` when every one is shown.
     pub sessions_quiet: Option<super::SessionsQuiet>,
-    /// The rest, in the office's order: an app lists one only while it's open.
+    /// The rest, in the office's order, listed while [`Office::sessions_quiet`] is unfolded.
     pub sessions_hidden: Vec<SessionRow>,
     /// What each part says beside its heading while it's folded ([`SectionFold`]).
     pub folds: OfficeFolds,
@@ -2489,7 +2489,7 @@ impl Chat {
             .then(|| format!("{seated} of {}", coworkers.len()));
         let count = seated_of.as_ref().map(|of| format!("{of} taken"));
         let sessions_count = working(online_desks);
-        let sidebar = super::SidebarSessions::of(sessions.iter().chain(&sessions_folded));
+        let sidebar = self.sidebar_sessions(sessions.iter().chain(&sessions_folded));
         let mut folds = OfficeFolds::of(
             [count.clone(), people_count.clone(), sessions_count.clone()],
             coworkers.iter().filter(|c| c.question.is_some()).count(),
