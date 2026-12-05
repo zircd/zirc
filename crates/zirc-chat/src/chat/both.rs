@@ -424,10 +424,12 @@ impl Chat {
         }
     }
 
-    /// Adds to `channel`'s stream a row for each file a pair of sessions has newly begun
-    /// changing together, from the one that joined it: once per path and pair, never
-    /// edited or removed, at `when`, the time the working set that made it two was said. It's
-    /// never fresh or unread: apps show no toast for it.
+    /// Adds to `channel`'s stream a row for each file sessions have newly begun changing the
+    /// same lines of, from the one that joined them: once per path and session that joined,
+    /// though it met several (its words name them all), never edited or removed, at `when`,
+    /// the time the working set that made it two was said. It's never fresh or unread: apps
+    /// show no toast for it. Files changed apart get no row (the user's choice, 5 Dec 2026:
+    /// "also changing" lines aren't useful); the sessions' cards and rows still say them.
     pub(super) fn say_both_changing(&mut self, channel: &str, when: DateTime<Utc>) {
         let Some(at) = self.position(channel) else {
             return;
@@ -441,27 +443,36 @@ impl Chat {
         };
         let mut rows = Vec::new();
         for item in self.both_changing(channel) {
+            if !item.same_lines {
+                continue;
+            }
             let sets: Vec<&Member> = members
                 .iter()
                 .filter(|member| member.paths.contains(&item.path))
                 .collect();
+            let mut met = None;
             for (i, first) in sets.iter().enumerate() {
                 for second in &sets[i + 1..] {
                     let (a, b) = pair(key(first), key(second));
-                    if a == b {
-                        continue;
-                    }
-                    let said = (fold(channel), item.path.clone(), a, b);
-                    if self.both.said.insert(said) {
-                        // From the one that began changing it now, the other already was.
-                        let joined = if had(second, &item.path) && !had(first, &item.path) {
-                            first
-                        } else {
-                            second
-                        };
-                        rows.push((item.clone(), (*joined).clone()));
+                    if a != b
+                        && self
+                            .both
+                            .said
+                            .insert((fold(channel), item.path.clone(), a, b))
+                    {
+                        met.get_or_insert(*second);
                     }
                 }
+            }
+            // One row a file, its words naming everyone else changing it: from the one that
+            // began changing it now, else from the last of a pair newly said.
+            if let Some(last) = met {
+                let joined = sets
+                    .iter()
+                    .find(|member| !had(member, &item.path))
+                    .copied()
+                    .unwrap_or(last);
+                rows.push((item.clone(), joined.clone()));
             }
         }
         for (item, joined) in rows {

@@ -891,19 +891,35 @@ fn two_sessions_on_one_machine_are_both_changing_a_file() {
         (&["a.rs".to_owned()][..], "with cc-1")
     );
 
-    // The stream says so once, from the session that made it two, however often it's heard.
-    feed_all(
-        &mut chat,
-        &two_worktrees("bob-mbp", &["a.rs", "b.rs"], &["a.rs"]),
-    );
+    // Changed apart, the stream has no row for it (the user's choice, 5 Dec 2026).
+    assert!(both_rows(&chat).is_empty());
+
+    // It clears when one stops.
+    feed_all(&mut chat, &two_worktrees("bob-mbp", &["b.rs"], &["a.rs"]));
+    assert!(chat.both_changing("#api").is_empty());
+}
+
+#[test]
+fn the_same_lines_are_said_once_by_the_one_that_began_changing_them() {
+    let mut chat = Scene::in_api();
+    // cc-1 and air's cc-9 change a.rs apart; then zircd says cc-1's and cc-2's worktrees
+    // change its same lines, and cc-2 begins changing it.
+    feed_all(&mut chat, &two_worktrees("me-mbp", &["a.rs"], &["c.rs"]));
+    feed(&mut chat, &[&zirc("air", &working("cc-9", &["a.rs"]))]);
+    chat.learn_overlap(&crate::presence::LocalOverlap {
+        channel: "#api".into(),
+        ..api_worktrees_meeting()
+    });
+    for _ in 0..2 {
+        feed_all(&mut chat, &two_worktrees("me-mbp", &["a.rs"], &["a.rs"]));
+    }
+    // One row, from cc-2, naming both it met, however often it's heard: never one a pair.
     let rows = both_rows(&chat);
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].session.as_deref(), Some("cc-2"));
-    // Who first, then what, its path listed under it as every event's are (the user's
-    // choice, 14 Nov 2026).
     assert_eq!(
-        (rows[0].lead().as_str(), rows[0].details.as_str()),
-        ("! cc-1 is also changing", "")
+        rows[0].lead(),
+        "! cc-1 and cc-9 are changing the same lines of"
     );
     assert_eq!(rows[0].paths, ["a.rs"]);
     let drawn = chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false);
@@ -915,11 +931,6 @@ fn two_sessions_on_one_machine_are_both_changing_a_file() {
     assert!(overlap.paths_listed && !overlap.details_apart);
     assert_eq!(overlap.marker_tone, "warning");
     assert_eq!(api(&chat).unread, 0, "it's no news to count or notify");
-
-    // It clears when one stops, and the row stays.
-    feed_all(&mut chat, &two_worktrees("bob-mbp", &["b.rs"], &["a.rs"]));
-    assert!(chat.both_changing("#api").is_empty());
-    assert_eq!(both_rows(&chat).len(), 1);
 }
 
 #[test]
