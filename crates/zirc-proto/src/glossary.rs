@@ -64,6 +64,18 @@ pub fn title() -> String {
     format!("{NAME} in six words")
 }
 
+/// The words' lines as TypeScript, for zirc.dev's pages, which say them in their own sentences:
+/// `GLOSSARY_LINES.Desk` is `a standing job, like Fixer`.
+#[must_use]
+pub fn typescript() -> Vec<String> {
+    let lines = WORDS
+        .iter()
+        .map(|word| format!("{word:?}: {:?}", line(word).unwrap_or_default()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    vec![format!("const GLOSSARY_LINES = {{ {lines} }} as const;")]
+}
+
 /// The link after a desk's wake count that shows the words, [`WAKE`] marked.
 pub const WHATS_A_WAKE: &str = "what's a wake?";
 

@@ -112,12 +112,16 @@
 .zirc-frame-dense h1 { font-family: var(--zirc-font-display); font-weight: 500; font-size: clamp(1.75rem, 2.6vw, 2.25rem);
   line-height: 1.1; letter-spacing: -0.015em; margin: 0 0 8px; text-wrap: balance; }
 
-/* A rail's places: links down its card, where the reader is marked by the accent's bar. */
-.zirc-frame-places { display: grid; gap: 2px; margin: 12px 0 0; }
-.zirc-frame-places a { padding: 6px 10px; color: var(--zirc-body); text-decoration: none; font-size: var(--zirc-text-secondary-size); }
-.zirc-frame-places a:hover { background: var(--zirc-ground); color: var(--zirc-text); }
-.zirc-frame-places a[aria-current] { background: var(--zirc-ground); color: var(--zirc-text); font-weight: 600;
-  box-shadow: inset 2px 0 var(--zirc-signal); }
+/* A rail's places: links down its card, to the pages it reaches (the operational pages', the
+   docs') or the parts of the page (the home page's). Where the reader is gets the ground and the
+   accent's bar alone, so nothing moves as it changes; under the pointer a link only darkens, so
+   the bar and the ground alone say "you are here" (Design, 5 Dec 2026). */
+.zirc-frame-places { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.zirc-frame-places a { display: flex; gap: 8px; padding: 6px 10px; color: var(--zirc-body); font-family: var(--zirc-font-sans);
+  font-size: var(--zirc-text-secondary-size); text-decoration: none; }
+.zirc-frame-places a:hover { color: var(--zirc-text); }
+.zirc-frame-places a[aria-current] { background: var(--zirc-ground); color: var(--zirc-text); box-shadow: inset 2px 0 var(--zirc-signal); }
+.zirc-frame-dense .zirc-frame-places { margin-top: 12px; }
 
 /* Below a laptop, one column: the rail's card leaves the side, and a page says where it goes
    (the home page hides it, the docs and CI's pages fold it into a bar over the frame). */
@@ -128,8 +132,8 @@
   /* A dense frame's rail is a bar over the page, its places in a row. */
   .zirc-frame-dense { margin-top: 12px; }
   .zirc-frame-dense > .zirc-frame-rail .zirc-frame-rail-card { padding: 12px 14px 10px; border-bottom: 0; }
-  .zirc-frame-places { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; }
-  .zirc-frame-places a[aria-current] { box-shadow: inset 0 -2px var(--zirc-signal); }
+  .zirc-frame-dense .zirc-frame-places { display: flex; flex-wrap: wrap; margin-top: 8px; }
+  .zirc-frame-dense .zirc-frame-places a[aria-current] { box-shadow: inset 0 -2px var(--zirc-signal); }
 }
 /* On a phone, narrower margins and padding. */
 @media (max-width: 40rem) {
