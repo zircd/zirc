@@ -33,18 +33,19 @@ pub struct Insight {
 /// a backstop to tests and automation not sending at all:
 /// - app events from development builds (tests' and developers'), and those from before app
 ///   events said whether they were (they were nearly all tests');
-/// - app events from installs marked internal, zirc's CI's, tests' and team's
-///   (`ZIRC_TELEMETRY_INTERNAL=1`);
+/// - events marked internal, whoever sent them: app events from zirc's CI's, tests' and
+///   team's installs (`ZIRC_TELEMETRY_INTERNAL=1`), and zirc.dev's server's about its own
+///   organisations, tests' and the store review account (sent as `posthog-node`, its
+///   library, not as `zirc.dev`);
 /// - organisations' days on servers other than production's, and zirc's own organisations'
 ///   (plan `internal`), from the controller and from zirc.dev's server alike;
 /// - the website seen by automation: a browser driven by `WebDriver` (Playwright) or an
 ///   agent's browser (Claude's), or anywhere but zirc.dev.
 pub const TEST_FILTER: &str = "not(\
-    (properties.$lib = 'zirc' and (coalesce(toBool(properties.dev), true) \
-        or coalesce(toBool(properties.internal), false))) \
+    (properties.$lib = 'zirc' and coalesce(toBool(properties.dev), true)) \
+    or coalesce(toBool(properties.internal), false) \
     or (event = 'org_daily' and (properties.environment != 'production' \
         or properties.plan = 'internal')) \
-    or (properties.$lib = 'zirc.dev' and coalesce(toBool(properties.internal), false)) \
     or (event = '$groupidentify' and coalesce(toBool(properties.$group_set.internal), false)) \
     or (properties.$lib = 'web' and (properties.$host != 'zirc.dev' \
         or properties.$raw_user_agent ilike '%HeadlessChrome%' \
