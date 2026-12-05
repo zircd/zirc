@@ -157,11 +157,11 @@ impl Ended {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Done => "done",
-            Self::Orphaned => "orphaned",
+            Self::Orphaned => "its tool ended",
             Self::Interrupted => "stopped",
             Self::Failed => "failed",
             Self::TimedOut => "timed out",
-            Self::Unwatched => "nothing to watch",
+            Self::Unwatched => "unwatched",
             Self::Closed => "closed",
         }
     }
