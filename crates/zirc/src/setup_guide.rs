@@ -8,12 +8,7 @@
 
 use zirc_proto::coworkers::{DESK_COMMAND, JobKind};
 use zirc_proto::login::NEW_OFFICE_MAX;
-use zirc_proto::onboarding::{self, STEPS};
-
-/// What a person tells their agent to be set up, as the installer says it.
-/// Short enough to type: the skill, which the installer installs, says what it means
-/// (`zirc setup-guide`), as `ops/evals`' O2 checks.
-pub(crate) const SETUP_SENTENCE: &str = "Set up Zirc.";
+use zirc_proto::onboarding::{self, SETUP_SENTENCE, STEPS, TELL_YOUR_AGENT};
 
 /// What `zirc setup-guide` prints: the guide, or with `--next` only the installer's lines.
 pub(crate) fn text(next: bool) -> String {
@@ -55,7 +50,7 @@ pub(crate) fn guide() -> String {
 /// "your agent", naming no tool).
 pub(crate) fn next() -> String {
     format!(
-        "Next, in a repository you work in, tell your agent:\n  {SETUP_SENTENCE}\nOr by hand (it signs you in at zirc.dev the first time):\n  zirc repo add\n"
+        "Next, in a repository you work in, {TELL_YOUR_AGENT}:\n  {SETUP_SENTENCE}\nOr by hand (it signs you in at zirc.dev the first time):\n  zirc repo add\n"
     )
 }
 

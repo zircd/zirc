@@ -394,6 +394,16 @@ pub const INSTALL_COMMAND: &str = "curl -fsSL https://zirc.dev/install | sh";
 /// computer in the first time, and watches the repository. Step 3's first command.
 pub const REPO_ADD_COMMAND: &str = "zirc repo add";
 
+/// What a person tells their agent, once zirc is installed, to be set up with Zirc: short
+/// enough to type, with no command in it. The skill the installer installs says what it
+/// means (`zirc setup-guide`), and `ops/evals`' O2 checks an agent gets from it to a desk
+/// that answers. The installer and zirc.dev's home page show it.
+pub const SETUP_SENTENCE: &str = "Set up Zirc.";
+
+/// What leads to [`SETUP_SENTENCE`] wherever it's shown, naming no tool (the user's
+/// choice, 5 Dec 2026).
+pub const TELL_YOUR_AGENT: &str = "tell your agent";
+
 /// What runs zircd, the computer's one connection for its agents, in a terminal tab of its
 /// own, where it shows a line for each thing it does: what [`REPO_ADD_COMMAND`] waits for
 /// once it's signed the computer in. [`ZIRCD_BACKGROUND_COMMAND`] runs it at login instead.
@@ -1009,6 +1019,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const STEPS_RECORDED_FROM = {RECORDED_FROM:?};"),
         format!("const INSTALL_COMMAND = {INSTALL_COMMAND:?};"),
         format!("const REPO_ADD_COMMAND = {REPO_ADD_COMMAND:?};"),
+        format!("const SETUP_SENTENCE = {SETUP_SENTENCE:?};"),
+        format!("const TELL_YOUR_AGENT = {TELL_YOUR_AGENT:?};"),
         format!("const ZIRCD_COMMAND = {ZIRCD_COMMAND:?};"),
         format!("const ZIRCD_ABOUT = {ZIRCD_ABOUT:?};"),
         format!("const ZIRCD_BACKGROUND_COMMAND = {ZIRCD_BACKGROUND_COMMAND:?};"),
