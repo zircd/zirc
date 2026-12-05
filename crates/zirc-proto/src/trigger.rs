@@ -769,8 +769,9 @@ mod tests {
         // `.` alone hears a failure that names no target.
         let web = trigger(serde_json::json!({"failed": ["web"]}));
         let anywhere = trigger(serde_json::json!({"failed": ["."]}));
-        let packages = failed_packages(["//web:e2e", "//crates/zirc:test", "not a label"]);
-        assert_eq!(packages, ["web", "oss/crates/zirc"]);
+        // Not a package under oss/: the public tree's export rewrites its labels.
+        let packages = failed_packages(["//web:e2e", "//deploy/ci:test", "not a label"]);
+        assert_eq!(packages, ["web", "deploy/ci"]);
         assert_eq!(failed_packages(["//:lint"]), ["."]);
         assert!(web.matches(&Happened::Failed {
             packages: &packages
