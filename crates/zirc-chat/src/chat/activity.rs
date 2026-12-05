@@ -368,14 +368,14 @@ impl Chat {
         waiting
             + self
                 .conversations
-            .iter()
-            .map(|conversation| {
-                self.activity_in(conversation)
-                    .iter()
-                    .filter(|hit| hit.unread)
-                    .count()
-            })
-            .sum::<usize>()
+                .iter()
+                .map(|conversation| {
+                    self.activity_in(conversation)
+                        .iter()
+                        .filter(|hit| hit.unread)
+                        .count()
+                })
+                .sum::<usize>()
     }
 
     /// Whether Activity is the office server's ([`Kept`]), not made from the conversations.

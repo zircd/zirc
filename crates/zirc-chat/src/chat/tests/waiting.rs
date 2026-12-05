@@ -812,7 +812,11 @@ fn activity_leads_with_what_waits_then_the_rest() {
     );
     let card = scene.activity_card(utc());
     let waiting = card.waiting.expect("the request waits");
-    assert_eq!(waiting, scene.waiting_card(None, utc()).unwrap(), "one model");
+    assert_eq!(
+        waiting,
+        scene.waiting_card(None, utc()).unwrap(),
+        "one model"
+    );
     assert_eq!(waiting.title, "WAITING FOR YOU · 1");
     assert_eq!(labels(&waiting.items[0].buttons), ["Yes", "No"]);
     assert_eq!(card.rest_heading.as_deref(), Some("FOR YOUR INFORMATION"));

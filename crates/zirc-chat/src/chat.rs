@@ -188,8 +188,9 @@ use zirc_proto::{Event, Message};
 
 pub use crate::connection::CONNECTING;
 pub use activity::{
-    ActivityCard, ActivityKind, ActivityRow, FOR_YOUR_INFORMATION, InboxButton, LANDED, LANDING_CANCELLED, LANDING_FAILED,
-    LANDING_UNDER_WAY, MENTIONED, REACTED, REPLIED, UNREAD, asked, landing_words,
+    ActivityCard, ActivityKind, ActivityRow, FOR_YOUR_INFORMATION, InboxButton, LANDED,
+    LANDING_CANCELLED, LANDING_FAILED, LANDING_UNDER_WAY, MENTIONED, REACTED, REPLIED, UNREAD,
+    asked, landing_words,
 };
 pub use agent_activity::{
     AGENTS_GLYPH, AGENTS_LABEL, ActivityEntry, AgentHeader, AgentIntro, REMOVE_FROM_MESSAGES,

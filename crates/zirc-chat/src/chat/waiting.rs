@@ -582,8 +582,15 @@ impl Chat {
     /// own question, with the agent's machine, its session, that line and the question.
     fn asked_directly(
         &self,
-    ) -> impl Iterator<Item = (&super::conversation::Conversation, &str, &str, &Entry, String)>
-    {
+    ) -> impl Iterator<
+        Item = (
+            &super::conversation::Conversation,
+            &str,
+            &str,
+            &Entry,
+            String,
+        ),
+    > {
         self.conversations().iter().filter_map(|conversation| {
             let (nick, session) = agent(&conversation.name)?;
             if !self.ours(nick) || self.session_live(nick, session) == Some(false) {
