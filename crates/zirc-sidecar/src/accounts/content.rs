@@ -19,13 +19,13 @@
 //!   /conversations`, as `/v1/history` and `/v1/conversations` take them; and the team's
 //!   hints (`crate::hints`): `GET /hints` (a `zirc_proto::hints::Listing`), `GET /hints/log`
 //!   (`{"changes"}`, newest first), `POST /hints` (`{"scope", "hint", "session"}`, answered
-//!   with the change) and `DELETE /hints/<id>?session=`, a machine's asking for its agent
-//!   session. Each change is said, as zirc's own account, in the repository's channel or, for
+//!   with the change), `PUT /hints/<id>` (the same, in the place of `id`'s) and `DELETE
+//!   /hints/<id>?session=`, a machine's asking for its agent session. Each change is said, as zirc's own account, in the repository's channel or, for
 //!   the organisation's, `#ops`, which tells every machine to read them again. `GET /gotchas`
 //!   lists the gotchas kept in the repositories' gotchas rooms the person may read, and `GET
 //!   /playbook/usage` how often each hint and gotcha was used lately, by id, and `GET
 //!   /playbook/uses?hint=<id>` (or `gotcha=<message id>`) one's uses: how many each day,
-//!   and a page of them. `GET /roles` says how the organisation's roles stand
+//!   and a page of them. The Playbook page's own routes are [`super::playbook`]'s. `GET /roles` says how the organisation's roles stand
 //!   (`zirc_proto::roles::Standing`, `crate::coworkers`), and `GET /sessions` how its agent
 //!   sessions do (`zirc_proto::working::Standing`), as zirc.dev reads it, for an app that has
 //!   just connected: machines say their lists only live. `GET /conversations/<nick>` is the
@@ -244,8 +244,17 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         )
         .route(&at("/hints"), get(list_hints).post(add_hint))
         .route(&at("/hints/log"), get(hints_log))
-        .route(&at("/hints/{id}"), delete(remove_hint))
+        .route(&at("/hints/{id}"), delete(remove_hint).put(edit_hint))
         .route(&at("/gotchas"), get(list_gotchas))
+        .route(
+            &at(zirc_proto::playbook::GOTCHA_PATH),
+            delete(super::playbook::retire_gotcha),
+        )
+        .route(&at(zirc_proto::playbook::PATH), get(super::playbook::page))
+        .route(
+            &at(zirc_proto::playbook::SUGGESTION_PATH),
+            post(super::playbook::decide),
+        )
         .route(&at(zirc_proto::roles::PATH), get(roles_standing))
         .route(
             &at(zirc_proto::working::PATH),
@@ -270,7 +279,7 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
 }
 
 /// What a browser may send and read across origins.
-const ALLOW_METHODS: &str = "GET, POST, DELETE";
+const ALLOW_METHODS: &str = "GET, POST, PUT, DELETE";
 const ALLOW_HEADERS: &str = "Authorization, Content-Type";
 const EXPOSE_HEADERS: &str = "Retry-After, Content-Disposition";
 
@@ -557,6 +566,30 @@ async fn remove_hint(
     let at = jiff::Timestamp::now().to_string();
     let made = ergo.hints.change(|kept| kept.remove(&id, &who, &at)).await;
     changed(&ergo, made, StatusCode::OK)
+}
+
+/// `PUT /hints/<id>`: puts the hint given in the place of the one `id` names, as a person
+/// edits one on the Playbook page: answered with the hint's addition, both changes said.
+async fn edit_hint(
+    State(ergo): State<Arc<Ergo>>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    Json(given): Json<NewHint>,
+) -> Response {
+    let who = hints_who(&caller, given.session);
+    let at = jiff::Timestamp::now().to_string();
+    let scope = given.scope.to_lowercase();
+    let made = ergo
+        .hints
+        .change(|kept| kept.replace(&id, &scope, given.hint, &who, &at))
+        .await;
+    match made {
+        Ok([removed, added]) => {
+            tokio::spawn(super::tell_hints_changed(ergo.clone(), removed));
+            changed(&ergo, Ok(added), StatusCode::OK)
+        }
+        Err(refusal) => changed(&ergo, Err(refusal), StatusCode::OK),
+    }
 }
 
 /// The answer to a change of the hints, and, made, the change said for every machine.

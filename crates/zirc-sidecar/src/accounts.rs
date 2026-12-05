@@ -97,6 +97,7 @@ use zirc_proto::desired::Visibility;
 
 mod connected;
 pub mod content;
+mod playbook;
 
 // The sidecar flattens this beside the exporter's `Options`: each needs a group of its own.
 #[derive(Clone, Debug, clap::Args)]
@@ -1218,13 +1219,21 @@ async fn read_history(
 /// the gotchas room and not retired since ([`zirc_proto::gotchas::kept`]), each
 /// repository's apart, as a [`zirc_proto::gotchas::Listing`], newest first.
 async fn list_gotchas(State(ergo): State<Arc<Ergo>>, headers: axum::http::HeaderMap) -> Response {
+    match gotchas_for(&ergo, &headers).await {
+        Ok(listing) => Json(listing).into_response(),
+        Err(response) => *response,
+    }
+}
+
+/// The team's gotchas the person `headers` names may read, as [`list_gotchas`] lists them.
+async fn gotchas_for(
+    ergo: &Ergo,
+    headers: &axum::http::HeaderMap,
+) -> Result<zirc_proto::gotchas::Listing, Refused> {
     let Ok(_running) = ergo.searches.try_acquire() else {
-        return busy();
+        return Err(Box::new(busy()));
     };
-    let viewer = match viewer(&ergo, &headers).await {
-        Ok(viewer) => viewer,
-        Err(response) => return *response,
-    };
+    let viewer = viewer(ergo, headers).await?;
     let now = jiff::Timestamp::now();
     let nanos = |t: jiff::Timestamp| i64::try_from(t.as_nanosecond()).unwrap_or(i64::MAX);
     let since = nanos(now.checked_sub(REACH).unwrap_or(now));
@@ -1233,9 +1242,9 @@ async fn list_gotchas(State(ergo): State<Arc<Ergo>>, headers: axum::http::Header
         tokio::task::spawn_blocking(move || history::gotchas(&path, &viewer, since, nanos(now)))
             .await;
     match read {
-        Ok(Ok(listing)) => Json(listing).into_response(),
-        Ok(Err(failure)) => ergo_failed(failure),
-        Err(failure) => ergo_failed(failure),
+        Ok(Ok(listing)) => Ok(listing),
+        Ok(Err(failure)) => Err(Box::new(ergo_failed(failure))),
+        Err(failure) => Err(Box::new(ergo_failed(failure))),
     }
 }
 
@@ -1246,6 +1255,14 @@ const PLAYBOOK_DAYS: u32 = 90;
 /// /playbook/usage` on the content API), from the activity store: a
 /// [`zirc_proto::gotchas::Usage`], which says the days it counts.
 async fn playbook_usage(State(ergo): State<Arc<Ergo>>) -> Response {
+    match usage_now(&ergo).await {
+        Ok(usage) => Json(usage).into_response(),
+        Err(response) => *response,
+    }
+}
+
+/// How often each hint was shown and each gotcha told lately, as [`playbook_usage`] says.
+async fn usage_now(ergo: &Ergo) -> Result<zirc_proto::gotchas::Usage, Refused> {
     use zirc_proto::gotchas::{REACHED_DAYS, Usage, Used};
     let now = jiff::Timestamp::now();
     let back = |days: u32| {
@@ -1275,14 +1292,13 @@ async fn playbook_usage(State(ergo): State<Arc<Ergo>>) -> Response {
             .collect()
     };
     match read {
-        Ok(Ok((hints, gotchas))) => Json(Usage {
+        Ok(Ok((hints, gotchas))) => Ok(Usage {
             days: PLAYBOOK_DAYS,
             hints: said(hints),
             gotchas: said(gotchas),
-        })
-        .into_response(),
-        Ok(Err(failure)) => ergo_failed(failure),
-        Err(failure) => ergo_failed(failure),
+        }),
+        Ok(Err(failure)) => Err(Box::new(ergo_failed(failure))),
+        Err(failure) => Err(Box::new(ergo_failed(failure))),
     }
 }
 

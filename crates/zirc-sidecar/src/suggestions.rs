@@ -458,6 +458,66 @@ impl Kept {
     }
 }
 
+/// Held while the suggestions are read and kept again, by a round or a person's decision
+/// ([`decide`]), so neither undoes the other's.
+static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn keeping() -> std::sync::MutexGuard<'static, ()> {
+    KEEPING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl Kept {
+    /// `account`'s decision on the suggestion `id`, at `now`, as their reaction to its
+    /// proposal would be ([`KEEP`] or [`MUTE`]): what to say of it; nothing when it isn't
+    /// proposed.
+    pub fn decide(&mut self, id: &str, keep: bool, account: &str, now: u64) -> Vec<Say> {
+        let proposed = self
+            .suggestions
+            .get(id)
+            .is_some_and(|entry| entry.suggestion.state == State::Proposed);
+        if !proposed {
+            return Vec::new();
+        }
+        let state = if keep { State::Kept } else { State::Muted };
+        self.step(id, state, None, Some(account.to_lowercase()), now)
+    }
+}
+
+/// A person's decision on the suggestion `id`, kept beside `history`, as [`Kept::decide`]:
+/// what to say of it; nothing when it isn't proposed.
+///
+/// # Errors
+///
+/// When the result can't be kept.
+pub fn decide(
+    history: &Path,
+    id: &str,
+    keep_it: bool,
+    account: &str,
+    now: u64,
+) -> std::io::Result<Vec<Say>> {
+    let _held = keeping();
+    let mut kept = kept(history);
+    let says = kept.decide(id, keep_it, account, now);
+    if !says.is_empty() {
+        keep(history, &kept)?;
+    }
+    Ok(says)
+}
+
+/// The suggestions kept beside `history`, in any state.
+#[must_use]
+pub fn listed(history: &Path) -> Vec<Suggestion> {
+    let _held = keeping();
+    kept(history)
+        .suggestions
+        .into_values()
+        .map(|entry| entry.suggestion)
+        .collect()
+}
+
 /// The suggestions kept beside `history`, as last saved there.
 #[must_use]
 pub fn kept(history: &Path) -> Kept {
@@ -492,6 +552,7 @@ pub fn round(
     if !history_path.exists() {
         return Ok(Vec::new());
     }
+    let _held = keeping();
     let mut kept = kept(history_path);
     let before = serde_json::to_vec(&kept)?;
     let connection = crate::trim::open(history_path)?;
@@ -832,6 +893,30 @@ mod tests {
         // Decided, it's never suggested again.
         assert!(kept.heard(&react("ada", MUTE), person, 600).is_empty());
         assert!(kept.notice(vec![found()], 700).is_empty());
+    }
+
+    #[test]
+    fn a_persons_decision_on_the_page_keeps_or_mutes_only_a_proposal() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = dir.path().join("history.db");
+        let mut kept = Kept::default();
+        let asked = kept.notice(vec![found()], 100);
+        let id = state_of(&asked[0]).id;
+        keep(&history, &kept).unwrap();
+        // Asked, not yet proposed: there's nothing to decide.
+        assert!(decide(&history, &id, true, "Ada", 200).unwrap().is_empty());
+        kept.tick(100 + DRAFT_SECS);
+        keep(&history, &kept).unwrap();
+        let says = decide(&history, &id, true, "Ada", 300).unwrap();
+        let decided = state_of(&says[0]);
+        assert_eq!(
+            (decided.state, decided.by.as_deref()),
+            (State::Kept, Some("ada"))
+        );
+        assert_eq!(says[1].channel, "#gotchas");
+        assert_eq!(listed(&history)[0].state, State::Kept);
+        // Decided, it's decided: muting it now does nothing.
+        assert!(decide(&history, &id, false, "ada", 400).unwrap().is_empty());
     }
 
     #[test]

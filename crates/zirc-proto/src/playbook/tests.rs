@@ -1,0 +1,236 @@
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::gotchas::{Gotcha, Listed};
+use crate::hints::Hint;
+use crate::suggestions::State;
+
+fn stored(kind: &str, level: Level, required: bool, text: &str) -> Stored {
+    let hint = Hint {
+        kind: kind.into(),
+        when: When::default(),
+        level,
+        text: text.into(),
+        required,
+    };
+    Stored {
+        id: hint.id(),
+        scope: "org".into(),
+        hint,
+        by: "ada".into(),
+        session: None,
+        at: "2026-12-01T00:00:00Z".into(),
+    }
+}
+
+fn listed(repository: &str, paths: &[&str], text: &str, id: &str) -> Listed {
+    let gotcha = Gotcha {
+        paths: paths.iter().map(|&p| p.to_owned()).collect(),
+        text: text.into(),
+        who: "cc-1".into(),
+        at: Some("2026-12-01T00:00:00Z".into()),
+        id: Some(id.into()),
+    };
+    Listed::new(repository, gotcha)
+}
+
+fn used(count: u64, last: &str) -> Used {
+    Used {
+        count,
+        last: last.into(),
+        reached: 0,
+        names: Vec::new(),
+    }
+}
+
+#[test]
+fn every_hint_kind_has_one_moment() {
+    for kind in kind::ALL {
+        assert_eq!(
+            MOMENTS.iter().filter(|m| m.kind == kind).count(),
+            1,
+            "{kind}"
+        );
+    }
+    assert_eq!(MOMENTS.len(), kind::ALL.len());
+}
+
+#[test]
+fn an_area_is_the_directory_its_paths_share_at_most_two_deep() {
+    let area_of = |paths: &[&str]| area(&paths.iter().map(|&p| p.to_owned()).collect::<Vec<_>>());
+    assert_eq!(area_of(&["web/src/app/components/ui.tsx"]), "web/src/");
+    assert_eq!(area_of(&["web/src/app/", "web/e2e/home.spec.ts"]), "web/");
+    assert_eq!(area_of(&["ops/land.sh"]), "ops/");
+    assert_eq!(area_of(&["Cargo.lock", "web/"]), "/");
+    assert_eq!(area_of(&["oss/crates/zircd"]), "oss/crates/");
+}
+
+#[test]
+fn hints_are_rows_by_moment_in_their_family_with_their_levels() {
+    let broken = stored(kind::DEFAULT_BROKEN, Level::Act, true, "This is yours now");
+    let hints = [
+        stored(kind::LANDED, Level::Act, false, "Tell the user it landed"),
+        broken.clone(),
+        stored(
+            kind::DEFAULT_BROKEN,
+            Level::Tell,
+            false,
+            "Master is broken and doesn't name you",
+        ),
+    ];
+    let usage = Usage {
+        days: 90,
+        hints: BTreeMap::from([(broken.id.clone(), used(17, "2026-12-05T10:00:00Z"))]),
+        gotchas: BTreeMap::new(),
+    };
+    let facts = Facts {
+        hints: &hints,
+        gotchas: &[],
+        usage: &usage,
+        suggestions: &[],
+        sort: Sort::Last,
+        filter: "",
+    };
+    let page = page(&facts);
+    let names: Vec<&str> = page.families.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Your landing", "The default branch"]);
+    let row = &page.families[1].moments[0];
+    assert_eq!(
+        (
+            row.words.as_str(),
+            row.levels.as_str(),
+            row.required,
+            row.count
+        ),
+        (
+            "When the default branch is broken",
+            "Required · Tell",
+            true,
+            17
+        )
+    );
+    assert_eq!(page.summary[0].words, "hints for 2 moments");
+    assert_eq!(page.hints_count, "3 hints");
+    // Two hints nobody used wait for a person.
+    assert_eq!(page.needs[0].words, "2 hints haven't been used in 90 days");
+    assert_eq!(page.needs[0].hints.len(), 2);
+}
+
+#[test]
+fn gotchas_are_rows_by_area_folded_after_three() {
+    let gotchas: Vec<Listed> = (0..5)
+        .map(|i| {
+            listed(
+                "api",
+                &[&format!("web/src/{i}.ts")],
+                &format!("lesson {i}"),
+                &format!("m{i}"),
+            )
+        })
+        .collect();
+    let usage = Usage {
+        days: 90,
+        hints: BTreeMap::new(),
+        gotchas: BTreeMap::from([("m3".to_owned(), used(4, "2026-12-05T10:00:00Z"))]),
+    };
+    let facts = Facts {
+        hints: &[],
+        gotchas: &gotchas,
+        usage: &usage,
+        suggestions: &[],
+        sort: Sort::Most,
+        filter: "",
+    };
+    let page = page(&facts);
+    let area = &page.areas[0];
+    assert_eq!(
+        (area.area.as_str(), area.lessons_words.as_str(), area.count),
+        ("web/src/", "5 lessons", 4)
+    );
+    assert_eq!(area.more.as_deref(), Some("2 more lessons"));
+    // The most used first.
+    assert_eq!(area.lessons[0].listed.gotcha.text, "lesson 3");
+    assert_eq!(page.summary[1].words, "gotchas in 1 area of the code");
+    assert_eq!(
+        page.summary[2].words,
+        "times a session heard one in the last 90 days"
+    );
+}
+
+#[test]
+fn a_filter_narrows_the_rows_and_an_office_of_two_repositories_names_them() {
+    let gotchas = [
+        listed("api", &["web/src/a.ts"], "pnpm only", "m1"),
+        listed("ops", &["ops/land.sh"], "never --replace", "m2"),
+    ];
+    let usage = Usage {
+        days: 90,
+        ..Usage::default()
+    };
+    let facts = Facts {
+        hints: &[],
+        gotchas: &gotchas,
+        usage: &usage,
+        suggestions: &[],
+        sort: Sort::Last,
+        filter: "REPLACE",
+    };
+    let page = page(&facts);
+    let areas: Vec<&str> = page.areas.iter().map(|a| a.area.as_str()).collect();
+    assert_eq!(areas, ["ops · ops/"]);
+    // The section still counts every gotcha.
+    assert_eq!(page.gotchas_count, "2 gotchas");
+}
+
+#[test]
+fn a_proposed_suggestion_waits_for_a_person_and_others_dont() {
+    let suggestion = |id: &str, state| Suggestion {
+        id: id.into(),
+        state,
+        target: "//web:unit".into(),
+        sessions: vec!["a".into(), "b".into(), "c".into()],
+        paths: vec!["web/".into()],
+        text: None,
+        by: None,
+    };
+    let suggestions = [
+        suggestion("s1", State::Proposed),
+        suggestion("s2", State::Asked),
+        suggestion("s3", State::Kept),
+    ];
+    let usage = Usage {
+        days: 90,
+        ..Usage::default()
+    };
+    let facts = Facts {
+        hints: &[],
+        gotchas: &[],
+        usage: &usage,
+        suggestions: &suggestions,
+        sort: Sort::Last,
+        filter: "",
+    };
+    let page = page(&facts);
+    assert_eq!(page.needs.len(), 1);
+    assert_eq!(page.needs[0].words, "1 suggested lesson to keep or mute");
+    assert_eq!(page.needs[0].suggested[0].id, "s1");
+    assert!(
+        page.needs[0].suggested[0]
+            .text
+            .starts_with("//web:unit failed")
+    );
+}
+
+#[test]
+fn conditions_are_said_in_words() {
+    let when = When {
+        names_me: Some(true),
+        branch: Some("api-*".into()),
+        ..When::default()
+    };
+    assert_eq!(
+        when_words(&when).as_deref(),
+        Some("when it names you, on branches api-*")
+    );
+    assert_eq!(when_words(&When::default()), None);
+}

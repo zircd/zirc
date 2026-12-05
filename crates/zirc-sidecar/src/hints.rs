@@ -118,6 +118,33 @@ impl Kept {
         Ok(self.logged(Action::Removed, stored, who, at))
     }
 
+    /// Puts `hint` for `scope` in the place of the hint `id`, as `who`, at `at`, as a person
+    /// edits one on the Playbook page: its removal and its addition, both logged, or neither
+    /// when either is refused. The hint is another, with another id ([`Hint::id`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Kept::remove`] and [`Kept::add`] refuse.
+    pub fn replace(
+        &mut self,
+        id: &str,
+        scope: &str,
+        hint: Hint,
+        who: &Who,
+        at: &str,
+    ) -> Result<[Change; 2], Refusal> {
+        let (listing, log) = (self.listing.clone(), self.log.clone());
+        let removed = self.remove(id, who, at)?;
+        match self.add(scope, hint, who, at) {
+            Ok(added) => Ok([removed, added]),
+            Err(refusal) => {
+                self.listing = listing;
+                self.log = log;
+                Err(refusal)
+            }
+        }
+    }
+
     fn logged(&mut self, action: Action, hint: Stored, who: &Who, at: &str) -> Change {
         self.listing.version += 1;
         let change = Change {
@@ -172,10 +199,10 @@ impl Store {
     /// # Errors
     ///
     /// As `change` refuses.
-    pub async fn change(
+    pub async fn change<T>(
         &self,
-        change: impl FnOnce(&mut Kept) -> Result<Change, Refusal>,
-    ) -> Result<Change, Refusal> {
+        change: impl FnOnce(&mut Kept) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
         let mut kept = self.kept.lock().await;
         let made = change(&mut kept)?;
         self.save(&kept);
@@ -277,6 +304,25 @@ mod tests {
         );
         assert_eq!(kept.listing.for_scope("#api").len(), 1);
         assert!(kept.remove(&made.hint.id, &person(), AT).is_ok());
+    }
+
+    #[test]
+    fn an_edit_replaces_a_hint_or_changes_nothing() {
+        let mut kept = Kept::default();
+        let made = kept.add("#api", hint("ask first"), &person(), AT).unwrap();
+        let [removed, added] = kept
+            .replace(&made.hint.id, "#api", hint("ask, then wait"), &person(), AT)
+            .unwrap();
+        assert_eq!(
+            (removed.action, added.action),
+            (Action::Removed, Action::Added)
+        );
+        assert_eq!(kept.listing.hints[0].hint.text, "ask, then wait");
+        // An edit the hints refuse leaves the one it would replace, and the log, as they were.
+        let refused = kept.replace(&added.hint.id, "api", hint("x"), &person(), AT);
+        assert!(matches!(refused, Err(Refusal::Invalid(_))));
+        assert_eq!(kept.listing.hints[0].id, added.hint.id);
+        assert_eq!((kept.listing.version, kept.log.len()), (3, 3));
     }
 
     #[test]

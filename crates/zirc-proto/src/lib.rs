@@ -42,6 +42,7 @@ pub mod media;
 pub mod names;
 pub mod onboarding;
 pub mod people;
+pub mod playbook;
 pub mod profile;
 pub mod push;
 pub mod receipt;
