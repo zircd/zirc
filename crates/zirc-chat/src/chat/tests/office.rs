@@ -542,7 +542,7 @@ fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
     scene.learn_host_staff(Staff {
         coworkers: vec![
             desk("tests", Vec::new(), Some("You make tests fail only for real bugs.\n\nKeep your watch running.")),
-            desk("john", vec!["fixer".into()], Some("Fix master first.")),
+            desk("john", vec!["fixer".into()], Some("- **Fix** master first.\n- Then the rest.")),
             desk("idle", Vec::new(), Some("  ")),
         ],
         jobs: Vec::new(),
@@ -554,7 +554,7 @@ fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
     assert!(tests.brief.is_some(), "its words, folded as a role's are");
     let john = scene.desk_page("john", utc()).unwrap();
     assert_eq!(john.job_line, "Fix master first.");
-    assert_eq!(john.about[0].text, "Fix master first.");
+    assert!(john.about[0].text.starts_with("- **Fix** master first."));
     // Blank words are none: it does what it's asked.
     let idle = scene.desk_page("idle", utc()).unwrap();
     assert_eq!(idle.job_line, super::super::office::NO_JOB);
