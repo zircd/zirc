@@ -12,13 +12,10 @@ use crate::ergo::{Operator, OperatorError};
 use crate::janitor::{confirmation_of, plain};
 
 /// Whether `channel` is one of the organisation's own rooms, which every server has and
-/// nothing purges: its feeds ([`zirc_proto::FEEDS`]) and `#general`.
+/// nothing purges ([`zirc_proto::own_room`]).
 #[must_use]
 pub fn kept(channel: &str) -> bool {
-    zirc_proto::FEEDS
-        .iter()
-        .chain(&[zirc_proto::ORG_CHANNEL])
-        .any(|kept| kept.eq_ignore_ascii_case(channel))
+    zirc_proto::own_room(channel)
 }
 
 /// Which of the server's `channels` look like a repository's from before 20 Nov 2026: each

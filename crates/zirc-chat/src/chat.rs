@@ -598,6 +598,9 @@ pub struct Chat {
     /// the one coming in.
     listed: Vec<(String, usize)>,
     listing: Vec<(String, usize)>,
+    /// What each listed channel is for, its topic as `LIST` said it, by folded name: the
+    /// Rooms page's line under a room the person isn't in ([`Chat::room_directory`]).
+    listed_about: BTreeMap<String, String>,
     /// Whether this connection's first `LIST` has been answered, which is when a person in
     /// no channel is put in the [`DEFAULT_CHANNELS`], never later.
     listed_once: bool,
@@ -830,6 +833,7 @@ impl Chat {
             given_back: BTreeSet::new(),
             listed: Vec::new(),
             listing: Vec::new(),
+            listed_about: BTreeMap::new(),
             listed_once: false,
             office_heard: false,
             office_unreached: false,

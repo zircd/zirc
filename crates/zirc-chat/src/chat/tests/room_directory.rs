@@ -28,7 +28,20 @@ fn the_directory_is_headed_by_how_many_rooms_there_are_and_how_many_im_in() {
     assert_eq!(directory.title, "Rooms");
     assert_eq!(directory.line, "2 rooms · you're in 2");
     assert_eq!(directory.new_room, "New room");
+    assert_eq!(directory.yours_heading, "Your rooms");
     assert_eq!(directory.others_heading, None);
+    // Three columns and no Unread: a bold name says it (the user's choice, 5 Dec 2026).
+    assert_eq!(
+        (
+            directory.room_heading.as_str(),
+            directory.in_it_heading.as_str(),
+            directory.last_heading.as_str()
+        ),
+        ("Room", "In it", "Last")
+    );
+    assert_eq!(directory.quiet_heading, None);
+    assert!(directory.quiet.is_empty());
+    assert_eq!(directory.sessions_note, None);
 }
 
 #[test]
@@ -67,16 +80,23 @@ fn the_rooms_im_not_in_follow_under_their_own_heading_each_to_join() {
     let mut scene = Scene::in_api();
     scene.hears(&[
         ":server 322 me #api 3 :",
-        ":server 322 me #design 2 :",
+        ":server 322 me #design 2 :Mocks and reviews",
         ":server 322 me #billing 1 :",
         ":server 323 me :End of /LIST",
     ]);
     let directory = scene.room_directory();
     assert_eq!(directory.line, "3 rooms · you're in 1");
+    assert_eq!(directory.others_heading.as_deref(), Some("Other rooms · 2"));
+    // What each is for, as the server listed it; none where it says nothing.
     assert_eq!(
-        directory.others_heading.as_deref(),
-        Some("Rooms you're not in · 2")
+        directory
+            .others
+            .iter()
+            .map(|room| room.about.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("Mocks and reviews"), None]
     );
+    assert_eq!(directory.no_description, "No description");
     assert_eq!(
         directory
             .others
@@ -92,5 +112,100 @@ fn the_rooms_im_not_in_follow_under_their_own_heading_each_to_join() {
             ("design", Some("2 members"), Some("Join"), None),
             ("billing", Some("1 member"), Some("Join"), None)
         ]
+    );
+}
+
+#[test]
+fn zircs_own_rooms_are_tagged_and_no_other() {
+    let mut scene = in_ops();
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        ":server 322 me #decisions 1 :",
+        ":server 322 me #design 2 :",
+        ":server 323 me :End of /LIST",
+    ]);
+    let directory = scene.room_directory();
+    let tagged: Vec<(&str, Option<&str>)> = directory
+        .rooms
+        .iter()
+        .chain(&directory.others)
+        .map(|room| (room.name.as_str(), room.zircs.as_deref()))
+        .collect();
+    for (name, tag) in tagged {
+        assert_eq!(
+            tag,
+            zirc_proto::own_room(name).then_some("Zirc's"),
+            "{name}"
+        );
+    }
+    assert!(zirc_proto::own_room("#agents") && zirc_proto::own_room("#OPS"));
+    assert!(!zirc_proto::own_room("#api"));
+}
+
+#[test]
+fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
+    let mut scene = in_ops();
+    scene.hears(&[
+        ":me!u@h JOIN #old",
+        "@time=2026-09-29T11:00:00.000Z :bob!u@h PRIVMSG #old :the last word here",
+        ":me!u@h JOIN #recent",
+        "@time=2026-10-01T11:00:00.000Z :bob!u@h PRIVMSG #recent :twenty-nine days ago",
+        ":me!u@h JOIN #new",
+        // One of Zirc's own never folds, however long ago it heard anything.
+        ":me!u@h JOIN #decisions",
+        "@time=2026-08-01T11:00:00.000Z :bob!u@h PRIVMSG #decisions :an old question",
+    ]);
+    let directory = scene.room_directory();
+    let names = |rooms: &[DirectoryRoom]| -> Vec<String> {
+        rooms.iter().map(|room| room.name.clone()).collect()
+    };
+    assert_eq!(names(&directory.quiet), ["#old"]);
+    assert_eq!(
+        directory.quiet_heading.as_deref(),
+        Some("Quiet for 30 days · 1")
+    );
+    assert_eq!(directory.quiet_names.as_deref(), Some("old"));
+    // It's still the person's to leave, and left out of the count beside the title.
+    assert_eq!(directory.quiet[0].leave.as_deref(), Some("Leave"));
+    let yours = names(&directory.rooms);
+    assert!(!yours.contains(&"#old".to_owned()));
+    for kept in ["#recent", "#new", "#decisions"] {
+        assert!(yours.contains(&kept.to_owned()), "{kept} in {yours:?}");
+    }
+    assert_eq!(
+        directory.line,
+        format!("{0} rooms · you're in {0}", yours.len())
+    );
+}
+
+#[test]
+fn a_sessions_own_room_is_left_out_and_the_page_says_where_it_is() {
+    let mut scene = in_ops();
+    scene.hears(&[
+        ":me-mbp!u@machine/me JOIN #ops",
+        ":me!u@h JOIN #me-mbp/cc-1",
+        ":server 322 me #me-mbp/cc-2 1 :",
+        ":server 322 me #api/design 1 :",
+        ":server 323 me :End of /LIST",
+    ]);
+    assert!(scene.is_session_room("#me-mbp/cc-1"));
+    assert!(!scene.is_session_room("#api/design"));
+    assert!(!scene.is_session_room("#ops"));
+    let directory = scene.room_directory();
+    let all: Vec<&str> = directory
+        .rooms
+        .iter()
+        .chain(&directory.others)
+        .chain(&directory.quiet)
+        .map(|room| room.name.as_str())
+        .collect();
+    assert!(
+        !all.iter().any(|name| name.starts_with("#me-mbp/")),
+        "{all:?}"
+    );
+    assert!(all.contains(&"#api/design"), "{all:?}");
+    assert_eq!(
+        directory.sessions_note.as_deref(),
+        Some("Session rooms are under Sessions, with the session.")
     );
 }

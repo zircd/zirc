@@ -142,6 +142,14 @@ impl Chat {
             "322" if zirc_proto::listed(param(1)) => {
                 let users = param(2).parse().unwrap_or(0);
                 self.listing.push((param(1).to_owned(), users));
+                // What it's for, where it says.
+                let about = strip_formatting(param(3));
+                let about = about.trim();
+                if about.is_empty() {
+                    self.listed_about.remove(&fold(param(1)));
+                } else {
+                    self.listed_about.insert(fold(param(1)), about.to_owned());
+                }
             }
             // RPL_LISTEND
             "323" => return self.list_ended(),

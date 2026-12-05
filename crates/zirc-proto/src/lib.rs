@@ -1855,6 +1855,17 @@ pub const FEEDS: &[&str] = &[
     request::CHANNEL,
 ];
 
+/// Whether `channel` is one of Zirc's own rooms, which every office has: its feeds ([`FEEDS`])
+/// and [`ORG_CHANNEL`]. The server never purges one, and no app renames or deletes one: said
+/// once, here, for the tenant's sidecar and the apps' Rooms page (its `Zirc's` tag).
+#[must_use]
+pub fn own_room(channel: &str) -> bool {
+    FEEDS
+        .iter()
+        .chain(&[ORG_CHANNEL])
+        .any(|own| own.eq_ignore_ascii_case(channel))
+}
+
 /// The header (IRC topic) of a room whose job is the same in every tenant, which every app
 /// shows under the room's name: the organisation's [`AGENTS_CHANNEL`], gotchas room, `#ops`
 /// or `#decisions`. `None` for any other channel, which its people name. Said once, here:
