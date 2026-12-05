@@ -1567,17 +1567,22 @@ pub struct MenuSpace {
     pub item_phone: u16,
     /// The header's picture, square.
     pub picture: u16,
+    /// A phone narrower than this, in points, has a private conversation's Search as its
+    /// header's ⋯ menu's first item, not a button beside it, so the line under the name
+    /// fits (the user's choice, 5 Dec 2026: "only on narrow phones").
+    pub search_inside_below: u16,
 }
 
 impl MenuSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 4] {
+    pub fn all(&self) -> [(&'static str, u16); 5] {
         [
             ("pad", self.pad),
             ("item", self.item),
             ("item-phone", self.item_phone),
             ("picture", self.picture),
+            ("search-inside-below", self.search_inside_below),
         ]
     }
 }
