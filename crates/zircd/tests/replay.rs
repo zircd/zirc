@@ -79,6 +79,7 @@ async fn after_a_long_gap_a_waiting_session_is_told_zircd_was_away_rather_than_r
     alpha
         .machine
         .request(zirc_core::ipc::Request::WaitFor {
+            deployed: Vec::new(),
             session: "cc-a".into(),
             on: vec!["1299".into()],
             states: Vec::new(),

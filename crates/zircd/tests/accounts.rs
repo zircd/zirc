@@ -1912,6 +1912,7 @@ async fn a_session_waiting_on_a_state_is_woken_once_when_it_changes_level() {
 
     // cc-b, ready to land, waits for api's master to be fine again, as it stands broken.
     let wait = Request::WaitFor {
+        deployed: Vec::new(),
         session: "cc-b".into(),
         on: Vec::new(),
         states: vec![ipc::StateWait {
@@ -1935,6 +1936,7 @@ async fn a_session_waiting_on_a_state_is_woken_once_when_it_changes_level() {
     say(Level::Broken).await;
     assert_eq!(next_state(&mut waiting).await.why, None);
     let query = Request::WaitFor {
+        deployed: Vec::new(),
         session: "cc-b".into(),
         on: Vec::new(),
         states: Vec::new(),
@@ -2208,6 +2210,7 @@ impl Reacting {
     /// cc-1 waits for 👀, or with `drop` no longer: what it waits on then.
     async fn wait_for(&self, drop: bool) -> Vec<String> {
         let wait = Request::WaitFor {
+            deployed: Vec::new(),
             session: "cc-1".into(),
             on: Vec::new(),
             states: Vec::new(),

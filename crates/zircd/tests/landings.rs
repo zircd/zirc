@@ -984,6 +984,7 @@ async fn a_machines_landing_event_is_a_post_and_ends_no_wait() {
 /// `session` waiting on each of `on`, or saying what it waits on, as `zirc wait-for` asks.
 fn wait_for(session: &str, on: &[&str]) -> Request {
     Request::WaitFor {
+        deployed: Vec::new(),
         session: session.into(),
         on: on.iter().map(|&it| it.to_owned()).collect(),
         states: Vec::new(),

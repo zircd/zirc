@@ -320,10 +320,11 @@ impl Daemon {
             Request::WaitFor {
                 session,
                 on,
+                deployed,
                 states,
                 reactions,
                 drop,
-            } => self.wait_for(&session, on, states, (reactions, drop)),
+            } => self.wait_for(&session, (on, deployed), states, (reactions, drop)),
             Request::Stack {
                 session,
                 branch,
@@ -644,15 +645,17 @@ impl Daemon {
         Ok(Response::channel(channel))
     }
 
-    /// Has `session`'s watch wake on what `on` and `states` name ([`Request::WaitFor`]).
+    /// Has `session`'s watch wake on what `on`, `deployed` and `states` name
+    /// ([`Request::WaitFor`]).
     fn wait_for(
         &mut self,
         session: &str,
-        on: Vec<String>,
+        (on, deployed): (Vec<String>, Vec<String>),
         states: Vec<zirc_core::ipc::StateWait>,
         (reactions, drop): (Vec<String>, bool),
     ) -> Response {
         self.awaits.add(session, on);
+        self.awaits.add_deploys(session, deployed);
         self.awaits.add_states(session, states);
         if drop {
             self.awaits.drop_reactions(session, &reactions);

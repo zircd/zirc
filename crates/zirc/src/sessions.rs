@@ -431,6 +431,12 @@ pub(crate) fn tool_here() -> Option<String> {
 pub(crate) struct WaitForArgs {
     /// Sessions, branches, or builds by their number.
     pub(crate) on: Vec<String>,
+    /// A landing to wait on being deployed to production, by its build's number, branch
+    /// or commit, such as 14813: CI's line saying it's out, or that its deploy failed, wakes
+    /// your watch, once. It lasts a day. Registers and ends at once, so it's for your user
+    /// to run as well as you, where zirc wait deployed waits in the foreground. Again for each.
+    #[arg(long = "deployed", value_name = "LANDING")]
+    pub(crate) deployed: Vec<String>,
     /// A state to wait on changing, such as master while it's broken: the first state said
     /// of it in this repository at another level wakes your watch, once. Again for each.
     #[arg(long = "state", value_name = "NAME")]
@@ -534,6 +540,7 @@ pub(crate) struct SessionsArgs {
 pub(crate) async fn wait_for(socket: &Path, args: WaitForArgs, out: &mut impl Write) -> Result<()> {
     let WaitForArgs {
         on,
+        deployed,
         states,
         reactions,
         drop,
@@ -557,6 +564,8 @@ pub(crate) async fn wait_for(socket: &Path, args: WaitForArgs, out: &mut impl Wr
     let org = org_here(socket, org).await?;
     let states = state_waits(socket, org.as_deref(), states).await?;
     let request = Request::WaitFor {
+        // "build 1299" and "build-1299" are the build: zircd reads them as `zirc wait` does.
+        deployed,
         session,
         // "build 1299" as two words, or "build-1299", is the build.
         on: on
@@ -586,6 +595,7 @@ pub(crate) async fn waiting(
     session: &str,
 ) -> Result<Vec<String>> {
     let request = Request::WaitFor {
+        deployed: Vec::new(),
         session: session.to_owned(),
         on: Vec::new(),
         states: Vec::new(),

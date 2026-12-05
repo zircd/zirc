@@ -148,7 +148,10 @@ wait deployed <branch, build or commit>` with `--session <your session>`, as a b
 command of its own: it ends when CI says it happened or failed, or when your user writes
 to you or another session asks you something (another person's note doesn't end it: your watch
 prints those). Your watch wakes for your landing, never for its deploy alone, whose line
-comes with your next wake: to go on once it's deployed, wait for it this way. Work that
+comes with your next wake: to go on once it's deployed, wait for it this way. For your user
+to choose whether you check a deploy, end your reply with `zirc wait-for --deployed <build>
+--session <your session>` alone in a one-line bash code block: it registers the wait with
+zircd and ends at once, and your watch wakes when it's out or its deploy failed. Work that
 depends on another branch needn't wait: branch from it, `zirc stack
 --session <your session> <branch>`, carry on, and land when yours is ready. Where CI queues a
 stacked landing behind its base's, it lands after it with your commits alone, and tells you

@@ -64,6 +64,10 @@ pub mod kind {
     pub const STATE_OK: &str = "state.ok";
     /// A state you wait on is said broken or in warning.
     pub const STATE_NOT_OK: &str = "state.not-ok";
+    /// CI: a landing you wait on being deployed (`zirc wait-for --deployed`) is out.
+    pub const DEPLOYED: &str = "deploy.awaited";
+    /// CI: the deploy of a landing you wait on failed.
+    pub const DEPLOY_FAILED: &str = "deploy.awaited.failed";
     /// CI: a deploy waits for approval.
     pub const DEPLOY_APPROVAL: &str = "deploy.approval";
     /// A direct message from your user.
@@ -124,7 +128,7 @@ pub mod kind {
     }
 
     /// Every kind, as `zirc hints check` takes them.
-    pub const ALL: [&str; 43] = [
+    pub const ALL: [&str; 45] = [
         START,
         OVERLAP,
         OVERLAP_SAME_LINES,
@@ -149,6 +153,8 @@ pub mod kind {
         OVERLAPPING_LANDED,
         STATE_OK,
         STATE_NOT_OK,
+        DEPLOYED,
+        DEPLOY_FAILED,
         DEPLOY_APPROVAL,
         DM,
         QUERY,

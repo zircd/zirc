@@ -5978,6 +5978,13 @@
               },
               "description": "What it waits on."
             },
+            "deployed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The landings it waits on being deployed to production, each a commit, a branch\nor a build: CI's line saying one is out, or its deploy failed, wakes the session\n([`Why::Awaited`]), once, for a day."
+            },
             "states": {
               "type": "array",
               "items": {

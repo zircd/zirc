@@ -722,6 +722,7 @@ pub async fn test_failure(
     // From now on the session wakes on what CI says of the branch, this failure first.
     if let Some(session) = &args.session {
         let wait = Request::WaitFor {
+            deployed: Vec::new(),
             session: session.clone(),
             on: vec![branch.clone()],
             states: Vec::new(),

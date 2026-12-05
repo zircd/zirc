@@ -165,6 +165,7 @@ async fn remembers_what_sessions_wait_on_across_restarts() {
     let ergo = require_ergo!();
     let machine = Machine::start(&ergo, "gamma").await;
     let waits = |on: &[&str]| Request::WaitFor {
+        deployed: Vec::new(),
         session: "cc-1".into(),
         on: on.iter().map(|&it| it.to_owned()).collect(),
         states: Vec::new(),

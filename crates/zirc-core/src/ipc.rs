@@ -550,6 +550,11 @@ pub enum Request {
         /// What it waits on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         on: Vec<String>,
+        /// The landings it waits on being deployed to production, each a commit, a branch
+        /// or a build: CI's line saying one is out, or its deploy failed, wakes the session
+        /// ([`Why::Awaited`]), once, for a day.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        deployed: Vec<String>,
         /// The states it waits on changing.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         states: Vec<StateWait>,

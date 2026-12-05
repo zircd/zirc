@@ -644,6 +644,14 @@ impl Daemon {
         {
             self.save_awaits();
         }
+        // A deploy waited on: its landing's build learnt, or it's out or failed.
+        if let Response::Delivery(delivery) = response
+            && let Event::Custom { kind, .. } = &delivery.message.event
+            && (kind == LANDING_KIND || kind == zirc_proto::ci::DEPLOY_KIND)
+            && self.awaits.deploys_heard(&delivery.message.event)
+        {
+            self.save_awaits();
+        }
         self.stacks_heard(response);
         // A branch sessions are stacked on moved: their stacks say where to.
         if let Response::Delivery(delivery) = response
@@ -695,6 +703,17 @@ impl Daemon {
             && self.awaits.state_changed(session, &state)
         {
             return ControlFlow::Break(Some(Why::StateChanged));
+        }
+        // CI saying a deploy the session waits on is out, or failed: its landing's line
+        // only teaches the wait which build it is.
+        if let Event::Custom { kind, .. } = &delivery.message.event
+            && kind == zirc_proto::ci::DEPLOY_KIND
+            && let Some(session) = session
+            && self
+                .awaits
+                .deploy_answered(session, &delivery.message.event)
+        {
+            return ControlFlow::Break(Some(Why::Awaited));
         }
         // CI on a landing the session waits on, however routine for others; but not how its
         // steps stand while it runs (ops/land.sh's step), which needs no one.

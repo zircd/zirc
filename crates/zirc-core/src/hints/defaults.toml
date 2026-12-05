@@ -71,7 +71,7 @@ text = "Said to you or about your work: answer or adjust if it needs you, otherw
 [[hint]]
 kind = "landing.yours.landed"
 level = "act"
-text = "Update from the remote, and tell the user in one line. If you go on to check it once it's deployed, start zirc wait deployed <its commit> --session <your session> as a background command now: a deploy's line doesn't end your watch by itself. If landing it took a fix the next session there would trip over too, such as a check only CI runs or a flaky test, keep it: zirc gotcha --session <your session> <paths> -m \"<what goes wrong, and what to do instead>\"."
+text = "Update from the remote, and tell the user in one line. If it deploys to production, end your reply with the command that wakes you once it's out, alone in a one-line bash code block for them to run if they want you to check it: zirc wait-for --deployed <its build> --session <your session>. Run it yourself only if your task is to check the deploy. If landing it took a fix the next session there would trip over too, such as a check only CI runs or a flaky test, keep it: zirc gotcha --session <your session> <paths> -m \"<what goes wrong, and what to do instead>\"."
 
 [[hint]]
 kind = "landing.yours.failed"
@@ -146,6 +146,16 @@ text = "It's fine again: carry on with what waited on it, such as landing."
 kind = "state.not-ok"
 level = "act"
 text = "Still not fine: to be woken when it is, run zirc wait state <its name> ok in the background; don't poll it in a loop, and don't land onto it."
+
+[[hint]]
+kind = "deploy.awaited"
+level = "act"
+text = "It's deployed to production, as you were asked to wait for: check that what it changed works there, and tell the user in one line."
+
+[[hint]]
+kind = "deploy.awaited.failed"
+level = "act"
+text = "Its deploy to production failed: read the log, tell the user in one line what failed, and fix it if your change caused it."
 
 [[hint]]
 kind = "deploy.approval"

@@ -326,6 +326,14 @@ fn message_kind(
             if ci.test && ci.state() == Some(zirc_proto::card::State::Failed) {
                 return Some(kind::BUILD_TEST);
             }
+            // A deploy the session waits on: out, or failed.
+            if why == Some(Why::Awaited) && kind == zirc_proto::ci::DEPLOY_KIND {
+                return Some(if ci.state() == Some(zirc_proto::card::State::Failed) {
+                    kind::DEPLOY_FAILED
+                } else {
+                    kind::DEPLOYED
+                });
+            }
             if why == Some(Why::Awaited) && delivery.own_branch {
                 return Some(kind::BUILD_FAILED);
             }
@@ -1164,6 +1172,25 @@ mod tests {
         assert_eq!(
             super::seen(&failed, Some("cc-1")).unwrap().kind,
             kind::FAILED
+        );
+    }
+
+    #[test]
+    fn a_deploy_waited_on_is_out_or_failed_and_unwaited_its_a_post() {
+        let deploy = |state: &str| Event::Custom {
+            kind: zirc_proto::ci::DEPLOY_KIND.into(),
+            data: serde_json::json!({"session": "cc-1", "build": "7", "branch": "login",
+                "state": state}),
+            text: "cc-1: deployed to production: web at 1a2b3c4 ✓".into(),
+        };
+        for (state, want) in [("passed", kind::DEPLOYED), ("failed", kind::DEPLOY_FAILED)] {
+            let awaited = heard("ci", deploy(state), Some(Why::Awaited));
+            assert_eq!(super::seen(&awaited, Some("cc-1")).unwrap().kind, want);
+        }
+        let unwaited = heard("ci", deploy("passed"), Some(Why::Topic));
+        assert_eq!(
+            super::seen(&unwaited, Some("cc-1")).unwrap().kind,
+            kind::POST
         );
     }
 

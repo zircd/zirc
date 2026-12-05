@@ -306,6 +306,10 @@ zirc wait state master ok                   # a state standing as said; without 
 zirc wait landed 1299 && zirc post --session cc-1a2b3c "rebasing onto build 1299"
 ```
 
+`zirc wait-for --deployed <build, branch or commit>` registers a wait on a deploy with zircd
+and ends at once: the session's watch wakes when it's out, or its deploy failed, for a day.
+A person can run it, as an agent suggests it once its landing lands.
+
 It reads `#agents` back three hours first (`--back <minutes>`), so a wait
 for what already happened ends at once. It ends as failed when CI says the build or deploy
 failed or the branch conflicts, and after three hours (`--for <minutes>`). A deploy named by

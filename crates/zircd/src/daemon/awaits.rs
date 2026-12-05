@@ -40,6 +40,12 @@
 //! Only the person's own account counts, never a nick. The wait lasts [`REACTS`] from when
 //! it was said or last woke the session, and none older than the wait is told.
 //!
+//! A session also waits on a landing being deployed to production (`zirc wait-for --deployed
+//! 14813`), which its person opts in to by running the command its agent suggests once its
+//! landing lands: CI's line saying it's out, every app the landing deploys, or that its deploy
+//! failed, wakes the session ([`Why::Awaited`]), once, and ends the wait. Before, a session
+//! heard of a deploy only from a background `zirc wait deployed` it had to think of starting.
+//!
 //! Waits are saved in the organisation's state, so a restart, as an update makes, doesn't
 //! lose them: on 9 Nov 2026 two restarts in an hour each dropped a session's wait.
 //!
@@ -54,6 +60,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use zirc_core::ipc::{Reaction, Response, StateWait, Why};
 use zirc_core::paths;
+use zirc_core::waits::{Condition, Outcome};
 use zirc_proto::Event;
 use zirc_proto::state::{Level, State};
 
@@ -117,6 +124,43 @@ struct Wait {
     /// Whether it's the session's own branch, which it pushed ([`Awaits::own`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     own: bool,
+    /// For a deploy, `on` naming its landing: what CI's lines told of it so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    deploy: Option<Deploying>,
+}
+
+/// A wait for a landing's deploy to production, past what CI has said of it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Deploying {
+    /// The builds learnt to be the landing's, from the line saying what it landed as.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    builds: Vec<String>,
+    /// The apps its deploys' lines said were deployed so far.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    seen: Vec<String>,
+}
+
+impl Deploying {
+    /// The wait as `zirc wait deployed` judges it, for `on`.
+    fn condition(&self, on: &str) -> Condition {
+        let mut condition = Condition::deployed(on, None);
+        if let Condition::Deployed { builds, seen, .. } = &mut condition {
+            builds.clone_from(&self.builds);
+            seen.clone_from(&self.seen);
+        }
+        condition
+    }
+
+    /// How `event` answers the wait on `on`, learning what it says of it.
+    fn judge(&mut self, on: &str, event: &Event) -> Option<Outcome> {
+        let mut condition = self.condition(on);
+        let outcome = condition.judge(event);
+        if let Condition::Deployed { builds, seen, .. } = condition {
+            self.builds = builds;
+            self.seen = seen;
+        }
+        outcome
+    }
 }
 
 /// A wait for a reaction, past when it started.
@@ -178,14 +222,16 @@ impl Wait {
         })
     }
 
-    /// Whether it waits on a landing, rather than a state or a reaction.
+    /// Whether it waits on a landing, rather than a state, a reaction or a deploy.
     fn on_landing(&self) -> bool {
-        self.state.is_none() && self.reaction.is_none()
+        self.state.is_none() && self.reaction.is_none() && self.deploy.is_none()
     }
 
     fn live(&self) -> bool {
         let lasts = match (&self.stack, self.followed) {
             _ if self.reaction.is_some() => REACTS,
+            // A landing can take hours to land, and its deploy follows.
+            _ if self.deploy.is_some() => FOLLOWS,
             (Some(_), _) => STACKED,
             _ if self.own => FOLLOWS,
             (None, true) => FOLLOWS,
@@ -220,11 +266,78 @@ impl Awaits {
                 stack: None,
                 reaction: None,
                 own: false,
+                deploy: None,
             });
         }
         if waits.is_empty() {
             self.0.remove(session);
         }
+    }
+
+    /// Notes that `session` waits on each of `landings`, a commit, a branch or a build,
+    /// being deployed to production.
+    pub(super) fn add_deploys(&mut self, session: &str, landings: Vec<String>) {
+        if landings.is_empty() {
+            return;
+        }
+        let waits = self.0.entry(session.to_owned()).or_default();
+        waits.retain(Wait::live);
+        for on in landings {
+            let on = on.trim().to_owned();
+            if on.is_empty() {
+                continue;
+            }
+            waits.retain(|wait| !(wait.deploy.is_some() && wait.on == on));
+            waits.push(Wait {
+                on,
+                since: now(),
+                followed: false,
+                seen: false,
+                state: None,
+                stack: None,
+                reaction: None,
+                own: false,
+                deploy: Some(Deploying::default()),
+            });
+        }
+        if waits.is_empty() {
+            self.0.remove(session);
+        }
+    }
+
+    /// Whether `event`, CI's line, says a deploy `session` waits on is out, or failed.
+    pub(super) fn deploy_answered(&self, session: &str, event: &Event) -> bool {
+        self.0.get(session).is_some_and(|waits| {
+            waits.iter().filter(|wait| wait.live()).any(|wait| {
+                wait.deploy
+                    .clone()
+                    .is_some_and(|mut deploy| deploy.judge(&wait.on, event).is_some())
+            })
+        })
+    }
+
+    /// Learns what `event`, CI's line, says of the deploys waited on, and ends those it
+    /// answers. Says whether anything changed.
+    pub(super) fn deploys_heard(&mut self, event: &Event) -> bool {
+        let mut changed = false;
+        self.0.retain(|_, waits| {
+            waits.retain_mut(|wait| {
+                let live = wait.live();
+                let Some(deploy) = &mut wait.deploy else {
+                    return true;
+                };
+                if !live {
+                    changed = true;
+                    return false;
+                }
+                let before = (deploy.builds.len(), deploy.seen.len());
+                let answered = deploy.judge(&wait.on, event).is_some();
+                changed |= answered || before != (deploy.builds.len(), deploy.seen.len());
+                !answered
+            });
+            !waits.is_empty()
+        });
+        changed
     }
 
     /// Notes that `session` waits on each of `states` changing.
@@ -245,6 +358,7 @@ impl Awaits {
                 stack: None,
                 reaction: None,
                 own: false,
+                deploy: None,
             });
         }
     }
@@ -281,6 +395,7 @@ impl Awaits {
                     woken: Vec::new(),
                 }),
                 own: false,
+                deploy: None,
             });
         }
         if waits.is_empty() {
@@ -395,6 +510,7 @@ impl Awaits {
             stack: None,
             reaction: None,
             own: false,
+            deploy: None,
         });
         true
     }
@@ -423,6 +539,7 @@ impl Awaits {
             stack: None,
             reaction: None,
             own: true,
+            deploy: None,
         });
         true
     }
@@ -464,6 +581,7 @@ impl Awaits {
             }),
             reaction: None,
             own: false,
+            deploy: None,
         });
     }
 
@@ -631,6 +749,7 @@ impl Awaits {
                 .map(|wait| match (&wait.state, &wait.reaction) {
                     (Some(_), _) => format!("state {}", wait.on),
                     (None, Some(_)) => format!("reaction {}", wait.on),
+                    _ if wait.deploy.is_some() => format!("{} deployed", wait.on),
                     (None, None) => wait.on.clone(),
                 })
                 .collect()
@@ -905,6 +1024,75 @@ pub(super) fn named(text: &str, sessions: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ci(kind: &str, text: &str, data: serde_json::Value) -> Event {
+        Event::Custom {
+            kind: kind.to_owned(),
+            data,
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_deploy_waited_on_by_its_commit_wakes_once_its_build_is_out_and_ends() {
+        use zirc_proto::ci::{DEPLOY_KIND, LANDING_KIND};
+        let mut awaits = Awaits::default();
+        awaits.add_deploys("cc-1", vec!["c6609d6".to_owned()]);
+        assert_eq!(awaits.of("cc-1"), ["c6609d6 deployed"]);
+        let landed = ci(
+            LANDING_KIND,
+            "cc-1: landed zirc-0.1.84 as c6609d6 (build 14813)",
+            serde_json::json!({"branch": "zirc-0.1.84", "build": "14813",
+                "commit": "c6609d6e74", "session": "cc-1", "state": "passed"}),
+        );
+        // Its landing is no answer, nor a landing wait's news: it learns the build.
+        assert!(!awaits.deploy_answered("cc-1", &landed));
+        assert_eq!(
+            awaits.concerns(
+                "cc-1",
+                "cc-1: landed zirc-0.1.84 as c6609d6 (build 14813)",
+                None,
+                false
+            ),
+            None
+        );
+        assert!(awaits.deploys_heard(&landed));
+        // Saved and read back, as a restart does, it keeps what it learnt.
+        let json = serde_json::to_string(&awaits).unwrap();
+        let mut awaits: Awaits = serde_json::from_str(&json).unwrap();
+        // Production gets master's head by then: another commit, the landing's build.
+        let out = ci(
+            DEPLOY_KIND,
+            "cc-1: deployed to production: web at 7d8791e ✓",
+            serde_json::json!({"build": "14813", "commit": "7d8791eca4", "state": "passed"}),
+        );
+        let other = ci(
+            DEPLOY_KIND,
+            "cc-2: deployed to production: web at 1234567 ✓",
+            serde_json::json!({"build": "14900", "commit": "1234567", "state": "passed"}),
+        );
+        assert!(!awaits.deploy_answered("cc-1", &other));
+        assert!(awaits.deploy_answered("cc-1", &out));
+        assert!(!awaits.deploy_answered("cc-2", &out));
+        assert!(awaits.deploys_heard(&out));
+        assert!(awaits.of("cc-1").is_empty(), "once");
+        assert!(!awaits.deploy_answered("cc-1", &out));
+    }
+
+    #[test]
+    fn a_failed_deploy_waited_on_wakes_and_ends_the_wait() {
+        let mut awaits = Awaits::default();
+        awaits.add_deploys("cc-1", vec!["14813".to_owned(), " ".to_owned()]);
+        assert_eq!(awaits.of("cc-1"), ["14813 deployed"]);
+        let failed = ci(
+            zirc_proto::ci::DEPLOY_KIND,
+            "cc-1: the deploy of build 14813 failed",
+            serde_json::json!({"build": "14813", "state": "failed"}),
+        );
+        assert!(awaits.deploy_answered("cc-1", &failed));
+        assert!(awaits.deploys_heard(&failed));
+        assert!(awaits.of("cc-1").is_empty());
+    }
 
     #[test]
     fn a_failed_build_of_a_sessions_own_branch_wakes_it_each_time_and_a_pass_doesnt() {
