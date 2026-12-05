@@ -26,6 +26,7 @@ use super::face::Face;
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
 use super::woke::WOKE;
 use super::words::NONE_YET;
+use super::you_page::CopyLine;
 use super::{Chat, RowPresence, conversation::fold, profile};
 use zirc_proto::characters::Pose;
 
@@ -178,9 +179,6 @@ pub fn working(n: usize) -> Option<String> {
 
 /// What copies the sentence that seats a session.
 pub const COPY: &str = "Copy";
-
-/// What closes the empty desk's sheet.
-pub const DONE: &str = "Done";
 
 /// Where zirc.dev adds a coworker to the organisation `{org}`, under its address: under
 /// zirc-proto's `OFFICE_PAGE_PATH`, which a test checks, as a `const` can't be built from another.
@@ -1489,7 +1487,8 @@ fn desk_label(head: &str, whose: Option<&str>, row: &super::OfficeRow) -> String
     super::office_row::spoken(&parts.join(", "))
 }
 
-/// The sheet an empty desk opens ([`Chat::empty_desk`]).
+/// The sheet an empty desk opens ([`Chat::empty_desk`]): three steps on the person's computer
+/// that seat a session there, the first ticked when one of their machines runs zirc.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -1498,7 +1497,7 @@ pub struct EmptyDesk {
     pub nick: String,
     /// Its character, dimmed.
     pub face: Face,
-    /// `Julien's desk is empty`.
+    /// `Seat a session at Julien`.
     pub title: String,
     /// Under it, muted: `Triage · last session ended Thu 18:30`.
     pub under: String,
@@ -1506,22 +1505,54 @@ pub struct EmptyDesk {
     pub waiting_heading: Option<String>,
     /// What waits, oldest first.
     pub waiting: Vec<CameRow>,
-    /// How to seat a session: `On your computer, start a Claude Code or Codex session in`
-    /// `web` (mono) `and say:`.
-    pub how: Vec<OfficeSpan>,
-    /// The sentence to say: `You're Julien. Take your desk.`
-    pub sentence: String,
-    /// The button that copies it: [`COPY`].
-    pub copy: String,
-    /// Under it, muted: what the session does on sitting down.
-    pub after: String,
+    /// Over the steps: [`SEAT_STEPS`].
+    pub steps_heading: String,
+    /// The steps, in order, each numbered by the app from 1 until done.
+    pub steps: Vec<SeatStep>,
+    /// Under the steps, live while the sheet is open: [`SEAT_WAITING`]. The sheet closes by
+    /// itself once a session sits down, as [`Chat::empty_desk`] is then `None`.
+    pub wait: String,
     /// Its Message button: `Message Julien`.
     pub message: String,
-    /// What closes the sheet: [`DONE`].
-    pub done: String,
-    /// Under the buttons, muted: that a message waits too.
+    /// What closes the sheet: [`CLOSE_SHEET`].
+    pub close: String,
+    /// Under the buttons, muted: that it closes by itself, and that a message waits too.
     pub foot: String,
 }
+
+/// One of an [`EmptyDesk`]'s steps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct SeatStep {
+    /// Whether it's done already, ticked: zirc running on one of the person's machines.
+    pub done: bool,
+    /// What to do: `Open Claude Code or Codex in` `web` (mono).
+    pub text: Vec<OfficeSpan>,
+    /// Under it, muted, before [`SeatStep::link`]: `Another computer?`.
+    pub under: Option<String>,
+    /// A link under it, which leaves the app: [`INSTALL_STEPS`].
+    pub link: Option<String>,
+    /// Where [`SeatStep::link`] goes: [`INSTALL_STEPS_URL`].
+    pub url: Option<String>,
+    /// The sentence to say and its Copy button.
+    pub say: Option<CopyLine>,
+}
+
+/// Over an empty desk's steps.
+pub const SEAT_STEPS: &str = "Three steps on your computer:";
+
+/// Under an empty desk's steps while no session has sat down.
+pub const SEAT_WAITING: &str = "Waiting for a session to sit down…";
+
+/// The link to how zirc is installed, under an empty desk's first step.
+pub const INSTALL_STEPS: &str = "Install steps";
+
+/// Where [`INSTALL_STEPS`] goes: getting started's install step, in zirc.dev's docs.
+pub const INSTALL_STEPS_URL: &str = "https://zirc.dev/docs/getting-started#2-install-zirc";
+
+/// What closes the empty desk's sheet, which closes by itself once a session sits down.
+pub const CLOSE_SHEET: &str = "Close";
 
 /// What the office knows of the coworkers beyond their lines: the server's staff and seats,
 /// what each desk hands over, and which questions its person was shown.
@@ -3110,49 +3141,92 @@ impl Chat {
             .map(|seat| seat.repository.clone())
             .filter(|repository| !repository.is_empty())
             .or_else(|| self.coworker_of(nick)?.repository.clone());
-        let start = "On your computer, start a Claude Code or Codex session in ";
-        let how = match repository {
+        Some(EmptyDesk {
+            nick: fold(nick),
+            face: self.role_face(nick),
+            title: format!("Seat a session at {name}"),
+            under,
+            waiting_heading: (count > 0).then(|| format!("{count} waiting for {name}")),
+            waiting,
+            steps_heading: SEAT_STEPS.to_owned(),
+            steps: self.seat_steps(&name, repository),
+            wait: SEAT_WAITING.to_owned(),
+            message: format!("Message {name}"),
+            close: CLOSE_SHEET.to_owned(),
+            foot: format!(
+                "This closes by itself once {name} is seated. Messages you send now wait for it there."
+            ),
+        })
+    }
+
+    /// An empty desk's three steps ([`EmptyDesk::steps`]) for the coworker shown as `name`,
+    /// working in `repository`: zirc running, ticked while one of our machines is online; a
+    /// session opened in the repository; the sentence to say.
+    fn seat_steps(&self, name: &str, repository: Option<String>) -> Vec<SeatStep> {
+        let open = "Open Claude Code or Codex in ";
+        let open = match repository {
             Some(repository) => vec![
                 OfficeSpan {
-                    text: start.to_owned(),
+                    text: open.to_owned(),
                     mono: false,
                 },
                 OfficeSpan {
                     text: repository,
                     mono: true,
                 },
-                OfficeSpan {
-                    text: " and say:".to_owned(),
-                    mono: false,
-                },
             ],
             None => vec![OfficeSpan {
-                text: format!("{start}the repository {name} is to work in and say:"),
+                text: format!("{open}the repository {name} is to work in"),
                 mono: false,
             }],
         };
-        let after = if count == 0 {
-            format!("{name} sits down with what the last session was doing.")
+        let text = |text: String| vec![OfficeSpan { text, mono: false }];
+        let machines = self.our_machines();
+        let running = if machines.is_empty() {
+            SeatStep {
+                done: false,
+                text: text("Install Zirc and run zircd on your computer".to_owned()),
+                under: None,
+                link: Some(INSTALL_STEPS.to_owned()),
+                url: Some(INSTALL_STEPS_URL.to_owned()),
+                say: None,
+            }
         } else {
-            format!(
-                "{name} picks up what waits on sitting down, with what the last session was doing."
-            )
+            SeatStep {
+                done: true,
+                text: text(machines.iter().enumerate().fold(
+                    "Zirc is running on ".to_owned(),
+                    |mut said, (at, machine)| {
+                        said.push_str(zirc_proto::joiner(at, machines.len()));
+                        said.push_str(machine);
+                        said
+                    },
+                )),
+                under: Some("Another computer?".to_owned()),
+                link: Some(INSTALL_STEPS.to_owned()),
+                url: Some(INSTALL_STEPS_URL.to_owned()),
+                say: None,
+            }
         };
-        Some(EmptyDesk {
-            nick: fold(nick),
-            face: self.role_face(nick),
-            title: format!("{name}'s desk is empty"),
-            under,
-            waiting_heading: (count > 0).then(|| format!("{count} waiting for {name}")),
-            waiting,
-            how,
-            sentence: zirc_proto::coworkers::tell_a_session(&name),
-            copy: COPY.to_owned(),
-            after,
-            message: format!("Message {name}"),
-            done: DONE.to_owned(),
-            foot: format!("A message waits too, and reaches {name} at the desk."),
-        })
+        let step = |text| SeatStep {
+            done: false,
+            text,
+            under: None,
+            link: None,
+            url: None,
+            say: None,
+        };
+        vec![
+            running,
+            step(open),
+            SeatStep {
+                say: Some(CopyLine {
+                    text: zirc_proto::coworkers::tell_a_session(name),
+                    copy: COPY.to_owned(),
+                }),
+                ..step(text("Tell it:".to_owned()))
+            },
+        ]
     }
 }
 

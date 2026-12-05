@@ -97,11 +97,12 @@ mod office_row;
 /// What a newcomer is told of desks and sessions (newcomer simplification 1).
 pub use office::OfficeIntro;
 pub use office::{
-    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, DeskCard, DeskPage,
-    DeskState, EmptyDesk, FlightRow, Glossary, GlossaryTerm, HeadingOpens, IN_FLIGHT, NoCoworkers,
-    OFFICE_PARTS, Office, OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan,
-    PEOPLE, PartAdd, REMOVE, Reaching, ReachingState, RoleBrief, SectionFold, SessionRow,
-    TodayLine, UNNAMED, UnnamedRow, coworker_web_page, hire_page, more_count,
+    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CLOSE_SHEET, CameRow, DeskCard,
+    DeskPage, DeskState, EmptyDesk, FlightRow, Glossary, GlossaryTerm, HeadingOpens, IN_FLIGHT,
+    INSTALL_STEPS, INSTALL_STEPS_URL, NoCoworkers, OFFICE_PARTS, Office, OfficeFolds, OfficePart,
+    OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, PartAdd, REMOVE, Reaching, ReachingState,
+    RoleBrief, SEAT_STEPS, SEAT_WAITING, SeatStep, SectionFold, SessionRow, TodayLine, UNNAMED,
+    UnnamedRow, coworker_web_page, hire_page, more_count,
 };
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
 mod office_overlap;

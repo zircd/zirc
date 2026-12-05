@@ -865,7 +865,7 @@ fn an_empty_desk_says_what_waits_for_it() {
     let scene = julien_waits();
     assert!(scene.empty_desk("john", utc()).is_none());
     let sheet = scene.empty_desk("julien", utc()).unwrap();
-    assert_eq!(sheet.title, "Julien's desk is empty");
+    assert_eq!(sheet.title, "Seat a session at Julien");
     assert_eq!(sheet.under, "Triage · last session ended 11:30");
     assert_eq!(
         sheet.waiting_heading.as_deref(),
@@ -884,32 +884,76 @@ fn an_empty_desk_says_what_waits_for_it() {
     assert_eq!(page.about[1].text, "Empty · 1 waiting");
 }
 
-#[test]
-fn an_empty_desk_says_the_sentence_that_seats_a_session() {
-    let sheet = julien_waits().empty_desk("julien", utc()).unwrap();
-    let how: Vec<(&str, bool)> = sheet
-        .how
+/// An empty desk's steps, each as `(done, text)`, its spans' mono parts in backticks.
+fn steps(sheet: &EmptyDesk) -> Vec<(bool, String)> {
+    sheet
+        .steps
         .iter()
-        .map(|span| (span.text.as_str(), span.mono))
-        .collect();
+        .map(|step| {
+            let text = step
+                .text
+                .iter()
+                .map(|span| {
+                    if span.mono {
+                        format!("`{}`", span.text)
+                    } else {
+                        span.text.clone()
+                    }
+                })
+                .collect();
+            (step.done, text)
+        })
+        .collect()
+}
+
+#[test]
+fn an_empty_desk_says_three_steps_the_first_ticked_by_a_machine_of_ours() {
+    // me-mbp, ours, is in #api: zirc runs on it.
+    let sheet = julien_waits().empty_desk("julien", utc()).unwrap();
+    assert_eq!(sheet.steps_heading, "Three steps on your computer:");
     assert_eq!(
-        how,
+        steps(&sheet),
         [
-            (
-                "On your computer, start a Claude Code or Codex session in ",
-                false
-            ),
-            ("web", true),
-            (" and say:", false),
+            (true, "Zirc is running on me-mbp".to_owned()),
+            (false, "Open Claude Code or Codex in `web`".to_owned()),
+            (false, "Tell it:".to_owned()),
         ]
     );
-    assert_eq!(sheet.sentence, "You're Julien. Take your desk.");
-    assert_eq!((sheet.copy.as_str(), sheet.done.as_str()), ("Copy", "Done"));
-    assert_eq!(sheet.message, "Message Julien");
+    let running = &sheet.steps[0];
+    assert_eq!(running.under.as_deref(), Some("Another computer?"));
+    assert_eq!(running.link.as_deref(), Some("Install steps"));
+    assert_eq!(running.url.as_deref(), Some(INSTALL_STEPS_URL));
+    let say = sheet.steps[2].say.as_ref().unwrap();
+    assert_eq!(
+        (say.text.as_str(), say.copy.as_str()),
+        ("You're Julien. Take your desk.", "Copy")
+    );
+    assert_eq!(sheet.wait, "Waiting for a session to sit down…");
+    assert_eq!(
+        (sheet.message.as_str(), sheet.close.as_str()),
+        ("Message Julien", "Close")
+    );
     assert_eq!(
         sheet.foot,
-        "A message waits too, and reaches Julien at the desk."
+        "This closes by itself once Julien is seated. Messages you send now wait for it there."
     );
+}
+
+#[test]
+fn an_empty_desk_says_to_install_zirc_while_no_machine_of_ours_runs_it() {
+    let mut scene = julien_waits();
+    scene.hears(&[":me-mbp!u@machine/me PART #api"]);
+    let sheet = scene.empty_desk("julien", utc()).unwrap();
+    let running = &sheet.steps[0];
+    assert_eq!(
+        steps(&sheet)[0],
+        (
+            false,
+            "Install Zirc and run zircd on your computer".to_owned()
+        )
+    );
+    assert_eq!(running.under, None);
+    assert_eq!(running.link.as_deref(), Some("Install steps"));
 }
 
 #[test]
