@@ -1943,6 +1943,12 @@ pub fn frame_typescript(config: &ts_rs::Config) -> Vec<String> {
         ),
         format!("const UNKNOWN_TOOL = {UNKNOWN_TOOL:?};"),
         format!("const HEADLINE = {HEADLINE:?};"),
+        // What two sessions that agreed an order are shown, with `{first}` and `{second}` to
+        // fill: the home page's chat scene says it as the apps' overlap cards do.
+        format!(
+            "const AGREED_ORDER = {:?};",
+            woke::agreed_words(woke::Agreed::Order, "{first}", "{second}")
+        ),
         format!(
             "const STAGE: string | null = {};",
             STAGE.map_or_else(|| "null".to_owned(), |stage| format!("{stage:?}"))
