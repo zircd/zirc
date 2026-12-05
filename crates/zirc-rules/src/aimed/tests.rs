@@ -40,6 +40,29 @@ fn mentions_and_replies_in_channels_only() {
 }
 
 #[test]
+fn a_sessions_mention_or_reply_says_which_session() {
+    let body = zirc(zirc_proto::Event::Text {
+        body: "ada: look?".into(),
+    });
+    let got = aimed("ada", &said("#agents", &body)).unwrap();
+    assert_eq!(got.kind, ActivityKind::Mention);
+    assert_eq!(got.session.as_deref(), Some("cc-1"), "named by its title");
+    let reply = Heard {
+        to_theirs: true,
+        ..said("#agents", &body)
+    };
+    assert_eq!(
+        aimed("ada", &reply).unwrap().session.as_deref(),
+        Some("cc-1")
+    );
+    // A person's mention names no session.
+    assert_eq!(
+        aimed("ada", &said("#api", "ada: look?")).unwrap().session,
+        None
+    );
+}
+
+#[test]
 fn reactions_to_theirs_anywhere() {
     let reaction = Heard {
         command: "TAGMSG",

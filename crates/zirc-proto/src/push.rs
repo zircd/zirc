@@ -464,8 +464,9 @@ pub struct ActivityItem {
     /// A request's id, as Waiting for you has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
-    /// The session that asked a question, on the machine [`ActivityItem::from`]: its
-    /// conversation is the one a question opens.
+    /// The session that asked a question, named us or answered one of ours, on the machine
+    /// [`ActivityItem::from`]: the row names it by its title; a question opens its
+    /// conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
 }

@@ -28,7 +28,9 @@ pub struct Aimed {
     pub request: Option<String>,
     /// A reaction's emoji.
     pub emoji: Option<String>,
-    /// The session that asked a question.
+    /// The session that asked a question, or that named them or answered one of theirs:
+    /// Activity names it by its title, never its machine's nick (newcomer simplification 4,
+    /// the user's choice, 5 Dec 2026).
     pub session: Option<String>,
 }
 
@@ -86,13 +88,19 @@ pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
             ..Aimed::of(ActivityKind::Question)
         });
     }
-    if heard.to_theirs {
-        Some(Aimed::of(ActivityKind::Reply))
+    let kind = if heard.to_theirs {
+        ActivityKind::Reply
     } else if names_me(message, &words, me) {
-        Some(Aimed::of(ActivityKind::Mention))
+        ActivityKind::Mention
     } else {
-        None
-    }
+        return None;
+    };
+    Some(Aimed {
+        session: message
+            .map(|message| message.session.clone())
+            .filter(|session| !session.is_empty()),
+        ..Aimed::of(kind)
+    })
 }
 
 /// The words an Activity item shows of the line whose body is `body`, at most

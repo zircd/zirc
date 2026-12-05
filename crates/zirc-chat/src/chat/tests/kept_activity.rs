@@ -498,3 +498,55 @@ fn our_agents_page_says_what_a_wake_is_over_its_first_wake_once() {
     chat.see_note(note.action.as_deref().unwrap());
     assert_eq!(chat.recent_wakes("me-mbp/cc-1", utc()).note, None);
 }
+
+/// A session's mention of us is said by the session, by its title, never its machine's nick
+/// (newcomer simplification 4, the user's choice, 5 Dec 2026), and opens where it was said;
+/// untitled, it's named by whose it is, as its lines are.
+#[test]
+fn a_sessions_mention_is_said_by_the_session_not_its_machine() {
+    let (mut chat, _) = marking_chat();
+    feed(
+        &mut chat,
+        &[
+            ":me!u@h JOIN #agents",
+            ":s 353 me = #agents :me alice-mbp",
+            ":s 366 me #agents :End",
+            ":s 354 me 42 machine/alice alice-mbp H alice-mbp :alice",
+        ],
+    );
+    let mut mention = item("m1", push::ActivityKind::Mention, 1_000);
+    mention.conversation = "#agents".into();
+    mention.from = "alice-mbp".into();
+    mention.session = Some("cc-1".into());
+    feed(
+        &mut chat,
+        &[
+            &from_pusher(&Said::ActivityItems {
+                items: vec![mention],
+            }),
+            &from_pusher(&Said::ActivityDone { seen_ms: 0 }),
+        ],
+    );
+    let row = chat.activity().remove(0);
+    assert_eq!(row.conversation, "#agents", "opens where it was said");
+    assert_eq!(row.headline, format!("{MENTIONED} in #agents"));
+    assert_eq!(row.speaker.session.as_deref(), Some("cc-1"));
+    assert_eq!(row.speaker.name, "Alice's session");
+
+    let card = zirc_proto::session::SessionCard {
+        session: "cc-1".into(),
+        name: None,
+        title: Some("Test Maintainer role and desk template editing".into()),
+        tool: Some(zirc_proto::CLAUDE_CODE.into()),
+    };
+    let said = Message::new("cc-1", card.event());
+    feed(
+        &mut chat,
+        &[&line_from("alice-mbp", "#agents", &said).to_string()],
+    );
+    let row = chat.activity().remove(0);
+    assert_eq!(
+        row.speaker.name,
+        "Test Maintainer role and desk template editing"
+    );
+}

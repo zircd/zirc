@@ -604,6 +604,13 @@ pub fn short_intent(summary: &str, auto: bool) -> Option<String> {
     })
 }
 
+/// `n` of a thing, its one and many forms given: `1 file`, `3 files`, `14 lessons`. Every
+/// count zirc says in words says it this way.
+#[must_use]
+pub fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// `items` as a sentence lists them: `a`, `a and b`, `a, b and c`; nothing for none. Every
 /// list zirc says in words joins this way.
 #[must_use]

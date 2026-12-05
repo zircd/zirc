@@ -21,7 +21,7 @@ use std::collections::{BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use ts_rs::TS;
-use zirc_proto::{Event, card::State, ci};
+use zirc_proto::{Event, card::State, ci, counted};
 
 use super::forge::{branch_link, commit_link};
 use super::{Chat, EntryKind, Face, Line, agent_channel, ago_short, fold};
@@ -356,14 +356,6 @@ fn more_commits(n: usize) -> String {
     match n {
         1 => "1 more commit".to_owned(),
         n => format!("{n} more commits"),
-    }
-}
-
-/// `n` things of a kind, for the tree's line: `1 branch`, `4 branches`.
-fn counted(n: usize, one: &str, many: &str) -> String {
-    match n {
-        1 => format!("1 {one}"),
-        n => format!("{n} {many}"),
     }
 }
 

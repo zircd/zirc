@@ -3,8 +3,10 @@
 //! its tool, its machine and when it was last active, in one line, never its title, which its
 //! conversation's header has; then three parts, each foldable: Branch (its branch, its last
 //! push, how its landing stands), Meets (the sessions changing the same files, settled or not)
-//! and Recent (what it took on, committed, pushed, and what CI said of its landing). Not the
-//! files it's changing, which the user left out. Every word is here; apps draw it.
+//! and Recent (what it took on, committed, pushed, and what CI said of its landing). Its id
+//! and the files it's about to change live here too, under Branch and Files, never in its
+//! header or lead (newcomer simplification 4, the user's choices, 5 Dec 2026: "Details row",
+//! "paths in Details"). Every word is here; apps draw it.
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
@@ -22,8 +24,12 @@ pub const LAST_PUSH: &str = "Last push";
 pub const LANDING: &str = "Landing";
 /// What heads the sessions it meets in the same files.
 pub const MEETS: &str = "Meets";
-/// What copies its session's id, quiet at the actions' end.
+/// What copies its session's id: its row's action, said to screen readers and on hover.
 pub const COPY_SESSION_ID: &str = "Copy session id";
+/// Its id's row's label, under Branch.
+pub const SESSION_ID: &str = "Session id";
+/// What heads the files it's about to change.
+pub const FILES: &str = "Files";
 
 /// How many of what it did lately its column shows.
 const RECENT_ROWS: usize = 5;
@@ -36,17 +42,25 @@ pub struct SessionPage {
     /// What leads the column: whose it is, its tool, its machine and when it was last
     /// active, `Yours · Claude Code · on m3-mac · active now`. Never its title.
     pub lead: String,
-    /// Its id, which [`SessionPage::copy`] copies: `cc-1a2b3c`.
+    /// Its id, in its own row under Branch, in mono, which a tap copies: `cc-1a2b3c`.
     pub session: String,
-    /// [`COPY_SESSION_ID`].
+    /// [`SESSION_ID`]: the id's row's label.
+    pub session_label: String,
+    /// [`COPY_SESSION_ID`]: what the id's row does, for screen readers and on hover.
     pub copy: String,
     /// [`BRANCH`].
     pub branch_heading: String,
     /// Its branch, its last push and its landing, a row each it has: none before it's heard.
+    /// Its id's row follows them.
     pub branch: Vec<AboutRow>,
     /// The colour its landing's row is said in, by zirc-theme's name: `warning` while it
     /// failed, `ok` once it landed, `None` otherwise.
     pub landing_tone: Option<String>,
+    /// [`FILES`].
+    pub files_heading: String,
+    /// The files it's about to change, as its intent names them, in mono: none while it
+    /// names none.
+    pub files: Vec<String>,
     /// [`MEETS`].
     pub meets_heading: String,
     /// The sessions changing the same files, a row each.
@@ -95,10 +109,13 @@ impl Chat {
         SessionPage {
             lead,
             session: session.to_owned(),
+            session_label: SESSION_ID.to_owned(),
             copy: COPY_SESSION_ID.to_owned(),
             branch_heading: BRANCH.to_owned(),
             branch,
             landing_tone,
+            files_heading: FILES.to_owned(),
+            files: self.doing_now(nick, session, now).paths,
             meets_heading: MEETS.to_owned(),
             meets: self.desk_meets(&desk.conversation),
             recent_heading: RECENT.to_owned(),

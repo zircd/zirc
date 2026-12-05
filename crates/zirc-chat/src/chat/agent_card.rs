@@ -306,6 +306,14 @@ pub(super) type Heard = std::collections::HashMap<(String, String), DateTime<Utc
 /// Between the parts of a card's line: `Claude Code · mbp`, `checkout · Henrik Sandberg's agent`.
 pub(super) const SEPARATOR: &str = " · ";
 
+/// What a session's header says before how many files it's changing, with no task of its
+/// own: `Changing 3 files` ([`Doing::headline`]).
+const CHANGING: &str = "Changing";
+/// One file, counted: `1 file`.
+const FILE: &str = "file";
+/// Files, counted: `3 files`.
+const FILES: &str = "files";
+
 /// What a session is doing, in the parts its card's Now line draws.
 pub(super) struct Doing {
     /// Its marker and words: `✎ about to change`, `⟶ the login bug`.
@@ -332,6 +340,29 @@ impl Doing {
             self.paths_text().unwrap_or_default(),
             self.ago_text().unwrap_or_default()
         )
+    }
+
+    /// What a session's header says it's doing, in words, never paths (newcomer
+    /// simplification 4, the user's choice, 5 Dec 2026): its task and how many files it's
+    /// about to change, `Changing desk words · 3 files`, or `Changing 3 files` with no task of
+    /// its own (zircd's, said from what it saw change, lists paths); else what it's on, `The
+    /// login bug`, with no marker and no age. The paths are its Details' Files.
+    pub(super) fn headline(&self) -> String {
+        if !self.active {
+            return self.lead.clone();
+        }
+        let files = zirc_proto::counted(self.paths.len(), FILE, FILES);
+        if self.paths.is_empty() {
+            let words = self
+                .lead
+                .split_once(' ')
+                .map_or(self.lead.as_str(), |(_, words)| words);
+            return zirc_proto::capitalised(words);
+        }
+        match self.task.as_deref().filter(|_| !self.auto) {
+            Some(task) => format!("{}{SEPARATOR}{files}", zirc_proto::capitalised(task)),
+            None => format!("{CHANGING} {files}"),
+        }
     }
 
     /// The paths as they follow the lead: ` src/auth, src/login`.

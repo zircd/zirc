@@ -330,29 +330,40 @@ impl Chat {
     pub(super) fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
         let kind = ActivityKind::of(item.kind);
         let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
-        // A session's question opens its own conversation, as its row does, and is
-        // asked by it, by its name, never its machine's; one seated at a desk is its
-        // coworker's, in the coworker's one conversation (the user's choice, 4 Dec 2026).
-        let (conversation, said) = match item.session.as_deref() {
-            Some(session) => {
-                let room = super::conversation::agent_channel(&item.from, session);
-                match self.folds_into_role(&room) {
-                    Some(role) => (role.clone(), said_by(&role, at)),
-                    None => (
-                        room,
-                        Entry {
-                            kind: EntryKind::Zirc(zirc_proto::Message::new(
-                                session,
-                                zirc_proto::Event::Text {
-                                    body: String::new(),
-                                },
-                            )),
-                            ..said_by(&item.from, at)
-                        },
-                    ),
+        // A session's line is said by it, by its title, never its machine's nick (newcomer
+        // simplification 4, the user's choice, 5 Dec 2026); one seated at a desk is its
+        // coworker's (the user's choice, 4 Dec 2026). Its question opens its own
+        // conversation, as its row does, or the coworker's one conversation; a mention or a
+        // reply opens where it was said.
+        let session = item
+            .session
+            .as_deref()
+            .filter(|session| !session.is_empty());
+        let room = session.map(|session| super::conversation::agent_channel(&item.from, session));
+        let desk = room.as_deref().and_then(|room| self.folds_into_role(room));
+        let said = match (session, &desk) {
+            (_, Some(role)) => said_by(role, at),
+            // Its tool's face, as its lines have: whose it is and its tool, as known here.
+            (Some(session), None) => {
+                let mut message = zirc_proto::Message::new(
+                    session,
+                    zirc_proto::Event::Text {
+                        body: String::new(),
+                    },
+                );
+                message.tool = self.presence.tool_of(&item.from, session);
+                Entry {
+                    kind: EntryKind::Zirc(message),
+                    owner: self.whose(&item.from).map(|(owner, _)| owner),
+                    ..said_by(&item.from, at)
                 }
             }
-            None => (item.conversation.clone(), said_by(&item.from, at)),
+            (None, None) => said_by(&item.from, at),
+        };
+        let conversation = match (kind, desk, room) {
+            (ActivityKind::Question, Some(role), _) => role,
+            (ActivityKind::Question, None, Some(room)) => room,
+            _ => item.conversation.clone(),
         };
         let place = self.title(&conversation);
         let alone = !zirc_proto::names::is_channel(&conversation);

@@ -3341,6 +3341,11 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     );
     assert_eq!(card.after_handle.as_deref(), Some(" · Alice's Claude Code"));
     assert_eq!(card.task.as_deref(), Some("refactor login"));
+    // Its header says its task and how many files, never their paths (newcomer
+    // simplification 4, the user's choice, 5 Dec 2026): the paths are its Details' Files.
+    let header = chat.agent_header("alice-mbp/cc-1").unwrap();
+    assert_eq!(header.line, "Refactor login · 1 file");
+    assert_eq!(header.paths, ["src/auth"]);
     assert_eq!(card.heard.as_deref(), Some("Active now"));
     assert!(card.active);
 

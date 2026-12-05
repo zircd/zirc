@@ -333,8 +333,8 @@ fn a_header_has_the_now_line_for_an_untitled_session_too() {
     assert_eq!(header.now, "⟶ the login page · 2h");
     assert_eq!(header.heard, "Active now");
     assert!(header.active);
-    // Every app's one line: at work, what it's doing.
-    assert_eq!(header.line, "⟶ the login page · 2h");
+    // Every app's one line: at work, what it's doing, in words, no marker and no age.
+    assert_eq!(header.line, "The login page");
     // One that said nothing: nothing in progress, and its line when it was heard, with no
     // "Your agent": its AGENT tag says it.
     let quiet = chat.agent_header("me-mbp/cc-9").unwrap();
@@ -359,7 +359,7 @@ fn an_agents_header_line_is_its_now_line() {
     let at_work = chat.header_line("me-mbp/cc-1").unwrap();
     assert_eq!(
         (at_work.text.as_str(), at_work.kind),
-        ("⟶ the login page · 2h", HeaderLineKind::AgentAtWork)
+        ("The login page", HeaderLineKind::AgentAtWork)
     );
     let quiet = chat.header_line("me-mbp/cc-9").unwrap();
     assert_eq!(

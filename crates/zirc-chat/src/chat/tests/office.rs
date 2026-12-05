@@ -1396,6 +1396,36 @@ fn overlapping() -> Scene {
     scene
 }
 
+/// A session's id is a row under Branch, and the files it's about to change its Details'
+/// Files, which its header counts after its task, never their paths (newcomer
+/// simplification 4, the user's choices, 5 Dec 2026).
+#[test]
+fn a_sessions_column_has_its_id_and_files_which_its_header_counts() {
+    let mut scene = overlapping();
+    let intent = Event::Intent {
+        summary: "payments retry".into(),
+        paths: vec!["api/payments.rs".into(), "api/retry.rs".into()],
+        expires: None,
+        lasts: Some(86_400),
+        auto: false,
+    };
+    scene.hears(&[&said_at("11:41", "me-mbp", &Message::new("cc-9", intent))]);
+    let Some(Context::Desk { page, .. }) = scene.context("me-mbp/cc-9", utc()) else {
+        panic!("our cc-9 is at no desk");
+    };
+    assert_eq!(
+        (page.session_label.as_str(), page.session.as_str()),
+        ("Session id", "cc-9")
+    );
+    assert!(!page.lead.contains("cc-9"), "{}", page.lead);
+    assert_eq!(page.files_heading, "Files");
+    assert_eq!(page.files, ["api/payments.rs", "api/retry.rs"]);
+    assert_eq!(
+        scene.header_line("me-mbp/cc-9").unwrap().text,
+        "Payments retry · 2 files"
+    );
+}
+
 #[test]
 fn a_sessions_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
     let mut scene = overlapping();

@@ -46,7 +46,9 @@ pub use context::{
 };
 mod conversation;
 mod session_page;
-pub use session_page::{BRANCH, COPY_SESSION_ID, LANDING, LAST_PUSH, MEETS, MeetRow, SessionPage};
+pub use session_page::{
+    BRANCH, COPY_SESSION_ID, FILES, LANDING, LAST_PUSH, MEETS, MeetRow, SESSION_ID, SessionPage,
+};
 mod coworker_work;
 pub use coworker_work::{
     DONE_WORDS, DROPPED_WORDS, IN_PROGRESS, NO_WORK_EMPTY_DESK, NO_WORK_HEARD, WORK, WorkRow,

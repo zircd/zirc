@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::counted;
 use crate::gotchas::{self, Usage, Used};
 use crate::hints::{Level, Stored, When, kind};
 use crate::suggestions::{self, Suggestion};
@@ -348,11 +349,6 @@ pub fn when_words(when: &When) -> Option<String> {
     .flatten()
     .collect();
     (!parts.is_empty()).then(|| parts.join(", "))
-}
-
-/// `n` of a thing, its one and many forms given: `1 lesson`, `14 lessons`.
-fn counted(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// The area of the code a gotcha is about: the directory all its paths share, at most two
