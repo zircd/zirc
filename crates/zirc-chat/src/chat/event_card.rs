@@ -245,7 +245,8 @@ impl CardPart {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct CardMore {
-    /// What it says: [`super::SHOW_ALL`], [`super::SHOW_LESS`].
+    /// What it says: `7 more points`, `4 steps`, or [`super::SHOW_LESS`] while open; the app
+    /// draws the chevron after it, turned down while open.
     pub label: String,
     /// What `toggle_more` takes.
     pub key: String,

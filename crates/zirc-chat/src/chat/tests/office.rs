@@ -2055,11 +2055,11 @@ fn a_wake_or_a_settled_overlap_in_a_room_leaves_it_read() {
 }
 
 /// An office's own role with a long brief: its structure drawn, its numbered steps a list and
-/// its Bazel targets in mono, its first lines shown and the rest under Show all (the user's
+/// its Bazel targets in mono, its first lines shown and the rest under `5 more lines` (the user's
 /// choice, 2 Dec 2026, "Format + fold", of Tess's journeys brief).
 #[test]
 fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
-    use crate::chat::{RichBlock, SHOW_ALL, SHOW_LESS};
+    use crate::chat::{RichBlock, SHOW_LESS};
     let brief = "Keeps every user journey played and honest on every surface.\n\n\
         Each day, on the default branch:\n\
         1. Run the runners: //web:journeys and //oss/web:journeys.\n\
@@ -2079,7 +2079,7 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
     });
     let page = scene.desk_page("tess", utc()).unwrap();
     let folded = page.brief.expect("its brief");
-    assert_eq!(folded.more.as_deref(), Some(SHOW_ALL));
+    assert_eq!(folded.more.as_deref(), Some("5 more lines"));
     // Short on a phone too: its first paragraph, or a short line and the next.
     assert!(folded.blocks.len() <= 2, "{:#?}", folded.blocks);
     scene.toggle_more(&folded.key, folded.open);

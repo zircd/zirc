@@ -7251,6 +7251,20 @@ fn stepped(state: &str, done: u32, live: bool) -> Message {
     message
 }
 
+/// [`stepped`]'s card, done and passed, with a fourth step: enough to fold
+/// ([`crate::chat::more::FOLD_AT_LEAST`]).
+fn stepped_four() -> Message {
+    let mut message = stepped("passed", 214, false);
+    if let Event::Custom { data, .. } = &mut message.event
+        && let Some(steps) = data
+            .pointer_mut("/card/steps")
+            .and_then(serde_json::Value::as_array_mut)
+    {
+        steps.push(serde_json::json!({ "name": "Deploy", "state": "passed", "secs": 20 }));
+    }
+    message
+}
+
 #[test]
 fn a_cards_steps_show_each_on_its_line_and_fold_once_its_done() {
     let mut chat = chat();
@@ -7281,26 +7295,30 @@ fn a_cards_steps_show_each_on_its_line_and_fold_once_its_done() {
             .unwrap()
     };
     assert_eq!(line(&chat).more, None, "a running card shows all its steps");
-    // Landed, its steps fold into one line, until opened.
+    // Landed with three steps, too few to fold: they all show (5 Dec 2026).
     feed(&mut chat, &[&posted(&stepped("passed", 214, false))]);
+    assert_eq!(line(&chat).more, None);
+    // With four, they fold into one line, until opened.
+    feed(&mut chat, &[&posted(&stepped_four())]);
     let landed = line(&chat);
     let more = landed.more.clone().unwrap();
-    assert_eq!((more.label.as_str(), more.open), ("Show 3 steps", false));
+    assert_eq!((more.label.as_str(), more.open), ("4 steps", false));
     assert!(
-        spoken_blocks(&landed.rich).contains("3 steps · 2:25"),
+        spoken_blocks(&landed.rich).contains("4 steps · 2:45"),
         "{:?}",
         landed.rich
     );
     chat.toggle_more(&landed.key, false);
     let open = line(&chat);
-    assert_eq!(open.more.unwrap().label, "Hide steps");
+    assert_eq!(open.more.unwrap().label, crate::chat::SHOW_LESS);
     assert!(spoken_blocks(&open.rich).contains("Fast-forward master"));
     assert!(!spoken_blocks(&landed.rich).contains("Fast-forward master"));
 }
 
 /// A posted card is the one event card (the user's choices, 5 Dec 2026): its state's mark,
 /// words and time on a line of their own over its title; its steps under it while it runs,
-/// folded behind `3 steps ›` once it's done; on a wash of its tone once it failed.
+/// folded behind `4 steps` once it's done, with four or more; on a wash of its tone once it
+/// failed.
 #[test]
 fn a_posted_card_is_the_one_event_card_its_state_on_its_own_line() {
     let mut chat = chat();
@@ -7331,9 +7349,11 @@ fn a_posted_card_is_the_one_event_card_its_state_on_its_own_line() {
     assert!(spoken_blocks(&running.body).contains("Fast-forward master"));
     assert_eq!(running.more, None, "a running card shows all its steps");
     feed(&mut chat, &[&posted(&stepped("passed", 214, false))]);
+    assert_eq!(card(&chat).more, None, "three steps are too few to fold");
+    feed(&mut chat, &[&posted(&stepped_four())]);
     let landed = card(&chat);
     let more = landed.more.clone().unwrap();
-    assert_eq!((more.label.as_str(), more.open), ("3 steps ›", false));
+    assert_eq!((more.label.as_str(), more.open), ("4 steps", false));
     assert!(landed.body.is_empty());
     chat.toggle_more(&more.key, false);
     let open = card(&chat);
@@ -8177,10 +8197,10 @@ fn a_long_code_block_shows_its_first_eight_lines_whole_for_highlighting() {
             steps: None,
         }
     );
-    assert_eq!(more.label(), "Show 33 more lines");
+    assert_eq!(more.label(), "33 more lines");
     assert_eq!(
         more.spoken("Henrik Sandberg's session"),
-        "Show 33 more lines of Henrik Sandberg's session's message"
+        "33 more lines of Henrik Sandberg's session's message"
     );
     // Opened, it's all there, and says "Show less" at its end.
     chat.toggle_more("m1", more.open);
@@ -8209,13 +8229,15 @@ fn long_words_show_their_summary_and_first_bullets_up_to_six_lines() {
     let more = shown.more.unwrap();
     assert_eq!((more.hidden, more.code_lines), (15, None));
     // A paragraph is cut at a line, never mid-line.
-    let shown = chat.body("m2", rich(&numbered(9)), false);
+    let shown = chat.body("m2", rich(&numbered(10)), false);
     let Block::Paragraph(spans) = &shown.blocks[0] else {
         panic!("{:?}", shown.blocks);
     };
     let words: String = spans.iter().map(|span| span.text.as_str()).collect();
     assert_eq!(words, numbered(6));
-    assert_eq!(shown.more.unwrap().label(), "Show 3 more lines");
+    assert_eq!(shown.more.unwrap().label(), "4 more lines");
+    // Three more lines are too few to cut: it shows whole (5 Dec 2026).
+    assert_eq!(chat.body("m3", rich(&numbered(9)), false).more, None);
 }
 
 #[test]

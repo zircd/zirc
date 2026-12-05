@@ -1164,15 +1164,12 @@ pub struct RoleBrief {
     /// What shows: its paragraphs, numbered steps as a list, commands and Bazel targets in
     /// mono; its first block or two while folded ([`brief_folded`]).
     pub blocks: Vec<super::RichBlock>,
-    /// Under them, what unfolds the rest, [`SHOW_ALL`], or folds it again,
+    /// Under them, what unfolds the rest, `5 more lines`, or folds it again,
     /// [`super::SHOW_LESS`]; `None` for one that fits.
     pub more: Option<String>,
     /// Whether it shows whole.
     pub open: bool,
 }
-
-/// What unfolds the rest of a role's brief.
-pub const SHOW_ALL: &str = "Show all";
 
 /// `brief` with its Bazel targets marked as code, `//web:journeys`, so they draw in mono as
 /// the commands in backticks do.
@@ -1203,8 +1200,9 @@ fn brief_marked(brief: &str) -> String {
 /// A role's brief folded: its first block, and the next too while the first is a short
 /// line, `Each day, on the default branch:`, so it says what the role is for in a few lines
 /// on a phone as on a computer (the design review, 2 Dec 2026: three source lines were six
-/// on a phone). `None` when that's all of it.
-fn brief_folded(blocks: &[super::rich::Block]) -> Option<Vec<super::rich::Block>> {
+/// on a phone), and how many lines it hides. `None` when that's all of it, or it hides too
+/// few to fold ([`super::more::FOLD_AT_LEAST`]).
+fn brief_folded(blocks: &[super::rich::Block]) -> Option<(Vec<super::rich::Block>, usize)> {
     let short = |block: &super::rich::Block| {
         matches!(block, super::rich::Block::Paragraph(spans)
             if spans.iter().map(|span| span.text.chars().count()).sum::<usize>() < BRIEF_SHORT)
@@ -1214,7 +1212,8 @@ fn brief_folded(blocks: &[super::rich::Block]) -> Option<Vec<super::rich::Block>
     } else {
         1
     };
-    (blocks.len() > shown).then(|| blocks[..shown].to_vec())
+    let hidden: usize = blocks.iter().skip(shown).map(super::more::lines).sum();
+    super::more::folds(hidden).then(|| (blocks[..shown].to_vec(), hidden))
 }
 
 /// How many characters a brief's first block may have and still be followed by the next
@@ -1233,8 +1232,11 @@ impl Chat {
         let open = self.opened(&key);
         let (shown, more) = match brief_folded(&blocks) {
             None => (blocks, None),
-            Some(_) if open => (blocks, Some(super::SHOW_LESS.to_owned())),
-            Some(start) => (start, Some(SHOW_ALL.to_owned())),
+            Some((start, hidden)) => {
+                let words = super::more::hidden_words(hidden, "more line", "more lines");
+                let more = Some(super::more::toggle_words(open, words));
+                (if open { blocks } else { start }, more)
+            }
         };
         Some(RoleBrief {
             key,

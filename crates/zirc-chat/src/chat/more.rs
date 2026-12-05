@@ -27,8 +27,34 @@ pub struct Shown {
     pub more: Option<More>,
 }
 
-/// What an open long message's control, or an opened run of wakes, says to close it.
+/// What an open fold's toggle says to close it, its chevron turned down (the user's choice, 5
+/// Dec 2026).
 pub const SHOW_LESS: &str = "Show less";
+
+/// A fold hides at least this many lines, or there's none: all of it shows, with no toggle
+/// (the user's rule, 5 Dec 2026: a "Show all" that showed one more line). Counted as written:
+/// a bullet, a step, a file, an update or a line of a paragraph is one each. Wrapping on a
+/// narrow screen only adds lines, so a toggle never hides fewer than these on any screen.
+pub const FOLD_AT_LEAST: usize = 4;
+
+/// Whether what hides `lines` lines, counted as [`FOLD_AT_LEAST`] counts them, folds.
+#[must_use]
+pub fn folds(lines: usize) -> bool {
+    lines >= FOLD_AT_LEAST
+}
+
+/// What a folded toggle says, `n` of what it hides: `7 more points`, `4 steps`; the app draws
+/// the chevron after it, turned down while open, when its words are [`SHOW_LESS`].
+#[must_use]
+pub fn hidden_words(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// What a fold's toggle says: [`SHOW_LESS`] while `open`, else `folded`.
+#[must_use]
+pub fn toggle_words(open: bool, folded: String) -> String {
+    if open { SHOW_LESS.to_owned() } else { folded }
+}
 
 /// The one control of a long message: "Show N more lines" while it's cut, "Show less" while
 /// it's open.
@@ -52,28 +78,20 @@ pub struct More {
 }
 
 impl More {
-    /// What the control says: `Show 34 more lines`, `Show 1 more line`, `Show less`.
+    /// What the control says, the chevron the app's: `34 more lines`, `4 steps`,
+    /// `5 earlier updates`, or [`SHOW_LESS`] while open.
     #[must_use]
     pub fn label(&self) -> String {
-        if let Some(steps) = self.steps {
-            return match (self.open, steps) {
-                (true, _) => "Hide steps".to_owned(),
-                (false, 1) => "Show 1 step".to_owned(),
-                (false, steps) => format!("Show {steps} steps"),
-            };
-        }
-        if self.updates {
-            return match (self.open, self.hidden) {
-                (true, _) => "Show fewer updates".to_owned(),
-                (false, 1) => "Show 1 earlier update".to_owned(),
-                (false, hidden) => format!("Show {hidden} earlier updates"),
-            };
-        }
-        match (self.open, self.hidden) {
-            (true, _) => SHOW_LESS.to_owned(),
-            (false, 1) => "Show 1 more line".to_owned(),
-            (false, hidden) => format!("Show {hidden} more lines"),
-        }
+        toggle_words(
+            self.open,
+            match self.steps {
+                Some(steps) => hidden_words(steps, "step", "steps"),
+                None if self.updates => {
+                    hidden_words(self.hidden, "earlier update", "earlier updates")
+                }
+                None => hidden_words(self.hidden, "more line", "more lines"),
+            },
+        )
     }
 
     /// What a screen reader says for it, naming whose message it is as its header does:
@@ -154,7 +172,10 @@ impl super::Chat {
     /// long message's lines do ([`super::Chat::toggle_more`]).
     #[must_use]
     pub fn trail_more(&self, key: &str, updates: usize, steps: Option<usize>) -> Option<More> {
-        let hidden = updates.saturating_sub(super::UPDATES_SHOWN);
+        // Too few to fold, all of them show ([`FOLD_AT_LEAST`]).
+        let hidden = Some(updates.saturating_sub(super::UPDATES_SHOWN))
+            .filter(|hidden| folds(*hidden))
+            .unwrap_or_default();
         (hidden > 0 || steps.is_some()).then(|| More {
             hidden,
             open: self.opened.0.get(key).copied().unwrap_or(false),
@@ -184,14 +205,13 @@ pub fn cut_at(blocks: &[Block], prose: usize) -> Option<(Vec<Block>, usize, Opti
         code_lines: None,
     };
     let start = cutter.take(blocks, true);
-    cutter
-        .cut
-        .then_some((start, cutter.hidden, cutter.code_lines))
+    // A cut that hides too few lines is none ([`FOLD_AT_LEAST`]).
+    (cutter.cut && folds(cutter.hidden)).then_some((start, cutter.hidden, cutter.code_lines))
 }
 
 /// How many lines `block` takes, as written: a paragraph's line breaks, a code block's
 /// lines, a table's rows, header and all, and what a quote or list holds.
-fn lines(block: &Block) -> usize {
+pub(super) fn lines(block: &Block) -> usize {
     match block {
         Block::Paragraph(spans) => {
             1 + spans
@@ -204,6 +224,31 @@ fn lines(block: &Block) -> usize {
         Block::Table { rows, .. } => 1 + rows.len(),
         Block::Quote(inner) => inner.iter().map(lines).sum(),
         Block::List { items, .. } => items.iter().flat_map(|item| &item.blocks).map(lines).sum(),
+    }
+}
+
+/// How many lines a drawn `block` takes, as written, as [`FOLD_AT_LEAST`] counts them: a
+/// paragraph's line breaks, a code block's lines, a table's rows, a list's items, a card's
+/// updates, and what a quote or an item holds.
+#[must_use]
+pub fn drawn_lines(block: &super::RichBlock) -> usize {
+    use super::RichBlock;
+    match block {
+        RichBlock::Paragraph { spans } => {
+            1 + spans
+                .iter()
+                .map(|span| span.text.matches('\n').count())
+                .sum::<usize>()
+        }
+        RichBlock::Code { text, .. } => text.lines().count().max(1),
+        RichBlock::Heading { .. } | RichBlock::Rule => 1,
+        RichBlock::Table { rows, .. } => 1 + rows.len(),
+        RichBlock::Quote { blocks } => blocks.iter().map(drawn_lines).sum(),
+        RichBlock::Items { items, .. } => items
+            .iter()
+            .map(|item| item.blocks.iter().map(drawn_lines).sum::<usize>().max(1))
+            .sum(),
+        RichBlock::Trail { stubs } => stubs.len(),
     }
 }
 

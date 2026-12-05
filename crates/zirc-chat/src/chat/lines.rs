@@ -4,7 +4,7 @@
 //! parts, all worded here. The phones take them over UniFFI and the web client as JSON, and
 //! only draw them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
@@ -956,6 +956,30 @@ impl Chat {
     }
 }
 
+/// Drops the commits a desk's or a session's conversation gathered from the rooms that no push
+/// carried, as a room drops its own ([`super::view`]'s `room_commits_dropped`, the user's
+/// choice, 5 Dec 2026): what's drawn as a commit but isn't a push, by its key among the
+/// `pushes`. One that headed a run passes its head to the line after it.
+fn drop_room_commits(lines: &mut Vec<Line>, pushes: &HashSet<&str>) {
+    let mut heads = false;
+    lines.retain_mut(|line| {
+        let commit = line.room.is_some()
+            && !pushes.contains(line.key.as_str())
+            && line
+                .system
+                .as_ref()
+                .is_some_and(|system| system.icon == Icon::Commit);
+        if commit {
+            heads |= !line.continues;
+            return false;
+        }
+        if std::mem::take(&mut heads) {
+            line.continues = false;
+        }
+        true
+    });
+}
+
 /// Heads again the line after a run's [`super::RUN_MAX`]th, so no run is longer: counted
 /// here, last, once every other reason to head a line has had its say.
 /// A quiet line in a run, such as people coming and going, has no head and counts for nothing.
@@ -1116,6 +1140,8 @@ impl<'a> Layout<'a> {
             lines.push(line);
         }
         self.fold_notes(&mut lines);
+        let pushes: HashSet<&str> = self.branches.iter().map(|fact| fact.key.as_str()).collect();
+        drop_room_commits(&mut lines, &pushes);
         let opened = |key: &str| self.chat.opened(key);
         let mut lines = super::branch::branch_cards(lines, &self.branches, &opened);
         let quiet = self.incidents(&mut lines);
@@ -1966,11 +1992,20 @@ impl<'a> Layout<'a> {
         line
     }
 
+    /// Whether `entry` was said in a room: this is one, or it's a room's line gathered into
+    /// a desk's or a session's conversation ([`Chat::agent_lines`]), which draws a branch's
+    /// card as its room does (the user's screenshot, 5 Dec 2026: a landed release drawn whole
+    /// in Test Maintainer's conversation).
+    fn in_room(&self, entry: &Entry) -> bool {
+        self.conversation.kind == super::Kind::Channel
+            || self.rooms.contains_key(&std::ptr::from_ref(entry))
+    }
+
     /// In a room, what a push's `line`, said as `entry`, says of its branch,
     /// for its card ([`super::branch::branch_cards`]): its card unfolded, before it's folded.
     fn commit_fact(&mut self, entry: &Entry, line: &Line) {
-        let (super::Kind::Channel, Some(card), super::EntryKind::Zirc(message)) =
-            (self.conversation.kind, &line.commit, &entry.kind)
+        let (true, Some(card), super::EntryKind::Zirc(message)) =
+            (self.in_room(entry), &line.commit, &entry.kind)
         else {
             return;
         };
@@ -1986,6 +2021,7 @@ impl<'a> Layout<'a> {
             session: Some(message.session.clone()),
             machine: Some(entry.from.clone()),
             said: super::branch::Said::Commits {
+                who: Some(self.chat.agent_label(&entry.from, &message.session)),
                 commits,
                 subjects: subjects.clone(),
                 card: Box::new(card.clone()),
@@ -1996,9 +2032,11 @@ impl<'a> Layout<'a> {
     /// In a room, what a landing's `line` says of its branch, for its card: none for a try,
     /// a build of the default branch, or one that names no branch.
     fn landing_fact(&mut self, landing: &Landing<'_>, line: &Line) {
-        let (super::Kind::Channel, Some(branch), super::EntryKind::Zirc(message)) =
-            (self.conversation.kind, landing.branch, &landing.entry.kind)
-        else {
+        let (true, Some(branch), super::EntryKind::Zirc(message)) = (
+            self.in_room(landing.entry),
+            landing.branch,
+            &landing.entry.kind,
+        ) else {
             return;
         };
         let zirc_proto::Event::Custom { data, .. } = &message.event else {
@@ -2168,10 +2206,7 @@ impl<'a> Layout<'a> {
             )]))
         };
         let more = more.map(|more| CardMore {
-            label: match folds {
-                Some(steps) => super::event_card::toggle(&super::view::steps_count(steps)),
-                None => more.label(),
-            },
+            label: more.label(),
             key: line.key.clone(),
             open: more.open,
         });
@@ -2870,8 +2905,8 @@ pub(in crate::chat) mod tests {
         let more = first.more.clone().expect("a control");
         assert!(!more.open);
         assert_eq!(more.hidden, 6);
-        assert_eq!(more.label, "Show 6 more lines");
-        assert_eq!(more.spoken, "Show 6 more lines of alice's message");
+        assert_eq!(more.label, "6 more lines");
+        assert_eq!(more.spoken, "6 more lines of alice's message");
         assert_eq!(more.code_lines, None);
         // The whole text is kept for copying, whatever shows.
         assert_eq!(first.text, long.join("\n"));
@@ -3141,8 +3176,14 @@ pub(in crate::chat) mod tests {
             (card.subject.as_deref(), card.more.as_deref()),
             (Some("One"), None)
         );
-        // Its event card too, which every app draws: a line with no question keeps it.
-        assert!(lines[0].card.is_some(), "{:#?}", lines[0]);
+        // In a room it's a muted line, no event card (the user's choice, 5 Dec 2026).
+        assert!(lines[0].card.is_none(), "{:#?}", lines[0]);
+        assert!(
+            lines[0]
+                .branch
+                .as_ref()
+                .is_some_and(|branch| branch.quiet.is_some())
+        );
     }
 
     #[test]
@@ -3468,8 +3509,8 @@ pub(in crate::chat) mod tests {
         assert_eq!(cut.kind, LineKind::Event);
         assert!(matches!(cut.rich.as_slice(), [RichBlock::Items { .. }]));
         let more = cut.more.as_ref().expect("a control");
-        assert_eq!(more.label, "Show 6 more lines");
-        assert_eq!(more.spoken, "Show 6 more lines of your session's message");
+        assert_eq!(more.label, "6 more lines");
+        assert_eq!(more.spoken, "6 more lines of your session's message");
         // Addressed to a session, its words follow `→ ` and the session.
         let to = &lines[1];
         assert_eq!(
@@ -3781,34 +3822,26 @@ pub(in crate::chat) mod tests {
                 "zirc-deploy updated web · deploy 42: failed → passed ↑",
             ],
         );
-        // The card: its last three updates, the first folded away.
+        // The card: all four of its updates, one more than three being too few to fold
+        // ([`crate::chat::more::FOLD_AT_LEAST`]).
         let card = &lines[0];
         assert!(
             rich_text(card).ends_with(
-                "09:04 running → failed · error: timed out\
+                "09:02 pending → running\
+                 09:04 running → failed · error: timed out\
                  09:06 failed · retried by mattias\
                  09:08 failed → passed"
             ),
             "{}",
             rich_text(card)
         );
-        assert!(!rich_text(card).contains("09:02"));
         // Its trail last, a stub an update, which every app draws with a tear before it.
         let Some(RichBlock::Trail { stubs }) = card.rich.last() else {
             panic!("the trail comes last: {:?}", card.rich.last());
         };
-        assert_eq!(stubs.len(), 3);
-        assert!(stubs[0].spans[0].bold && stubs[0].spans[0].text == "09:04");
-        let more = card.more.as_ref().expect("its earlier updates fold away");
-        assert_eq!(
-            (more.label.as_str(), more.hidden, more.open),
-            ("Show 1 earlier update", 1, false)
-        );
-        assert_eq!(more.spoken, "Show 1 earlier update of Deploy's card");
-        chat.toggle_more(&card.key, more.open);
-        let card = &api(&chat)[0];
-        assert!(rich_text(card).contains("09:02 pending → running09:04"));
-        assert_eq!(card.more.as_ref().unwrap().label, "Show fewer updates");
+        assert_eq!(stubs.len(), 4);
+        assert!(stubs[0].spans[0].bold && stubs[0].spans[0].text == "09:02");
+        assert_eq!(card.more, None);
         // The pointer: a quiet line that jumps to the card.
         let pointer = lines[2].system.as_ref().unwrap();
         assert_eq!(pointer.points_to.as_deref(), Some("c1"));

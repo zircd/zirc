@@ -162,39 +162,42 @@ fn a_branch_is_the_one_event_card_its_failed_targets_last_and_landed_a_line() {
     assert_eq!(target.url.as_deref(), Some("https://zirc.dev/r/1"));
 }
 
+/// A push in a room is a muted line, never a card (the user's choice, 5 Dec 2026): who, its
+/// branch, "pushed" and its commit, linked; more than one commit behind their count.
 #[test]
-fn a_push_is_headed_by_its_state_its_branch_and_its_commit_its_subject_below() {
-    use crate::chat::{CardKind, CardStyle};
-    let lines = room(&[push(&["Round half-even"], "aaa1111")]);
+fn a_push_in_a_room_is_a_muted_line_its_commit_linked() {
+    use crate::chat::CardStyle;
+    let lines = room(&[push(&["Round half-even", "Its test"], "aaa1111")]);
     let line = lines.iter().find(|line| line.branch.is_some()).unwrap();
-    let card = line.card.as_ref().expect("its card");
-    // No state of its own: its head says it, muted, never bold (the user's choice, 5 Dec 2026).
-    assert_eq!((card.state.as_ref(), card.lead.as_ref()), (None, None));
-    let head: Vec<(&str, CardStyle, bool)> = card.lines[0]
-        .parts
+    assert!(line.card.is_none(), "{line:#?}");
+    let branch = line.branch.as_ref().unwrap();
+    assert_eq!(
+        branch.state_mark.as_deref(),
+        Some(crate::chat::branch::PUSHED_MARK)
+    );
+    let parts: Vec<(&str, CardStyle, bool)> = branch
+        .quiet
         .iter()
+        .flat_map(|line| &line.parts)
         .map(|part| (part.text.as_str(), part.style, part.url.is_some()))
         .collect();
     assert_eq!(
-        head,
+        parts,
         [
-            ("Pushed ", CardStyle::Muted, false),
-            ("fix-login", CardStyle::Mono, true),
-            (
-                crate::chat::event_card::PAIRS_APART,
-                CardStyle::Muted,
-                false
-            ),
+            ("cc-1", CardStyle::Muted, false),
+            (" · ", CardStyle::Muted, false),
+            ("fix-login", CardStyle::Mono, false),
+            (" pushed", CardStyle::Muted, false),
+            (" · ", CardStyle::Muted, false),
             ("aaa1111", CardStyle::Mono, true),
+            (" · ", CardStyle::Muted, false),
         ]
     );
-    let subject = &card.lines[1].parts[0];
+    let commits = branch.commits.as_ref().expect("its commits");
     assert_eq!(
-        (subject.text.as_str(), subject.style),
-        ("Round half-even", CardStyle::Subject)
+        (commits.label.as_str(), commits.open),
+        ("2 commits ›", false)
     );
-    // Saying no more than its head and subject, it's a line, no surface.
-    assert_eq!(card.look.kind, CardKind::Plain);
 }
 
 fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
@@ -204,10 +207,10 @@ fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
         .collect()
 }
 
-const BODY: &str = "- **Why**: invoices were a cent off\n- What: `round_half_even`\n- Tested: yes";
+const BODY: &str = "- **Why**: invoices were a cent off\n- What: `round_half_even`\n- Tested: yes\n- Also: the receipts\n- And: the refunds\n- Then: the totals";
 
 #[test]
-fn a_commit_says_nothing_in_a_room_its_push_is_the_sessions_card() {
+fn a_commit_says_nothing_in_a_room_its_push_is_the_sessions_line() {
     // Its commits fold into its push (the user's choice, 5 Dec 2026): no line of their own.
     let committed = room(&[commit("aaa1111", "Round half-even", Some(BODY))]);
     assert!(
@@ -227,17 +230,10 @@ fn a_commit_says_nothing_in_a_room_its_push_is_the_sessions_card() {
         (card.state, card.detail.as_str()),
         (BranchState::Pushed, "")
     );
-    // Its commit links from its card's head, not a source link besides.
+    // Its commit links from its line, not a source link besides, and no card draws it.
     assert_eq!(card.link, None);
-    // Its commit's bullets, which its push took, one list folding on the card every app draws.
-    let event = pushed.iter().find_map(|line| line.card.as_ref()).unwrap();
-    assert_eq!(
-        (
-            event.body.len(),
-            event.more.as_ref().map(|more| more.label.as_str())
-        ),
-        (1, Some(SHOW_ALL))
-    );
+    assert!(card.quiet.is_some(), "{card:#?}");
+    assert!(pushed.iter().all(|line| line.card.is_none()), "{pushed:#?}");
 }
 
 #[test]
@@ -272,10 +268,10 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         card.link.as_ref().map(|link| link.label.as_str()),
         Some("Log ↗")
     );
-    // The bullets fold away behind Show all from Landing on.
+    // The bullets fold away whole from Landing on, behind how many lines.
     assert_eq!(
         (card.body.len(), card.body_more.as_deref()),
-        (0, Some(SHOW_ALL))
+        (0, Some("6 more lines"))
     );
     let progress = card.progress.as_ref().expect("its progress");
     assert_eq!((progress.done, progress.of), (1, 3));
@@ -329,10 +325,12 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
     let cards = cards(&lines);
     assert_eq!(cards.len(), 2, "landed, then a card of its own: {lines:#?}");
     let landed = &cards[0].1;
-    assert_eq!(
-        landed.landed.as_deref(),
-        Some("cc-1 · fix-login landed · build 772")
-    );
+    let words: String = landed
+        .quiet
+        .iter()
+        .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
+        .collect();
+    assert_eq!(words, "cc-1 · fix-login landed · build 772 · Log");
     assert_eq!(cards[1].1.state, BranchState::Pushed);
 }
 
@@ -371,6 +369,39 @@ fn a_landed_release_is_its_branchs_line() {
     let card = zirc_proto::ci::landing_card(&data, text).expect("a card");
     let post = ci_post(LANDING_KIND, card.into_data(data), text);
     let lines = room(&[(zirc_proto::ci::NICK, post)]);
+    let [(_, card)] = &cards(&lines)[..] else {
+        panic!("one card: {lines:#?}");
+    };
+    assert_eq!(card.state, BranchState::Landed, "{lines:#?}");
+}
+
+/// A session's conversation, gathering its rooms' lines, draws its branch as the room does:
+/// no commit, its push's card, and once landed the muted line (the user's screenshot, 5 Dec
+/// 2026: a landed release drawn whole in a desk's conversation).
+#[test]
+fn a_sessions_conversation_draws_its_rooms_branch_as_the_room_does() {
+    let mut chat = chat();
+    feed(&mut chat, &[":me!u@h JOIN #api"]);
+    for (nick, message) in [
+        commit("aaa1111", "Round half-even", Some(BODY)),
+        push(&["Round half-even"], "aaa1111"),
+        landing("771", "passed", serde_json::json!({})),
+    ] {
+        let body = zirc_proto::encode_up_to(&message, 8192).unwrap();
+        feed(
+            &mut chat,
+            &[&format!(":{nick}!u@{nick}.zirc PRIVMSG #api :{body}")],
+        );
+    }
+    let lines = chat.agent_lines("me-mbp/cc-1", utc());
+    assert!(
+        lines.iter().all(|line| line
+            .system
+            .as_ref()
+            .is_none_or(|s| s.icon != crate::chat::Icon::Commit)
+            || line.branch.is_some()),
+        "{lines:#?}"
+    );
     let [(_, card)] = &cards(&lines)[..] else {
         panic!("one card: {lines:#?}");
     };

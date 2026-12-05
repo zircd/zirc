@@ -849,12 +849,15 @@ impl<'a> Landing<'a> {
 
     /// How many steps its card folds into one line until the person opens them: a card
     /// that's done and went well, or was stopped, its steps all said (the user's choice, 14
-    /// Nov 2026). `None` while it runs, once it failed or needs a look, or without steps.
+    /// Nov 2026). `None` while it runs, once it failed or needs a look, or with too few steps
+    /// to fold.
     #[must_use]
     pub fn folds_steps(&self) -> Option<usize> {
         let card = self.card.as_ref()?;
-        (matches!(card.state, State::Passed | State::Cancelled) && !card.steps.is_empty())
-            .then_some(card.steps.len())
+        // Too few to fold, they show ([`super::more::FOLD_AT_LEAST`]).
+        (matches!(card.state, State::Passed | State::Cancelled)
+            && super::more::folds(card.steps.len()))
+        .then_some(card.steps.len())
     }
 
     /// A card's trail as it shows under it: its [`Landing::updates`], oldest first, or
@@ -1633,10 +1636,7 @@ fn took(secs: u32) -> String {
 
 /// `n` steps as words: `1 step`, `4 steps`.
 pub(super) fn steps_count(n: usize) -> String {
-    match n {
-        1 => "1 step".to_owned(),
-        n => format!("{n} steps"),
-    }
+    super::more::hidden_words(n, "step", "steps")
 }
 
 /// A done card's steps on one line: `7 steps · 7:48`, the time all of them took, when they

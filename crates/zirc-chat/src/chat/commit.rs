@@ -53,7 +53,7 @@ pub struct CommitCard {
     /// while folded, all of it while open (the user's choice, 2 Dec 2026: "subject + bullets,
     /// folded"); a subject of several sentences with no body keeps its first, the rest here.
     pub body: Vec<super::RichBlock>,
-    /// Under the body, what opens the rest, [`super::SHOW_ALL`], or folds it again,
+    /// Under the body, what opens the rest, `7 more points`, or folds it again,
     /// [`super::SHOW_LESS`]; [`super::Chat::toggle_more`] with its line's key. `None` for one
     /// that shows whole.
     pub body_more: Option<String>,
@@ -263,36 +263,48 @@ impl CommitCard {
     }
 
     /// The card folded, or `open`: its body cut to its first [`BULLETS_SHOWN`] bullets and
-    /// what's before them, with [`CommitCard::body_more`] to show the rest.
+    /// what's before them, with [`CommitCard::body_more`] to show the rest, when that hides
+    /// enough to fold ([`super::more::FOLD_AT_LEAST`]).
     pub(super) fn fold(&mut self, open: bool) {
+        use super::more::{drawn_lines, folds, hidden_words, toggle_words};
         // What's before its first list and that list's first bullets; with no list, nothing:
         // a one-paragraph message's rest is folded whole, its subject its first sentence.
-        let shown: Vec<super::RichBlock> = match self
+        let (shown, points, rest) = match self
             .body
             .iter()
             .position(|block| matches!(block, super::RichBlock::Items { .. }))
         {
             Some(at) => {
                 let mut shown = self.body[..at].to_vec();
+                let mut points = Vec::new();
                 if let super::RichBlock::Items { start, items } = &self.body[at] {
                     shown.push(super::RichBlock::Items {
                         start: *start,
                         items: items.iter().take(BULLETS_SHOWN).cloned().collect(),
                     });
+                    points = items.iter().skip(BULLETS_SHOWN).cloned().collect();
                 }
-                shown
+                (shown, points, &self.body[at + 1..])
             }
-            None => Vec::new(),
+            None => (Vec::new(), Vec::new(), &self.body[..]),
         };
-        if shown == self.body {
+        let hidden = drawn_lines(&super::RichBlock::Items {
+            start: None,
+            items: points.clone(),
+        }) + rest.iter().map(drawn_lines).sum::<usize>();
+        if !folds(hidden) {
             return;
         }
-        if open {
-            self.body_more = Some(super::SHOW_LESS.to_owned());
-            self.body_open = true;
+        // Bullets alone are counted as points; with anything else, as lines.
+        let words = if rest.is_empty() {
+            hidden_words(points.len(), "more point", "more points")
         } else {
+            hidden_words(hidden, "more line", "more lines")
+        };
+        self.body_more = Some(toggle_words(open, words));
+        self.body_open = open;
+        if !open {
             self.body = shown;
-            self.body_more = Some(super::SHOW_ALL.to_owned());
         }
     }
 
@@ -437,11 +449,17 @@ mod tests {
         .unwrap()
     }
 
-    /// A subject, then its first two bullets drawn, then Show all (the user's choice, 2 Dec
-    /// 2026: "subject + bullets, folded").
+    /// A subject, then its first two bullets drawn, then how many more (the user's choices, 2
+    /// Dec 2026: "subject + bullets, folded"; 5 Dec 2026: `4 more points`, and no fold of
+    /// fewer than four lines).
     #[test]
-    fn a_commits_card_shows_its_first_two_bullets_then_show_all() {
-        let body = "- Why: it was long\n- What: `office` split\n- Tested: `//ops:unit`";
+    fn a_commits_card_shows_its_first_two_bullets_then_how_many_more() {
+        let three = "- Why: it was long\n- What: `office` split\n- Tested: `//ops:unit`";
+        let mut whole = commit("The sidebar's pick is its own", Some(three));
+        whole.fold(false);
+        assert!(matches!(&whole.body[..], [RichBlock::Items { items, .. }] if items.len() == 3));
+        assert_eq!(whole.body_more, None);
+        let body = "- Why: it was long\n- What: `office` split\n- Tested: `//ops:unit`\n- Also: a\n- And: b\n- Then: c";
         let mut card = commit("The sidebar's pick is its own", Some(body));
         card.fold(false);
         assert_eq!(
@@ -449,7 +467,7 @@ mod tests {
             Some("The sidebar's pick is its own")
         );
         assert!(matches!(&card.body[..], [RichBlock::Items { items, .. }] if items.len() == 2));
-        assert_eq!(card.body_more.as_deref(), Some(crate::chat::SHOW_ALL));
+        assert_eq!(card.body_more.as_deref(), Some("4 more points"));
         // Each bullet's lead word strong, as the user's mock draws it.
         assert_eq!(
             lead_words_strong("- Why: it was long\n- plain words: kept"),
@@ -457,22 +475,22 @@ mod tests {
         );
         let mut open = commit("The sidebar's pick is its own", Some(body));
         open.fold(true);
-        assert!(matches!(&open.body[..], [RichBlock::Items { items, .. }] if items.len() == 3));
+        assert!(matches!(&open.body[..], [RichBlock::Items { items, .. }] if items.len() == 6));
         assert_eq!(open.body_more.as_deref(), Some(crate::chat::SHOW_LESS));
         assert!(open.body_open && !card.body_open);
     }
 
-    /// A one-paragraph message: its first sentence the subject, the rest folded.
+    /// A one-paragraph message: its first sentence the subject, the rest under it, whole: one
+    /// line is too few to fold.
     #[test]
-    fn a_one_paragraph_commit_keeps_its_first_sentence_and_folds_the_rest() {
+    fn a_one_paragraph_commit_keeps_its_first_sentence_and_shows_the_rest() {
         let mut card = commit(
             "Idle desks are green. The badge's dot matched nothing.",
             None,
         );
         card.fold(false);
         assert_eq!(card.subject.as_deref(), Some("Idle desks are green."));
-        assert!(card.body.is_empty());
-        assert_eq!(card.body_more.as_deref(), Some(crate::chat::SHOW_ALL));
+        assert_eq!((card.body.len(), card.body_more), (1, None));
         let mut short = commit("Fix the login", None);
         short.fold(false);
         assert_eq!((short.body.len(), short.body_more), (0, None));
