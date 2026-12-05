@@ -1,5 +1,5 @@
-//! A session at a hot desk as the column beside its conversation says it (the user's choices,
-//! 30 Nov 2026: "the new right hand sidebar for a hot desk also needs some love"): whose it is,
+//! A session at no desk as the column beside its conversation says it (the user's choices,
+//! 30 Nov 2026: "the new right hand sidebar for a session also needs some love"): whose it is,
 //! its tool, its machine and when it was last active, in one line, never its title, which its
 //! conversation's header has; then three parts, each foldable: Branch (its branch, its last
 //! push, how its landing stands), Meets (the sessions changing the same files, settled or not)
@@ -12,7 +12,7 @@ use ts_rs::TS;
 use zirc_proto::{Event, ci};
 
 use super::office::{AboutRow, CameRow, RECENT, when};
-use super::{Chat, EntryKind, HotDesk, fold};
+use super::{Chat, EntryKind, SessionRow, fold};
 
 /// What heads a session's branch (its name, its last push and its landing), and labels the name's row.
 pub const BRANCH: &str = "Branch";
@@ -28,15 +28,15 @@ pub const COPY_SESSION_ID: &str = "Copy session id";
 /// How many of what it did lately its column shows.
 const RECENT_ROWS: usize = 5;
 
-/// A session at a hot desk, as the column beside its conversation says it.
+/// A session at no desk, as the column beside its conversation says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct DeskPage {
+pub struct SessionPage {
     /// What leads the column: whose it is, its tool, its machine and when it was last
     /// active, `Yours · Claude Code · on m3-mac · active now`. Never its title.
     pub lead: String,
-    /// Its id, which [`DeskPage::copy`] copies: `cc-1a2b3c`.
+    /// Its id, which [`SessionPage::copy`] copies: `cc-1a2b3c`.
     pub session: String,
     /// [`COPY_SESSION_ID`].
     pub copy: String,
@@ -57,7 +57,7 @@ pub struct DeskPage {
     pub recent: Vec<CameRow>,
 }
 
-/// A session a hot desk's meets in the same files.
+/// Another session one meets in the same files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -74,9 +74,9 @@ pub struct MeetRow {
 }
 
 impl Chat {
-    /// What the column beside hot desk `desk`'s conversation says, times on a clock `offset`
+    /// What the column beside session `desk`'s conversation says, times on a clock `offset`
     /// from UTC.
-    pub(super) fn desk_page(&self, desk: &HotDesk, offset: FixedOffset) -> DeskPage {
+    pub(super) fn session_page(&self, desk: &SessionRow, offset: FixedOffset) -> SessionPage {
         let now = (self.clock)();
         let (nick, session) = super::conversation::agent(&desk.conversation).unwrap_or_default();
         let machine = self.whose(nick).map(|(_, machine)| machine);
@@ -92,7 +92,7 @@ impl Chat {
         .join(" · ");
         let activity = self.agent_activity(&desk.conversation);
         let (branch, landing_tone) = self.desk_branch(nick, session, &activity, offset, now);
-        DeskPage {
+        SessionPage {
             lead,
             session: session.to_owned(),
             copy: COPY_SESSION_ID.to_owned(),

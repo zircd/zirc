@@ -344,7 +344,7 @@ pub fn hue(id: &str) -> Option<u16> {
 
 /// The character dealt to `who`, a session's id or a coworker's name, from those not in
 /// `taken`, or from all of them when every one is: the same for the same `who` and `taken`,
-/// so every app deals the same. A session at a hot desk is drawn as one (the user's choice,
+/// so every app deals the same. A session at no desk is drawn as one (the user's choice,
 /// 27 Nov 2026: a dealt character, never one a coworker of the office has), and so is a
 /// coworker that hasn't picked one.
 #[must_use]

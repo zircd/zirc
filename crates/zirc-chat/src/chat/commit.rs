@@ -358,7 +358,7 @@ mod tests {
     fn a_commit_kept_local_links_neither_its_branch_nor_its_id() {
         // Its repository known, but not on the remote yet: its links would find nothing there.
         let card = CommitCard::of(&Event::Commit {
-            branch: "dry-hot-desk-order".into(),
+            branch: "dry-session-order".into(),
             sha: "3125d56ba6a1b2c3d4e5f60718293a4b5c6d7e8f".into(),
             subject: "Agents go by the time each row shows".into(),
             paths: vec!["a.rs".into()],

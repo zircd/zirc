@@ -447,9 +447,9 @@ impl Chat {
             .filter_map(|card| card.question)
             .chain(
                 office
-                    .hot_desks
+                    .sessions
                     .into_iter()
-                    .chain(office.hot_desks_folded)
+                    .chain(office.sessions_folded)
                     .filter_map(|desk| desk.question),
             )
             .find(|question| question.item.key == key)

@@ -131,7 +131,7 @@ fn a_request_that_waits_on_you_reads_on_its_row_as_asked_you_and_its_question() 
         "{row}"
     );
     assert!(!row.contains("me: Revoke"), "{row}");
-    // The session that asked, untitled, by whose it is, as its hot desk names it, never its
+    // The session that asked, untitled, by whose it is, as its row names it, never its
     // id (the design review, 1 Dec 2026: `cc-1 asked you: …`).
     assert!(!row.contains("cc-1"), "{row}");
 }
@@ -208,7 +208,7 @@ fn a_room_says_the_persons_own_machine_joined_as_theirs() {
         .rev()
         .find_map(|line| line.system.as_ref().filter(|s| s.verb.contains("joined")))
         .expect("a join line");
-    // As the hot desks say yours (the design review, 1 Dec 2026), never "me's mbp".
+    // As the sessions say yours (the design review, 1 Dec 2026), never "me's mbp".
     assert!(joined.verb.contains("your mbp"), "{}", joined.verb);
     // Leading the line, it reads as a name does: `Your mbp joined`.
     let mut alone = Scene::in_api();

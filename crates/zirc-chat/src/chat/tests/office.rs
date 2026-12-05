@@ -1,5 +1,5 @@
-//! The office ([`Chat::office`]): the coworkers at their desks, everyone's sessions at hot
-//! desks, a coworker's page and the sheet of an empty desk.
+//! The office ([`Chat::office`]): the coworkers at their desks, everyone's sessions at no
+//! desk, a coworker's page and the sheet of an empty desk.
 
 use zirc_proto::coworkers::{Coworker, Job, Staff};
 use zirc_proto::desk::{Came, Handover};
@@ -274,7 +274,7 @@ fn a_coworker_is_drawn_as_its_desk_stands_and_at_rest_beside_what_it_says() {
 }
 
 #[test]
-fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
+fn everyones_sessions_at_no_coworkers_desk_are_sessions_online_first() {
     let mut scene = office();
     scene.hears(&[
         &live("henrik-mbp", &["cc-1", "cc-2"], &[]),
@@ -282,11 +282,11 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     ]);
     let desks: Vec<(String, String, Option<String>, bool)> = scene
         .office(utc())
-        .hot_desks
+        .sessions
         .into_iter()
         .map(|desk| (desk.conversation, desk.whose, desk.doing, desk.online))
         .collect();
-    // cc-1 sits at John's desk, so it's John's card, not a hot desk.
+    // cc-1 sits at John's desk, so it's John's card, not a session.
     assert_eq!(
         desks,
         [
@@ -302,15 +302,15 @@ fn everyones_sessions_at_no_coworkers_desk_are_hot_desks_online_first() {
     let office = scene.office(utc());
     // The board heads them Unnamed, under the badges (the user's word, 1 Dec 2026).
     assert_eq!(
-        office.hot_desks_heading,
+        office.sessions_heading,
         super::super::office::AGENTS_AT_NO_DESK
     );
     // Each is dealt a character, drawn on no colour.
     let Face::Agent {
         character, ground, ..
-    } = &office.hot_desks[0].face
+    } = &office.sessions[0].face
     else {
-        panic!("a hot desk's session is an agent");
+        panic!("a session at no desk is an agent");
     };
     assert!(character.is_some() && ground.is_none());
 }
@@ -344,15 +344,15 @@ fn henriks_sessions() -> zirc_proto::working::Standing {
     )
 }
 
-/// The office's hot desks, each as its conversation, name, whose it is and whether online, in one line.
+/// The office's sessions, each as its conversation, name, whose it is and whether online, in one line.
 fn desk_lines(scene: &Scene) -> Vec<String> {
     let office = scene.office(utc());
-    let line = |d: HotDesk| format!("{} {} ({}) {}", d.conversation, d.name, d.whose, d.online);
-    office.hot_desks.into_iter().map(line).collect()
+    let line = |d: SessionRow| format!("{} {} ({}) {}", d.conversation, d.name, d.whose, d.online);
+    office.sessions.into_iter().map(line).collect()
 }
 
 #[test]
-fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_its_own() {
+fn the_servers_word_of_the_sessions_gives_the_sessions_until_each_machine_says_its_own() {
     let mut scene = office();
     let said = henriks_sessions();
     scene.learn_sessions(&said);
@@ -374,7 +374,7 @@ fn the_servers_word_of_the_sessions_gives_the_hot_desks_until_each_machine_says_
 }
 
 #[test]
-fn hot_desks_go_by_the_time_each_row_shows_and_fold_past_eight() {
+fn sessions_go_by_the_time_each_row_shows_and_fold_past_eight() {
     let mut scene = office();
     // Online, online, away ten minutes; cc-7 was named once and then left out of its
     // machine's list: ended.
@@ -383,7 +383,7 @@ fn hot_desks_go_by_the_time_each_row_shows_and_fold_past_eight() {
         &live_away("henrik-mbp", &["cc-2", "cc-3"], &[("cc-4", -10)]),
         &live_away("me-mbp", &[], &[]),
     ]);
-    let conversations = |desks: &[HotDesk]| {
+    let conversations = |desks: &[SessionRow]| {
         desks
             .iter()
             .map(|d| d.conversation.clone())
@@ -392,25 +392,25 @@ fn hot_desks_go_by_the_time_each_row_shows_and_fold_past_eight() {
     // Nothing said: none shows a time, so those connected first, then the newest gone.
     let office = scene.office(utc());
     assert_eq!(
-        conversations(&office.hot_desks),
+        conversations(&office.sessions),
         ["henrik-mbp/cc-2", "henrik-mbp/cc-3", "henrik-mbp/cc-4"]
     );
-    assert_eq!(office.hot_desks_away, None);
+    assert_eq!(office.sessions_fold, None);
     // A line in its conversation gives cc-4's row a time, which puts it above those with none,
     // away though it is (the user's choice, 4 Dec 2026: by the time the row shows).
     scene.hears(&[&dm("henrik-mbp", "cc-4", "Rebased onto master", 0)]);
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks[0].conversation, "henrik-mbp/cc-4");
+    assert_eq!(office.sessions[0].conversation, "henrik-mbp/cc-4");
     // Past eight, the rest fold under one line, those working among them still counted.
     let many = [
         "cc-2", "cc-3", "cc-5", "cc-6", "cc-8", "cc-9", "cc-a", "cc-b",
     ];
     scene.hears(&[&live_away("henrik-mbp", &many, &[("cc-4", -10)])]);
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks.len(), zirc_proto::hot_desks::SHOWN);
-    assert_eq!(conversations(&office.hot_desks_folded), ["henrik-mbp/cc-b"]);
-    assert_eq!(office.hot_desks_away.as_deref(), Some("1 more"));
-    assert_eq!(office.hot_desks_count.as_deref(), Some("8 working"));
+    assert_eq!(office.sessions.len(), zirc_proto::sessions::SHOWN);
+    assert_eq!(conversations(&office.sessions_folded), ["henrik-mbp/cc-b"]);
+    assert_eq!(office.sessions_fold.as_deref(), Some("1 more"));
+    assert_eq!(office.sessions_count.as_deref(), Some("8 working"));
 }
 
 #[test]
@@ -875,7 +875,7 @@ fn a_coworkers_card_is_its_office_badge() {
         (
             office.name.as_str(),
             office.desk.as_str(),
-            office.hot_desk.as_str()
+            office.session_badge.as_str()
         ),
         ("Home", "Desk", "Agent")
     );
@@ -919,7 +919,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_as_its_name() {
 }
 
 #[test]
-fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
+fn a_sessions_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     let mut scene = office();
     let taking = Message {
         name: Some("checkout-form".into()),
@@ -936,7 +936,7 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
         &zirc("henrik-mbp", &taking),
     ]);
     let office = scene.office(utc());
-    let desk = &office.hot_desks[0];
+    let desk = &office.sessions[0];
     // Its title names it, as prose, never the short name its watch made up (the user's
     // choice, 29 Nov 2026: "title only").
     assert_eq!(
@@ -963,7 +963,7 @@ fn a_hot_desks_badge_says_whose_it_is_its_tool_and_what_its_doing() {
 }
 
 #[test]
-fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
+fn a_session_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
     let mut scene = office();
     let wrote = Message {
         name: Some("checkout-form".into()),
@@ -980,7 +980,7 @@ fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
         &live("henrik-mbp", &["cc-1", "cc-2"], &[]),
         &format!("@time=2026-10-30T11:56:00.000Z {said}"),
     ]);
-    let desk = &scene.office(utc()).hot_desks[0];
+    let desk = &scene.office(utc()).sessions[0];
     assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
     assert_eq!(desk.doing, desk.said);
     // It has no title and is on no task: whose it is and its tool name it (the user's choice, 30
@@ -989,7 +989,7 @@ fn a_hot_desk_says_what_it_last_wrote_and_how_long_ago_it_was_active() {
     assert_eq!(desk.active.as_deref(), Some("4m"));
     // Before it has done anything, no time.
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[])]);
-    let quiet = scene.office(utc()).hot_desks;
+    let quiet = scene.office(utc()).sessions;
     let cc3 = quiet.iter().find(|d| d.conversation.ends_with("cc-3"));
     assert_eq!(cc3.map(|d| d.active.clone()), Some(None));
 }
@@ -1020,7 +1020,7 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
         ("John", None, None)
     );
     assert_eq!(speaker.label, "John");
-    // A session at a hot desk says whose it is by its tool, never "agent".
+    // A session at no desk says whose it is by its tool, never "agent".
     let hot = Message {
         tool: Some(zirc_proto::CODEX.into()),
         ..Message::new(
@@ -1033,7 +1033,7 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
     scene.hears(&[&zirc("henrik-mbp", &hot)]);
     let line = scene.lines("#api", utc(), false).pop().unwrap();
     let speaker = line.speaker.unwrap();
-    // Untitled, it's named by whose it is, as its hot desk names it, never its id.
+    // Untitled, it's named by whose it is, as its row names it, never its id.
     assert_eq!(
         (speaker.name.as_str(), speaker.detail.as_deref()),
         ("Henrik's Codex", None)
@@ -1133,7 +1133,7 @@ pub(super) fn intent(summary: &str) -> Message {
     )
 }
 
-/// Our cc-9 at a hot desk, rotating the TLS certificates since 11:30, which asked us at 11:35
+/// Our cc-9 at no desk, rotating the TLS certificates since 11:30, which asked us at 11:35
 /// whether to revoke last month's.
 pub(super) fn tls_asks() -> Scene {
     let mut scene = office();
@@ -1163,7 +1163,7 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
     let scene = tls_asks();
     let office = scene.office(utc());
     let desk = office
-        .hot_desks
+        .sessions
         .iter()
         .find(|d| d.conversation == "me-mbp/cc-9")
         .unwrap();
@@ -1201,7 +1201,7 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
     // Other rows ask nothing.
     assert!(
         office
-            .hot_desks
+            .sessions
             .iter()
             .filter(|d| d.conversation != "me-mbp/cc-9")
             .all(|d| d.question.is_none())
@@ -1216,11 +1216,11 @@ fn an_asking_session_away_long_stays_on_its_row() {
     let office = scene.office(utc());
     assert!(
         office
-            .hot_desks
+            .sessions
             .iter()
             .any(|d| d.conversation == "me-mbp/cc-9")
     );
-    assert!(office.hot_desks_folded.is_empty());
+    assert!(office.sessions_folded.is_empty());
 }
 
 #[test]
@@ -1235,7 +1235,7 @@ fn an_opened_question_says_when_its_session_has_kept_working_since() {
     let kept = |scene: &Scene| {
         scene
             .office(utc())
-            .hot_desks
+            .sessions
             .into_iter()
             .find(|d| d.conversation == "me-mbp/cc-9")
             .and_then(|d| d.question)
@@ -1285,7 +1285,7 @@ fn a_session_its_machine_never_named_gets_a_row_for_its_question() {
     )]);
     let office = scene.office(utc());
     let desk = office
-        .hot_desks
+        .sessions
         .iter()
         .find(|d| d.conversation == "me-mbp/cc-4")
         .expect("a row for the question");
@@ -1305,7 +1305,7 @@ fn overlapping() -> Scene {
 }
 
 #[test]
-fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
+fn a_sessions_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_its_title() {
     let mut scene = overlapping();
     let push = Event::Push {
         branch: "payments".into(),
@@ -1323,7 +1323,7 @@ fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_
         &landed("me-mbp", "cc-9", "11686"),
     ]);
     let Some(Context::Desk { page, .. }) = scene.context("me-mbp/cc-9", utc()) else {
-        panic!("our cc-9 is a hot desk");
+        panic!("our cc-9 is at no desk");
     };
     // Whose it is and where, never its title, which its header has.
     assert!(
@@ -1363,10 +1363,10 @@ fn a_hot_desks_column_says_whose_its_branch_whom_it_meets_and_what_it_did_never_
 fn the_office_counts_who_is_working_and_a_desk_says_what_an_overlap_agreed() {
     let mut scene = overlapping();
     let office = scene.office(utc());
-    // Both online and on something: the header and the hot desks count them. An overlap
+    // Both online and on something: the header and the sessions count them. An overlap
     // is no health warning: no app shows a notice of one (the user's word, 3 Dec 2026).
     assert_eq!(office.working.as_deref(), Some("2 working"));
-    assert_eq!(office.hot_desks_count.as_deref(), Some("2 working"));
+    assert_eq!(office.sessions_count.as_deref(), Some("2 working"));
     assert!(!scene.office_health(&office).line.contains("overlap"));
 
     // One of them says they settled it: the desk's page says what they agreed.
@@ -1392,7 +1392,7 @@ fn the_office_counts_who_is_working_and_a_desk_says_what_an_overlap_agreed() {
     entry.kind = EntryKind::Zirc(Message::new("cc-9", settled.event()));
     scene.conversations[at].entries.push(entry);
     let Some(Context::Desk { page, .. }) = scene.context("me-mbp/cc-9", utc()) else {
-        panic!("our cc-9 is a hot desk");
+        panic!("our cc-9 is at no desk");
     };
     assert_eq!(
         page.meets[0].under,
@@ -1651,18 +1651,18 @@ fn an_empty_part_says_none_yet_and_people_invite_while_nobody_else_is_there() {
     let mut scene = office();
     scene.hears(&[":me!u@h JOIN #agents"]);
     let office = scene.office(utc());
-    // Nobody else, no hot desks: People asks someone in, or says none yet where it can't, and the
-    // hot desks say none yet.
+    // Nobody else, no sessions: People asks someone in, or says none yet where it can't, and the
+    // sessions say none yet.
     assert!(office.invite);
     assert_eq!(
         office.people_none.as_deref(),
         Some(super::super::words::NONE_YET)
     );
     assert_eq!(
-        office.hot_desks_none.as_deref(),
+        office.sessions_none.as_deref(),
         Some(super::super::words::NONE_YET)
     );
-    // Someone else, at a hot desk: no invite, no none yet.
+    // Someone else, at no desk: no invite, no none yet.
     scene.hears(&[
         ":henrik!u@h JOIN #agents",
         ":henrik-mbp!u@machine/henrik JOIN #agents",

@@ -1,5 +1,5 @@
-//! An overlap: two or more agent sessions changing the same files, as a hot desk's page lists
-//! the sessions it meets ([`super::desk_page`]). No app pins a notice of one anywhere, on the
+//! An overlap: two or more agent sessions changing the same files, as a session's page lists
+//! the sessions it meets ([`super::session_page`]). No app pins a notice of one anywhere, on the
 //! Office or atop the agents' room (the user's word, 3 Dec 2026: "I don't think we should show
 //! any at all", then "Remove there too"); the sessions agree between themselves (`zirc
 //! settle`), and the lines their meetings post in the agents' room are what people read.
@@ -52,7 +52,7 @@ impl Chat {
                 let session = c.session.as_deref()?;
                 let whose = self.whose(&c.nick).map_or_else(String::new, |(owner, _)| {
                     if owner.eq_ignore_ascii_case(self.me()) || self.ours(&c.nick) {
-                        zirc_proto::hot_desks::YOURS.to_owned()
+                        zirc_proto::sessions::YOURS.to_owned()
                     } else {
                         zirc_proto::possessive(&self.owner_name(&owner))
                     }

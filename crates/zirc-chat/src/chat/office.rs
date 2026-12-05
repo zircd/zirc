@@ -1,7 +1,7 @@
-//! The office: the organisation's coworkers at their desks and everyone's sessions at hot
-//! desks, as every app's Office tab draws it (the user's choices, 27 Nov 2026: a fifth tab,
+//! The office: the organisation's coworkers at their desks and everyone's sessions at no
+//! desk, as every app's Office tab draws it (the user's choices, 27 Nov 2026: a fifth tab,
 //! first; a card per coworker with its character, job and one state line; everyone's
-//! hot-desk sessions under them, each with whose it is). A question an agent asked the
+//! sessions at no desk under them, each with whose it is). A question an agent asked the
 //! person shows on its asker's row, and a tap opens it ([`OfficeQuestion`]); nothing waits
 //! pinned atop the Office (the user's choices, 28 Nov 2026: zirc leans on watching what
 //! agents do and stepping in, not on answering them). A coworker's own page and the sheet
@@ -93,7 +93,7 @@ pub const TODAY: &str = "Today";
 pub const WAKES_ON: &str = zirc_proto::coworkers::WAKES_ON;
 
 /// What heads the office's people, first on the Office (the user's choice, 28 Nov 2026:
-/// people, then coworkers, then hot desks), as Messages heads them.
+/// people, then coworkers, then sessions), as Messages heads them.
 pub const PEOPLE: &str = super::plain::PEOPLE_SECTION;
 
 /// A person's line on the Office while they're here themselves.
@@ -195,9 +195,9 @@ impl Office {
             .filter(|c| c.question.is_some())
             .count()
             + self
-                .hot_desks
+                .sessions
                 .iter()
-                .chain(&self.hot_desks_folded)
+                .chain(&self.sessions_folded)
                 .filter(|d| d.question.is_some())
                 .count()
     }
@@ -293,8 +293,8 @@ pub struct Office {
     /// What a coworker's badge says it is, beside the office's name:
     /// [`zirc_proto::coworkers::DESK`].
     pub desk: String,
-    /// What a hot desk's badge says it is: [`zirc_proto::coworkers::HOT_DESK`].
-    pub hot_desk: String,
+    /// What no desk's badge says it is: [`zirc_proto::coworkers::SESSION_BADGE`].
+    pub session_badge: String,
     /// What heads the cards: [`COWORKERS`].
     pub coworkers_heading: String,
     /// Beside it: `3 of 4 taken`. `None` with no coworkers.
@@ -314,34 +314,34 @@ pub struct Office {
     pub reaching: Option<Reaching>,
     /// What heads the sessions with no name of their own on the board, after the badges:
     /// [`UNNAMED`] (the user's word, 1 Dec 2026), where the Unnamed row opens.
-    pub hot_desks_heading: String,
+    pub sessions_heading: String,
     /// Beside it: how many are online, folded or not, `3 working`. `None` while none are.
-    pub hot_desks_count: Option<String>,
-    /// Beside the hot desks' heading in place of [`Office::hot_desks_count`] while there are
+    pub sessions_count: Option<String>,
+    /// Beside the sessions' heading in place of [`Office::sessions_count`] while there are
     /// none at all, [`NONE_YET`] (the user's choice, 30 Nov 2026).
-    pub hot_desks_none: Option<String>,
-    /// The newest of everyone's sessions at hot desks, by the time each row shows, and any
-    /// asking the person ([`zirc_proto::hot_desks::hot_desks`]).
-    pub hot_desks: Vec<HotDesk>,
+    pub sessions_none: Option<String>,
+    /// The newest of everyone's sessions at no desk, by the time each row shows, and any
+    /// asking the person ([`zirc_proto::sessions::sessions`]).
+    pub sessions: Vec<SessionRow>,
     /// The line the rest fold under, `29 more`, which opens to show them; `None` while none
     /// are.
-    pub hot_desks_away: Option<String>,
-    /// The rest, in the same order, shown once [`Office::hot_desks_away`] is opened.
-    pub hot_desks_folded: Vec<HotDesk>,
+    pub sessions_fold: Option<String>,
+    /// The rest, in the same order, shown once [`Office::sessions_fold`] is opened.
+    pub sessions_folded: Vec<SessionRow>,
     /// Beside the people's heading: how many are here, `2 here`. `None` while nobody is.
     pub people_count: Option<String>,
-    /// The hot desks a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
+    /// The sessions a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
     /// many more): any that asked the person first, which never hides (2 Dec 2026), then the
-    /// others [`Office::hot_desks`] shows, in its order, [`super::SIDEBAR_HOT_DESKS`] in all.
-    pub hot_desks_shown: Vec<HotDesk>,
+    /// others [`Office::sessions`] shows, in its order, [`super::SIDEBAR_SESSIONS`] in all.
+    pub sessions_shown: Vec<SessionRow>,
     /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
-    pub hot_desks_more: Option<String>,
-    /// The rest: [`Office::hot_desks_folded`].
-    pub hot_desks_hidden: Vec<HotDesk>,
+    pub sessions_more: Option<String>,
+    /// The rest: [`Office::sessions_folded`].
+    pub sessions_hidden: Vec<SessionRow>,
     /// What each part says beside its heading while it's folded ([`SectionFold`]).
     pub folds: OfficeFolds,
     /// The sidebar's parts, top to bottom ([`OFFICE_PARTS`]): the agents, the people, the
-    /// rooms. Hot desks are none of them: their sessions are on the board.
+    /// rooms. Sessions are none of them: their sessions are on the board.
     pub parts: Vec<OfficePart>,
     /// The "+" at the end of each part's heading ([`PartAdd::all`]).
     pub adds: Vec<PartAdd>,
@@ -408,29 +408,32 @@ impl HeadingOpens {
     }
 }
 
-/// A sidebar's few of the hot desks, `hot_desks` being those [`zirc_proto::hot_desks`] shows,
+/// A sidebar's few of the sessions, `sessions` being those [`zirc_proto::sessions`] shows,
 /// and the rest, `folded`, after them: whoever asked the person first, wherever it stands, then
 /// the others in the office's order (the user's choices, 2 Dec 2026: agents at no desk in their
 /// own part, a session that asked first; 4 Dec 2026: by the time each row shows).
-fn sidebar_pick(hot_desks: &[HotDesk], folded: &[HotDesk]) -> (Vec<HotDesk>, Vec<HotDesk>) {
-    let (asked, others): (Vec<&HotDesk>, Vec<&HotDesk>) =
-        hot_desks.iter().partition(|desk| desk.question.is_some());
+fn sidebar_pick(
+    sessions: &[SessionRow],
+    folded: &[SessionRow],
+) -> (Vec<SessionRow>, Vec<SessionRow>) {
+    let (asked, others): (Vec<&SessionRow>, Vec<&SessionRow>) =
+        sessions.iter().partition(|desk| desk.question.is_some());
     let shown = asked.into_iter().chain(others).cloned().collect();
     (shown, folded.to_vec())
 }
 
-/// The office's hot desks as [`Chat::hot_desks`] draws them: those shown, the line the rest
+/// The office's sessions as [`Chat::office_sessions`] draws them: those shown, the line the rest
 /// fold under, the rest, the Agents page's order, and those named by whose they are.
-type HotDeskLists = (
-    Vec<HotDesk>,
+type SessionRowLists = (
+    Vec<SessionRow>,
     Option<String>,
-    Vec<HotDesk>,
-    Vec<zirc_proto::hot_desks::PageRow>,
+    Vec<SessionRow>,
+    Vec<zirc_proto::sessions::PageRow>,
     std::collections::HashSet<String>,
 );
 
 /// The page of every agent at no desk, as AGENTS › opens it on every app (the user's choice,
-/// 2 Dec 2026, mock a): no badges and no desks, one list in [`zirc_proto::hot_desks::
+/// 2 Dec 2026, mock a): no badges and no desks, one list in [`zirc_proto::sessions::
 /// agents_page`]'s order, which is the sidebar's part unfolded.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -441,30 +444,30 @@ pub struct AgentsPage {
     /// Beside the title: `4 working · asked you`; `None yet` with none at all.
     pub count: Option<String>,
     /// Every one, asking first, then by recency, those away past the grace period last and
-    /// [`HotDesk::look`] faded. Each row is three lines: [`HotDesk::name`] (bold),
-    /// [`HotDesk::doing`] (the question in amber while one waits), then [`HotDesk::whose`]
-    /// muted, [`HotDesk::active`] at the right.
-    pub rows: Vec<HotDesk>,
-    /// With none: [`zirc_proto::hot_desks::AGENTS_NONE`].
+    /// [`SessionRow::look`] faded. Each row is three lines: [`SessionRow::name`] (bold),
+    /// [`SessionRow::doing`] (the question in amber while one waits), then [`SessionRow::whose`]
+    /// muted, [`SessionRow::active`] at the right.
+    pub rows: Vec<SessionRow>,
+    /// With none: [`zirc_proto::sessions::AGENTS_NONE`].
     pub none: Option<String>,
-    /// Under it, muted: how one comes to show, [`zirc_proto::hot_desks::AGENTS_NONE_HOW`],
+    /// Under it, muted: how one comes to show, [`zirc_proto::sessions::AGENTS_NONE_HOW`],
     /// its command in backticks.
     pub none_how: Option<String>,
 }
 
 impl AgentsPage {
-    /// The page of the hot desks `desks`, in `page`'s order, its count as the sidebar's
+    /// The page of the sessions `desks`, in `page`'s order, its count as the sidebar's
     /// part's `fold` says it.
     fn of<'a>(
-        page: &[zirc_proto::hot_desks::PageRow],
-        desks: impl Iterator<Item = &'a HotDesk>,
+        page: &[zirc_proto::sessions::PageRow],
+        desks: impl Iterator<Item = &'a SessionRow>,
         fold: &SectionFold,
         named: &std::collections::HashSet<String>,
     ) -> Self {
-        let by_key: HashMap<&str, &HotDesk> = desks
+        let by_key: HashMap<&str, &SessionRow> = desks
             .map(|desk| (desk.conversation.as_str(), desk))
             .collect();
-        let rows: Vec<HotDesk> = page
+        let rows: Vec<SessionRow> = page
             .iter()
             .filter_map(|row| {
                 let desk = by_key.get(row.key.as_str())?;
@@ -475,14 +478,14 @@ impl AgentsPage {
                 }
                 // Away, muted or faded: its dot grey, as every away row's, whatever it last did
                 // (the design review, 2 Dec 2026: the faded row's dot was green).
-                if row.look == zirc_proto::hot_desks::AgentLook::Plain {
-                    return Some(HotDesk {
+                if row.look == zirc_proto::sessions::AgentLook::Plain {
+                    return Some(SessionRow {
                         look: row.look,
                         ..desk
                     });
                 }
                 let away = super::RowPresence::Away;
-                Some(HotDesk {
+                Some(SessionRow {
                     look: row.look,
                     tone: "muted".to_owned(),
                     row: super::OfficeRow {
@@ -503,15 +506,15 @@ impl AgentsPage {
             .collect::<Vec<_>>()
             .join(" \u{b7} ");
         Self {
-            title: zirc_proto::hot_desks::HEADING.to_owned(),
+            title: zirc_proto::sessions::HEADING.to_owned(),
             count: if empty {
                 Some(NONE_YET.to_owned())
             } else {
                 (!count.is_empty()).then_some(count)
             },
             rows,
-            none: empty.then(|| zirc_proto::hot_desks::AGENTS_NONE.to_owned()),
-            none_how: empty.then(|| zirc_proto::hot_desks::AGENTS_NONE_HOW.to_owned()),
+            none: empty.then(|| zirc_proto::sessions::AGENTS_NONE.to_owned()),
+            none_how: empty.then(|| zirc_proto::sessions::AGENTS_NONE_HOW.to_owned()),
         }
     }
 }
@@ -550,15 +553,15 @@ pub struct OfficeFolds {
     pub coworkers: SectionFold,
     /// The people's.
     pub people: SectionFold,
-    /// The hot desks'.
-    pub hot_desks: SectionFold,
+    /// The sessions'.
+    pub sessions: SectionFold,
 }
 
 impl OfficeFolds {
-    /// Each part's heading, saying `counts` (the coworkers', the people's, the hot desks'),
-    /// with how many coworkers and hot desks asked the person.
+    /// Each part's heading, saying `counts` (the coworkers', the people's, the sessions'),
+    /// with how many coworkers and sessions asked the person.
     fn of(counts: [Option<String>; 3], coworkers_asked: usize, desks_asked: usize) -> Self {
-        let [coworkers, people, hot_desks] = counts;
+        let [coworkers, people, sessions] = counts;
         Self {
             coworkers: SectionFold::of(
                 AGENTS,
@@ -567,10 +570,10 @@ impl OfficeFolds {
                 asked_you_count(coworkers_asked),
             ),
             people: SectionFold::of(PEOPLE, Some(HeadingOpens::People), people, None),
-            hot_desks: SectionFold::of(
+            sessions: SectionFold::of(
                 AGENTS_AT_NO_DESK,
                 Some(HeadingOpens::Agents),
-                hot_desks,
+                sessions,
                 asked_you_count(desks_asked),
             ),
         }
@@ -585,8 +588,8 @@ pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 pub const UNNAMED: &str = "Unnamed agents";
 
 /// What heads the agent sessions at no desk, the sidebar's AGENTS and the board's part
-/// ([`zirc_proto::hot_desks::HEADING`]).
-pub const AGENTS_AT_NO_DESK: &str = zirc_proto::hot_desks::HEADING;
+/// ([`zirc_proto::sessions::HEADING`]).
+pub const AGENTS_AT_NO_DESK: &str = zirc_proto::sessions::HEADING;
 
 /// What a screen reader calls those sessions on that row: [`UNNAMED`], as it reads.
 pub const UNNAMED_AGENTS: &str = UNNAMED;
@@ -600,7 +603,7 @@ pub enum OfficePart {
     /// The desks: each named one ([`Office::coworkers`]).
     Desks,
     /// The agent sessions at no desk, a row each with its own face: the busiest few, any that
-    /// asked the person first, then how many more ([`Office::hot_desks_shown`]).
+    /// asked the person first, then how many more ([`Office::sessions_shown`]).
     Agents,
     /// The people.
     People,
@@ -714,7 +717,7 @@ impl UnnamedRow {
     /// they are, never copying one: the office is made on every change (its speed budget,
     /// chat/tests/perf.rs).
     #[must_use]
-    pub fn of(shown: &[HotDesk], folded: &[HotDesk]) -> Option<Self> {
+    pub fn of(shown: &[SessionRow], folded: &[SessionRow]) -> Option<Self> {
         let desks = || shown.iter().chain(folded);
         let asked = desks().find(|desk| desk.question.is_some());
         let busiest = desks().find(|desk| desk.online);
@@ -821,7 +824,7 @@ pub struct OfficePerson {
 }
 
 /// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
-/// it's changing, `office-apps` · `4 files changing`, or what it landed today, `Hot desks
+/// it's changing, `office-apps` · `4 files changing`, or what it landed today, `Sessions
 /// slide…` · `landed`, each toned as it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -920,9 +923,10 @@ pub struct CoworkerCard {
     /// amber while it asked, muted else.
     pub tone: String,
     /// Its dot's colour, by zirc-theme's name: its row's presence, as the sidebar's row draws
-    /// it ([`super::RowPresence::tone`]): green for any seated desk, idle or working (the user's
-    /// choice, 3 Dec 2026, "Green everywhere", replacing 1 Dec's grey for one at its desk and
-    /// listening); amber while it asked; else as its session stands; `muted` while unheard.
+    /// it ([`super::RowPresence::tone`]): green while a seated session's watch runs, idle or
+    /// working (the user's choice, 3 Dec 2026, "Green everywhere", replacing 1 Dec's grey for
+    /// one at its desk and listening); amber while it asked; else as its session stands;
+    /// `muted` while unheard.
     pub mark: String,
     /// Whether its dot is a ring, not filled: away ([`super::RowPresence::ring`]).
     pub mark_ring: bool,
@@ -950,18 +954,18 @@ pub struct CoworkerCard {
     /// Under it there: what its conversation last said, as Messages previews it; `None`
     /// before anything has.
     pub said: Option<String>,
-    /// Its row wherever the office lists it, a coworker and a hot desk alike: how it stands and
+    /// Its row wherever the office lists it, a coworker and a session alike: how it stands and
     /// line two ([`super::OfficeRow`]).
     pub row: super::OfficeRow,
 }
 
-/// A session at a hot desk, in the office, drawn as a temporary badge: as a coworker's, but
-/// dashed, [`Office::hot_desk`] atop it, its dealt character dimmed on grey, its name in mono,
-/// [`HotDesk::whose`] under it and [`HotDesk::doing`] in the strip.
+/// A session at no desk, in the office, drawn as a temporary badge: as a coworker's, but
+/// dashed, [`Office::session_badge`] atop it, its dealt character dimmed on grey, its name in
+/// mono, [`SessionRow::whose`] under it and [`SessionRow::doing`] in the strip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct HotDesk {
+pub struct SessionRow {
     /// Its conversation, `henrik-mbp/cc-1`, which a tap opens.
     pub conversation: String,
     /// What it's called: its session's title, `Rotate the TLS certificates`, as its tool
@@ -975,18 +979,19 @@ pub struct HotDesk {
     /// session with no title or task (the design review, 2 Dec 2026: "Your session" twice).
     pub whose: String,
     /// Its second line, the first of: what it asked the person, `Asked you · Revoke last
-    /// month's TLS certificate?`, while [`HotDesk::question`] waits; what it's on now, its intent or what it took on, `Fixing build 11,482`; what it last wrote
-    /// ([`HotDesk::said`]) (the user's choices, 29 Nov 2026, and the design review's, 30 Nov).
+    /// month's TLS certificate?`, while [`SessionRow::question`] waits; what it's on now, its
+    /// intent or what it took on, `Fixing build 11,482`; what it last wrote
+    /// ([`SessionRow::said`]) (the user's choices, 29 Nov 2026, and the design review's, 30 Nov).
     /// Never its title, which is its name. `None` while there's none of these.
     pub doing: Option<String>,
     /// What it asked the person, which a tap opens in place of its conversation, its strip
     /// drawn in the warning colour: `None` while nothing waits.
     pub question: Option<OfficeQuestion>,
-    /// What a screen reader says of the badge: `Rotate the TLS certificates, a session at a
-    /// hot desk, Henrik's · Claude Code, Rebased onto master, landing now`.
+    /// What a screen reader says of the badge: `Rotate the TLS certificates, an agent at no
+    /// desk, Henrik's · Claude Code, Rebased onto master, landing now`.
     pub label: String,
     /// Its dealt character, on the muted ground, without its owner's small face: whose it is
-    /// is [`HotDesk::whose`].
+    /// is [`SessionRow::whose`].
     pub face: Face,
     /// Whether a watch of its is open.
     pub online: bool,
@@ -997,35 +1002,35 @@ pub struct HotDesk {
     /// with Rotate the TLS certificates`.
     pub menu: String,
     /// What it last wrote, in any room or conversation the person reads, its first line:
-    /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`HotDesk::doing`] says it
+    /// `Rebased onto master, landing now` ([`Chat::last_words`]). [`SessionRow::doing`] says it
     /// unless a question comes first; a view that wants it alone reads it here.
     pub said: Option<String>,
-    /// Its row wherever the office lists it, a coworker and a hot desk alike: how it stands and
+    /// Its row wherever the office lists it, a coworker and a session alike: how it stands and
     /// line two ([`super::OfficeRow`]).
     pub row: super::OfficeRow,
-    /// Whether [`HotDesk::name`] is its bare id, which is drawn in mono; a title is prose.
+    /// Whether [`SessionRow::name`] is its bare id, which is drawn in mono; a title is prose.
     pub mono: bool,
     /// How long since it last wrote or took something on, short, as a Messages row's time:
     /// `now`, `4m`, `3h`, `2d` ([`super::profile::ago_short`]); at the row's right, before its
     /// dot (the user's choice, 29 Nov 2026). `None` while it has done neither.
     pub active: Option<String>,
     /// How it's drawn on [`AgentsPage::rows`]: muted while away within
-    /// [`zirc_proto::hot_desks::AWAY_GRACE_SECS`], faded at the list's end after; plain
+    /// [`zirc_proto::sessions::AWAY_GRACE_SECS`], faded at the list's end after; plain
     /// everywhere else (the design review, 2 Dec 2026: the look is the core's, never worked
     /// out in an app).
-    pub look: zirc_proto::hot_desks::AgentLook,
+    pub look: zirc_proto::sessions::AgentLook,
 }
 
-/// What a hot desk's row takes beside what [`zirc_proto::hot_desks`] reads of it
-/// ([`Chat::hot_desk_read`]).
+/// What no desk's row takes beside what [`zirc_proto::sessions`] reads of it
+/// ([`Chat::session_read`]).
 struct DeskRead<'a> {
     /// Its dealt face.
     face: Face,
     /// What it asked the person, while it waits.
     asking: Option<&'a Asked>,
-    /// [`HotDesk::said`].
+    /// [`SessionRow::said`].
     said: Option<String>,
-    /// [`HotDesk::mono`].
+    /// [`SessionRow::mono`].
     mono: bool,
     /// When it was last active, in seconds since the epoch.
     active: Option<u64>,
@@ -1054,7 +1059,7 @@ pub struct OfficeQuestion {
     pub item: WaitingItem,
     /// The asker, as its row names it: `Luca`, `tls-rotation`.
     pub name: String,
-    /// Whether [`OfficeQuestion::name`] is set in mono, as a hot desk's is.
+    /// Whether [`OfficeQuestion::name`] is set in mono, as a session's is.
     pub mono: bool,
     /// Beside the name, muted: the coworker's job, `Reviewer`, or whose the session is and
     /// its tool, `Yours · Claude Code`; empty where it would repeat the name.
@@ -1295,21 +1300,21 @@ pub struct CoworkerPage {
     pub work_empty: Option<String>,
 }
 
-/// What a screen reader says of a hot desk's row: its name and what it is, whose it is unless
+/// What a screen reader says of a session's row: its name and what it is, whose it is unless
 /// its name says so (`named_whose`), then line two, each part once.
-fn hot_desk_label(
-    badge: &zirc_proto::hot_desks::Badge,
+fn session_label(
+    badge: &zirc_proto::sessions::Badge,
     named_whose: bool,
     row: &super::OfficeRow,
 ) -> String {
     desk_label(
-        &format!("{}, {}", badge.name, zirc_proto::hot_desks::LABEL),
+        &format!("{}, {}", badge.name, zirc_proto::sessions::LABEL),
         (!named_whose).then_some(badge.whose.as_str()),
         row,
     )
 }
 
-/// What a screen reader says of a coworker's or a hot desk's row: `head`, then `whose` unless
+/// What a screen reader says of a coworker's or a session's row: `head`, then `whose` unless
 /// line two says it already, then line two whole (its time and words), each part once.
 fn desk_label(head: &str, whose: Option<&str>, row: &super::OfficeRow) -> String {
     let mut parts: Vec<&str> = vec![head];
@@ -1828,7 +1833,7 @@ impl Chat {
             })
     }
 
-    /// A coworker's dot, its row's and its badge's: green for any seated desk, idle or working,
+    /// A coworker's dot, its row's and its badge's: green while its seated session's watch runs,
     /// idle said in words only (the user's choice, 3 Dec 2026, "Green everywhere", over 1 Dec's
     /// grey ring for one at its desk and listening); amber while it asked; empty and gone as
     /// its session stands. Seated, its dot follows its session's watch, as every session's
@@ -1940,9 +1945,9 @@ impl Chat {
     }
 
     /// Everyone's agent sessions their machines name, online or away, and any other asking
-    /// the person, that sit at no coworker's desk, split as [`zirc_proto::hot_desks::hot_desks`] decides: those in the
+    /// the person, that sit at no coworker's desk, split as [`zirc_proto::sessions::sessions`] decides: those in the
     /// office, online first, then by name; the line the rest fold under; and the rest.
-    fn hot_desks(&self, asked: &[Asked]) -> HotDeskLists {
+    fn office_sessions(&self, asked: &[Asked]) -> SessionRowLists {
         let now = (self.clock)();
         // Every session its machine names, and any other asking the person: its question
         // is on its row, so it has one.
@@ -1958,7 +1963,7 @@ impl Chat {
         // Each desk as read, by its key, for its row once the rule has placed it.
         let mut read: HashMap<String, DeskRead> = HashMap::new();
         let words = self.last_words();
-        let seen: Vec<zirc_proto::hot_desks::Seen> = sessions
+        let seen: Vec<zirc_proto::sessions::Seen> = sessions
             .into_iter()
             .filter(|(nick, session)| self.desk_of(nick, session).is_none())
             .map(|(nick, session)| {
@@ -1966,18 +1971,18 @@ impl Chat {
                 let said = said
                     .map(|(at, body)| (*at, self.first_line(body)))
                     .filter(|(_, line)| !line.is_empty());
-                let (seen, desk) = self.hot_desk_read(&nick, &session, asked, said);
+                let (seen, desk) = self.session_read(&nick, &session, asked, said);
                 read.insert(seen.key.clone(), desk);
                 seen
             })
             .collect();
-        let desks = zirc_proto::hot_desks::hot_desks(&zirc_proto::hot_desks::Facts {
+        let desks = zirc_proto::sessions::sessions(&zirc_proto::sessions::Facts {
             seen,
             // Its face is dealt as every session's ([`Chat::face`]); the badge's own isn't read.
             taken: Vec::new(),
             now: u64::try_from(now.timestamp()).unwrap_or_default(),
         });
-        let drawn = |badges: Vec<zirc_proto::hot_desks::Badge>| -> Vec<HotDesk> {
+        let drawn = |badges: Vec<zirc_proto::sessions::Badge>| -> Vec<SessionRow> {
             badges
                 .into_iter()
                 .filter_map(|badge| {
@@ -2002,9 +2007,9 @@ impl Chat {
                         .active
                         .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0));
                     let active = at.map(|at| super::profile::ago_short(at, now));
-                    let row = self.hot_desk_row(desk, &badge, at, now);
-                    Some(HotDesk {
-                        label: hot_desk_label(&badge, desk.named_whose, &row),
+                    let row = self.session_row_of(desk, &badge, at, now);
+                    Some(SessionRow {
+                        label: session_label(&badge, desk.named_whose, &row),
                         row,
                         question,
                         said: desk.said.clone(),
@@ -2018,7 +2023,7 @@ impl Chat {
                         whose: badge.whose,
                         doing: badge.doing,
                         online: badge.online,
-                        look: zirc_proto::hot_desks::AgentLook::Plain,
+                        look: zirc_proto::sessions::AgentLook::Plain,
                     })
                 })
                 .collect()
@@ -2029,18 +2034,18 @@ impl Chat {
             .filter(|(_, desk)| desk.named_whose)
             .map(|(key, _)| key.clone())
             .collect();
-        (shown, desks.away, folded, desks.page, named)
+        (shown, desks.more, folded, desks.page, named)
     }
 
-    /// A hot desk's row, `badge` being its badge, `at` when it was last active: line two the
+    /// A session's row, `badge` being its badge, `at` when it was last active: line two the
     /// newest line in your conversation with it, with its time, as a coworker's (the user's
     /// choice, 30 Nov 2026: "Latest in its chat"), its room posts not counted; while it asked
     /// you, that, in amber. With nothing said there yet: what it's on, else whose it is and its
     /// tool, `Henrik's · Claude Code`, unless its name says that already. Bold while unread.
-    fn hot_desk_row(
+    fn session_row_of(
         &self,
         desk: &DeskRead<'_>,
-        badge: &zirc_proto::hot_desks::Badge,
+        badge: &zirc_proto::sessions::Badge,
         at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> super::OfficeRow {
@@ -2066,17 +2071,17 @@ impl Chat {
         }
     }
 
-    /// The session `session` on the machine `nick` at a hot desk, as [`zirc_proto::hot_desks`]
+    /// The session `session` on the machine `nick` at no desk, as [`zirc_proto::sessions`]
     /// reads it, and what its row takes beside: its second line the first of its question to
     /// the person among `asked` and its last words (`said`), never its title, which
     /// names it (the user's choices, 29 Nov 2026).
-    fn hot_desk_read<'a>(
+    fn session_read<'a>(
         &self,
         nick: &str,
         session: &str,
         asked: &'a [Asked],
         said: Option<(DateTime<Utc>, String)>,
-    ) -> (zirc_proto::hot_desks::Seen, DeskRead<'a>) {
+    ) -> (zirc_proto::sessions::Seen, DeskRead<'a>) {
         let (online, away_since) = match self.listening(nick, session) {
             Some(super::Listening::Online) => (true, None),
             Some(super::Listening::Away { since, .. }) => {
@@ -2127,13 +2132,13 @@ impl Chat {
                     .map_or(at, |since| at.min(since))
             });
         let chat = self.preview(&super::agent_channel(nick, session));
-        // What it's ordered by is the time its row shows ([`Chat::hot_desk_row`]): the newest
+        // What it's ordered by is the time its row shows ([`Chat::session_row_of`]): the newest
         // line in your conversation with it, unless it asks you; else when it was last active.
         let shows = match &chat {
             Some(chat) if asking.is_none() => u64::try_from(chat.at.timestamp()).ok(),
             _ => active,
         };
-        let seen = zirc_proto::hot_desks::Seen {
+        let seen = zirc_proto::sessions::Seen {
             key: super::agent_channel(nick, session),
             session: session.to_owned(),
             name,
@@ -2153,7 +2158,7 @@ impl Chat {
             (self.clock)(),
         );
         // Its face says how it stands, as a coworker's (the user's choice, 1 Dec 2026): asking,
-        // on something, or at rest (`pose`, above). Never asleep: a hot desk is never
+        // on something, or at rest (`pose`, above). Never asleep: a session is never
         // empty.
         let desk = DeskRead {
             face: self.face(&avatar).posed(pose),
@@ -2183,7 +2188,7 @@ impl Chat {
     }
 
     /// The face of the session `session` on the machine `nick`, wherever a list draws it:
-    /// its coworker's while it sits at a desk, else its hot desk's
+    /// its coworker's while it sits at a desk, else its session's
     /// ([`Chat::session_avatar`]).
     pub(super) fn session_face(&self, nick: &str, session: &str) -> Face {
         match self.desk_of(nick, session) {
@@ -2193,8 +2198,8 @@ impl Chat {
     }
 
     /// When session `session` on machine `nick` last said or took on something, as its row
-    /// has it, its last words anywhere at `wrote`, in seconds since the epoch: what the hot
-    /// desks are ordered by, and what their time says.
+    /// has it, its last words anywhere at `wrote`, in seconds since the epoch: what the
+    /// sessions are ordered by, and what their time says.
     fn last_active(&self, nick: &str, session: &str, wrote: Option<DateTime<Utc>>) -> Option<u64> {
         self.last_said(&super::agent_channel(nick, session))
             .max(wrote)
@@ -2230,25 +2235,25 @@ impl Chat {
             .iter()
             .map(|nick| self.coworker_card(nick, &asked, &wakes, offset, now))
             .collect();
-        let (hot_desks, hot_desks_away, hot_desks_folded, page, named) = self.hot_desks(&asked);
+        let (sessions, sessions_fold, sessions_folded, page, named) = self.office_sessions(&asked);
         let seated = coworkers
             .iter()
             .filter(|c| c.desk != DeskState::Empty)
             .count();
-        // On something: a coworker working, or a hot desk online that doesn't ask.
+        // On something: a coworker working, or a session online that doesn't ask.
         // Every one, folded or not: a session folded by time may still be at work.
-        let online_desks = hot_desks
+        let online_desks = sessions
             .iter()
-            .chain(&hot_desks_folded)
+            .chain(&sessions_folded)
             .filter(|d| d.online)
             .count();
         let busy = coworkers
             .iter()
             .filter(|c| c.desk == DeskState::Working)
             .count()
-            + hot_desks
+            + sessions
                 .iter()
-                .chain(&hot_desks_folded)
+                .chain(&sessions_folded)
                 .filter(|d| d.online && d.question.is_none())
                 .count();
         let (mine, people): (Vec<OfficePerson>, Vec<OfficePerson>) = self
@@ -2263,14 +2268,14 @@ impl Chat {
         let seated_of = (!coworkers.is_empty() && !self.staff_unheard())
             .then(|| format!("{seated} of {}", coworkers.len()));
         let count = seated_of.as_ref().map(|of| format!("{of} taken"));
-        let hot_desks_count = working(online_desks);
-        let (hot_desks_shown, hot_desks_hidden) = sidebar_pick(&hot_desks, &hot_desks_folded);
+        let sessions_count = working(online_desks);
+        let (sessions_shown, sessions_hidden) = sidebar_pick(&sessions, &sessions_folded);
         let mut folds = OfficeFolds::of(
-            [count.clone(), people_count.clone(), hot_desks_count.clone()],
+            [count.clone(), people_count.clone(), sessions_count.clone()],
             coworkers.iter().filter(|c| c.question.is_some()).count(),
-            hot_desks
+            sessions
                 .iter()
-                .chain(&hot_desks_folded)
+                .chain(&sessions_folded)
                 .filter(|d| d.question.is_some())
                 .count(),
         );
@@ -2279,11 +2284,11 @@ impl Chat {
         folds.coworkers.short = seated_of;
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
-        let hot_desks_more = hot_desks_away.clone();
+        let sessions_more = sessions_fold.clone();
         let agents_page = AgentsPage::of(
             &page,
-            hot_desks.iter().chain(&hot_desks_folded),
-            &folds.hot_desks,
+            sessions.iter().chain(&sessions_folded),
+            &folds.sessions,
             &named,
         );
         Office {
@@ -2295,30 +2300,30 @@ impl Chat {
             people,
             me,
             people_count,
-            hot_desks_none: (hot_desks_shown.is_empty() && hot_desks_more.is_none())
+            sessions_none: (sessions_shown.is_empty() && sessions_more.is_none())
                 .then(|| NONE_YET.to_owned()),
-            hot_desks_more,
-            hot_desks_shown,
-            hot_desks_hidden,
+            sessions_more,
+            sessions_shown,
+            sessions_hidden,
             folds,
-            hot_desks_count,
+            sessions_count,
             desk: zirc_proto::coworkers::DESK.to_owned(),
-            hot_desk: zirc_proto::coworkers::HOT_DESK.to_owned(),
+            session_badge: zirc_proto::coworkers::SESSION_BADGE.to_owned(),
             coworkers_heading: COWORKERS.to_owned(),
             count,
             coworkers_none: no_coworkers.as_ref().map(|_| NONE_YET.to_owned()),
             no_coworkers,
             reaching,
             coworkers,
-            hot_desks_heading: AGENTS_AT_NO_DESK.to_owned(),
+            sessions_heading: AGENTS_AT_NO_DESK.to_owned(),
             parts: OFFICE_PARTS.to_vec(),
             adds: PartAdd::all(),
             agents_heading: AGENTS.to_owned(),
             agents_page,
-            unnamed: UnnamedRow::of(&hot_desks, &hot_desks_folded),
-            hot_desks,
-            hot_desks_away,
-            hot_desks_folded,
+            unnamed: UnnamedRow::of(&sessions, &sessions_folded),
+            sessions,
+            sessions_fold,
+            sessions_folded,
         }
     }
 

@@ -132,7 +132,7 @@ impl Chat {
     /// How the sessions stood as the organisation's server last heard each machine say
     /// ([`zirc_proto::working::Standing`], from its content API): taken as said before anything
     /// heard, so a machine's own list, said live when it hears we joined, always wins. Until
-    /// it does, the Office has its hot desks at once: a machine says its list only to whoever
+    /// it does, the Office has its sessions at once: a machine says its list only to whoever
     /// it hears join, and an app attaching to an account that's in the channels joins nothing.
     /// With them, what each worktree is changing ([`zirc_proto::working::Kept`]).
     pub fn learn_sessions(&mut self, standing: &zirc_proto::working::Standing) {
@@ -192,7 +192,7 @@ impl Chat {
 
     /// Every agent session any machine names, online or away, as `(machine, session)`, once
     /// each, though a machine names one away within its grace in both lists: the office's
-    /// hot desks are those at no coworker's desk ([`Chat::office`]).
+    /// sessions are those at no coworker's desk ([`Chat::office`]).
     pub(super) fn named_sessions(&self) -> Vec<(String, String)> {
         self.live
             .values()

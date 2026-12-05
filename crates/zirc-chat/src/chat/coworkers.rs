@@ -309,9 +309,9 @@ impl Chat {
             )
     }
 
-    /// A character for the agent session `session` at a hot desk: dealt by its id from those
+    /// A character for the agent session `session` at no desk: dealt by its id from those
     /// none of the office's coworkers has (the user's choice, 27 Nov 2026).
-    pub(super) fn hot_desk_character(&self, session: &str) -> &'static str {
+    pub(super) fn session_character(&self, session: &str) -> &'static str {
         zirc_proto::characters::deal(session, self.coworker_characters().iter().map(|(_, c)| *c))
     }
 
@@ -584,12 +584,12 @@ mod tests {
     }
 
     #[test]
-    fn a_session_at_a_hot_desk_is_never_dealt_a_coworkers_character() {
+    fn a_session_at_a_session_is_never_dealt_a_coworkers_character() {
         let mut chat = with_fixer();
         let dealt = chat.coworker_character("fixer");
         assert!(zirc_proto::characters::character(dealt).is_some());
         for n in 0..50 {
-            assert_ne!(chat.hot_desk_character(&format!("cc-{n}")), dealt);
+            assert_ne!(chat.session_character(&format!("cc-{n}")), dealt);
         }
         // One it picked, too.
         let params: Vec<String> = [
@@ -603,7 +603,7 @@ mod tests {
         chat.metadata(&params);
         assert_eq!(chat.coworker_character("Fixer"), "char-03");
         for n in 0..50 {
-            assert_ne!(chat.hot_desk_character(&format!("cc-{n}")), "char-03");
+            assert_ne!(chat.session_character(&format!("cc-{n}")), "char-03");
         }
     }
 

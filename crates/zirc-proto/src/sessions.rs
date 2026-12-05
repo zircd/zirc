@@ -1,49 +1,49 @@
-//! The office's hot desks: everyone's agent sessions that sit at no coworker's desk, as the
+//! The office's sessions: everyone's agent sessions that sit at no coworker's desk, as the
 //! apps' Office tab and zirc.dev's Coworkers tab draw them, after the coworkers' badges.
 //! They're ordered by the time each one's row shows, and the newest [`SHOWN`] are shown, with
 //! any asking the person; the rest fold under one line, `29 more` ([`more`]), which opens to
 //! show them (the user's choices, 4 Dec 2026: by time, not by presence). What each badge says,
-//! and which are shown, is decided here once ([`hot_desks`]): zirc-chat reads it for the apps,
+//! and which are shown, is decided here once ([`sessions`]): zirc-chat reads it for the apps,
 //! and zirc.dev through zirc-media's wasm.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// What heads the sessions at no desk, the sidebar's section of its own and the board's part,
-/// on every app and zirc.dev (the user's choices, 1 and 2 Dec 2026: hot desks are gone; a
+/// on every app and zirc.dev (the user's choices, 1 and 2 Dec 2026: the word for a session at no desk is gone; a
 /// session sits at a desk, or is an agent of its own).
 pub const HEADING: &str = "Agents";
 
-/// Whose a hot desk's session is when it's the person's own.
+/// Whose a session is when it's the person's own.
 pub const YOURS: &str = "Yours";
 
 /// Whose a session of yours is before what it is, its tool unknown: `Your session`.
 pub const YOUR: &str = "Your";
 
 /// What a screen reader says the badge of an agent at no desk is, after its session's name
-/// (no "hot desk": the user's choice, 2 Dec 2026).
+/// (the user's choice, 2 Dec 2026).
 pub const LABEL: &str = "an agent at no desk";
 
-/// How many hot desks are shown before the rest fold under [`MORE`], those asking the person
+/// How many sessions are shown before the rest fold under [`MORE`], those asking the person
 /// among them, though however many ask are shown (the user's choices, 2 Dec 2026: "Working,
 /// capped at 8", and 4 Dec 2026: as many as were shown, by time).
 pub const SHOWN: usize = 8;
 
-/// The line the hot desks not shown fold under, `{n}` how many: `29 more`.
+/// The line the sessions not shown fold under, `{n}` how many: `29 more`.
 pub const MORE: &str = "{n} more";
 
 /// Between the parts of a badge's line: `Henrik's · Claude Code`.
 const SEPARATOR: &str = " · ";
 
-/// The line `n` folded hot desks are under: `29 more` ([`MORE`]), `1 more`.
+/// The line `n` folded sessions are under: `29 more` ([`MORE`]), `1 more`.
 #[must_use]
 pub fn more(n: usize) -> String {
     MORE.replace("{n}", &n.to_string())
 }
 
-/// One session at a hot desk, as the reader knows it ([`hot_desks`]).
+/// One session at no desk, as the reader knows it ([`sessions`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "HotDeskSeen", optional_fields)]
+#[ts(rename = "SeenSession", optional_fields)]
 pub struct Seen {
     /// What the reader finds it by again, given back on its badge: its conversation,
     /// `henrik-mbp/cc-1`.
@@ -83,23 +83,23 @@ pub struct Seen {
     pub active: Option<u64>,
 }
 
-/// What [`hot_desks`] is given: by zirc-chat, and by zirc.dev through zirc-media's wasm.
+/// What [`sessions`] is given: by zirc-chat, and by zirc.dev through zirc-media's wasm.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "HotDeskFacts")]
+#[ts(rename = "SessionFacts")]
 pub struct Facts {
-    /// Each session at a hot desk.
+    /// Each session at no desk.
     pub seen: Vec<Seen>,
-    /// The characters the office's coworkers have, which no hot desk is dealt.
+    /// The characters the office's coworkers have, which no session is dealt.
     #[serde(default)]
     pub taken: Vec<String>,
     /// Now, in seconds since the epoch.
     pub now: u64,
 }
 
-/// A hot desk's badge: dashed, [`crate::coworkers::HOT_DESK`] atop it, its name in mono,
+/// A session's badge: dashed, [`crate::coworkers::SESSION_BADGE`] atop it, its name in mono,
 /// [`Badge::whose`] under it and [`Badge::doing`] in the strip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "HotDeskBadge", optional_fields)]
+#[ts(rename = "SessionBadge", optional_fields)]
 pub struct Badge {
     /// [`Seen::key`], as given.
     pub key: String,
@@ -119,10 +119,10 @@ pub struct Badge {
     pub online: bool,
 }
 
-/// The hot desks, split into who's in the office and who's folded away.
+/// The sessions, split into who's in the office and who's folded away.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "HotDesks", optional_fields)]
-pub struct HotDesks {
+#[ts(rename = "Sessions", optional_fields)]
+pub struct Sessions {
     /// What heads them: [`HEADING`].
     pub heading: String,
     /// The newest [`SHOWN`], and every one asking the person ([`Seen::asking`]), newest first
@@ -130,8 +130,8 @@ pub struct HotDesks {
     pub shown: Vec<Badge>,
     /// The line the rest fold under, `29 more` ([`more`]); None while none are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub away: Option<String>,
-    /// The rest, in the same order, shown once [`HotDesks::away`] is opened.
+    pub more: Option<String>,
+    /// The rest, in the same order, shown once [`Sessions::more`] is opened.
     pub folded: Vec<Badge>,
     /// Every one in the order the Agents page lists them ([`agents_page`]).
     #[serde(default)]
@@ -303,11 +303,11 @@ pub fn last_active(seen: &Seen) -> (bool, u64) {
     }
 }
 
-/// The hot desks of the sessions `facts` says were seen: the newest [`SHOWN`] ([`last_active`])
+/// The sessions of the sessions `facts` says were seen: the newest [`SHOWN`] ([`last_active`])
 /// and every one asking the person, then the rest folded, in the same order, by name where two
 /// stand the same, then by key.
 #[must_use]
-pub fn hot_desks(facts: &Facts) -> HotDesks {
+pub fn sessions(facts: &Facts) -> Sessions {
     let mut seen: Vec<&Seen> = facts.seen.iter().collect();
     seen.sort_by(|a, b| {
         last_active(b)
@@ -325,23 +325,23 @@ pub fn hot_desks(facts: &Facts) -> HotDesks {
         }
         shows
     });
-    HotDesks {
+    Sessions {
         heading: HEADING.to_owned(),
-        away: (!folded.is_empty()).then(|| more(folded.len())),
+        more: (!folded.is_empty()).then(|| more(folded.len())),
         shown: shown.into_iter().map(|s| badge(s, &facts.taken)).collect(),
         folded: folded.into_iter().map(|s| badge(s, &facts.taken)).collect(),
         page: agents_page(facts),
     }
 }
 
-/// The TypeScript zirc.dev reads hot desks as.
+/// The TypeScript zirc.dev reads sessions as.
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     vec![
         Seen::decl(config),
         Facts::decl(config),
         Badge::decl(config),
-        HotDesks::decl(config),
+        Sessions::decl(config),
         PageRow::decl(config),
         AgentLook::decl(config),
         format!("const AGENTS_HEADING = {HEADING:?};"),
@@ -378,7 +378,7 @@ mod tests {
             asking: true,
             ..at("asks", now - 86_400, false)
         });
-        let desks = hot_desks(&Facts {
+        let desks = sessions(&Facts {
             seen: rows,
             taken: Vec::new(),
             now,
@@ -390,14 +390,14 @@ mod tests {
             ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "asks"]
         );
         assert_eq!(names(&desks.folded), ["t2", "t1", "t0"]);
-        assert_eq!(desks.away.as_deref(), Some("3 more"));
+        assert_eq!(desks.more.as_deref(), Some("3 more"));
         assert_eq!(more(1), "1 more");
         let one = Facts {
             seen: vec![seen("a", true, None)],
             taken: Vec::new(),
             now,
         };
-        assert_eq!(hot_desks(&one).away, None);
+        assert_eq!(sessions(&one).more, None);
     }
 
     #[test]
@@ -408,7 +408,7 @@ mod tests {
             ..seen("Henrik's Claude Code", true, None)
         };
         let keys = |seen: Vec<Seen>| {
-            hot_desks(&Facts {
+            sessions(&Facts {
                 seen,
                 taken: Vec::new(),
                 now,
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn the_desks_go_by_the_time_their_rows_show_those_showing_none_last() {
         let now = 100_000;
-        let desks = hot_desks(&Facts {
+        let desks = sessions(&Facts {
             seen: vec![
                 Seen {
                     active: Some(now - 600),

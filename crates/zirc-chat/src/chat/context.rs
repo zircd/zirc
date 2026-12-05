@@ -1,7 +1,7 @@
 //! What zirc.dev's Office shows beside the conversation picked in its sidebar (boards K1 and
 //! K4, the user's choice, 29 Nov 2026): the pick's context. For a room, what it's for, who's
 //! in it now, what it heard today and who posts there; for a coworker, its page
-//! ([`Chat::coworker_page`]); for a session at a hot desk, its row; for a person, how they stand
+//! ([`Chat::coworker_page`]); for a session at no desk, its row; for a person, how they stand
 //! and their sessions. Which of these a conversation is, and every word in them, is decided
 //! here once, for every app that draws the Office as an app.
 
@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::face::Face;
-use super::{Chat, CoworkerPage, DeskPage, EntryKind, HotDesk, OfficePerson, fold};
+use super::{Chat, CoworkerPage, EntryKind, OfficePerson, SessionPage, SessionRow, fold};
 
 /// What opens the context beside the conversation, where it's a pane of its own (a phone's).
 pub const DETAILS: &str = "Details";
@@ -50,12 +50,12 @@ pub enum Context {
         /// What its page says.
         page: Box<CoworkerPage>,
     },
-    /// A session's at a hot desk: its row on the Office.
+    /// A session's at no desk: its row on the Office.
     Desk {
         /// Its row.
-        desk: Box<HotDesk>,
-        /// What the column beside its conversation says ([`DeskPage`]).
-        page: Box<DeskPage>,
+        desk: Box<SessionRow>,
+        /// What the column beside its conversation says ([`SessionPage`]).
+        page: Box<SessionPage>,
     },
     /// A person's.
     Person {
@@ -114,7 +114,7 @@ pub struct HereFace {
     pub face: Face,
 }
 
-/// A person's context: their row on the Office, then their sessions at hot desks.
+/// A person's context: their row on the Office, then their sessions at no desk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -129,13 +129,13 @@ pub struct PersonContext {
     /// such part (the design review, 4 Dec 2026: a person with no desk read "No sessions at
     /// a desk now").
     pub sessions_heading: Option<String>,
-    /// Their sessions at hot desks, as the Office lists them.
-    pub sessions: Vec<HotDesk>,
+    /// Their sessions at no desk, as the Office lists them.
+    pub sessions: Vec<SessionRow>,
 }
 
 impl Chat {
     /// What's beside the conversation `name` where it's picked in the Office's sidebar, times
-    /// on a clock `offset` from UTC: a room's, a coworker's, a session's at a hot desk or a
+    /// on a clock `offset` from UTC: a room's, a coworker's, a session's at no desk or a
     /// person's. `None` for anything else: the server's own conversation, a group.
     #[must_use]
     pub fn context(&self, name: &str, offset: FixedOffset) -> Option<Context> {
@@ -153,12 +153,12 @@ impl Chat {
                 });
         }
         let office = self.office(offset);
-        let mut desks = office.hot_desks.into_iter().chain(office.hot_desks_folded);
+        let mut desks = office.sessions.into_iter().chain(office.sessions_folded);
         if super::conversation::agent(name).is_some() {
             return desks
                 .find(|desk| fold(&desk.conversation) == fold(name))
                 .map(|desk| Context::Desk {
-                    page: Box::new(self.desk_page(&desk, offset)),
+                    page: Box::new(self.session_page(&desk, offset)),
                     desk: Box::new(desk),
                 });
         }
@@ -167,7 +167,7 @@ impl Chat {
             .into_iter()
             .chain(office.me)
             .find(|person| fold(&person.nick) == fold(name))?;
-        let sessions: Vec<HotDesk> = desks
+        let sessions: Vec<SessionRow> = desks
             .filter(|desk| {
                 super::conversation::agent(&desk.conversation).is_some_and(|(machine, _)| {
                     self.machine_owner(machine)

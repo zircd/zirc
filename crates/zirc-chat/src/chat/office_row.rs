@@ -1,11 +1,11 @@
-//! One row for a coworker and a session at a hot desk alike, wherever the office lists them (the
+//! One row for a coworker and a session at no desk alike, wherever the office lists them (the
 //! user's choice, 30 Nov 2026, layout C, "I'd prefer if they were drawn using the same
 //! component"): line one the name, a coworker's job muted beside it; line two the time of the
 //! last message or activity, then what it was, `14m · Closed the Sentry alert`, muted, or the
 //! darker amber `Asked you · …` while it waits on the person; no column at the right, the ⋯
 //! floating over the row's end. The face carries one dot for how it stands ([`RowPresence`]).
 //! What a row says and how it stands is decided here once ([`OfficeRow`]), on
-//! [`super::CoworkerCard::row`] and [`super::HotDesk::row`], for every app to draw alike.
+//! [`super::CoworkerCard::row`] and [`super::SessionRow::row`], for every app to draw alike.
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -105,7 +105,7 @@ impl RowPresence {
     }
 }
 
-/// A row for a coworker or a hot desk's session, past its face and name: how it stands and
+/// A row for a coworker or a session at no desk, past its face and name: how it stands and
 /// what line two says.
 #[expect(
     clippy::struct_excessive_bools,
@@ -142,7 +142,7 @@ pub struct OfficeRow {
 }
 
 /// A row's line two whole, its time then its words, `14m · Closed the Sentry alert`, either
-/// alone with no separator: one shape for every row of the sidebar, a coworker's, a hot desk's
+/// alone with no separator: one shape for every row of the sidebar, a coworker's, a session's
 /// and a room's alike.
 #[must_use]
 pub fn line_two(when: Option<&str>, words: &str) -> String {

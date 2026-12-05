@@ -45,8 +45,8 @@ pub use context::{
     WHO_POSTS,
 };
 mod conversation;
-mod desk_page;
-pub use desk_page::{BRANCH, COPY_SESSION_ID, DeskPage, LANDING, LAST_PUSH, MEETS, MeetRow};
+mod session_page;
+pub use session_page::{BRANCH, COPY_SESSION_ID, LANDING, LAST_PUSH, MEETS, MeetRow, SessionPage};
 mod coworker_work;
 pub use coworker_work::{
     DONE_WORDS, DROPPED_WORDS, IN_PROGRESS, NO_WORK_EMPTY_DESK, NO_WORK_HEARD, WORK, WorkRow,
@@ -96,9 +96,9 @@ mod office;
 mod office_row;
 pub use office::{
     AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, CoworkerCard, CoworkerPage,
-    DeskState, EmptyDesk, FlightRow, HeadingOpens, HotDesk, IN_FLIGHT, NoCoworkers, OFFICE_PARTS,
-    Office, OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, PartAdd,
-    REMOVE, Reaching, ReachingState, RoleBrief, SHOW_ALL, SectionFold, TodayCount, UNNAMED,
+    DeskState, EmptyDesk, FlightRow, HeadingOpens, IN_FLIGHT, NoCoworkers, OFFICE_PARTS, Office,
+    OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, PartAdd, REMOVE,
+    Reaching, ReachingState, RoleBrief, SHOW_ALL, SectionFold, SessionRow, TodayCount, UNNAMED,
     UnnamedRow, coworker_web_page, hire_page, more_count,
 };
 pub use office_row::{ACTIVE_SECS, OfficeRow, RowPresence, line_two};
@@ -139,7 +139,7 @@ mod waiting;
 pub use board::{BarItem, BarTab, CHATS, ChatsPage};
 mod wide;
 pub use wide::{
-    ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_HOT_DESKS,
+    ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_SESSIONS,
     WideSidebar,
 };
 mod room_directory;

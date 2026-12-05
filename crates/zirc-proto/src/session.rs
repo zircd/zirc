@@ -197,7 +197,7 @@ pub struct Live {
 
 /// Whether session `session` on machine `machine` is session `other_session` on
 /// `other_machine`: a machine is its nick, which IRC compares ignoring case, and a session is
-/// its id, exactly. zirc.dev's lib/hot-desks.ts `sitsAt` says it again, for each session of
+/// its id, exactly. zirc.dev's lib/sessions.ts `sitsAt` says it again, for each session of
 /// each desk, where calling the wasm for each pair would cost more than the line.
 #[must_use]
 pub fn same(machine: &str, session: &str, other_machine: &str, other_session: &str) -> bool {

@@ -44,7 +44,7 @@ pub struct MessagesPage {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct DesksLink {
-    /// One of the sessions' faces, dimmed, as a hot desk's is.
+    /// One of the sessions' faces, dimmed, as a session's is.
     pub face: Option<Face>,
     /// [`ON_THEIR_DESKS`].
     pub text: String,

@@ -7,7 +7,7 @@
 //!
 //! Mock M1 (the user's choices, 29 Nov 2026) makes the Mac's sidebar the whole office, with no
 //! Office pane: the health chip under Jump to, the rooms, the people, the coworkers, the first
-//! [`SIDEBAR_HOT_DESKS`] hot desks with the rest folded, then Activity. The phones' list (M2)
+//! [`SIDEBAR_SESSIONS`] sessions with the rest folded, then Activity. The phones' list (M2)
 //! reads the same parts.
 
 use serde::Serialize;
@@ -18,11 +18,11 @@ use zirc_proto::standing::{ALL_FINE, NEEDS_A_LOOK, SERVER};
 use zirc_proto::state::{self, Level, State};
 
 use super::conversation::EntryKind;
-use super::{Chat, HotDesk, ListOptions, ListRow, MessagesPage, Office, SidebarSection};
+use super::{Chat, ListOptions, ListRow, MessagesPage, Office, SessionRow, SidebarSection};
 
 /// How many agents at no desk a sidebar lists before folding the rest under `N more`:
-/// [`zirc_proto::hot_desks::SHOWN`], the one rule's.
-pub const SIDEBAR_HOT_DESKS: usize = zirc_proto::hot_desks::SHOWN;
+/// [`zirc_proto::sessions::SHOWN`], the one rule's.
+pub const SIDEBAR_SESSIONS: usize = zirc_proto::sessions::SHOWN;
 
 /// The heading of the sidebar's last part, over [`super::activity_page::WHAT_CHANGED`].
 pub const ACTIVITY_HEADING: &str = super::words::ACTIVITY;
@@ -169,16 +169,16 @@ pub struct WideSidebar {
     pub messages: MessagesPage,
     /// Under Jump to: how the office stands ([`Chat::office_health`]).
     pub health: OfficeHealth,
-    /// Over the hot desks: `Hot desks · 7 working`.
-    pub hot_desks_heading: String,
-    /// The office's pick of its hot desks ([`Office::hot_desks_shown`]): those asking, then
-    /// the newest others, up to [`SIDEBAR_HOT_DESKS`].
-    pub hot_desks: Vec<HotDesk>,
+    /// Over the sessions: `Sessions · 7 working`.
+    pub sessions_heading: String,
+    /// The office's pick of its sessions ([`Office::sessions_shown`]): those asking, then
+    /// the newest others, up to [`SIDEBAR_SESSIONS`].
+    pub sessions: Vec<SessionRow>,
     /// Under them, what folds: `+ 3 more`, which opens to show
-    /// [`WideSidebar::hot_desks_rest`]; `None` when nothing does.
-    pub hot_desks_more: Option<String>,
+    /// [`WideSidebar::sessions_rest`]; `None` when nothing does.
+    pub sessions_more: Option<String>,
     /// The rest, in the office's order.
-    pub hot_desks_rest: Vec<HotDesk>,
+    pub sessions_rest: Vec<SessionRow>,
     /// The sidebar's last part, over You.
     pub activity: ActivityLink,
     /// The room the window opens on while nothing's picked: the first of the rooms that
@@ -211,21 +211,21 @@ impl Chat {
             }),
             messages: self.messages_page(),
             health: self.office_health(office),
-            hot_desks_heading: [
-                Some(office.hot_desks_heading.clone()),
-                office.hot_desks_count.clone(),
+            sessions_heading: [
+                Some(office.sessions_heading.clone()),
+                office.sessions_count.clone(),
             ]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(" · "),
-            // The office's own pick, as every sidebar's part ([`Office::hot_desks_shown`]).
-            hot_desks: office.hot_desks_shown.clone(),
-            hot_desks_more: office
-                .hot_desks_more
+            // The office's own pick, as every sidebar's part ([`Office::sessions_shown`]).
+            sessions: office.sessions_shown.clone(),
+            sessions_more: office
+                .sessions_more
                 .as_ref()
                 .map(|more| format!("+ {more}")),
-            hot_desks_rest: office.hot_desks_hidden.clone(),
+            sessions_rest: office.sessions_hidden.clone(),
             first_room: super::FIRST_ROOMS[0].to_owned(),
             activity: ActivityLink::of(activity),
         }

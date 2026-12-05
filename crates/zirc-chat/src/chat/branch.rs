@@ -52,7 +52,7 @@ impl BranchState {
             Self::Pushed => (None, zirc_proto::capitalised(PUSHED), Tone::Quiet),
             Self::Landing => (
                 Some(LANDING_MARK),
-                super::desk_page::LANDING.to_owned(),
+                super::session_page::LANDING.to_owned(),
                 Tone::Person,
             ),
             Self::Failed => (

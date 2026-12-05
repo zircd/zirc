@@ -1,5 +1,5 @@
 //! Stepping in ([`Chat::desk_menu`]): a coworker's ⋯ offers Message, Edit and Remove…; a
-//! session at a hot desk its id to copy.
+//! session at no desk its id to copy.
 
 use zirc_proto::session::{Away, Live};
 
@@ -58,7 +58,7 @@ fn our_own_sessions_row_offers_its_id_to_copy() {
     let mut scene = office();
     scene.hears(&[&said("me-mbp", &["cc-9"], &[])]);
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks[0].menu, "Step in with Your session");
+    assert_eq!(office.sessions[0].menu, "Step in with Your session");
     let menu = scene.desk_menu("me-mbp/cc-9").unwrap();
     assert_eq!(menu.name, "Your session");
     assert_eq!(

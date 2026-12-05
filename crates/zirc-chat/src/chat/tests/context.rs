@@ -62,7 +62,7 @@ fn a_rooms_topic_leads_its_column_and_its_header_says_only_who_is_in_it() {
 }
 
 #[test]
-fn a_coworker_is_its_page_and_a_session_its_hot_desk() {
+fn a_coworker_is_its_page_and_a_session_its_session() {
     let mut scene = office();
     scene.hears(&[&live("henrik-mbp", &["cc-1", "cc-2"], &[])]);
     let Some(Context::Coworker { nick, page }) = scene.context("john", utc()) else {
@@ -70,13 +70,13 @@ fn a_coworker_is_its_page_and_a_session_its_hot_desk() {
     };
     assert_eq!((nick.as_str(), page.name.as_str()), ("john", "John"));
     let Some(Context::Desk { desk, .. }) = scene.context("henrik-mbp/cc-2", utc()) else {
-        panic!("cc-2 sits at a hot desk");
+        panic!("cc-2 sits at no desk");
     };
     assert_eq!(desk.conversation, "henrik-mbp/cc-2");
 }
 
 #[test]
-fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
+fn a_person_says_how_they_stand_and_their_sessions_at_sessions() {
     let mut scene = office();
     scene.hears(&[
         ":me!u@h JOIN #agents",
@@ -90,7 +90,7 @@ fn a_person_says_how_they_stand_and_their_sessions_at_hot_desks() {
     };
     assert_eq!(person.row.name, "henrik");
     assert_eq!(person.sessions_heading.as_deref(), Some("Sessions"));
-    // cc-1 sits at John's desk: only cc-2 is at a hot desk.
+    // cc-1 sits at John's desk: only cc-2 is at no desk.
     let sessions: Vec<&str> = person
         .sessions
         .iter()

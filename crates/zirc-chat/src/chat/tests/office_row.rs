@@ -1,4 +1,4 @@
-//! One row for a coworker and a hot desk alike ([`OfficeRow`], layout C, the user's choice of
+//! One row for a coworker and a session alike ([`OfficeRow`], layout C, the user's choice of
 //! 30 Nov 2026): its dot (here, away, offline, asked) and line two, `14m · what it last did`.
 
 use chrono::Duration;
@@ -87,7 +87,7 @@ fn line_two_leads_with_the_time_then_what_it_was() {
 }
 
 #[test]
-fn hot_desks_and_coworkers_carry_the_same_row() {
+fn sessions_and_coworkers_carry_the_same_row() {
     let mut scene = office();
     scene.hears(&[
         &said("me-mbp", &["cc-9"], &[]),
@@ -96,9 +96,9 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
     let office = scene.office(utc());
     let desk = |key: &str| {
         office
-            .hot_desks
+            .sessions
             .iter()
-            .chain(&office.hot_desks_folded)
+            .chain(&office.sessions_folded)
             .find(|desk| desk.conversation == key)
             .unwrap()
             .row
@@ -117,9 +117,9 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
     // No title and nothing said yet: its name says whose it is and its tool, so line two
     // doesn't say it again, and with no time, has no separator either.
     let cc7 = office
-        .hot_desks
+        .sessions
         .iter()
-        .chain(&office.hot_desks_folded)
+        .chain(&office.sessions_folded)
         .find(|desk| desk.conversation == "henrik-mbp/cc-7")
         .unwrap();
     assert_eq!(cc7.name, "Henrik's session");
@@ -140,7 +140,7 @@ fn hot_desks_and_coworkers_carry_the_same_row() {
 }
 
 #[test]
-fn a_hot_desk_says_what_its_on_now_ahead_of_what_it_last_said() {
+fn a_session_says_what_its_on_now_ahead_of_what_it_last_said() {
     use super::office::{intent, live, said_at};
     let mut scene = office();
     scene.hears(&[
@@ -161,9 +161,9 @@ fn a_hot_desk_says_what_its_on_now_ahead_of_what_it_last_said() {
     ]);
     let office = scene.office(utc());
     let desk = office
-        .hot_desks
+        .sessions
         .iter()
-        .chain(&office.hot_desks_folded)
+        .chain(&office.sessions_folded)
         .find(|desk| desk.conversation == "me-mbp/cc-9")
         .unwrap();
     // On something now: that, not what it last said, which the row keeps apart.
@@ -187,9 +187,9 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
     ]);
     let office = scene.office(utc());
     let desk = office
-        .hot_desks
+        .sessions
         .iter()
-        .chain(&office.hot_desks_folded)
+        .chain(&office.sessions_folded)
         .find(|desk| desk.conversation == "me-mbp/cc-9")
         .unwrap();
     assert!(desk.row.bold);
@@ -243,7 +243,7 @@ fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
         (row.when.as_deref(), row.line.as_str()),
         (Some("10m"), "10m · You: thanks")
     );
-    // A hot desk's too, from its own conversation, not its posts in a room.
+    // A session's too, from its own conversation, not its posts in a room.
     scene.hears(&[
         &said("me-mbp", &["cc-9"], &[]),
         "@time=2026-10-30T11:58:00.000Z :me-mbp!u@machine/me PRIVMSG #api :room chatter",
@@ -251,9 +251,9 @@ fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
     ]);
     let office = scene.office(utc());
     let desk = office
-        .hot_desks
+        .sessions
         .iter()
-        .chain(&office.hot_desks_folded)
+        .chain(&office.sessions_folded)
         .find(|desk| desk.conversation == "me-mbp/cc-9")
         .unwrap();
     assert_eq!(desk.row.line, "now · Rebased onto master");

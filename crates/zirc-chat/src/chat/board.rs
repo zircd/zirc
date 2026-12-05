@@ -1,5 +1,5 @@
 //! The Office as a badge board (the user's choices, 29 Nov 2026): on a wide screen the main pane
-//! opens on the coworkers' staff badges with the hot desks as rows under them ([`Chat::office`]),
+//! opens on the coworkers' staff badges with the sessions as rows under them ([`Chat::office`]),
 //! and a phone's bar is Office, Chats, Activity and You, the rooms and people having a tab of
 //! their own ([`Chat::chats_page`], [`Chat::bar`]). Beside a room's or a person's conversation a
 //! wide screen shows how the office stands ([`super::OfficeHealth::rows`]).
@@ -16,7 +16,7 @@ pub const CHATS: &str = "Chats";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum BarTab {
-    /// The badge board: coworkers, then hot desks.
+    /// The badge board: coworkers, then sessions.
     Office,
     /// The rooms, then the conversations with people ([`Chat::chats_page`]).
     Chats,

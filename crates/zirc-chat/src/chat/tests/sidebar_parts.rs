@@ -1,5 +1,5 @@
 //! What a sidebar's parts say as the user chose them on 30 Nov 2026: a person in one line
-//! with one last word, the rooms and the hot desks as a few rows then how many more, with
+//! with one last word, the rooms and the sessions as a few rows then how many more, with
 //! what's unread or asked never held back, and a folded part's count and whether it asked.
 
 use super::office::*;
@@ -39,13 +39,13 @@ fn a_persons_one_line_row_ends_with_their_sessions_never_that_theyre_away() {
     assert_eq!(standing, ["Here", "Away: lunch"]);
 }
 
-/// The hot desks' conversations.
-fn conversations(desks: &[HotDesk]) -> Vec<&str> {
+/// The sessions' conversations.
+fn conversations(desks: &[SessionRow]) -> Vec<&str> {
     desks.iter().map(|d| d.conversation.as_str()).collect()
 }
 
 #[test]
-fn a_sidebar_lists_the_newest_eight_hot_desks_then_how_many_more() {
+fn a_sidebar_lists_the_newest_eight_sessions_then_how_many_more() {
     let mut scene = office();
     let online = [
         "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c", "cc-d",
@@ -54,14 +54,14 @@ fn a_sidebar_lists_the_newest_eight_hot_desks_then_how_many_more() {
     let office = scene.office(utc());
     // The first eight in the office's order: none shows a time, so those connected come
     // first (the user's choices, 2 Dec 2026: "capped at 8"; 4 Dec 2026: by time).
-    assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
-    assert!(office.hot_desks_shown.iter().all(|desk| desk.online));
+    assert_eq!(office.sessions_shown.len(), SIDEBAR_SESSIONS);
+    assert!(office.sessions_shown.iter().all(|desk| desk.online));
     // The other two working and the one away, last.
     assert_eq!(
-        conversations(&office.hot_desks_hidden),
+        conversations(&office.sessions_hidden),
         ["henrik-mbp/cc-c", "henrik-mbp/cc-d", "henrik-mbp/cc-8"]
     );
-    assert_eq!(office.hot_desks_more.as_deref(), Some("3 more"));
+    assert_eq!(office.sessions_more.as_deref(), Some("3 more"));
 }
 
 #[test]
@@ -70,38 +70,38 @@ fn a_sidebar_with_room_shows_one_gone_too_after_those_connected() {
     scene.hears(&[&live_away("henrik-mbp", &["cc-2"], &[("cc-8", -2)])]);
     let office = scene.office(utc());
     assert_eq!(
-        conversations(&office.hot_desks_shown),
+        conversations(&office.sessions_shown),
         ["henrik-mbp/cc-2", "henrik-mbp/cc-8"]
     );
-    assert!(office.hot_desks_hidden.is_empty());
+    assert!(office.sessions_hidden.is_empty());
 }
 
 #[test]
-fn a_sidebar_with_few_hot_desks_holds_none_back() {
+fn a_sidebar_with_few_sessions_holds_none_back() {
     let mut scene = office();
     scene.hears(&[&live_away("henrik-mbp", &["cc-2", "cc-3"], &[])]);
     let office = scene.office(utc());
-    assert_eq!(office.hot_desks_shown.len(), 2);
-    assert!(office.hot_desks_hidden.is_empty());
-    assert_eq!(office.hot_desks_more, None);
+    assert_eq!(office.sessions_shown.len(), 2);
+    assert!(office.sessions_hidden.is_empty());
+    assert_eq!(office.sessions_more, None);
 }
 
 #[test]
-fn a_hot_desk_that_asked_is_never_held_back_and_its_folded_part_says_so() {
+fn a_session_that_asked_is_never_held_back_and_its_folded_part_says_so() {
     let mut scene = tls_asks();
     let online = [
         "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c",
     ];
     scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
     let office = scene.office(utc());
-    assert!(office.hot_desks.len() + office.hot_desks_folded.len() > SIDEBAR_HOT_DESKS);
+    assert!(office.sessions.len() + office.sessions_folded.len() > SIDEBAR_SESSIONS);
     // First, wherever the office puts it (the user's choice, 2 Dec 2026), and the sidebar
     // still a few rows.
-    assert_eq!(office.hot_desks_shown[0].conversation, "me-mbp/cc-9");
-    assert_eq!(office.hot_desks_shown.len(), SIDEBAR_HOT_DESKS);
-    assert!(office.hot_desks_hidden.iter().all(|d| d.question.is_none()));
-    assert_eq!(office.folds.hot_desks.asked.as_deref(), Some("asked you"));
-    assert_eq!(office.folds.hot_desks.count, office.hot_desks_count);
+    assert_eq!(office.sessions_shown[0].conversation, "me-mbp/cc-9");
+    assert_eq!(office.sessions_shown.len(), SIDEBAR_SESSIONS);
+    assert!(office.sessions_hidden.iter().all(|d| d.question.is_none()));
+    assert_eq!(office.folds.sessions.asked.as_deref(), Some("asked you"));
+    assert_eq!(office.folds.sessions.count, office.sessions_count);
     assert_eq!(office.folds.coworkers.asked, None);
 }
 
@@ -129,7 +129,7 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
         (
             folds.coworkers.opens,
             folds.people.opens,
-            folds.hot_desks.opens
+            folds.sessions.opens
         ),
         (
             Some(HeadingOpens::Board),
@@ -139,7 +139,7 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
     );
     // Agents' opens a page of just them, said so (the iPhone and the Mac, 2 Dec 2026).
     assert_eq!(
-        folds.hot_desks.hint.as_deref(),
+        folds.sessions.hint.as_deref(),
         Some(HeadingOpens::Agents.hint())
     );
     assert_eq!(folds.people.label, format!("{PEOPLE}, 1 here"));
@@ -150,12 +150,12 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
         Some(HeadingOpens::People.hint())
     );
     let asked = SectionFold::of(
-        "Hot desks",
+        "Sessions",
         None,
         Some("2 working".into()),
         Some("asked you".into()),
     );
-    assert_eq!(asked.label, "Hot desks, 2 working, asked you");
+    assert_eq!(asked.label, "Sessions, 2 working, asked you");
     assert_eq!(asked.hint, None);
 }
 
@@ -206,10 +206,10 @@ fn one_room_held_back_is_one_more_room() {
 }
 
 /// The sidebar's parts are the core's: the agents first, then the people and the rooms, and
-/// no Hot desks part; the agents' heading counts the named ones alone (the user's choice, 1 Dec
+/// no Sessions part; the agents' heading counts the named ones alone (the user's choice, 1 Dec
 /// 2026).
 #[test]
-fn the_sidebar_leads_with_the_agents_and_has_no_hot_desks_part() {
+fn the_sidebar_leads_with_the_agents_and_has_no_sessions_part() {
     let office = peopled().office(utc());
     assert_eq!(
         office.parts,
@@ -319,7 +319,7 @@ fn the_agents_page_lists_every_agent_the_asking_one_first() {
     assert_eq!(page.rows[0].conversation, "me-mbp/cc-9");
     assert_eq!(
         page.rows.len(),
-        office.hot_desks.len() + office.hot_desks_folded.len()
+        office.sessions.len() + office.sessions_folded.len()
     );
     assert!(
         page.count
@@ -336,7 +336,7 @@ fn an_empty_agents_page_says_how_one_comes() {
     assert!(page.rows.is_empty());
     assert_eq!(
         page.none.as_deref(),
-        Some(zirc_proto::hot_desks::AGENTS_NONE)
+        Some(zirc_proto::sessions::AGENTS_NONE)
     );
     assert!(
         page.none_how

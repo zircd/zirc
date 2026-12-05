@@ -188,7 +188,7 @@ impl Chat {
     /// ([`Chat::machine_said`]), anyone else by their shown name ([`Chat::shown_name`]).
     pub(super) fn member_name(&self, nick: &str) -> String {
         if let Some((owner, machine)) = self.whose(nick) {
-            // The person's own as theirs, `your mbp`, as the hot desks say yours (the design
+            // The person's own as theirs, `your mbp`, as the sessions say yours (the design
             // review, 1 Dec 2026).
             let name = if fold(&owner) == fold(self.me()) {
                 YOU.to_owned()
@@ -344,7 +344,7 @@ impl Chat {
                     .unwrap_or_else(|| self.owner_of(nick).to_owned());
                 let session = entry.agent_session().map(str::to_owned);
                 // The name it goes by, said or learnt, else its card's title; never its id, as
-                // an untitled one is named by whose it is, as its hot desk names it (the design
+                // an untitled one is named by whose it is, as its row names it (the design
                 // review, 1 Dec 2026: `cc-1 asked you: …` beside `Your session · Asked you`).
                 let session_name = session.as_deref().and_then(|session| {
                     message

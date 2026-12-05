@@ -330,7 +330,7 @@ impl Chat {
     pub(super) fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
         let kind = ActivityKind::of(item.kind);
         let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
-        // A session's question opens its own conversation, as its hot desk does, and is
+        // A session's question opens its own conversation, as its row does, and is
         // asked by it, by its name, never its machine's; one seated at a desk is its
         // coworker's, in the coworker's one conversation (the user's choice, 4 Dec 2026).
         let (conversation, said) = match item.session.as_deref() {

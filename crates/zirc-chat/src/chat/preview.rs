@@ -145,7 +145,7 @@ impl Chat {
 
     /// `text`'s first line as Activity's excerpt reads ([`Chat::shown_text`]): Markdown's
     /// marks and IRC's codes gone, each mention by the name it shows as. What a preview and a
-    /// hot desk's last words say.
+    /// session's last words say.
     pub(super) fn first_line(&self, text: &str) -> String {
         self.shown_text(text)
             .lines()
@@ -159,7 +159,7 @@ impl Chat {
     /// and when, by its machine's nick folded and its id: its newest text a conversation
     /// lists. Never an event, such as a push or a working set (the user's choice, 29 Nov
     /// 2026), nor a status line, `taking: …`, `done: …`, which `zirc intend` and its landing
-    /// say for it, its task its title already. The hot desks' second lines, in one pass over
+    /// say for it, its task its title already. The sessions' second lines, in one pass over
     /// what's been said, as asking for each desk's would be a pass each ([`Chat::tasks`]).
     pub(super) fn last_words(&self) -> HashMap<(String, String), (DateTime<Utc>, &str)> {
         let mut words: HashMap<(String, String), (DateTime<Utc>, &str)> = HashMap::new();

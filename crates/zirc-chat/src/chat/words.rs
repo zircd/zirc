@@ -133,7 +133,7 @@ pub const JUMP_TO_PROMPT: &str = "Jump to…";
 /// A new office's sidebar (the user's choice, 30 Nov 2026: "next step leads"): every section
 /// shown from the first second, an empty one its heading with a few muted words after it, no
 /// paragraph and no link, as the next step's card ([`zirc_proto::onboarding::NextStep`]) is
-/// the call to action. Coworkers' and hot desks' while there are none.
+/// the call to action. Coworkers' and sessions' while there are none.
 pub const NONE_YET: &str = "none yet";
 
 /// After the rooms' heading while the office's server isn't up yet, with a small spinner:
@@ -911,7 +911,7 @@ pub struct Words {
     pub mentions_elsewhere: String,
     /// After an empty section's heading, muted, where the core says no section of its own:
     /// [`NONE_YET`]. The Office says its own ([`super::Office::coworkers_none`],
-    /// [`super::Office::hot_desks_none`]).
+    /// [`super::Office::sessions_none`]).
     pub none_yet: String,
     /// After the rooms' heading while the server isn't up, with a spinner: [`AFTER_SETUP`].
     pub after_setup: String,
@@ -923,7 +923,7 @@ pub struct Words {
     /// What heads the sessions at no desk, for a sidebar drawn before the office is
     /// ([`super::office::UNNAMED`]). Goes once no app's waiting sidebar draws that part, as
     /// [`super::Office::parts`] has none.
-    pub hot_desks: String,
+    pub sessions: String,
 }
 
 /// The core's fixed words ([`Words`]).
@@ -1103,6 +1103,6 @@ pub fn words() -> Words {
         after_setup: AFTER_SETUP.to_owned(),
         invite_someone: INVITE_SOMEONE.to_owned(),
         setting_up: SETTING_UP.to_owned(),
-        hot_desks: super::office::AGENTS_AT_NO_DESK.to_owned(),
+        sessions: super::office::AGENTS_AT_NO_DESK.to_owned(),
     }
 }

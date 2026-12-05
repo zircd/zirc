@@ -41,7 +41,7 @@ pub struct RoomTabs {
     /// The others: the rest with nothing unread.
     pub hidden: Vec<RoomTab>,
     /// Beside the heading while the person is in no room at all, [`super::words::NONE_YET`], as
-    /// People, Coworkers and Hot desks say theirs ([`super::Office::people_none`]): what an
+    /// People, Coworkers and Sessions say theirs ([`super::Office::people_none`]): what an
     /// app shows, never a test of its own (the design review, 1 Dec 2026).
     pub none: Option<String>,
     /// What the rooms' heading says beside it while they're folded: how many have something
@@ -70,7 +70,7 @@ pub struct RoomTab {
     pub when: Option<String>,
     /// Its newest line, its sender named: `Raj: master is red` ([`Chat::preview`]).
     pub words: String,
-    /// Line two whole, muted under its name, as a coworker's and a hot desk's row has it (the
+    /// Line two whole, muted under its name, as a coworker's and a session's row has it (the
     /// user's choice, 30 Nov 2026, one row shape for the sidebar): `4m · Raj: master is red`
     /// ([`super::line_two`]).
     pub line: String,

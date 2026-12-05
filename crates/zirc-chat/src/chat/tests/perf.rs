@@ -209,12 +209,12 @@ fn phone(chat: &Chat, zone: FixedOffset) -> usize {
         + chat.tabs().len()
         + usize::from(chat.waiting_card(Some(chat.tab()), zone).is_some())
         + {
-            // The Office tab draws the office's badges and the wide sidebar's hot desks; the
+            // The Office tab draws the office's badges and the wide sidebar's sessions; the
             // Chats tab its rooms and people, and the bar what each tab counts (the user's
             // choices, 29 Nov 2026).
             let office = chat.office(zone);
             let chats = chat.chats_page();
-            office.hot_desks.len()
+            office.sessions.len()
                 + chat.wide_sidebar(&office).rooms.len()
                 + chat.bar(&office, &chats).len()
                 + chats.rooms.len()
@@ -401,7 +401,7 @@ fn what_a_refresh_asks_grows_no_faster_than_the_organisation() {
 const COWORKERS: usize = 20;
 
 /// The longest the Office may take to make for the busy organisation with [`COWORKERS`]
-/// coworkers seated and a hot desk for each of its agents, the quickest of 7 runs: every app
+/// coworkers seated and a session for each of its agents, the quickest of 7 runs: every app
 /// makes it on each refresh of its Office tab. Twice what CI's Linux agents took in the build
 /// tests run, with the crate's other tests beside it (the user's choice, 28 Nov 2026): 37 ms
 /// there, 7.8 ms on a Mac, 1.6 ms optimised. 25 ms, set from the Mac's, failed on CI. Beside
@@ -428,8 +428,8 @@ fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
         quickest = quickest.min(took(&mut |chat: &mut Chat| chat.office(zone), &mut chat));
     }
     println!(
-        "PERF office, {COWORKERS} agents and {} hot desks: {quickest:.3} ms",
-        office.hot_desks.len()
+        "PERF office, {COWORKERS} agents and {} sessions: {quickest:.3} ms",
+        office.sessions.len()
     );
     assert!(
         quickest <= OFFICE,
@@ -437,7 +437,7 @@ fn the_office_of_a_busy_organisation_is_made_within_its_budget() {
     );
 }
 
-/// What each of the busy organisation's `agents` machines says of its sessions: one at a hot
+/// What each of the busy organisation's `agents` machines says of its sessions: one at no
 /// desk each, `cc-h<n>`, and the first `seated` the session at coworker `w<n>`'s desk too.
 fn machines_live(agents: usize, seated: usize) -> Vec<String> {
     (0..agents)

@@ -524,8 +524,8 @@ pub const NO_ROLE_WAKES: &str = "a direct message";
 pub const DESK: &str = "Desk";
 
 /// What the badge of a session at no desk says it is, beside its office's name (an agent: the
-/// user's choice, 2 Dec 2026, when "hot desk" left what people read).
-pub const HOT_DESK: &str = "Agent";
+/// user's choice, 2 Dec 2026, when the old word for it left what people read).
+pub const SESSION_BADGE: &str = "Agent";
 
 /// What a badge says under the job, `{nick}` the coworker's and `{hired}` the day it was
 /// hired, as each app words a day (`27 Nov`, `27 Nov 2025` before this year): `@john · joined
@@ -1223,7 +1223,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const TAKE_BRIEF = {:?};", crate::desk::TAKE_BRIEF),
         format!("const TAKE_ADDED_BY = {:?};", crate::desk::TAKE_ADDED_BY),
         format!("const TAKE_WAKES = {:?};", crate::desk::TAKE_WAKES),
-        format!("const BADGE_HOT_DESK = {HOT_DESK:?};"),
+        format!("const BADGE_SESSION = {SESSION_BADGE:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
         format!("const GIVE_A_ROLE = {GIVE_A_ROLE:?};"),
         format!("const NO_ROLE_WAKES = {NO_ROLE_WAKES:?};"),

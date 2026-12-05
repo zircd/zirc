@@ -1,6 +1,6 @@
 //! Stepping in: the menu a working row of the Office opens, with its ⋯ (the user's choices,
 //! 28 Nov 2026: zirc leans on watching what agents do and stepping in). A coworker at its
-//! desk offers Message, then Edit and Remove…; a session at a hot desk its id to copy (Pause
+//! desk offers Message, then Edit and Remove…; a session at no desk its id to copy (Pause
 //! was removed, the user's choice of 4 Dec 2026: a session couldn't be made to keep it). Every
 //! word and rule is here; apps only draw.
 
@@ -32,7 +32,7 @@ pub const REMOVE_UNDER: &str = "Removes the desk, on zirc.dev";
 pub enum DeskAction {
     /// Opens [`DeskMenuItem::opens`] to write to it.
     Message,
-    /// Copies [`DeskMenuItem::copies`]: a hot desk's session id.
+    /// Copies [`DeskMenuItem::copies`]: a session's id.
     Copy,
     /// Opens the coworker [`DeskMenuItem::opens`] names where its name, character and job are
     /// changed: zirc.dev's.
@@ -94,7 +94,7 @@ pub struct DeskMenuItem {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct DeskMenu {
-    /// The row it's for: a coworker's nick, or a hot desk's conversation.
+    /// The row it's for: a coworker's nick, or a session's conversation.
     pub key: String,
     /// Its face, as on its row.
     pub face: Face,
@@ -108,7 +108,7 @@ pub struct DeskMenu {
     pub desk: DeskState,
     /// [`DeskMenu::doing`]'s colour, by zirc-theme's name ([`DeskState::tone`]).
     pub tone: String,
-    /// A coworker's Message, Edit and Remove…; a hot desk's Copy session id.
+    /// A coworker's Message, Edit and Remove…; a session's Copy session id.
     pub items: Vec<DeskMenuItem>,
 }
 
@@ -138,8 +138,8 @@ pub(super) struct Seated {
 }
 
 impl Chat {
-    /// The session the row `key` stands for: the one at coworker `key`'s desk, or the hot
-    /// desk whose conversation is `key`. `None` for an empty desk or no such row.
+    /// The session the row `key` stands for: the one at coworker `key`'s desk, or the
+    /// session whose conversation is `key`. `None` for an empty desk or no such row.
     pub(super) fn seated(&self, key: &str) -> Option<Seated> {
         if self.coworker_nicks().contains(&fold(key)) {
             let holder = self.role_seat(key)?.holder?;
@@ -157,10 +157,10 @@ impl Chat {
         })
     }
 
-    /// The menu row `key` opens with its ⋯: a coworker's, by nick, at its desk or not, or a hot
-    /// desk's, by conversation. `None` for no such row. Each thing once (the design review of
+    /// The menu row `key` opens with its ⋯: a coworker's, by nick, at its desk or not, or a
+    /// session's, by conversation. `None` for no such row. Each thing once (the design review of
     /// 30 Nov 2026, and the user's choice that day: the same menus in every app): a row opens
-    /// its conversation itself, so a hot desk's menu is its id to copy, and a coworker's
+    /// its conversation itself, so a session's menu is its id to copy, and a coworker's
     /// Message, then Edit and Remove, which zirc.dev does.
     #[must_use]
     pub fn desk_menu(&self, key: &str) -> Option<DeskMenu> {
@@ -178,9 +178,9 @@ impl Chat {
         let conversation = agent_channel(&machine, &session);
         let office = self.office(chrono::FixedOffset::east_opt(0)?);
         let desk = office
-            .hot_desks
+            .sessions
             .iter()
-            .chain(&office.hot_desks_folded)
+            .chain(&office.sessions_folded)
             .find(|desk| desk.conversation == conversation)?;
         // As its row stands: a question it asked the person makes it amber there, so its menu's
         // head is too (the design review, 2 Dec 2026: the menu read green beside an amber row).
@@ -225,7 +225,7 @@ impl Chat {
             .as_ref()
             .map(|s| self.whose_session(&s.machine, &s.session, s.tool.as_deref()));
         // At the line's start, as a sentence's: `Your Claude Code` (the design review, 2 Dec
-        // 2026), as a hot desk's `Yours · Claude Code`.
+        // 2026), as a session's `Yours · Claude Code`.
         let under = zirc_proto::capitalised(&whose.unwrap_or_default());
         let zirc_dev = |action, title: String, under: &str| DeskMenuItem {
             action,

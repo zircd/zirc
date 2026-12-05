@@ -543,7 +543,7 @@ pub fn typescript() -> String {
     .chain(crate::setup::typescript(&config))
     .chain(crate::home::typescript())
     .chain(crate::standing::typescript())
-    .chain(crate::hot_desks::typescript(&config))
+    .chain(crate::sessions::typescript(&config))
     .chain(crate::people::typescript(&config))
     .chain(crate::conversation::typescript(&config))
     .chain(crate::working::typescript(&config))

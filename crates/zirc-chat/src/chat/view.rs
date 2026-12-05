@@ -1841,7 +1841,7 @@ impl Membership {
             .collect::<Vec<_>>()
             .join(", ");
         // The person's own machine leading the line reads as a name does, `Your mbp`, as the
-        // hot desks say `Your session`; anyone's name as they show it, whatever its case.
+        // sessions say `Your session`; anyone's name as they show it, whatever its case.
         let yours = format!("{} ", zirc_rules::words::possessive(zirc_rules::words::YOU));
         match line.strip_prefix(&yours) {
             Some(rest) => format!("{}{rest}", zirc_proto::capitalised(&yours)),

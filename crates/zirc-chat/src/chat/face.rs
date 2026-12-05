@@ -68,14 +68,14 @@ pub enum Face {
         /// The session's id, `cc-598aa1`; `None` for the machine itself and for a role.
         session: Option<String>,
         /// The hue its square is drawn on, decided here for every app: `hue` for a session
-        /// that goes by a character of its own or a role; `None` for a session at a hot desk,
+        /// that goes by a character of its own or a role; `None` for a session at no desk,
         /// its dealt character drawn on `hue` faded, mixed zirc-theme's `Character::at_no_desk` of
         /// the way toward the page's ground (the user's choice, 2 Dec 2026), and for the
         /// machine itself, on the muted ground.
         ground: Option<u16>,
         /// The character it's drawn as, one of [`zirc_proto::characters::CHARACTERS`] such as
         /// `char-07`: a coworker's, picked or dealt by its name, and a session's, its own or,
-        /// at a hot desk, dealt by its id from those no coworker has. Every app draws that
+        /// at no desk, dealt by its id from those no coworker has. Every app draws that
         /// character's bust filling its square, edge to edge, on `ground`'s hue in
         /// zirc-theme's character ground (lighter, dimmed in dark mode), or on the muted one
         /// for none. `None` for the machine itself, drawn with its tool's icon.
@@ -84,7 +84,7 @@ pub enum Face {
         /// ([`zirc_proto::characters::still`]): `char-07`, or, where the face says how its desk
         /// stands, `char-07-working`, `-asked` or, nobody at the desk, `-empty`
         /// (the user's choices, 1 Dec 2026). A coworker's face says so everywhere but beside
-        /// its messages, which are at rest ([`Chat::face_at_rest`]); a session at a hot desk's,
+        /// its messages, which are at rest ([`Chat::face_at_rest`]); a session at no desk's,
         /// in the Office. Every app draws `<still>-bust-…` and `<still>-full-…`, never working
         /// a name out from `character`. `None` with no character.
         still: Option<String>,
@@ -211,7 +211,7 @@ impl Chat {
                 session,
                 picture,
             } => {
-                // A character it goes by is its own, on its colour; else, at a hot desk, it's
+                // A character it goes by is its own, on its colour; else, at no desk, it's
                 // dealt one, on no ground: every app draws it on its colour faded toward the
                 // page's (the user's choices, 27 Nov 2026: a dealt character, drawn dimmer;
                 // 2 Dec 2026: its colour, faded).
@@ -221,14 +221,14 @@ impl Chat {
                 let dealt = own.is_none().then(|| {
                     session
                         .as_deref()
-                        .map(|session| self.hot_desk_character(session).to_owned())
+                        .map(|session| self.session_character(session).to_owned())
                 });
                 let ground = own.as_ref().and(session.as_ref()).map(|_| *hue);
                 let character = own.or(dealt.flatten());
                 // A face drawn as a character carries no owner's small face in its corner, in
                 // any app (the user's word, 29 Nov 2026: "remove" the small round picture of
                 // its owner); whose it is is said in words beside it. Its hue stays, for the
-                // ground of a hot desk's card.
+                // ground of a session's card.
                 let badge = character.is_none();
                 Face::Agent {
                     still: character.clone(),
@@ -414,10 +414,10 @@ mod tests {
                 owner_hue: nick_degrees("ada"),
                 owner_photo: None,
                 session: Some("cc-598aa1".into()),
-                // At a hot desk: dealt a character, drawn on no colour.
+                // At no desk: dealt a character, drawn on no colour.
                 ground: None,
                 character: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
-                // At rest: only the Office says how a hot desk stands.
+                // At rest: only the Office says how a session stands.
                 still: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
                 initials: None,
             }
