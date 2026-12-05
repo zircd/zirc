@@ -376,6 +376,8 @@
   --zirc-name-lightness: 27%;
   --zirc-character-lightness: 0.84;
   --zirc-character-chroma: 0.075;
+  --zirc-character-mark-lightness: 0.42;
+  --zirc-character-mark-chroma: 0.1;
   --zirc-elevation-e1: 0 2px 8px rgba(18, 22, 28, 0.1);
   --zirc-elevation-e2: 0 8px 24px rgba(18, 22, 28, 0.14);
 }
@@ -461,6 +463,8 @@
     --zirc-name-lightness: 71%;
     --zirc-character-lightness: 0.45;
     --zirc-character-chroma: 0.06;
+    --zirc-character-mark-lightness: 0.93;
+    --zirc-character-mark-chroma: 0.03;
     --zirc-elevation-e1: 0 2px 8px rgba(0, 0, 0, 0.4);
     --zirc-elevation-e2: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
@@ -546,6 +550,8 @@
   --zirc-name-lightness: 71%;
   --zirc-character-lightness: 0.45;
   --zirc-character-chroma: 0.06;
+  --zirc-character-mark-lightness: 0.93;
+  --zirc-character-mark-chroma: 0.03;
   --zirc-elevation-e1: 0 2px 8px rgba(0, 0, 0, 0.4);
   --zirc-elevation-e2: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
@@ -574,6 +580,10 @@
 
 .zirc-character-ground.zirc-at-no-desk {
   background: color-mix(in srgb, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 50%, var(--zirc-ground));
+}
+
+.zirc-character-mark {
+  color: oklch(from hsl(var(--zirc-hue) 100% 50%) var(--zirc-character-mark-lightness) var(--zirc-character-mark-chroma) h);
 }
 
 @media (max-width: 767px) {

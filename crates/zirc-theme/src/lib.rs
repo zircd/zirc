@@ -949,6 +949,21 @@ pub struct Character {
     /// `character`. It's flat: the light is for a coworker's own ground.
     #[serde(rename = "at-no-desk")]
     pub at_no_desk: f32,
+    /// The ink a session at no desk's tool's mark is drawn in, on its own hue's ground, as a
+    /// desk's character is drawn on its (the user's choice, 5 Dec 2026: sessions' tiles as
+    /// soft as desks'): darker than the ground in light mode, lighter in dark, so the mark
+    /// reads on it on every hue.
+    pub mark: Mark,
+}
+
+/// The OKLCH lightness and chroma a mark on a character's ground is drawn in, in each mode.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mark {
+    /// In light mode.
+    pub light: Ground,
+    /// In dark mode.
+    pub dark: Ground,
 }
 
 /// A ground's OKLCH lightness, from 0 to 1, and chroma, on any hue.
@@ -1045,6 +1060,17 @@ impl Character {
         }
     }
 
+    /// The ink of the tool's mark on the ground of a session whose hue is `hue` degrees, in
+    /// `mode` ([`Self::mark`]).
+    #[must_use]
+    pub fn mark_colour(&self, mode: Mode, hue: f32) -> Rgb {
+        let mark = match mode {
+            Mode::Dark => self.mark.dark,
+            Mode::Light => self.mark.light,
+        };
+        Rgb::oklch(mark.lightness, mark.chroma, Self::oklch_hue(hue))
+    }
+
     /// The ground of a session at no desk whose hue is `hue` degrees, in `mode`: [`Self::colour`]
     /// mixed [`Self::at_no_desk`] of the way toward the page's ground.
     #[must_use]
@@ -1066,7 +1092,9 @@ impl Character {
         };
         format!(
             "\n.zirc-character-ground {{\n  background: radial-gradient(circle at 50% {}%, {}, {} {}%, {});\n}}\n\n\
-             .zirc-character-ground.zirc-at-no-desk {{\n  background: color-mix(in srgb, {} {}%, var(--zirc-ground));\n}}\n",
+             .zirc-character-ground.zirc-at-no-desk {{\n  background: color-mix(in srgb, {} {}%, var(--zirc-ground));\n}}\n\n\
+             .zirc-character-mark {{\n  color: oklch(from hsl(var(--zirc-hue) 100% 50%) \
+             var(--zirc-character-mark-lightness) var(--zirc-character-mark-chroma) h);\n}}\n",
             percent(light.y),
             at(&format!(" + {}", light.lift), &signed(light.lift_chroma)),
             at("", ""),
@@ -2004,13 +2032,20 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
 fn hued_css(mode: Mode, indent: &str) -> String {
     let name = Name::get();
     let character = Character::get().ground(mode);
+    let mark = match mode {
+        Mode::Dark => Character::get().mark.dark,
+        Mode::Light => Character::get().mark.light,
+    };
     format!(
         "{indent}--zirc-name-saturation: {}%;\n{indent}--zirc-name-lightness: {}%;\n\
-         {indent}--zirc-character-lightness: {};\n{indent}--zirc-character-chroma: {};\n",
+         {indent}--zirc-character-lightness: {};\n{indent}--zirc-character-chroma: {};\n\
+         {indent}--zirc-character-mark-lightness: {};\n{indent}--zirc-character-mark-chroma: {};\n",
         percent(name.saturation),
         percent(name.lightness(mode)),
         character.lightness,
         character.chroma,
+        mark.lightness,
+        mark.chroma,
     )
 }
 
@@ -2305,6 +2340,27 @@ mod tests {
         assert_eq!(ty.family, "JetBrains Mono");
         assert_eq!(ty.label("channels"), "CHANNELS");
         assert!(Rgb::try_from("#12345".to_owned()).is_err());
+    }
+
+    #[test]
+    fn a_tools_mark_reads_on_its_sessions_ground_on_every_hue() {
+        // WCAG's 3:1 for a graphic, against the lit ground's lightest and darkest parts.
+        let character = Character::get();
+        for mode in [Mode::Light, Mode::Dark] {
+            for hue in (0..360).step_by(5) {
+                let (hue, lit) = (hue as f32, character.lit(mode, hue as f32));
+                let mark = character.mark_colour(mode, hue);
+                for ground in [lit.centre, lit.ground, lit.edge] {
+                    let contrast = mark.contrast(ground);
+                    assert!(
+                        contrast >= 3.,
+                        "{mode:?} at {hue}: {mark:?} on {ground:?} is {contrast:.2}"
+                    );
+                }
+            }
+        }
+        assert!(css().contains(".zirc-character-mark {"));
+        assert!(css().contains("--zirc-character-mark-lightness: 0.42;"));
     }
 
     #[test]
