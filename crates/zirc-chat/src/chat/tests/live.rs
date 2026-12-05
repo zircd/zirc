@@ -37,7 +37,12 @@ fn away(live: &[&str], away: &[(&str, u32, u32)]) -> Message {
                     .iter()
                     .map(|&(session, since, waiting)| {
                         let since = u64::try_from(at(since)).unwrap();
-                        (session.to_owned(), Away { since, waiting })
+                        let away = Away {
+                            since,
+                            waiting,
+                            ended: None,
+                        };
+                        (session.to_owned(), away)
                     })
                     .collect(),
                 ..Default::default()
@@ -262,7 +267,8 @@ fn a_machine_that_left_makes_its_sessions_away_at_once() {
         chat.listening("me-mbp", "cc-1"),
         Some(Listening::Away {
             since: noon(),
-            waiting: 0
+            waiting: 0,
+            ended: None,
         })
     );
     assert_eq!(chat.session_live("me-mbp", "cc-1"), Some(true));
@@ -422,6 +428,29 @@ fn a_session_is_online_strictly_while_its_watch_is_open() {
     let header = chat.agent_header("me-mbp/cc-1").unwrap();
     assert_eq!(header.heard, "Away · last heard just now");
     assert!(!header.active);
+    // Its machine says why its watch ended: after Away.
+    let done = Live {
+        sessions: vec!["cc-1".into()],
+        away: [(
+            "cc-1".to_owned(),
+            Away {
+                since: u64::try_from(noon().timestamp()).unwrap(),
+                waiting: 0,
+                ended: Some(zirc_proto::session::Ended::Done),
+            },
+        )]
+        .into(),
+        ..Default::default()
+    };
+    let done = Message {
+        level: Some(zirc_proto::Level::Debug),
+        ..Message::new(zirc_proto::NO_SESSION, done.event())
+    };
+    feed(&mut chat, &[&zirc("me-mbp", &done)]);
+    assert_eq!(
+        chat.agent_header("me-mbp/cc-1").unwrap().heard,
+        "Away · done just now"
+    );
     // Watching again, it's online.
     feed(&mut chat, &[&zirc("me-mbp", &live(&["cc-1"]))]);
     assert_eq!(row(&chat).presence, Some(Presence::Here));

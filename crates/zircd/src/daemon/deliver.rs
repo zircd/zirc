@@ -1018,11 +1018,11 @@ mod tests {
         );
         drop(hearing);
         daemon.watchers.clear();
-        // Gone a while, it left.
+        // Gone a while without saying why, it left.
         daemon.live_tick(1_000 + zirc_proto::session::LIVE_GRACE_SECS);
         assert_eq!(
             daemon.activity.said.last().map(String::as_str),
-            Some("cc-1 left")
+            Some("cc-1 left: closed")
         );
     }
 

@@ -497,6 +497,17 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<String>,
     },
+    /// `session`'s watch is about to end, for `ended`: said in its [`Away`] entry once it
+    /// has. Sent on a connection of its own just before the watch closes; answered with
+    /// [`Response::Done`].
+    ///
+    /// [`Away`]: zirc_proto::session::Away
+    WatchEnded {
+        /// The session whose watch it is.
+        session: String,
+        /// Why it ends.
+        ended: zirc_proto::session::Ended,
+    },
     /// How this machine's sessions' watches woke over the last `days` days, and how often
     /// the session acted soon after: answered with [`Response::Wakes`]. Counts only.
     Wakes {

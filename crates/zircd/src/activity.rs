@@ -10,6 +10,7 @@
 
 use zirc_core::ipc::Why;
 use zirc_proto::request::Withdrawal;
+use zirc_proto::session::Ended;
 
 /// Where a daemon's lines go: standard output, and in tests a list too.
 #[derive(Debug, Default)]
@@ -56,8 +57,9 @@ pub(crate) fn joined(who: &str) -> String {
     format!("{who} joined")
 }
 
-pub(crate) fn left(who: &str) -> String {
-    format!("{who} left")
+/// A session's watch gone, with why ([`Ended::word`]).
+pub(crate) fn left(who: &str, ended: Ended) -> String {
+    format!("{who} left: {}", ended.word())
 }
 
 pub(crate) fn connected(server: &str, nick: &str) -> String {
@@ -153,6 +155,8 @@ mod tests {
         assert_eq!(who("cc-1", Some("cc-1")), "cc-1");
         assert_eq!(who("cc-1", None), "cc-1");
         assert_eq!(joined(&ada), "login (cc-1a2b3c) joined");
+        assert_eq!(left(&ada, Ended::Done), "login (cc-1a2b3c) left: done");
+        assert_eq!(left("cc-1", Ended::Closed), "cc-1 left: closed");
     }
 
     #[test]

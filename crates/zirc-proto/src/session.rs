@@ -119,6 +119,52 @@ pub struct Away {
     #[serde(default, skip_serializing_if = "is_zero")]
     #[ts(as = "Option<u32>", optional)]
     pub waiting: u32,
+    /// Why its last watch ended, as the watch said just before it closed, or
+    /// [`Ended::Closed`] when it said nothing: none only from a machine from before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ended: Option<Ended>,
+}
+
+/// Why a session's `zirc watch` ended, as it tells its zircd just before it closes, for its
+/// [`Away`] entry: every way one ends, so it's always known why a session isn't watching
+/// (the user's choice, 5 Dec 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Ended {
+    /// It did what it was for: it printed what concerned the session, which deals with it
+    /// and starts its next watch when it's ready (the user's choice, 5 Dec 2026: "it would
+    /// be offline because it's done", not because it was woken).
+    Done,
+    /// The process that started it ended, so nobody would read it.
+    Orphaned,
+    /// It was stopped by a signal: Ctrl-C, or its tool stopping it.
+    Interrupted,
+    /// It failed.
+    Failed,
+    /// Its `--for` ran out.
+    TimedOut,
+    /// It found no repository watched for the session.
+    Unwatched,
+    /// It closed without saying why: killed outright, or a `zirc` from before this.
+    Closed,
+}
+
+impl Ended {
+    /// How apps and zircd's lines say it, after `Away · ` (the user's choice, 5 Dec 2026:
+    /// short words, "Away, then the reason").
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Orphaned => "orphaned",
+            Self::Interrupted => "stopped",
+            Self::Failed => "failed",
+            Self::TimedOut => "timed out",
+            Self::Unwatched => "nothing to watch",
+            Self::Closed => "closed",
+        }
+    }
 }
 
 /// Which of a machine's agent sessions are live, and which are away. A session is online
@@ -362,6 +408,7 @@ mod tests {
                 Away {
                     since: 100,
                     waiting: 1,
+                    ended: Some(Ended::Done),
                 },
             )]),
             ..Live::default()
@@ -375,6 +422,7 @@ mod tests {
             unreachable!("a live list is a custom event")
         };
         assert_eq!(data["away"]["cc-2"]["since"], 100);
+        assert_eq!(data["away"]["cc-2"]["ended"], "done");
         // Nothing waiting isn't said.
         let quiet = Live {
             away: BTreeMap::from([(
@@ -382,6 +430,7 @@ mod tests {
                 Away {
                     since: 100,
                     waiting: 0,
+                    ended: None,
                 },
             )]),
             ..live
@@ -390,6 +439,7 @@ mod tests {
             unreachable!("a live list is a custom event")
         };
         assert!(data["away"]["cc-2"].get("waiting").is_none());
+        assert!(data["away"]["cc-2"].get("ended").is_none());
         assert_eq!(Live::of(&quiet.event()), Some(quiet));
     }
 

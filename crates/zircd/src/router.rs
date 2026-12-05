@@ -185,8 +185,9 @@ impl Orgs {
             Request::Status => self.status().await,
             Request::RepoList => self.repo_list().await,
             // A machine-wide setting, which every organisation's daemon keeps: who may query
-            // its agents, or what a session is called.
-            Request::Queries { .. } | Request::Name { .. } => {
+            // its agents, what a session is called, or why its watch, which watches in
+            // every one, ended.
+            Request::Queries { .. } | Request::Name { .. } | Request::WatchEnded { .. } => {
                 let mut answers = Vec::new();
                 for at in 0..self.0.len() {
                     answers.push(self.ask(at, request.clone()).await);

@@ -19,7 +19,9 @@ use zirc_core::chat::{SenderKind, sender_kind};
 use zirc_core::ipc::{Response, Why};
 use zirc_core::paths;
 use zirc_core::project::ORG_CHANNEL;
-use zirc_proto::session::{self, AWAY_FOLD_SECS, Away, LIVE_GRACE_SECS, NOT_LISTENING_TELL_SECS};
+use zirc_proto::session::{
+    self, AWAY_FOLD_SECS, Away, Ended, LIVE_GRACE_SECS, NOT_LISTENING_TELL_SECS,
+};
 use zirc_proto::{AGENTS_CHANNEL, Level, Message};
 
 use super::{Daemon, WATCHER_SESSION, read_saved};
@@ -75,6 +77,9 @@ pub(super) struct Live {
     /// The sessions whose owner was told they aren't listening, each with since when it's
     /// been away then: told once for each time it's away.
     told: BTreeMap<String, u64>,
+    /// Why each session's last watch ended, as it said just before it closed
+    /// ([`zirc_core::ipc::Request::WatchEnded`]): forgotten as its next watch starts.
+    pub(super) ended: BTreeMap<String, Ended>,
     /// The live sessions last said to have joined, in zircd's own lines ([`crate::activity`]).
     joined: BTreeSet<String>,
 }
@@ -102,6 +107,8 @@ impl Live {
             .retain(|_, at| now.saturating_sub(*at) < AWAY_FOLD_SECS);
         self.told
             .retain(|session, _| self.seen.contains_key(session) && !watching.contains(session));
+        self.ended
+            .retain(|session, _| self.seen.contains_key(session));
         !self.seen.keys().eq(before.iter())
     }
 
@@ -135,6 +142,8 @@ impl Live {
                 let away = Away {
                     since: *since,
                     waiting: waiting(session),
+                    // Closed, until it says otherwise: a watch killed outright says nothing.
+                    ended: Some(self.ended.get(session).copied().unwrap_or(Ended::Closed)),
                 };
                 (session.clone(), away)
             })
@@ -270,7 +279,13 @@ impl Daemon {
         }
         for session in left {
             let who = activity::who(&session, self.name_of(&session).as_deref());
-            self.activity.say(&activity::left(&who));
+            let ended = self
+                .live
+                .ended
+                .get(&session)
+                .copied()
+                .unwrap_or(Ended::Closed);
+            self.activity.say(&activity::left(&who, ended));
         }
         self.live.joined = live;
     }
@@ -331,6 +346,45 @@ fn from_a_person(response: &Response) -> bool {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn a_watch_says_why_it_ended_until_the_next_one_starts() {
+        use zirc_core::ipc::Request;
+        let home = tempfile::tempdir().unwrap();
+        let org = super::super::Org {
+            name: "zirc".into(),
+            first: true,
+            state: home.path().to_owned(),
+            several: false,
+        };
+        let (inputs, _received) = tokio::sync::mpsc::unbounded_channel();
+        let mut daemon = Daemon::new(home.path().to_owned(), org, "irc".into(), None, inputs);
+        let away = |daemon: &Daemon| {
+            daemon
+                .live
+                .away(&watching(&[]), |_| 0)
+                .get("cc-1")
+                .map(|away| away.ended)
+        };
+        let (heard, hearing) = tokio::sync::mpsc::channel(8);
+        daemon.watch(heard, Some("cc-1".into()));
+        daemon.live_tick(100);
+        // Done, as a --once watch is once it has printed: it says so, then closes.
+        let ended = Request::WatchEnded {
+            session: "cc-1".into(),
+            ended: Ended::Done,
+        };
+        assert_eq!(daemon.respond(ended).await.unwrap(), Response::Done);
+        drop(hearing);
+        daemon.live_tick(101);
+        assert_eq!(away(&daemon), Some(Some(Ended::Done)));
+        // Its next watch forgets it, and one closed without a word is said closed.
+        let (heard, hearing) = tokio::sync::mpsc::channel(8);
+        daemon.watch(heard, Some("cc-1".into()));
+        drop(hearing);
+        daemon.live_tick(102);
+        assert_eq!(away(&daemon), Some(Some(Ended::Closed)));
+    }
+
     #[test]
     fn a_session_seen_live_elsewhere_is_gone_once_its_machine_leaves_it_out() {
         let mut elsewhere = Elsewhere::default();
@@ -365,7 +419,8 @@ mod tests {
                 "cc-1".to_owned(),
                 Away {
                     since: 100,
-                    waiting: 2
+                    waiting: 2,
+                    ended: Some(Ended::Closed),
                 }
             )])
         );

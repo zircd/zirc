@@ -141,7 +141,14 @@ pub(super) fn live_away(nick: &str, live: &[&str], away: &[(&str, i64)]) -> Stri
                     .iter()
                     .map(|&(s, minutes)| {
                         let since = past_noon(minutes);
-                        (s.to_owned(), Away { since, waiting: 0 })
+                        (
+                            s.to_owned(),
+                            Away {
+                                since,
+                                waiting: 0,
+                                ended: None,
+                            },
+                        )
                     })
                     .collect(),
                 ..Default::default()
@@ -314,6 +321,7 @@ fn henriks_sessions() -> zirc_proto::working::Standing {
     let away = Away {
         since: past_noon(-1),
         waiting: 0,
+        ended: None,
     };
     let listed = Live {
         sessions: vec!["cc-2".into()],

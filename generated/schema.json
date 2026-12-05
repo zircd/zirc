@@ -349,6 +349,46 @@
       ],
       "description": "Who may query this machine's sessions."
     },
+    "Ended": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "done",
+          "description": "It did what it was for: it printed what concerned the session, which deals with it\nand starts its next watch when it's ready (the user's choice, 5 Dec 2026: \"it would\nbe offline because it's done\", not because it was woken)."
+        },
+        {
+          "type": "string",
+          "const": "orphaned",
+          "description": "The process that started it ended, so nobody would read it."
+        },
+        {
+          "type": "string",
+          "const": "interrupted",
+          "description": "It was stopped by a signal: Ctrl-C, or its tool stopping it."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "It failed."
+        },
+        {
+          "type": "string",
+          "const": "timed_out",
+          "description": "Its `--for` ran out."
+        },
+        {
+          "type": "string",
+          "const": "unwatched",
+          "description": "It found no repository watched for the session."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "It closed without saying why: killed outright, or a `zirc` from before this."
+        }
+      ],
+      "description": "Why a session's `zirc watch` ended, as it tells its zircd just before it closes, for its\n[`Away`] entry: every way one ends, so it's always known why a session isn't watching\n(the user's choice, 5 Dec 2026)."
+    },
     "StateWait": {
       "type": "object",
       "properties": {
@@ -5811,6 +5851,30 @@
           ],
           "description": "Stream every zirc message from the channels being watched, and overlaps with this\nmachine's own uncommitted changes as they appear, each with why it concerns\n`session`, if it does.",
           "title": "WatchRequest"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "watch-ended"
+            },
+            "session": {
+              "type": "string",
+              "description": "The session whose watch it is."
+            },
+            "ended": {
+              "$ref": "#/$defs/Ended",
+              "description": "Why it ends."
+            }
+          },
+          "required": [
+            "op",
+            "session",
+            "ended"
+          ],
+          "description": "`session`'s watch is about to end, for `ended`: said in its [`Away`] entry once it\nhas. Sent on a connection of its own just before the watch closes; answered with\n[`Response::Done`].\n\n[`Away`]: zirc_proto::session::Away",
+          "title": "WatchEndedRequest"
         },
         {
           "type": "object",

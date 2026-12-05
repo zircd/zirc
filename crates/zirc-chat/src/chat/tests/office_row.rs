@@ -13,6 +13,7 @@ fn a_session_is_here_while_watching_or_lately_active_then_away_then_offline() {
     let away = Listening::Away {
         since: now - Duration::minutes(30),
         waiting: 0,
+        ended: None,
     };
     let ended = Listening::Ended {
         since: Some(now - Duration::hours(3)),

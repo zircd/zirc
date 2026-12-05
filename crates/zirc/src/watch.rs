@@ -8,6 +8,7 @@ use anyhow::{Result, bail};
 use clap::Args;
 use zirc_core::filter::Filter;
 use zirc_core::ipc::{self, Delivery, Heard, Request, Response};
+use zirc_proto::session::Ended;
 use zirc_proto::{Event, Level, PROGRAM};
 
 use crate::client::{ask, ask_in, shown, watch_not_running};
@@ -89,6 +90,23 @@ pub(crate) fn kept() -> Result<()> {
 /// rest of what was missed, before it stops.
 pub(crate) const ONCE_BURST: Duration = Duration::from_millis(200);
 
+/// How a watch ended, beyond failing.
+enum Stop {
+    /// Its `--for` ran out.
+    TimedOut,
+    /// It found no repository watched for the session.
+    Unwatched,
+    /// It printed what woke the session: done.
+    Done,
+    /// The process that started it is gone ([`orphaned`]).
+    Orphaned,
+    /// By this signal.
+    Signal(i32),
+}
+
+/// How long a watch's last word to zircd may take, as it ends.
+const ENDED_WAIT: Duration = Duration::from_secs(1);
+
 pub(crate) async fn watch_as(
     socket: &Path,
     how: &How<'_>,
@@ -97,6 +115,61 @@ pub(crate) async fn watch_as(
     out: &mut impl Write,
 ) -> Result<crate::wake_summary::Summary> {
     let mut summary = crate::wake_summary::Summary::default();
+    let stop = watch_until(socket, how, session, until, out, &mut summary).await;
+    let ended = match &stop {
+        Ok(Stop::TimedOut) => Ended::TimedOut,
+        Ok(Stop::Unwatched) => Ended::Unwatched,
+        Ok(Stop::Done) => Ended::Done,
+        Ok(Stop::Orphaned) => Ended::Orphaned,
+        Ok(Stop::Signal(_)) => Ended::Interrupted,
+        Err(_) => Ended::Failed,
+    };
+    // Said just before it closes, for its Away entry, best effort: a zircd from before it,
+    // or gone, doesn't hold the watch up.
+    if let Some(session) = session {
+        let ended = Request::WatchEnded {
+            session: session.to_owned(),
+            ended,
+        };
+        let _ = tokio::time::timeout(ENDED_WAIT, ask(socket, ended)).await;
+    }
+    match stop? {
+        // As the signal would have ended it, had it not been caught.
+        Stop::Signal(signal) => {
+            let _ = out.flush();
+            std::process::exit(128 + signal)
+        }
+        _ => Ok(summary),
+    }
+}
+
+/// Ends once this process is sent SIGINT, SIGTERM or SIGHUP, with which.
+async fn signalled() -> i32 {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (int, term, hup) = (
+        SignalKind::interrupt(),
+        SignalKind::terminate(),
+        SignalKind::hangup(),
+    );
+    let (Ok(mut ints), Ok(mut terms), Ok(mut hups)) = (signal(int), signal(term), signal(hup))
+    else {
+        return std::future::pending().await;
+    };
+    tokio::select! {
+        _ = ints.recv() => int.as_raw_value(),
+        _ = terms.recv() => term.as_raw_value(),
+        _ = hups.recv() => hup.as_raw_value(),
+    }
+}
+
+async fn watch_until(
+    socket: &Path,
+    how: &How<'_>,
+    session: Option<&str>,
+    until: Option<tokio::time::Instant>,
+    out: &mut impl Write,
+    summary: &mut crate::wake_summary::Summary,
+) -> Result<Stop> {
     let mut watching = ipc::watch(socket, session)
         .await
         .map_err(|err| watch_not_running(socket, err))?;
@@ -108,7 +181,7 @@ pub(crate) async fn watch_as(
     if let Some(line) = starting.unwatched {
         if how.once {
             writeln!(out, "{line}")?;
-            return Ok(summary);
+            return Ok(Stop::Unwatched);
         }
         aside(how.once, out, &line)?;
     }
@@ -121,6 +194,8 @@ pub(crate) async fn watch_as(
         }
     };
     tokio::pin!(ending);
+    let signalled = signalled();
+    tokio::pin!(signalled);
     // Once --once has printed, when the burst it's printing ends.
     let mut burst: Option<tokio::time::Instant> = None;
     loop {
@@ -133,9 +208,10 @@ pub(crate) async fn watch_as(
         let next = tokio::select! {
             next = watching.next() => next,
             // Quietly: a line would wake the session to say nothing.
-            () = &mut ending => return Ok(summary),
-            () = bursting => return Ok(summary),
-            () = orphaned(started_by) => return Ok(summary),
+            () = &mut ending => return Ok(Stop::TimedOut),
+            () = bursting => return Ok(Stop::Done),
+            () = orphaned(started_by) => return Ok(Stop::Orphaned),
+            signal = &mut signalled => return Ok(Stop::Signal(signal)),
         };
         let heard = match next {
             Ok(Some(heard)) => Some(heard),

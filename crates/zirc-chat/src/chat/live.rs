@@ -53,6 +53,8 @@ pub enum Listening {
         since: DateTime<Utc>,
         /// How many messages from people wait for it.
         waiting: u32,
+        /// Why its last watch ended, when its machine says.
+        ended: Option<zirc_proto::session::Ended>,
     },
     /// Its machine no longer names it: away [`AWAY_FOLD_SECS`], or it stopped long ago.
     Ended {
@@ -277,11 +279,16 @@ impl Chat {
             return Some(Listening::Away {
                 since,
                 waiting: away.waiting,
+                ended: away.ended,
             });
         }
         if known.live.sessions.iter().any(|live| live == session) {
             return Some(match gone {
-                Some(since) => Listening::Away { since, waiting: 0 },
+                Some(since) => Listening::Away {
+                    since,
+                    waiting: 0,
+                    ended: None,
+                },
                 None => Listening::Online,
             });
         }
@@ -344,7 +351,7 @@ impl Chat {
     /// How long, in seconds, the agent session `session` on the machine `nick` has been away
     /// with messages waiting, and how many: `None` while it's online, or nothing waits.
     fn waiting_away(&self, nick: &str, session: &str) -> Option<(u64, u32)> {
-        let Some(Listening::Away { since, waiting }) = self.listening(nick, session) else {
+        let Some(Listening::Away { since, waiting, .. }) = self.listening(nick, session) else {
             return None;
         };
         let away = u64::try_from(((self.clock)() - since).num_seconds()).unwrap_or(0);
@@ -400,7 +407,8 @@ impl Chat {
 
     /// What an agent's card and header say under its name: `Active now` while it's online
     /// ([`Chat::session_presence`]); away, `Not listening for 17 min · 1 message waiting`
-    /// while messages wait, else `Away · last heard 3h ago`; `Ended · last heard 3h ago` once
+    /// while messages wait, else `Away · done 17m ago`, why and when its watch ended, when
+    /// its machine says, or `Away · last heard 3h ago`; `Ended · last heard 3h ago` once
     /// it has ended; else when it was last heard. With whether it's online, for the here dot.
     /// Where its machine never says whether a watch is open, as zircds before the lists
     /// don't, it's active while `doing` something, as before.
@@ -411,20 +419,28 @@ impl Chat {
         doing: bool,
         now: DateTime<Utc>,
     ) -> (String, bool) {
-        let last = match self.heard(nick, session) {
-            Some(at) if ago_short(at, now) == "now" => Some("last heard just now".to_owned()),
-            Some(at) => Some(format!("last heard {} ago", ago_short(at, now))),
-            None => None,
+        let ago = |at: DateTime<Utc>| match ago_short(at, now) {
+            now if now == "now" => "just now".to_owned(),
+            short => format!("{short} ago"),
         };
+        let last = self
+            .heard(nick, session)
+            .map(|at| format!("last heard {}", ago(at)));
         let said = |state: &str| {
             last.clone()
                 .map_or_else(|| state.to_owned(), |last| format!("{state} · {last}"))
         };
         match self.listening(nick, session) {
             Some(Listening::Online) => ("Active now".to_owned(), true),
-            Some(Listening::Away { .. }) => (
+            // `Away · done 17m ago`: why its watch ended, when its machine says, and when,
+            // in place of when it was last heard, to fit a phone's header (the user's
+            // choices, 5 Dec 2026).
+            Some(Listening::Away { since, ended, .. }) => (
                 self.not_listening(nick, session)
-                    .unwrap_or_else(|| said(super::AWAY)),
+                    .unwrap_or_else(|| match ended {
+                        Some(ended) => format!("{} · {} {}", super::AWAY, ended.word(), ago(since)),
+                        None => said(super::AWAY),
+                    }),
                 false,
             ),
             Some(Listening::Ended { .. }) => (said(ENDED), false),

@@ -335,6 +335,7 @@ impl Standing {
                     let away = crate::session::Away {
                         since,
                         waiting: session.waiting,
+                        ended: None,
                     };
                     live.away.insert(session.session.clone(), away);
                 }
@@ -413,7 +414,11 @@ mod tests {
     /// Ada's machine: cc-a online with a card, cc-b away with a message waiting though still
     /// within the grace, cc-c away with nothing waiting; said 17 minutes after cc-b went.
     fn adas() -> Standing {
-        let away = |since, waiting| Away { since, waiting };
+        let away = |since, waiting| Away {
+            since,
+            waiting,
+            ended: None,
+        };
         let live = Live {
             sessions: vec!["cc-a".into(), "cc-b".into(), "cc-d".into()],
             away: [
@@ -496,14 +501,16 @@ mod tests {
             live.away["cc-b"],
             Away {
                 since: 1_000,
-                waiting: 1
+                waiting: 1,
+                ended: None
             }
         );
         assert_eq!(
             live.away["cc-c"],
             Away {
                 since: 400,
-                waiting: 0
+                waiting: 0,
+                ended: None
             }
         );
         // Only cc-a has a card, its tool by its id again.

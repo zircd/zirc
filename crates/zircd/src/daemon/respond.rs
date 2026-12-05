@@ -310,6 +310,10 @@ impl Daemon {
                 Response::DeskChanged { line }
             }
             Request::Watch { .. } => anyhow::bail!("watching is its own kind of connection"),
+            Request::WatchEnded { session, ended } => {
+                self.live.ended.insert(session, ended);
+                Response::Done
+            }
             Request::Trim { .. } | Request::Read { .. } | Request::Conversations { .. } => {
                 anyhow::bail!("this waits on the server, and is answered when it says")
             }

@@ -18,7 +18,14 @@ pub(super) fn said(nick: &str, live: &[&str], away: &[&str]) -> String {
                     .iter()
                     .map(|&s| {
                         let since = past_noon(-2);
-                        (s.to_owned(), Away { since, waiting: 0 })
+                        (
+                            s.to_owned(),
+                            Away {
+                                since,
+                                waiting: 0,
+                                ended: None,
+                            },
+                        )
                     })
                     .collect(),
                 ..Default::default()

@@ -962,6 +962,7 @@ impl Daemon {
             return;
         }
         if let Some(session) = &session {
+            self.live.ended.remove(session);
             self.book.seen(session, now());
             self.catch_up(&heard, session);
             self.started_watching(session);
