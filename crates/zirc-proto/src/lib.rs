@@ -1342,13 +1342,11 @@ pub const AI_AGENT_NAMES: [(&str, &str); 5] = [
 ];
 
 /// Markers read last, as [`TOOL_MARKERS`] are, because they're set for more than an agent's
-/// commands: every command in Cursor's or Replit's terminal, a person's own, and a token a
-/// person may export in their shell's profile.
-pub const TOOL_HINTS: [(&str, Option<&str>, &str); 3] = [
-    ("CURSOR_TRACE_ID", None, CURSOR),
-    ("REPL_ID", None, REPLIT),
-    ("COPILOT_GITHUB_TOKEN", None, COPILOT),
-];
+/// commands: every command in Cursor's or Replit's terminal, a person's own. Not Vercel's
+/// `COPILOT_GITHUB_TOKEN`, a token people export in their shell's profile, which would call
+/// a person's own terminal Copilot (the user's choice, 5 Dec 2026).
+pub const TOOL_HINTS: [(&str, Option<&str>, &str); 2] =
+    [("CURSOR_TRACE_ID", None, CURSOR), ("REPL_ID", None, REPLIT)];
 
 /// The file whose being there says zirc runs in Devin's machine, read after [`TOOL_HINTS`].
 pub const DEVIN_MARKER: &str = "/opt/.devin";
@@ -2618,16 +2616,18 @@ mod tests {
         );
     }
 
+    /// An environment of `pairs`, as `std::env::var` reads one, for the tool-finding tests.
+    fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+        move |key: &str| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v).to_owned())
+        }
+    }
+
     #[test]
     fn tells_the_agent_tool_from_the_environment() {
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |key: &str| {
-                pairs
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, v)| (*v).to_owned())
-            }
-        };
         assert_eq!(
             tool_from_env(env(&[("CLAUDECODE", "1")])).as_deref(),
             Some(CLAUDE_CODE)
@@ -2642,14 +2642,6 @@ mod tests {
 
     #[test]
     fn reads_the_tools_own_id_process_and_surface_from_the_environment() {
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |key: &str| {
-                pairs
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, v)| (*v).to_owned())
-            }
-        };
         assert_eq!(
             session_from_env(env(&[("CLAUDE_CODE_SESSION_ID", "E007B533-b070-43a8")])).as_deref(),
             Some("cc-e007b5")
@@ -2678,14 +2670,6 @@ mod tests {
 
     #[test]
     fn tells_the_other_agent_tools_from_the_environment() {
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |key: &str| {
-                pairs
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, v)| (*v).to_owned())
-            }
-        };
         let tool = |pairs| tool_from_env(env(pairs));
         assert_eq!(tool(&[("CURSOR_AGENT", "1")]).as_deref(), Some(CURSOR));
         assert_eq!(tool(&[("GEMINI_CLI", "1")]).as_deref(), Some(GEMINI));
@@ -2713,14 +2697,6 @@ mod tests {
 
     #[test]
     fn a_harnesss_own_marker_beats_ai_agent_and_terminals_hints() {
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |key: &str| {
-                pairs
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, v)| (*v).to_owned())
-            }
-        };
         let tool = |pairs| tool_from_env(env(pairs));
         // AI_AGENT names a tool, by zirc's id where it knows it by another.
         assert_eq!(
@@ -2742,6 +2718,7 @@ mod tests {
             Some("kiro")
         );
         assert_eq!(tool(&[("REPL_ID", "r")]).as_deref(), Some(REPLIT));
+        assert_eq!(tool(&[("COPILOT_GITHUB_TOKEN", "t")]), None);
     }
 
     #[test]

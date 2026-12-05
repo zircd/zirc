@@ -60,12 +60,16 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    /// What people call it.
-    pub(crate) const fn name(self) -> &'static str {
+    /// What people call it, by [`zirc_proto::tool_name`]: Codex's directory names the other
+    /// tools that read it too.
+    pub(crate) fn name(self) -> String {
         match self {
-            Self::ClaudeCode => "Claude Code",
-            Self::Codex => "Codex, Copilot CLI, Amp and Droid",
-            Self::Antigravity => "Antigravity",
+            Self::ClaudeCode => zirc_proto::tool_name(zirc_proto::CLAUDE_CODE),
+            Self::Codex => format!(
+                "{}, Copilot CLI, Amp and Droid",
+                zirc_proto::tool_name(zirc_proto::CODEX)
+            ),
+            Self::Antigravity => zirc_proto::tool_name(zirc_proto::ANTIGRAVITY),
         }
     }
 }
