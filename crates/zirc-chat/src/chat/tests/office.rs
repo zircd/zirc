@@ -191,7 +191,11 @@ fn each_coworker_has_a_card_saying_how_its_desk_stands_and_how_many_sit() {
     );
     assert_eq!(office.coworkers_heading, "Desks");
     assert_eq!(office.count.as_deref(), Some("1 of 2 taken"));
-    assert_eq!(office.coworkers[0].label, "John, At desk, idle");
+    // Its row's line two says who sits there and how they stand, which a screen reader reads.
+    assert_eq!(
+        office.coworkers[0].label,
+        "John, Claude Code on henrik's mbp, idle"
+    );
     assert!(office.no_coworkers.is_none());
     // Drawn as the character each was given.
     let Face::Agent { character, .. } = &office.coworkers[1].face else {
@@ -2109,4 +2113,57 @@ fn desks_changed_has_the_office_read_again_once_and_shows_nothing() {
     assert!(scene.take_office_stale());
     assert!(!scene.take_office_stale(), "taken once");
     assert_eq!(scene.lines("#api", utc(), false).len(), before, "no line");
+}
+
+#[test]
+fn a_new_office_says_what_a_desk_and_a_session_are_until_one_sits_or_got_it() {
+    let mut scene = Scene::in_api();
+    // Before its server has said who sits where: nothing, as it may well be an old office.
+    let office = scene.office(utc());
+    assert!(office.intro.is_none() && office.desks_about.is_none());
+    // Heard, nobody at a desk: the about lines and the intro (newcomer simplification 1).
+    connected(&mut scene);
+    scene.hears(&[":s 315 me #api :End of WHO list"]);
+    let office = scene.office(utc());
+    assert_eq!(
+        (
+            office.desks_about.as_deref(),
+            office.sessions_about.as_deref()
+        ),
+        (
+            Some("Standing jobs. A session sits at each one."),
+            Some("Claude Code and Codex doing one-off work.")
+        )
+    );
+    let intro = office.intro.unwrap();
+    assert_eq!(
+        (
+            intro.title.as_str(),
+            intro.got_it.as_str(),
+            intro.add.as_str()
+        ),
+        ("How this office works", "Got it", "Add a desk")
+    );
+    assert_eq!(intro.lines.len(), 2);
+    assert!(intro.lines.iter().all(|line| !line.contains(';')));
+    // Got it puts all of it away; what an app kept gives it back.
+    scene.set_intro_done(true);
+    assert!(scene.intro_done());
+    let office = scene.office(utc());
+    assert!(
+        office.intro.is_none() && office.desks_about.is_none() && office.sessions_about.is_none()
+    );
+    scene.set_intro_done(false);
+    assert!(scene.office(utc()).intro.is_some());
+    // An office where a session sits at a desk needs none of it.
+    let office = office_scene_seated();
+    assert!(office.intro.is_none() && office.sessions_about.is_none());
+}
+
+/// [`office`]'s, with John's desk taken.
+fn office_scene_seated() -> Office {
+    let mut scene = office();
+    connected(&mut scene);
+    scene.hears(&[":s 315 me #api :End of WHO list"]);
+    scene.office(utc())
 }

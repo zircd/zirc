@@ -3,7 +3,7 @@
 
 use chrono::Duration;
 
-use super::office::{office, utc};
+use super::office::{live, office, utc};
 use super::stepping_in::said;
 use super::*;
 
@@ -125,9 +125,21 @@ fn sessions_and_coworkers_carry_the_same_row() {
     assert_eq!(cc7.name, "Henrik's session");
     assert_eq!(away.words, "");
     assert!(!away.line.starts_with(" ·") && !away.line.ends_with("· "));
-    // A coworker's row says its desk's line as line two, its dot from the session at its desk.
+    // A coworker's row says who sits at its desk, or that nobody does, its dot from the
+    // session there.
+    let words: Vec<&str> = office
+        .coworkers
+        .iter()
+        .map(|card| card.row.words.as_str())
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "Claude Code on henrik's mbp · offline",
+            "No session yet · 1 waiting"
+        ]
+    );
     for card in &office.coworkers {
-        assert_eq!(card.row.words, card.state, "{}", card.nick);
         assert_eq!(card.row.tone, card.row.presence.tone(), "{}", card.nick);
     }
     // An empty desk: nobody there, offline.
@@ -218,8 +230,10 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
 }
 
 #[test]
-fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
+fn a_desks_line_two_says_who_sits_there_never_its_chat() {
     let mut scene = office();
+    // Its conversation's newest line isn't line two (the user's choice, 5 Dec 2026): who sits
+    // at the desk is, and how they stand, with no time.
     scene.hears(&["@time=2026-10-30T11:00:00.000Z :john!u@h PRIVMSG me :master is fine again"]);
     let john = |scene: &Scene| {
         scene
@@ -230,20 +244,41 @@ fn line_two_is_the_newest_line_in_its_chat_from_either_side_with_its_time() {
             .unwrap()
             .row
     };
-    // Its own line, its time an hour back: never the desk's last activity a day ago.
     let row = john(&scene);
     assert_eq!(
-        (row.when.as_deref(), row.words.as_str()),
-        (Some("1h"), "master is fine again")
+        (row.when.as_deref(), row.line.as_str(), row.asked),
+        (None, "Claude Code on henrik's mbp · idle", false)
     );
-    // Ours, newer, moves it: both sides count.
-    scene.hears(&["@time=2026-10-30T11:50:00.000Z :me!u@h PRIVMSG john :thanks"]);
-    let row = john(&scene);
+    // On something: working.
+    let taking = Message::new(
+        "cc-1",
+        Event::Text {
+            body: "taking: Fixing build 431".into(),
+        },
+    );
+    scene.hears(&[
+        &live("henrik-mbp", &["cc-1"], &[]),
+        &zirc("henrik-mbp", &taking),
+    ]);
+    assert_eq!(john(&scene).line, "Claude Code on henrik's mbp · working");
+    // An empty desk asks for a session, in amber: what waits for it, else Seat one.
     assert_eq!(
-        (row.when.as_deref(), row.line.as_str()),
-        (Some("10m"), "10m · You: thanks")
+        crate::chat::office::no_session_yet(0),
+        "No session yet · Seat one"
     );
-    // A session's too, from its own conversation, not its posts in a room.
+    let julien = scene
+        .office(utc())
+        .coworkers
+        .into_iter()
+        .find(|card| card.nick == "julien")
+        .unwrap()
+        .row;
+    assert_eq!(
+        (julien.line.as_str(), julien.asked),
+        ("No session yet · 1 waiting", true)
+    );
+    // A session at no desk still says the newest line of its own conversation, not its posts
+    // in a room.
     scene.hears(&[
         &said("me-mbp", &["cc-9"], &[]),
         "@time=2026-10-30T11:58:00.000Z :me-mbp!u@machine/me PRIVMSG #api :room chatter",

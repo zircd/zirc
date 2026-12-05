@@ -129,7 +129,8 @@ pub struct OfficeRow {
     /// What it was, or what it asked: `Closed the Sentry alert`, `Asked you · Close 3
     /// stale reports?`. Empty with nothing to say.
     pub words: String,
-    /// Whether [`OfficeRow::words`] are a question waiting on the person: the darker amber.
+    /// Whether [`OfficeRow::words`] want the person: a question waiting on them, or an empty
+    /// desk's `No session yet · Seat one`. The darker amber.
     pub asked: bool,
     /// Line two whole, for a screen reader or a line with no styles: `14m · Closed the
     /// Sentry alert`.

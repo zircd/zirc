@@ -94,6 +94,8 @@ mod new_message;
 mod notify;
 mod office;
 mod office_row;
+/// What a newcomer is told of desks and sessions (newcomer simplification 1).
+pub use office::OfficeIntro;
 pub use office::{
     AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, DeskCard, DeskPage,
     DeskState, EmptyDesk, FlightRow, Glossary, GlossaryTerm, HeadingOpens, IN_FLIGHT, NoCoworkers,
@@ -604,6 +606,9 @@ pub struct Chat {
     /// Whether a connection was lost or refused since the last one was made, before the
     /// office was ever heard: its server can't be reached, however often the app tries again.
     office_unreached: bool,
+    /// Whether the person said they know how the office works, its intro's Got it
+    /// ([`Chat::set_intro_done`]): apps keep it per organisation, as the sidebar's folds.
+    intro_done: bool,
     /// How many times the office's server said, live, that it kept new firsts
     /// ([`zirc_proto::onboarding::FIRST_KIND`]): only ever more, for an app to look again at
     /// what's been reached, as zirc.dev's Get started does ([`Chat::firsts_heard`]).
@@ -825,6 +830,7 @@ impl Chat {
             listed_once: false,
             office_heard: false,
             office_unreached: false,
+            intro_done: false,
             firsts_heard: 0,
             keeps_channels: false,
             asked: HashSet::new(),

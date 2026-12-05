@@ -344,6 +344,14 @@ pub struct Office {
     /// [`NONE_YET`] (the user's choice, 30 Nov 2026), its plus adding one: whenever
     /// [`Office::no_coworkers`] is said.
     pub coworkers_none: Option<String>,
+    /// Under the Desks heading, what a desk is, [`DESKS_ABOUT`], while the office is new to
+    /// the person: as long as [`Office::intro`] is said.
+    pub desks_about: Option<String>,
+    /// Under the Sessions heading meanwhile, what a session at no desk is, [`SESSIONS_ABOUT`].
+    pub sessions_about: Option<String>,
+    /// The card atop the desks page meanwhile ([`OfficeIntro`]): once the office's server
+    /// has said who sits where, until a session sits at a desk or the person presses Got it.
+    pub intro: Option<OfficeIntro>,
     /// While the office's server hasn't been heard yet, in place of its coworkers' cards and
     /// of [`Office::no_coworkers`]: that the app is connecting, or that the server can't be
     /// reached. `None` once it has answered, and whenever coworkers are known.
@@ -955,6 +963,78 @@ pub struct NoCoworkers {
     pub hire: String,
 }
 
+/// Under the Desks heading while the office is new to the person ([`Office::desks_about`]).
+pub const DESKS_ABOUT: &str = "Standing jobs. A session sits at each one.";
+/// Under the Sessions heading meanwhile ([`Office::sessions_about`]).
+pub const SESSIONS_ABOUT: &str = "Claude Code and Codex doing one-off work.";
+/// What heads the intro card on the desks page ([`OfficeIntro`]).
+pub const INTRO_TITLE: &str = "How this office works";
+/// Its paragraphs: what a desk is, then what a session at none is.
+pub const INTRO_LINES: [&str; 2] = [
+    "A desk is a standing job, like Fixer or On-call. You seat a Claude Code or Codex session \
+     at it, and it wakes when its job needs it, for example when a build fails.",
+    "Sessions not at a desk are listed under Sessions. They're doing one-off work.",
+];
+/// The intro's button that puts it and the about lines away ([`Chat::set_intro_done`]).
+pub const GOT_IT: &str = "Got it";
+/// An empty desk's line two: `No session yet · Seat one`, or `No session yet · 2 waiting`.
+pub const NO_SESSION_YET: &str = "No session yet";
+/// After [`NO_SESSION_YET`] while nothing waits for the desk.
+pub const SEAT_ONE: &str = "Seat one";
+
+/// An empty desk's line two ([`NO_SESSION_YET`]): what waits for it, else [`SEAT_ONE`].
+#[must_use]
+pub fn no_session_yet(waiting: u32) -> String {
+    match waiting {
+        0 => format!("{NO_SESSION_YET}{}{SEAT_ONE}", super::office_row::SEPARATOR),
+        n => format!(
+            "{NO_SESSION_YET}{}{n} waiting",
+            super::office_row::SEPARATOR
+        ),
+    }
+}
+
+/// How a seated desk's session stands, at the end of its line two: `working`, `idle`,
+/// `away`, `offline`.
+#[must_use]
+pub fn seat_stands(desk: DeskState, presence: RowPresence) -> &'static str {
+    match presence {
+        RowPresence::Offline => "offline",
+        RowPresence::Away => "away",
+        RowPresence::Here | RowPresence::Asked if desk == DeskState::Working => "working",
+        RowPresence::Here | RowPresence::Asked => "idle",
+    }
+}
+
+/// The card atop the desks page that says what a desk is and what a session is (the user's
+/// choice, 5 Dec 2026, newcomer simplification 1), drawn by the web and the Mac: shown, with
+/// [`Office::desks_about`] and [`Office::sessions_about`], until a session sits at a desk or
+/// the person presses [`OfficeIntro::got_it`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct OfficeIntro {
+    /// [`INTRO_TITLE`].
+    pub title: String,
+    /// [`INTRO_LINES`], a paragraph each.
+    pub lines: Vec<String>,
+    /// [`GOT_IT`]: puts it away ([`Chat::set_intro_done`]).
+    pub got_it: String,
+    /// What the Desks heading's "+" does, `Add a desk` ([`AddOpens::AddDesk`]).
+    pub add: String,
+}
+
+impl OfficeIntro {
+    fn new() -> Self {
+        Self {
+            title: INTRO_TITLE.to_owned(),
+            lines: INTRO_LINES.iter().map(|&line| line.to_owned()).collect(),
+            got_it: GOT_IT.to_owned(),
+            add: zirc_proto::home::ADD_FIRST.to_owned(),
+        }
+    }
+}
+
 /// A coworker's card in the office, drawn as its office badge (the user's choice, 27 Nov 2026):
 /// clipped on, [`Office::name`] and [`Office::desk`] across the top, its character on its
 /// colour, its name large, its job in small capitals, [`DeskCard::handle`] and a strip of
@@ -1015,7 +1095,8 @@ pub struct DeskCard {
     /// before anything has.
     pub said: Option<String>,
     /// Its row wherever the office lists it, a coworker and a session alike: how it stands and
-    /// line two ([`super::OfficeRow`]).
+    /// line two ([`super::OfficeRow`]), which for a desk says who sits there, `Codex on m3-mac ·
+    /// working` ([`seat_stands`]), or [`no_session_yet`], never a time.
     pub row: super::OfficeRow,
 }
 
@@ -1955,16 +2036,25 @@ impl Chat {
             });
             let presence =
                 self.coworker_presence(desk, question.is_some(), holder.as_ref(), active, now);
-            // Line two: the newest line in your conversation with it, from either side, a wake
-            // or a desk's line too, with its time (the user's choice, 30 Nov 2026: "Latest in
-            // its chat"); while it asked you, that, in amber; before anything's said, its desk.
-            let latest =
-                self.newest_preview(self.row_names(&fold(nick)).iter().map(String::as_str));
-            match latest {
-                Some(latest) if question.is_none() => {
-                    super::OfficeRow::new(presence, Some(latest.at), latest.text, now)
+            // Line two (the user's choice, 5 Dec 2026, newcomer simplification 1): while it
+            // asked you, that, in amber; else who sits there and how they stand, `Codex on
+            // m3-mac · working`; at an empty desk, `No session yet · Seat one`, in amber too.
+            let seat = self.role_seat(nick);
+            let waiting = seat.as_ref().map_or(0, |seat| seat.waiting);
+            match (question.is_some(), seat.and_then(|seat| seat.holder)) {
+                (true, _) => super::OfficeRow::new(presence, active, state.clone(), now),
+                (false, Some(sitting)) => {
+                    let words = [
+                        self.holder_said(&sitting),
+                        seat_stands(desk, presence).to_owned(),
+                    ]
+                    .join(super::office_row::SEPARATOR);
+                    super::OfficeRow::new(presence, None, words, now)
                 }
-                _ => super::OfficeRow::new(presence, active, state.clone(), now),
+                (false, None) => super::OfficeRow {
+                    asked: true,
+                    ..super::OfficeRow::new(presence, None, no_session_yet(waiting), now)
+                },
             }
         };
         // Bold while its conversation, which Message opens, has anything unread: the
@@ -2343,6 +2433,11 @@ impl Chat {
         // Where `3 of 4 taken` doesn't fit beside the heading, `3 of 4` (the design review,
         // 1 Dec 2026: the Mac's narrow sidebar cut it mid-word).
         folds.coworkers.short = seated_of;
+        // New to the person: nobody sits at a desk yet, as the server says, and they haven't
+        // said Got it.
+        let intro =
+            (!self.intro_done && seated == 0 && self.office_answered() && !self.staff_unheard())
+                .then(OfficeIntro::new);
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
         let sessions_more = sessions_fold.clone();
@@ -2375,6 +2470,9 @@ impl Chat {
             coworkers_none: no_coworkers.as_ref().map(|_| NONE_YET.to_owned()),
             no_coworkers,
             reaching,
+            desks_about: intro.as_ref().map(|_| DESKS_ABOUT.to_owned()),
+            sessions_about: intro.as_ref().map(|_| SESSIONS_ABOUT.to_owned()),
+            intro,
             coworkers,
             sessions_heading: AGENTS_AT_NO_DESK.to_owned(),
             parts: OFFICE_PARTS.to_vec(),
@@ -2910,20 +3008,34 @@ impl Chat {
             };
         };
         let repository = repository.filter(|_| self.several_repositories());
-        let tool = holder
-            .session
-            .tool
-            .as_deref()
-            .map_or_else(|| holder.session.who().to_owned(), zirc_proto::tool_name);
         let place = repository.map(|r| format!(", in {r}")).unwrap_or_default();
         let since = DateTime::from_timestamp(i64::try_from(holder.since).unwrap_or_default(), 0)
             .filter(|_| holder.since > 0)
             .map(|at| format!(" · since {}", when(at, now, offset)))
             .unwrap_or_default();
-        format!(
-            "{tool} on {}{place}{since}",
-            self.machine_said(&holder.machine)
-        )
+        format!("{}{place}{since}", self.holder_said(holder))
+    }
+
+    /// Who sits at a desk, its tool on its machine: `Claude Code on Henrik's mbp`.
+    fn holder_said(&self, holder: &zirc_proto::desk::Holder) -> String {
+        let tool = holder
+            .session
+            .tool
+            .as_deref()
+            .map_or_else(|| holder.session.who().to_owned(), zirc_proto::tool_name);
+        format!("{tool} on {}", self.machine_said(&holder.machine))
+    }
+
+    /// Whether the person said they know how the office works ([`Office::intro`]'s Got it).
+    #[must_use]
+    pub fn intro_done(&self) -> bool {
+        self.intro_done
+    }
+
+    /// The person pressed [`Office::intro`]'s Got it, or an app gives what it kept: puts the
+    /// intro and the about lines away, or shows them again.
+    pub fn set_intro_done(&mut self, done: bool) {
+        self.intro_done = done;
     }
 
     /// The sheet coworker `nick`'s empty desk opens, times on a clock `offset` from UTC:
