@@ -356,7 +356,9 @@ fn counted(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The area of the code a gotcha is about: the directory all its paths share, at most two
-/// segments, ending in `/`, such as `web/src/`; `/` when they share none.
+/// segments, ending in `/`, such as `web/src/`; empty when they share none: the repository's
+/// root, which a row names by its repository alone ([`Words::whole_repository`] in an office
+/// with one).
 #[must_use]
 pub fn area(paths: &[String]) -> String {
     let dirs: Vec<Vec<&str>> = paths
@@ -376,7 +378,7 @@ pub fn area(paths: &[String]) -> String {
     }
     shared.truncate(2);
     if shared.is_empty() {
-        "/".to_owned()
+        String::new()
     } else {
         format!("{}/", shared.join("/"))
     }
@@ -431,6 +433,8 @@ pub struct Words {
     pub no_match: &'static str,
     /// An item never used in the days counted.
     pub not_used: &'static str,
+    /// The area of a gotcha about a repository's root, in an office with one repository.
+    pub whole_repository: &'static str,
     /// Before whom an item reached.
     pub reached: &'static str,
     /// Folds an opened area's lessons back.
@@ -492,6 +496,7 @@ pub const WORDS: Words = Words {
     no_gotchas: "None yet. A session keeps one with zirc gotcha.",
     no_match: "Nothing matches the filter.",
     not_used: "Not used yet",
+    whole_repository: "whole repository",
     reached: "Reached",
     fewer: "Fewer lessons",
     review: "Review",
@@ -1050,10 +1055,13 @@ fn areas(
     let repositories: BTreeSet<&str> = gotchas.iter().map(|g| g.repository.as_str()).collect();
     let mut by_area: BTreeMap<String, Vec<Lesson>> = BTreeMap::new();
     for listed in gotchas {
-        let mut name = area(&listed.gotcha.paths);
-        if repositories.len() > 1 {
-            name = format!("{}{DOT}{name}", listed.repository);
-        }
+        let place = area(&listed.gotcha.paths);
+        let name = match (repositories.len() > 1, place.is_empty()) {
+            (true, true) => listed.repository.clone(),
+            (true, false) => format!("{}{DOT}{place}", listed.repository),
+            (false, true) => WORDS.whole_repository.to_owned(),
+            (false, false) => place,
+        };
         let mut words: Vec<&str> = vec![
             &name,
             &listed.repository,

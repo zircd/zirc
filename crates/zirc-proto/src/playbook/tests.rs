@@ -61,7 +61,7 @@ fn an_area_is_the_directory_its_paths_share_at_most_two_deep() {
     assert_eq!(area_of(&["web/src/app/components/ui.tsx"]), "web/src/");
     assert_eq!(area_of(&["web/src/app/", "web/e2e/home.spec.ts"]), "web/");
     assert_eq!(area_of(&["ops/land.sh"]), "ops/");
-    assert_eq!(area_of(&["Cargo.lock", "web/"]), "/");
+    assert_eq!(area_of(&["Cargo.lock", "web/"]), "");
     assert_eq!(area_of(&["oss/crates/zircd"]), "oss/crates/");
 }
 
