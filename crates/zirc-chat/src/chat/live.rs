@@ -448,13 +448,7 @@ impl Chat {
             None => (
                 last.map_or_else(
                     || "Not heard yet".to_owned(),
-                    |last| {
-                        let mut words = last.chars();
-                        words
-                            .next()
-                            .map(|first| first.to_uppercase().chain(words).collect())
-                            .unwrap_or_default()
-                    },
+                    |last| zirc_proto::capitalised(&last),
                 ),
                 false,
             ),

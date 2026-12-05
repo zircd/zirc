@@ -203,11 +203,7 @@ pub fn away_label(why: &str) -> String {
 /// `Away`, `Away: lunch`.
 #[must_use]
 pub fn away_title(why: &str) -> String {
-    let label = away_label(why);
-    let mut chars = label.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
+    zirc_proto::capitalised(&away_label(why))
 }
 
 /// What a profile card says, the same in every app, which only draws it: [`Profile::card`].

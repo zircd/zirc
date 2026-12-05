@@ -292,10 +292,7 @@ pub fn app_name(label: &str) -> String {
     if label.chars().count() <= 3 {
         return label.to_uppercase();
     }
-    let mut chars = label.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
+    zirc_proto::capitalised(label)
 }
 
 /// What an app with `label` draws in its square: the label's first two letters, `CI` or
