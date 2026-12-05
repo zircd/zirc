@@ -211,6 +211,9 @@ pub struct Logo {
     pub wordmark_cap_em: f32,
     /// The space between the tile and the name, in the name's ems.
     pub wordmark_tile_gap_em: f32,
+    /// How tall a page's header draws the wordmark, the tile's side, in points: larger, with
+    /// room (the user, 5 Dec 2026: "a bit small"). CSS `--zirc-wordmark-height`.
+    pub wordmark_height: WordmarkHeight,
     /// The tile, and the braid set in it.
     pub tile: Tile,
     /// How much of an app icon's side the tile takes.
@@ -2097,6 +2100,16 @@ pub fn css() -> String {
     css
 }
 
+/// The wordmark's height in a page's header ([`Logo::wordmark_height`]), in points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WordmarkHeight {
+    /// On a computer.
+    pub desktop: u16,
+    /// Under a phone's width ([`PHONE_MAX_WIDTH`]).
+    pub phone: u16,
+}
+
 /// The phone scale under a phone's width ([`PHONE_MAX_WIDTH`]): each step that differs there,
 /// as the custom properties every page already reads.
 fn phone_scale(design: &Design) -> String {
@@ -2107,6 +2120,11 @@ fn phone_scale(design: &Design) -> String {
             let _ = writeln!(out, "    --zirc-text-{name}-line: {}px;", phone.line);
         }
     }
+    let _ = writeln!(
+        out,
+        "    --zirc-wordmark-height: {}px;",
+        Logo::get().wordmark_height.phone
+    );
     out.push_str("  }\n}\n");
     out
 }
@@ -2118,8 +2136,10 @@ fn scales(design: &Design) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "  --zirc-font-sans: \"{}\", {};",
-        design.ui_family, design.ui_fallback
+        "  --zirc-font-sans: \"{}\", {};\n  --zirc-wordmark-height: {}px;",
+        design.ui_family,
+        design.ui_fallback,
+        Logo::get().wordmark_height.desktop
     );
     let _ = writeln!(out, "  --zirc-state-hover: {};", design.state.hover);
     let _ = writeln!(out, "  --zirc-state-pressed: {};", design.state.pressed);

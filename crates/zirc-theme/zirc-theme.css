@@ -177,6 +177,7 @@
   --zirc-avatar-corner: 22%;
   --zirc-avatar-dimmed: 55%;
   --zirc-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --zirc-wordmark-height: 26px;
   --zirc-state-hover: 0.06;
   --zirc-state-pressed: 0.1;
   --zirc-text-title-size: 24px;
@@ -577,6 +578,7 @@
   :root {
     --zirc-text-secondary-size: 14px;
     --zirc-text-secondary-line: 20px;
+    --zirc-wordmark-height: 20px;
   }
 }
 
