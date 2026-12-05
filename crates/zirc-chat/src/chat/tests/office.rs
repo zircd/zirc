@@ -1040,10 +1040,10 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
     );
 }
 
-/// A seated session's commit and push are its desk's, as its lines are: headed by the
-/// coworker's one name, with no "your Codex" after it (the one speaker rule).
+/// A seated session's push is its desk's, as its lines are: headed by the coworker's one
+/// name, with no "your Codex" after it (the one speaker rule). A room shows no commit.
 #[test]
-fn a_seated_sessions_commit_and_push_are_headed_by_its_desk() {
+fn a_seated_sessions_push_is_headed_by_its_desk() {
     let mut scene = office();
     let seated = |event: Event| Message {
         desk: Some("john".into()),
@@ -1051,14 +1051,6 @@ fn a_seated_sessions_commit_and_push_are_headed_by_its_desk() {
         tool: Some(zirc_proto::CODEX.into()),
         ..Message::new("cc-1", event)
     };
-    let commit = seated(Event::Commit {
-        branch: "fix-login".into(),
-        sha: "abc1234def".into(),
-        subject: "Fix the login".into(),
-        paths: vec!["src/login.rs".into()],
-        repo: None,
-        body: None,
-    });
     let push = seated(Event::Push {
         branch: "fix-login".into(),
         head: "abc1234def".into(),
@@ -1070,7 +1062,8 @@ fn a_seated_sessions_commit_and_push_are_headed_by_its_desk() {
         repo: None,
         on: None,
     });
-    for message in [commit, push] {
+    {
+        let message = push;
         scene.hears(&[&zirc("henrik-mbp", &message)]);
         let line = scene.lines("#api", utc(), false).pop().unwrap();
         let speaker = line.speaker.clone().unwrap();

@@ -2110,7 +2110,40 @@ pub(crate) fn items<'a>(
         items.push(item);
     }
     point(&mut items, pointers.into_values().collect());
-    commits_pushed(items)
+    let items = commits_pushed(items);
+    if conversation.kind == super::Kind::Channel {
+        room_commits_dropped(items)
+    } else {
+        items
+    }
+}
+
+/// A room's `items` without the commits no push carried (the user's choice, 5 Dec 2026: three
+/// commit cards showed in #agents once the Show menu went, which had kept them to Everything):
+/// a branch's push is its first card, its commits folded in as `3 commits ›`. Sessions still
+/// read commits for overlaps, and zircd for wakes. One left out takes its header, if it had
+/// one, to what follows it, as a carried one does ([`commits_pushed`]).
+fn room_commits_dropped(items: Vec<Item<'_>>) -> Vec<Item<'_>> {
+    let mut out: Vec<Item<'_>> = Vec::with_capacity(items.len());
+    let mut header = false;
+    for mut item in items {
+        if let Item::Event {
+            entry, continues, ..
+        } = &item
+            && let EntryKind::Zirc(message) = &entry.kind
+            && let Event::Commit { .. } = message.event
+        {
+            header |= !*continues;
+            continue;
+        }
+        if std::mem::take(&mut header)
+            && let Some(next) = continues_of(&mut item)
+        {
+            *next = false;
+        }
+        out.push(item);
+    }
+    out
 }
 
 /// `items` with a [`Pointer`] for each card's latest update in `pointers` (where its card

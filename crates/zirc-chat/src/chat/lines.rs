@@ -1966,7 +1966,7 @@ impl<'a> Layout<'a> {
         line
     }
 
-    /// In a room, what a commit's or a push's `line`, said as `entry`, says of its branch,
+    /// In a room, what a push's `line`, said as `entry`, says of its branch,
     /// for its card ([`super::branch::branch_cards`]): its card unfolded, before it's folded.
     fn commit_fact(&mut self, entry: &Entry, line: &Line) {
         let (super::Kind::Channel, Some(card), super::EntryKind::Zirc(message)) =
@@ -1974,15 +1974,11 @@ impl<'a> Layout<'a> {
         else {
             return;
         };
-        let (pushed, commits, subjects, repo) = match &message.event {
-            zirc_proto::Event::Commit { repo, subject, .. } => {
-                (false, 1, vec![subject.clone()], repo)
-            }
-            zirc_proto::Event::Push { subjects, repo, .. } => {
-                (true, subjects.len().max(1), subjects.clone(), repo)
-            }
-            _ => return,
+        // A room shows no commits (the user's choice, 5 Dec 2026): a push is a branch's first.
+        let zirc_proto::Event::Push { subjects, repo, .. } = &message.event else {
+            return;
         };
+        let commits = subjects.len().max(1);
         self.branches.push(super::branch::Fact {
             key: line.key.clone(),
             repo: repo.clone(),
@@ -1990,9 +1986,8 @@ impl<'a> Layout<'a> {
             session: Some(message.session.clone()),
             machine: Some(entry.from.clone()),
             said: super::branch::Said::Commits {
-                pushed,
                 commits,
-                subjects,
+                subjects: subjects.clone(),
                 card: Box::new(card.clone()),
             },
         });
@@ -2512,9 +2507,9 @@ pub(in crate::chat) fn card_runs(lines: &mut [Line]) {
     }
 }
 
-/// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's,
-/// its commit's page or a posted card's first link. A card with one heads a row of its own, as
-/// only a head shows it (the web's e2e, 3 Dec 2026: a report card under its desk's seat line
+/// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's
+/// build page or a posted card's first link; a commit's or a push's is in its card's own head.
+/// A card with one heads a row of its own, as only a head shows it (the web's e2e, 3 Dec 2026: a report card under its desk's seat line
 /// lost its link); runs of one incident's cards are made after ([`card_runs`]).
 fn sources(lines: &mut [Line]) {
     for line in lines {
@@ -2524,13 +2519,6 @@ fn sources(lines: &mut [Line]) {
             .as_ref()
             .and_then(|card| card.link.clone())
             .or_else(|| line.branch.as_ref().and_then(|card| card.link.clone()))
-            .or_else(|| {
-                let card = line.commit.as_ref()?;
-                Some(super::IncidentLink {
-                    label: format!("{} {}", card.sha, zirc_proto::incident::OPENS),
-                    url: card.sha_link.clone()?,
-                })
-            })
             .or(posted);
         if line.card.is_some() && line.source.is_some() {
             line.continues = false;
@@ -3077,13 +3065,17 @@ pub(in crate::chat) mod tests {
         );
         feed(
             &mut chat,
-            &[&at(
-                "09:00:00",
-                Some("e1"),
-                &zirc("me-mbp", "#api", &commit),
-            )],
+            &[&at("09:00:00", Some("e1"), &zirc("me-mbp", "me", &commit))],
         );
-        let lines = api(&chat);
+        // Said to us: a room shows no commits (5 Dec 2026).
+        let name = chat
+            .conversations()
+            .iter()
+            .find(|conversation| !conversation.entries.is_empty())
+            .expect("the commit's conversation")
+            .name
+            .clone();
+        let lines = chat.lines(&name, utc(), false);
         let system = lines[0].system.clone().unwrap();
         assert_eq!(system.words(&lines[0].text), system.details);
         let bare = SystemLine {
@@ -3187,17 +3179,18 @@ pub(in crate::chat) mod tests {
             .filter_map(|line| line.commit.clone())
             .collect();
         // The first push took its commit; the second took both of its own, past a post and
-        // another session's commit, which stays; and in a room the second push's card is the
-        // branch's, which the first's goes into ([`super::super::branch`]).
+        // another session's commit, which a room doesn't show (5 Dec 2026); and in a room the
+        // second push's card is the branch's, which the first's goes into
+        // ([`super::super::branch`]).
         let subjects: Vec<_> = cards.iter().map(|card| card.subject.as_deref()).collect();
-        assert_eq!(subjects, [Some("Elsewhere"), Some("Three")]);
+        assert_eq!(subjects, [Some("Three")]);
         assert_eq!(
-            cards[1].more.as_deref(),
+            cards[0].more.as_deref(),
             Some("and 1 more commit · 2 files")
         );
         assert!(line(&lines, "halfway there").commit.is_none());
-        assert_eq!(lines.len(), 3, "{lines:#?}");
-        let branch = lines[2].branch.as_ref().expect("the branch's card");
+        assert_eq!(lines.len(), 2, "{lines:#?}");
+        let branch = lines[1].branch.as_ref().expect("the branch's card");
         // Its count is its commits' fold now, which opens their subjects (3 Dec 2026).
         assert_eq!(branch.detail, "");
         let commits = branch

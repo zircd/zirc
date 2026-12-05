@@ -62,6 +62,9 @@ pub struct CommitCard {
     pub body_open: bool,
 }
 
+/// How long a subject is before an aside in brackets goes to its body: git's subject line.
+const SUBJECT_MAX: usize = 72;
+
 /// How many of a commit message's bullets its card shows folded.
 pub const BULLETS_SHOWN: usize = 2;
 
@@ -99,7 +102,23 @@ fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::Ri
         Some(body) => (subject, body.to_owned()),
         None => match subject.find(". ").filter(|at| *at + 2 < subject.len()) {
             Some(at) => (subject[..=at].to_owned(), subject[at + 2..].to_owned()),
-            None => (subject, String::new()),
+            // A long one with an aside in brackets keeps what's before it, the aside its
+            // body (the user's choice, 5 Dec 2026: a 150-character push subject drew whole).
+            None => match subject
+                .find(" (")
+                .filter(|_| subject.chars().count() > SUBJECT_MAX && subject.ends_with([')', '.']))
+            {
+                Some(at) => {
+                    let aside = subject[at + 2..]
+                        .trim_end_matches('.')
+                        .trim_end_matches(')');
+                    (
+                        subject[..at].to_owned(),
+                        zirc_proto::capitalised(aside) + ".",
+                    )
+                }
+                None => (subject, String::new()),
+            },
         },
     };
     let blocks = super::rich::rich(&lead_words_strong(&rest))
@@ -111,18 +130,29 @@ fn subject_and_body(subject: &str, body: Option<&str>) -> (String, Vec<super::Ri
 
 impl CommitCard {
     /// The commit, or a push and its commits, as the one card every app draws
-    /// ([`super::EventCard`]), its line's `key`, said as `label`: how it stands first,
-    /// `Committed`, then its subject; its branch in mono, a link to its page; how many more,
-    /// muted; its body and what unfolds it. One that says no more than its lead and subject is a line,
-    /// no surface (the user's rule).
+    /// ([`super::EventCard`]), its line's `key`, said as `label` (the user's choice, 5 Dec
+    /// 2026): its head one muted line, how it stands, `Pushed`, then its branch in mono and
+    /// its short id, each a link to its page; its subject on a line of its own in the body's
+    /// ink, never bold; how many more, muted; its body and what unfolds it. One that says no
+    /// more than its head and subject is a line, no surface (the user's rule).
     #[must_use]
     pub fn card(&self, key: &str, label: &str) -> super::EventCard {
-        use super::event_card::{CardLine, CardLook, CardMore, CardPart, CardState, CardStyle};
-        let branch = match &self.branch_link {
-            Some(url) => CardPart::link(&self.branch, CardStyle::Mono, url),
-            None => CardPart::new(&self.branch, CardStyle::Mono),
+        use super::event_card::{CardLine, CardLook, CardMore, CardPart, CardStyle, PAIRS_APART};
+        let linked = |text: &str, url: &Option<String>| match url {
+            Some(url) => CardPart::link(text, CardStyle::Mono, url),
+            None => CardPart::new(text, CardStyle::Mono),
         };
-        let mut lines = vec![CardLine::of(vec![branch])];
+        let mut lines = vec![CardLine::of(vec![
+            CardPart::new(format!("{} ", self.state_words), CardStyle::Muted),
+            linked(&self.branch, &self.branch_link),
+            CardPart::new(PAIRS_APART, CardStyle::Muted),
+            linked(&self.sha, &self.sha_link),
+        ])];
+        lines.extend(
+            self.subject
+                .iter()
+                .map(|subject| CardLine::of(vec![CardPart::new(subject, CardStyle::Subject)])),
+        );
         lines.extend(
             self.more
                 .iter()
@@ -136,14 +166,6 @@ impl CommitCard {
             } else {
                 CardLook::soft()
             },
-            state: Some(CardState {
-                mark: None,
-                words: self.state_words.clone(),
-                tone: zirc_proto::woke::Tone::Quiet.role().to_owned(),
-                aside: None,
-            }),
-            state_apart: false,
-            lead: self.subject.clone(),
             lines,
             body: self.body.clone(),
             more: self.body_more.as_ref().map(|more| CardMore {
@@ -151,13 +173,8 @@ impl CommitCard {
                 key: key.to_owned(),
                 open: self.body_open,
             }),
-            progress: None,
-            footer: Vec::new(),
-            fold: None,
-            outcome: None,
-            actions: Vec::new(),
-            opens: None,
             label: label.to_owned(),
+            ..super::EventCard::default()
         }
     }
 }

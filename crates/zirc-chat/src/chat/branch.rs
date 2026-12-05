@@ -2,7 +2,7 @@
 //! branch that updates", and CI's landing card merged into it): a branch's commits, its push
 //! and its landing are one card in the room they're said in, replaced in place by each
 //! update and moved down to where the update was said. Its sender is whoever last moved it,
-//! the branch's session while Committed or Pushed, CI from Landing on ("Session, then CI");
+//! the branch's session while Pushed, CI from Landing on ("Session, then CI");
 //! its state is the coloured first word, no pill; once landed it's one muted line. Every
 //! word, state, tone and link is the core's: apps draw it ([`Line::branch`]) and call
 //! [`super::Chat::toggle_more`] with its keys.
@@ -27,11 +27,10 @@ pub const LOG: &str = "Log";
 /// ([`super::event_card::toggle`]): `Steps ›`.
 pub const STEPS: &str = "Steps";
 
-/// Where a branch stands, in order: Committed → Pushed → Landing → Landed, or Failed.
+/// Where a branch stands, in order: Pushed → Landing → Landed, or Failed. A room shows no
+/// commits (the user's choice, 5 Dec 2026), so a branch's card starts at its push.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum BranchState {
-    /// Its session committed on it, and hasn't pushed since.
-    Committed,
     /// Its session pushed it.
     Pushed,
     /// CI is landing it.
@@ -46,9 +45,8 @@ impl BranchState {
     /// Its mark, its word and the tone both are drawn in. The words are the in-flight
     /// tree's and the desk page's, one vocabulary, capitalised as they start the line.
     fn said(self) -> (Option<&'static str>, String, Tone) {
-        use super::repo_tree::{COMMITTED, FAILED, PUSHED};
+        use super::repo_tree::{FAILED, PUSHED};
         match self {
-            Self::Committed => (None, zirc_proto::capitalised(COMMITTED), Tone::Quiet),
             Self::Pushed => (None, zirc_proto::capitalised(PUSHED), Tone::Quiet),
             Self::Landing => (
                 Some(LANDING_MARK),
@@ -99,8 +97,7 @@ pub struct BranchProgress {
 pub struct BranchCard {
     /// Where it stands, for an app's layout: [`BranchState::Landed`] is a muted line.
     pub state: BranchState,
-    /// The mark before the state's word, in its tone: `●`, `✕`, `✓`; none while Committed or
-    /// Pushed.
+    /// The mark before the state's word, in its tone: `●`, `✕`, `✓`; none while Pushed.
     pub state_mark: Option<String>,
     /// The state's word, first on line 1, in its tone: `Landing`. Empty once landed.
     pub state_words: String,
@@ -114,11 +111,11 @@ pub struct BranchCard {
     /// The rest of line 2, muted, after the branch, its separators the core's: ` · build
     /// 13285 · web-chat · after fix-a lands · in Test`; empty for none.
     pub detail: String,
-    /// The link at its head's end: `3d8c706 ↗` while Committed or Pushed, `Log ↗` from
-    /// Landing on.
+    /// The link at its head's end: `Log ↗` from Landing on; none while Pushed, whose card
+    /// has its commit in its own head.
     pub link: Option<IncidentLink>,
     /// The commit's message under the lines, Markdown drawn: its first bullets while
-    /// Committed or Pushed; from Landing on, nothing until opened.
+    /// Pushed; from Landing on, nothing until opened.
     pub body: Vec<super::RichBlock>,
     /// Under the body, what opens it, [`super::SHOW_ALL`], or folds it, [`super::SHOW_LESS`].
     pub body_more: Option<String>,
@@ -149,29 +146,15 @@ impl BranchCard {
     /// a line, not a card ([`BranchCard::landed`]).
     #[must_use]
     pub fn card(&self, label: &str) -> Option<super::EventCard> {
-        use super::event_card::{
-            CardLine, CardLook, CardMore, CardPart, CardState, CardStyle, EventAction, EventDoes,
-        };
+        use super::event_card::{CardLine, CardLook, CardMore, CardPart, CardState, CardStyle};
         if self.landed.is_some() {
             return None;
         }
         let actions = self
             .buttons
-            .iter()
-            .flat_map(|buttons| {
-                buttons.actions.iter().map(|action| EventAction {
-                    label: action.label.clone(),
-                    primary: action.primary,
-                    does: EventDoes::Press {
-                        sender: buttons.sender.clone(),
-                        card: buttons.card.clone(),
-                        key: buttons.key.clone(),
-                        action: action.id.clone(),
-                        confirm: action.confirm.clone(),
-                    },
-                })
-            })
-            .collect();
+            .as_ref()
+            .map(super::event_card::presses)
+            .unwrap_or_default();
         Some(super::EventCard {
             key: self.key.clone(),
             look: CardLook::soft(),
@@ -237,9 +220,8 @@ pub(super) struct Fact {
 /// What a line said of its branch.
 #[derive(Debug, Clone)]
 pub(super) enum Said {
-    /// Its session committed, or pushed, `commits` commits; its card unfolded.
+    /// Its session pushed `commits` commits; its card unfolded.
     Commits {
-        pushed: bool,
         commits: usize,
         /// The subjects it named, oldest first.
         subjects: Vec<String>,
@@ -291,7 +273,6 @@ struct Built {
     commits: usize,
     /// The subjects of its commits, oldest first, each once.
     subjects: Vec<String>,
-    pushed: bool,
     card: Option<CommitCard>,
     ci: Option<Ci>,
 }
@@ -330,6 +311,29 @@ pub(super) fn branch_cards(
         }
         built.take(fact);
         let card = built.card(&fact.branch, opened);
+        // Pushed, it's its push's own card, as a push is drawn anywhere, with the commits it
+        // carries behind their count (the user's choice, 5 Dec 2026).
+        let event = match (&card.state, &built.card) {
+            (BranchState::Pushed, Some(commit)) => {
+                let mut commit = commit.clone();
+                commit.more = None;
+                commit.fold(opened(&card.key));
+                Some(super::EventCard {
+                    fold: card.commits.clone(),
+                    ..commit.card(&card.key, &line.text)
+                })
+            }
+            // Landing or failed, it's CI's posted card, as a landing is drawn anywhere: its
+            // state on a line of its own, its fields, its steps, and a wash when it failed
+            // (the user's choice, 5 Dec 2026), its commits behind their count.
+            (BranchState::Landing | BranchState::Failed, _) if line.card.is_some() => {
+                line.card.take().map(|posted| super::EventCard {
+                    fold: card.commits.clone(),
+                    ..posted
+                })
+            }
+            _ => card.card(&line.text),
+        };
         if card.state == BranchState::Landed {
             line.link = built.ci.as_ref().and_then(|ci| ci.page.clone());
             open.remove(&at);
@@ -340,7 +344,7 @@ pub(super) fn branch_cards(
             // 2026); the landed line is quiet and may.
             line.continues = false;
         }
-        line.card = card.card(&line.text);
+        line.card = event;
         line.branch = Some(card);
         kept.push(Some(line));
     }
@@ -401,14 +405,12 @@ impl Built {
         self.repo = self.repo.take().or_else(|| fact.repo.clone());
         match &fact.said {
             Said::Commits {
-                pushed,
                 commits,
                 subjects,
                 card,
             } => {
                 // A push after a landing failed takes it back to Pushed, on the same card.
                 self.ci = None;
-                self.pushed = *pushed;
                 self.commits += commits;
                 for subject in subjects {
                     if !self.subjects.contains(subject) {
@@ -427,8 +429,7 @@ impl Built {
             Some(Ci {
                 state: Some(state), ..
             }) => *state,
-            _ if self.pushed => BranchState::Pushed,
-            _ => BranchState::Committed,
+            _ => BranchState::Pushed,
         };
         let (mark, words, tone) = state.said();
         let key = key(branch);
@@ -445,7 +446,7 @@ impl Built {
                 .or_else(|| ci.and_then(|ci| ci.subject.clone())),
             branch: branch.to_owned(),
             detail: Self::detail(ci),
-            link: self.link(ci),
+            link: Self::link(ci),
             body: Vec::new(),
             body_more: None,
             body_open: false,
@@ -501,34 +502,24 @@ impl Built {
             .fold(String::new(), |said, part| said + " · " + part)
     }
 
-    /// The head's link: the commit while Committed or Pushed, the build's page from then.
-    fn link(&self, ci: Option<&Ci>) -> Option<IncidentLink> {
-        if let Some(ci) = ci {
-            return ci.page.as_ref().map(|url| IncidentLink {
-                label: format!("{LOG} {}", zirc_proto::incident::OPENS),
-                url: url.clone(),
-            });
-        }
-        let card = self.card.as_ref()?;
-        Some(IncidentLink {
-            label: format!("{} {}", card.sha, zirc_proto::incident::OPENS),
-            url: card.sha_link.clone()?,
+    /// The head's link: the commit while Pushed, the build's page from then.
+    fn link(ci: Option<&Ci>) -> Option<IncidentLink> {
+        ci?.page.as_ref().map(|url| IncidentLink {
+            label: format!("{LOG} {}", zirc_proto::incident::OPENS),
+            url: url.clone(),
         })
     }
 
-    /// Its body: the commit's first bullets while Committed or Pushed; from Landing on,
-    /// folded whole behind [`super::SHOW_ALL`].
+    /// Its body from Landing on: the commit's message folded whole behind
+    /// [`super::SHOW_ALL`]. A pushed branch's is its push's card's ([`branch_cards`]).
     fn body(&self, card: &mut BranchCard, open: bool) {
         let Some(commit) = &self.card else {
             return;
         };
-        let mut commit = commit.clone();
-        if matches!(card.state, BranchState::Committed | BranchState::Pushed) {
-            commit.fold(open);
-            card.body = commit.body;
-            card.body_more = commit.body_more;
-            card.body_open = commit.body_open;
-        } else if !commit.body.is_empty() && card.state != BranchState::Landed {
+        let commit = commit.clone();
+        if !matches!(card.state, BranchState::Pushed | BranchState::Landed)
+            && !commit.body.is_empty()
+        {
             card.body_open = open;
             card.body = if open { commit.body } else { Vec::new() };
             card.body_more = Some(

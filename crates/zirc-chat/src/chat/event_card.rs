@@ -215,6 +215,8 @@ pub enum CardStyle {
     Mono,
     /// In the body's ink, semibold: a question's answer before what it does.
     Strong,
+    /// In the body's ink, medium, never bold: a commit's or a push's subject.
+    Subject,
 }
 
 impl CardPart {

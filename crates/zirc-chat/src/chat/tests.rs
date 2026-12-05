@@ -1435,6 +1435,7 @@ fn shows_a_channel_as_every_app_does() {
             ":mattias-mbp!u@machine/mattias QUIT :Ping timeout",
         ),
         at("11:02:20", ":mattias-mbp!u@machine/mattias JOIN #api"),
+        // A commit: a room shows none, its push carries it (5 Dec 2026).
         at("11:03:00", &zirc("mattias-mbp", &commit)),
         at("11:04:00", &zirc("mattias", &post)),
         at("11:05:00", ":bob!u@h PART #api :lunch"),
@@ -1479,7 +1480,6 @@ fn shows_a_channel_as_every_app_does() {
             "· mattias's mbp, alice and 2 others joined",
             "alice: morning",
             "  anyone around?",
-            "◆ cc-1 committed on main: Fix",
             "◆ mattias: hello!",
             "· bob and carol left",
             "mattias: hi all",
@@ -5268,16 +5268,20 @@ fn talk_among_system_rows() -> Chat {
     let mut chat = Scene::in_api();
     chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
     let at = |time: &str, line: &str| format!("@time=2026-10-30T{time}.000Z {line}");
+    // A room shows a branch's pushes, never its commits (the user's choice, 5 Dec 2026).
     let commit = |sha: &str| {
         Message::new(
             "cc-1",
-            Event::Commit {
-                paths: Vec::new(),
+            Event::Push {
                 branch: "main".into(),
-                sha: sha.into(),
-                subject: "Fix".into(),
+                head: sha.into(),
+                forced: false,
+                subjects: vec!["Fix".into()],
+                paths: Vec::new(),
+                base: None,
+                lines: std::collections::BTreeMap::new(),
                 repo: None,
-                body: None,
+                on: None,
             },
         )
     };
@@ -5373,13 +5377,13 @@ fn runs_carry_on_past_system_rows_and_events_are_talk_in_their_runs() {
         [
             "--- 2026-10-30",
             "alice: first",
-            "◆ cc-1 committed on main: Fix",
+            "◆ cc-1 pushed main to aaa1111: Fix",
             "· dave joined",
             // An event between ends alice's run: it's carol's agent's talk.
             "alice: still me",
             // Never folded: each event is a message, the second in the first's run.
-            "◆ cc-1 committed on main: Fix",
-            "◆ cc-1 committed on main: Fix",
+            "◆ cc-1 pushed main to bbb2222: Fix",
+            "◆ cc-1 pushed main to ccc3333: Fix",
             "= Landed cc-598aa1: landed decisions as 2ba614c (build 263)",
             // An integration's posts are messages, never folded, and run on.
             "= Other cc-598aa1: deployed zircd 2ba614c",
@@ -5709,7 +5713,8 @@ fn a_commit_and_its_push_are_one_row() {
         panic!("not an event: {:?}", shown[1])
     };
     assert_eq!(parts.verb, "committed and pushed to main");
-    // Another session's push stays a row of its own, after the commit's: neither folds.
+    // Another session's push stays a row of its own; the commit it took isn't this one's, and
+    // a room shows no commit no push of its own carried (5 Dec 2026).
     let verbs: Vec<&str> = shown
         .iter()
         .filter_map(|item| match item {
@@ -5719,11 +5724,7 @@ fn a_commit_and_its_push_are_one_row() {
         .collect();
     assert_eq!(
         verbs,
-        [
-            "committed and pushed to main",
-            "committed",
-            "pushed main to fff0000"
-        ]
+        ["committed and pushed to main", "pushed main to fff0000"]
     );
 }
 
@@ -5927,7 +5928,7 @@ fn an_events_body_starts_with_its_marker_and_what_was_done() {
         panic!("not an event")
     };
     // Never a kind word: the marker and the verb say it once.
-    assert_eq!(parts.lead(), "● committed");
+    assert_eq!(parts.lead(), "● pushed main to aaa1111: Fix");
     assert_eq!(Icon::Taking.glyph(), "⟶");
     assert_eq!(Icon::Join.glyph(), "+");
     assert_eq!(Icon::Leave.glyph(), "−");
@@ -5948,7 +5949,7 @@ fn system_rows_come_in_parts() {
     );
     assert_eq!(
         header(parts),
-        ("commit", "cc-1", "committed", "Fix  (main aaa1111)")
+        ("push", "cc-1", "pushed main to aaa1111: Fix", "")
     );
     let Item::Landing(landing) = &items[7] else {
         panic!("not landed")
@@ -6910,12 +6911,18 @@ fn a_commits_branch_and_commit_link_into_its_repository() {
     );
     let mut chat = chat();
     chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
+    // Said to us: a room shows no commits (5 Dec 2026).
     feed(
         &mut chat,
-        &[":me!u@h JOIN #api", &zirc("carol-mbp", &commit)],
+        &[&line_from("carol-mbp", "me", &commit).to_string()],
     );
+    let said = chat
+        .conversations()
+        .iter()
+        .find(|conversation| !conversation.entries.is_empty())
+        .expect("the commit's conversation");
     let parts = chat
-        .items(chat.conversation("#api").unwrap(), |time| time.date_naive())
+        .items(said, |time| time.date_naive())
         .into_iter()
         .find_map(|item| match item {
             Item::Event { parts, .. } => Some(parts),
