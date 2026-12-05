@@ -320,7 +320,7 @@ fn a_landing_failing_by_its_own_fault_wakes_a_failed_trigger_where_it_failed() {
             "failed": [{"target": target, "results": "https://zirc.dev/test-results/7"}],
         });
         if let Some(flag) = flag {
-            data[flag] = true.into();
+            data[flag] = (flag != "branch").then_some(true).into();
         }
         landing(data)
     };
@@ -328,8 +328,8 @@ fn a_landing_failing_by_its_own_fault_wakes_a_failed_trigger_where_it_failed() {
     assert_eq!(outs.len(), 1, "{outs:?}");
     let woke = &wake_of(&outs[0]).0.woke;
     assert_eq!(woke.words(None), "build 7 failed on fix-it");
-    // Not elsewhere, not a try, the default branch's build or a test of a wake, and not a
-    // failure that isn't the branch's own.
+    // Not elsewhere, not a try, the default branch's build, a test of a wake, a failure that
+    // isn't the branch's own, or a check of master's that names no branch.
     for (cause, target, flag) in [
         ("test", "//crates/zirc:test", None),
         ("test", "//web:e2e", Some("try")),
@@ -337,6 +337,7 @@ fn a_landing_failing_by_its_own_fault_wakes_a_failed_trigger_where_it_failed() {
         ("test", "//web:e2e", Some("test")),
         ("conflict", "//web:e2e", None),
         ("ci", "//web:e2e", None),
+        ("build", "//web:e2e", Some("branch")),
     ] {
         let outs = brain.heard(failed(cause, target, flag), LATER + 6000);
         assert!(outs.is_empty(), "{cause} {target} {flag:?}: {outs:?}");

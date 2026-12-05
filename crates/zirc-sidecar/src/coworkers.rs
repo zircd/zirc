@@ -1494,8 +1494,10 @@ impl Brain {
             }
             // A landing failing by its own fault wakes a `failed` trigger, where it failed: not
             // the default branch's own build, whose break is a state, nor a failure sent to see
-            // an agent wake.
+            // an agent wake. A check of master tells each landing it reaches that it failed, with
+            // no branch (build 15088): only a failure with a branch is a landing's.
             if data.state.as_deref() == Some("failed")
+                && data.branch.is_some()
                 && !data.default_branch
                 && !data.test
                 && data
