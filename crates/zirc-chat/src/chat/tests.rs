@@ -7326,13 +7326,7 @@ fn a_posted_card_is_the_one_event_card_its_state_on_its_own_line() {
         &mut chat,
         &[":me!u@h JOIN #api", &posted(&stepped("running", 81, false))],
     );
-    let card = |chat: &Chat| {
-        chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false)
-            .into_iter()
-            .find_map(|line| line.card)
-            .unwrap()
-    };
-    let running = card(&chat);
+    let running = posted_card(&chat);
     let state = running.state.clone().unwrap();
     assert!(running.state_apart);
     assert_eq!(
@@ -7348,23 +7342,45 @@ fn a_posted_card_is_the_one_event_card_its_state_on_its_own_line() {
     assert_eq!(running.look.kind, super::event_card::CardKind::Soft);
     assert!(spoken_blocks(&running.body).contains("Fast-forward master"));
     assert_eq!(running.more, None, "a running card shows all its steps");
-    feed(&mut chat, &[&posted(&stepped("passed", 214, false))]);
-    assert_eq!(card(&chat).more, None, "three steps are too few to fold");
-    feed(&mut chat, &[&posted(&stepped_four())]);
-    let landed = card(&chat);
-    let more = landed.more.clone().unwrap();
-    assert_eq!((more.label.as_str(), more.open), ("4 steps", false));
-    assert!(landed.body.is_empty());
-    chat.toggle_more(&more.key, false);
-    let open = card(&chat);
-    assert!(open.more.unwrap().open);
-    assert!(spoken_blocks(&open.body).contains("Fast-forward master"));
     feed(&mut chat, &[&posted(&stepped("failed", 100, false))]);
-    let failed = card(&chat);
+    let failed = posted_card(&chat);
     assert_eq!(
         (failed.look.kind, failed.look.tone.as_deref()),
         (super::event_card::CardKind::Wash, Some("error"))
     );
+}
+
+/// A posted card's steps fold only when 4 or more would hide (the user's choice, 5 Dec 2026),
+/// behind the core's "4 steps", which opens them.
+#[test]
+fn a_posted_cards_steps_fold_from_four() {
+    let mut chat = chat();
+    feed(
+        &mut chat,
+        &[":me!u@h JOIN #api", &posted(&stepped("passed", 214, false))],
+    );
+    assert_eq!(
+        posted_card(&chat).more,
+        None,
+        "three steps are too few to fold"
+    );
+    feed(&mut chat, &[&posted(&stepped_four())]);
+    let landed = posted_card(&chat);
+    let more = landed.more.clone().unwrap();
+    assert_eq!((more.label.as_str(), more.open), ("4 steps", false));
+    assert!(landed.body.is_empty());
+    chat.toggle_more(&more.key, false);
+    let open = posted_card(&chat);
+    assert!(open.more.unwrap().open);
+    assert!(spoken_blocks(&open.body).contains("Fast-forward master"));
+}
+
+/// The one event card in `#api`.
+fn posted_card(chat: &Chat) -> super::EventCard {
+    chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false)
+        .into_iter()
+        .find_map(|line| line.card)
+        .unwrap()
 }
 
 /// A CI landing's state says it in a landing's words: queued, landing, landed, failed in the
