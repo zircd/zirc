@@ -560,6 +560,16 @@ async fn saved_summary_survives_retry_and_is_cleared_with_output() {
     assert!(!summary.exists());
 }
 
+/// Codex takes the queued text as its user's request: one that asked only for an
+/// explanation had a desk's session summarise each flaky test it was woken for.
+#[test]
+fn notification_asks_for_the_work_before_the_explanation() {
+    let text = notification(Path::new("/h"), "Update");
+    let (work, tell) = (text.find("yours to do now"), text.find("tell the user"));
+    assert!(work.is_some() && work < tell, "{text}");
+    assert!(text.contains("not to summarise"), "{text}");
+}
+
 #[tokio::test]
 async fn notification_names_the_sender_of_printed_output() {
     use zirc_core::ipc;

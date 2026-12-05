@@ -647,9 +647,15 @@ impl Watch {
         std::mem::take(&mut self.recent)
     }
 
-    /// The hint for `heard`, if there's one the session hasn't seen as it is now.
+    /// The hint for `heard`, if there's one the session hasn't seen as it is now. A desk's
+    /// wake brings its hint every time: the wake's line is only what was reported, and a
+    /// session long at a desk, its brief far back, took each for news to summarise (the
+    /// user's choice, 5 Dec 2026).
     pub fn new_for(&mut self, heard: &Heard) -> Option<Shown> {
         let seen = seen(heard, self.session.as_deref())?;
+        if seen.kind == kind::DESK_WOKE {
+            self.shown.remove(kind::DESK_WOKE);
+        }
         self.show(&seen)
     }
 
@@ -982,6 +988,29 @@ mod tests {
         };
         let plain = Heard::Reaction(crate::ipc::Reaction { why: None, ..plain });
         assert_eq!(super::seen(&plain, Some("cc-1")), None);
+    }
+
+    #[test]
+    fn a_desks_wake_says_to_do_its_work_every_time() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut watch, _) = Watch::load(home.path(), Some("cc-1"), &[]);
+        let woke = Heard::Direct(crate::ipc::Direct {
+            session: Some("cc-1".into()),
+            role: Some("fixer".into()),
+            woke: Some(zirc_proto::woke::Woke::new(
+                zirc_proto::woke::What::Reported,
+                zirc_proto::woke::By::Ci,
+            )),
+            ..crate::ipc::Direct::default()
+        });
+        let first = watch.new_for(&woke).unwrap();
+        assert_eq!(first.kind, kind::DESK_WOKE);
+        assert!(
+            first.text.contains("never stop at reading"),
+            "{}",
+            first.text
+        );
+        assert_eq!(watch.new_for(&woke), Some(first));
     }
 
     #[test]

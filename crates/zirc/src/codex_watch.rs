@@ -203,7 +203,7 @@ fn notification(home: &Path, summary: &str) -> String {
     // Encode the path as data, never shell code or received event text.
     let home = serde_json::json!(home);
     format!(
-        "Zirc: {summary} · Home: {home} · Read and rearm via the Zirc skill, then briefly explain to the user what the saved output says woke you, who said it, and any action taken. If no output was saved, say so."
+        "Zirc: {summary} · Home: {home} · Read and rearm via the Zirc skill, then act on what woke you as the skill and the hint under its line say: work for a desk you sit at is yours to do now, as its brief says, through to its end, not to summarise. Then tell the user briefly what woke you, who said it and what you did. If no output was saved, say so."
     )
 }
 
