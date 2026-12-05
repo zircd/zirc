@@ -388,9 +388,9 @@ pub fn of_coworkers<'a>(
     all
 }
 
-/// Where zirc.dev serves the characters' stills, as `<still>-bust-<side>.webp` (128 and 256) and
-/// `<still>-full-<width>.webp` (256 and 512), `<still>` a character in a pose ([`still`]), and
-/// where both web apps load them from, the web chat
+/// Where zirc.dev serves the characters' stills, as `<still>-bust-<side>.webp` (128, 256 and
+/// 512) and `<still>-full-<width>.webp` (256, 512 and 1024), `<still>` a character in a pose
+/// ([`still`]), and where both web apps load them from, the web chat
 /// embedded in zirc.dev's pages and alone: names that stay from build to build, so a page from
 /// one build still finds them on a server of the next, as it didn't when the web chat bundled
 /// copies named by their build's hashes (29 Nov 2026). Copied where a file can't read it, each
@@ -477,11 +477,18 @@ impl Kind {
         }
     }
 
-    /// The width to fetch for one drawn `pixels` wide: the smaller while it's enough.
+    /// The width to fetch for one drawn `pixels` wide: the smallest of [`Kind::sizes`] that's
+    /// enough, or the master itself past them (a desk's badge, about 166 points, at 2x).
     #[must_use]
     pub const fn size_for(self, pixels: u32) -> u32 {
         let [small, large] = self.sizes();
-        if pixels <= small { small } else { large }
+        if pixels <= small {
+            small
+        } else if pixels <= large {
+            large
+        } else {
+            self.master()
+        }
     }
 }
 
@@ -749,9 +756,10 @@ pub fn still_typescript() -> Vec<String> {
         ),
         // Kind::size_for of the bust, drawn `points` wide at any size: its picture at 1x and 2x.
         format!(
-            "function characterBust(still: string, points: number): {{ src: string; srcSet: string }} {{ const width = (pixels: number) => (pixels <= {small} ? {small} : {large}); const one = characterStill(still, \"bust\", width(points)); return {{ src: one, srcSet: `${{one}} 1x, ${{characterStill(still, \"bust\", width(points * 2))}} 2x` }}; }}",
+            "function characterBust(still: string, points: number): {{ src: string; srcSet: string }} {{ const width = (pixels: number) => (pixels <= {small} ? {small} : pixels <= {large} ? {large} : {master}); const one = characterStill(still, \"bust\", width(points)); return {{ src: one, srcSet: `${{one}} 1x, ${{characterStill(still, \"bust\", width(points * 2))}} 2x` }}; }}",
             small = Kind::Bust.sizes()[0],
             large = Kind::Bust.sizes()[1],
+            master = Kind::Bust.master(),
         ),
         // Kind::aspect of the whole scene, as CSS's aspect-ratio has it.
         format!(
@@ -855,7 +863,7 @@ mod tests {
         );
         let typescript = still_typescript().join("\n");
         assert!(typescript.contains(r#"kind: "bust" | "full" | "scene", size: number"#));
-        assert!(typescript.contains("(pixels <= 128 ? 128 : 256)"));
+        assert!(typescript.contains("(pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512)"));
         assert!(typescript.contains("CHARACTER_SCENE_ASPECT = \"4 / 3\""));
     }
 
@@ -863,7 +871,8 @@ mod tests {
     fn a_still_is_fetched_at_the_smallest_width_enough() {
         assert_eq!(Kind::Bust.size_for(96), 128);
         assert_eq!(Kind::Bust.size_for(200), 256);
-        assert_eq!(Kind::Full.size_for(600), 512);
+        assert_eq!(Kind::Bust.size_for(332), 512);
+        assert_eq!(Kind::Full.size_for(600), 1024);
     }
 
     #[test]
