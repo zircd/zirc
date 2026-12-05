@@ -382,16 +382,76 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
         })],
     );
     let listed = chat.recent_wakes("ada-mbp/cc-a1b2c3", utc());
-    assert_eq!(listed.heading, "Recent wakes");
+    assert_eq!(listed.heading, "Why it woke");
     let [row] = listed.wakes.try_into().unwrap();
-    assert_eq!(row.why, "Named in a post");
+    // Where it was named, in words a person reads (newcomer simplification 3, 5 Dec 2026).
+    assert_eq!(row.why, "Mentioned in #api");
     assert_eq!(
         row.said.as_deref(),
         Some("bob: which port?"),
         "no nick, no address"
     );
     assert_eq!(row.opens.as_deref(), Some("#api"));
-    assert_eq!(row.head, format!("{} · Named in a post", row.when));
+    assert_eq!(row.head, format!("{} · Mentioned in #api", row.when));
+}
+
+/// A wake by a direct message says who wrote, ourselves as "You"; one whose message this app
+/// hasn't got says only what kind it was (newcomer simplification 3, the user's choice, 5 Dec
+/// 2026).
+#[test]
+fn a_wake_by_a_message_says_who_wrote_it() {
+    let (mut chat, _) = marking_chat();
+    let me = chat.me().to_owned();
+    feed(
+        &mut chat,
+        &[
+            "@time=2026-10-30T09:00:00.000Z;msgid=m1 :bob!u@h PRIVMSG #api :ada-mbp/cc-a1b2c3: which port?",
+            &format!(
+                "@time=2026-10-30T09:01:00.000Z;msgid=m2 :{me}!u@h PRIVMSG #api :ada-mbp/cc-a1b2c3: and the host?"
+            ),
+        ],
+    );
+    let wake = |id: &str, why: &str, line: Option<&str>| push::WakeSeen {
+        at_ms: 1,
+        wake: zirc_proto::activity::Wake {
+            id: id.into(),
+            why: why.into(),
+            kind: "text".into(),
+            level: None,
+            line: line.map(Into::into),
+            automatic: false,
+            desk: None,
+            wrote: None,
+        },
+    };
+    feed(
+        &mut chat,
+        &[&from_pusher(&Said::Wakes {
+            machine: "ada-mbp".into(),
+            session: "cc-a1b2c3".into(),
+            wakes: vec![
+                wake("w1", "direct", Some("m1")),
+                wake("w2", "direct", Some("m2")),
+                wake("w3", "direct", None),
+                wake("w4", "awaited", None),
+            ],
+        })],
+    );
+    let whys: Vec<String> = chat
+        .recent_wakes("ada-mbp/cc-a1b2c3", utc())
+        .wakes
+        .into_iter()
+        .map(|row| row.why)
+        .collect();
+    assert_eq!(
+        whys,
+        [
+            "bob wrote to it",
+            "You wrote to it",
+            "A message to it",
+            "What it waited for came"
+        ]
+    );
 }
 
 /// The first-wake note sits over the first wake our own agent's page lists, while our person

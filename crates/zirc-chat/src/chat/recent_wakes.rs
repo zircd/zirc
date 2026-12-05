@@ -24,10 +24,11 @@ pub struct RecentWake {
     /// When, as a list from several days says it ([`super::profile::list_when`]): `14:05`
     /// today, `Mon 14:05` this week, `3 Nov` before.
     pub when: String,
-    /// What woke it, in a few words: `Named in a post`, `Its lines met another's`.
+    /// Why it woke, in words a person reads: `You wrote to it`, `Mentioned in #ops`, `Its
+    /// lines met another session's`.
     pub why: String,
-    /// `when` and `why` as one line, as a phone's sheet heads the wake: `14:05 · Named in a
-    /// post`. A wide page that keeps the time in a column of its own reads the two apart.
+    /// `when` and `why` as one line, as a phone's sheet heads the wake: `14:05 · Mentioned in
+    /// #ops`. A wide page that keeps the time in a column of its own reads the two apart.
     pub head: String,
     /// The message that woke it, when this app has it: who said it as their messages' heads
     /// name them, then its first line, less the session's own address it starts with
@@ -37,8 +38,9 @@ pub struct RecentWake {
     pub opens: Option<String>,
 }
 
-/// The heading over an agent's recent wakes on its page.
-pub const RECENT_WAKES: &str = "Recent wakes";
+/// The heading over an agent's recent wakes on its page (newcomer simplification 3, the
+/// user's choice, 5 Dec 2026: it says why, once each row does).
+pub const RECENT_WAKES: &str = "Why it woke";
 
 /// An agent's recent wakes as its page lists them ([`Chat::recent_wakes`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -59,15 +61,19 @@ pub struct RecentWakes {
 #[derive(Debug, Default)]
 pub(super) struct Heard(pub(super) HashMap<(String, String), Vec<WakeSeen>>);
 
-/// What `why`, a wake's reason as zircd records it, says on a page.
+/// What woke a session, as zircd records it ([`Why`]); `Other` for what this app doesn't know.
+fn why_of(why: &str) -> Why {
+    serde_json::from_value(serde_json::Value::String(why.to_owned())).unwrap_or(Why::Other)
+}
+
+/// What `why`, a wake's reason as zircd records it, says on a page when nothing more is known
+/// of the message that woke it: who wrote, or where.
 #[must_use]
 pub fn why_words(why: &str) -> &'static str {
-    let why: Why =
-        serde_json::from_value(serde_json::Value::String(why.to_owned())).unwrap_or(Why::Other);
-    match why {
+    match why_of(why) {
         Why::Overlap => "Its lines met another session's",
-        Why::Direct => "Written to",
-        Why::Mention => "Named in a post",
+        Why::Direct => "A message to it",
+        Why::Mention => "Mentioned in a post",
         Why::Paths => "Its files changed elsewhere",
         Why::Intent => "Another's plan for its files",
         Why::Topic => "A post in its topic",
@@ -76,7 +82,7 @@ pub fn why_words(why: &str) -> &'static str {
         Why::Channel | Why::Other => "News",
         Why::Decision => "A decision",
         Why::Reacted => "A reaction to what it said",
-        Why::Awaited => "What it waited for",
+        Why::Awaited => "What it waited for came",
         Why::BranchLanded => "A branch it follows landed",
         Why::StateChanged => "How something it waits on stands",
         Why::ReactionAwaited => "The reaction it waited for",
@@ -129,12 +135,12 @@ impl Chat {
                     .with_timezone(&offset)
                     .naive_local();
                 let when = super::profile::list_when(at, now);
-                let why = why_words(&seen.wake.why);
+                let why = self.why_woke(&seen.wake.why, found.as_ref());
                 RecentWake {
                     at_ms: seen.at_ms,
                     head: format!("{when}{}{why}", super::office_row::SEPARATOR),
                     when,
-                    why: why.to_owned(),
+                    why,
                     said: found
                         .as_ref()
                         .and_then(|(_, entry)| self.wake_said(entry, &session)),
@@ -150,6 +156,25 @@ impl Chat {
             heading: RECENT_WAKES.to_owned(),
             wakes,
             note,
+        }
+    }
+
+    /// Why a session woke, `why` as zircd records it, in words a person reads, with who wrote
+    /// or where when this app has the message, `found` in its conversation (newcomer
+    /// simplification 3, the user's choice, 5 Dec 2026): `You wrote to it`, `Rajesh Iyer
+    /// wrote to it`, `Mentioned in #ops`; else as [`why_words`] says it.
+    fn why_woke(&self, why: &str, found: Option<&(String, &Entry)>) -> String {
+        match (why_of(why), found) {
+            (Why::Direct, Some((_, entry))) if fold(&entry.from) == fold(self.me()) => {
+                "You wrote to it".to_owned()
+            }
+            (Why::Direct, Some((_, entry))) => {
+                format!("{} wrote to it", self.speaker(entry).name)
+            }
+            (Why::Mention, Some((conversation, _))) if conversation.starts_with('#') => {
+                format!("Mentioned in {conversation}")
+            }
+            _ => why_words(why).to_owned(),
         }
     }
 

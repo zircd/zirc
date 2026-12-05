@@ -1820,12 +1820,40 @@ fn a_coworkers_page_says_its_day_and_what_wakes_it() {
     assert_eq!(page.wakes_on_heading, "Wakes on");
     assert_eq!(page.wakes_on, ["A message to John", "master breaking"]);
     assert_eq!(page.today_heading, "Today");
-    let today: Vec<(&str, &str)> = page
+    // Sentences, the wakes' with the link that says what a wake is (newcomer simplification
+    // 3, the user's choice, 5 Dec 2026).
+    let today: Vec<(&str, Option<&str>)> = page
         .today
         .iter()
-        .map(|c| (c.count.as_str(), c.label.as_str()))
+        .map(|line| (line.text.as_str(), line.explain.as_deref()))
         .collect();
-    assert_eq!(today, [("2", "wakes today"), ("0", "questions to you")]);
+    assert_eq!(
+        today,
+        [
+            ("Woke 2 times today", Some("what's a wake?")),
+            ("No questions waiting for you", None)
+        ]
+    );
+    // The link shows zirc-proto's six words, the wake's marked.
+    assert_eq!(page.glossary.title, "Zirc in six words");
+    let words: Vec<&str> = page
+        .glossary
+        .terms
+        .iter()
+        .map(|t| t.word.as_str())
+        .collect();
+    assert_eq!(
+        words,
+        ["Office", "Desk", "Session", "Room", "Wake", "Landing"]
+    );
+    let marked: Vec<&str> = page
+        .glossary
+        .terms
+        .iter()
+        .filter(|t| t.marked)
+        .map(|t| t.word.as_str())
+        .collect();
+    assert_eq!(marked, ["Wake"]);
     // Beside its conversation (mock M1): what wakes it in one line.
     assert_eq!(
         page.wakes_on_line.as_deref(),
@@ -1841,10 +1869,10 @@ fn a_coworkers_wakes_today_are_what_the_server_says_of_its_seat() {
     scene.learn_standing(standing);
     let wakes = |scene: &Scene| {
         scene.desk_page("john", utc()).unwrap().today[0]
-            .count
+            .text
             .clone()
     };
-    assert_eq!(wakes(&scene), "1");
+    assert_eq!(wakes(&scene), "Woke once today");
     // A wake line in a room counts no more: zircd says none since 3 Dec 2026.
     let line = woke(serde_json::json!({"what": "message", "by": "person", "role": "john"}));
     scene.hears(&[&said_at(
@@ -1852,7 +1880,7 @@ fn a_coworkers_wakes_today_are_what_the_server_says_of_its_seat() {
         "henrik-mbp",
         &Message::new("cc-1", line.event()),
     )]);
-    assert_eq!(wakes(&scene), "1");
+    assert_eq!(wakes(&scene), "Woke once today");
 }
 
 /// A coworker's day counts every wake its Recent wakes lists, once the office's server has said
@@ -1890,7 +1918,7 @@ fn a_coworkers_wakes_today_count_what_its_recent_wakes_list() {
     };
     scene.hears(&[&format!("@{TAG}={} :{PUSHER}!u@h TAGMSG me", said.tag())]);
     let page = scene.desk_page("john", utc()).unwrap();
-    assert_eq!(page.today[0].count, "3");
+    assert_eq!(page.today[0].text, "Woke 3 times today");
 }
 
 #[test]

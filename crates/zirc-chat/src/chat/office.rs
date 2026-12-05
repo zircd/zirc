@@ -103,11 +103,47 @@ pub const HERE: &str = "Here";
 /// there: never "away", which is what they say themselves (the design review, 1 Dec 2026).
 pub const OFFLINE: &str = "Offline";
 
-/// A count of a coworker's day, `2` wakes: `1 wake`, `2 wakes`, `0 questions to you`.
-fn counted(n: u32, one: &str, many: &str) -> TodayCount {
-    TodayCount {
-        count: n.to_string(),
-        label: if n == 1 { one } else { many }.to_owned(),
+/// A coworker's wakes of the day as a sentence, with the link that says what a wake is
+/// (newcomer simplification 3, the user's choice, 5 Dec 2026): `Woke 16 times today`.
+fn woke_line(n: u32) -> TodayLine {
+    let text = match n {
+        0 => "Not woken yet today".to_owned(),
+        1 => "Woke once today".to_owned(),
+        n => format!("Woke {n} times today"),
+    };
+    TodayLine {
+        text,
+        explain: Some(zirc_proto::glossary::WHATS_A_WAKE.to_owned()),
+    }
+}
+
+/// The person's questions a coworker has waiting, as a sentence: `No questions waiting for
+/// you`, `1 question waiting for you`.
+fn asked_line(n: u32) -> TodayLine {
+    let text = match n {
+        0 => "No questions waiting for you".to_owned(),
+        1 => "1 question waiting for you".to_owned(),
+        n => format!("{n} questions waiting for you"),
+    };
+    TodayLine {
+        text,
+        explain: None,
+    }
+}
+
+/// zirc-proto's six words, [`zirc_proto::glossary::WAKE`] marked, as a desk's page shows them
+/// under its wake line's link.
+fn wake_glossary() -> Glossary {
+    Glossary {
+        title: zirc_proto::glossary::title(),
+        terms: zirc_proto::glossary::terms()
+            .into_iter()
+            .map(|term| GlossaryTerm {
+                marked: term.word == zirc_proto::glossary::WAKE,
+                word: term.word.to_owned(),
+                line: term.line,
+            })
+            .collect(),
     }
 }
 
@@ -840,15 +876,39 @@ pub struct FlightRow {
     pub tone: String,
 }
 
-/// One of a coworker's counts for the day, on its page: `2` above `wakes`.
+/// One line of a coworker's day, on its page: `Woke 16 times today`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct TodayCount {
-    /// The number, large: `2`.
-    pub count: String,
-    /// Under it, muted: `wakes`.
-    pub label: String,
+pub struct TodayLine {
+    /// The sentence.
+    pub text: String,
+    /// After it, a link that shows [`DeskPage::glossary`]: `what's a wake?`.
+    pub explain: Option<String>,
+}
+
+/// zirc's few words, each with its line ([`zirc_proto::glossary`]), as a card shows them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct Glossary {
+    /// What heads the card: `Zirc in six words`.
+    pub title: String,
+    /// The words, in the order people meet them.
+    pub terms: Vec<GlossaryTerm>,
+}
+
+/// One of a [`Glossary`]'s words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct GlossaryTerm {
+    /// The word, bold: `Wake`.
+    pub word: String,
+    /// After it: what it is.
+    pub line: String,
+    /// Whether it's the word the link asked about, highlighted.
+    pub marked: bool,
 }
 
 /// Where an office not heard yet stands ([`Office::reaching`]).
@@ -1279,10 +1339,13 @@ pub struct DeskPage {
     /// Its seated session's branches with changes, then what it landed today; empty while
     /// nothing is, when apps leave the card out.
     pub in_flight: Vec<FlightRow>,
-    /// What heads its counts for the day: [`TODAY`].
+    /// What heads its day: [`TODAY`].
     pub today_heading: String,
-    /// Its day, as its server counts it: wakes, then questions to the person waiting.
-    pub today: Vec<TodayCount>,
+    /// Its day, as its server counts it, a sentence each: wakes, then questions to the person
+    /// waiting.
+    pub today: Vec<TodayLine>,
+    /// What a [`TodayLine::explain`] link shows.
+    pub glossary: Glossary,
     /// What heads what wakes it: [`WAKES_ON`].
     pub wakes_on_heading: String,
     /// What wakes it, a line each as its server says them; empty before its server says.
@@ -2678,10 +2741,7 @@ impl Chat {
         let woke_today = self
             .wakes_today(nick, offset, now)
             .map_or(counted_today, |listed| listed.max(counted_today));
-        let today = vec![
-            counted(woke_today, "wake today", "wakes today"),
-            counted(asked, "question to you", "questions to you"),
-        ];
+        let today = vec![woke_line(woke_today), asked_line(asked)];
         let in_flight = seat
             .as_ref()
             .map(|seat| self.in_flight(seat, offset, now))
@@ -2719,6 +2779,7 @@ impl Chat {
             in_flight_heading: IN_FLIGHT.to_owned(),
             in_flight,
             today_heading: TODAY.to_owned(),
+            glossary: wake_glossary(),
             today,
             wakes_on_heading: WAKES_ON.to_owned(),
             wakes_on,
