@@ -128,6 +128,11 @@ mod seek;
 mod sending;
 mod settings_list;
 mod sidebar;
+mod sidebar_sessions;
+pub use sidebar_sessions::{
+    ASKING_YOU, MORE_NEW, NEW_SHOWN, NEW_SINCE, NOTHING_NEW, SessionGroup, SessionsQuiet,
+    SidebarSessions,
+};
 mod speaker;
 mod split;
 mod status;
@@ -143,10 +148,7 @@ mod view;
 mod waiting;
 pub use board::{BarItem, BarTab, CHATS, ChatsPage};
 mod wide;
-pub use wide::{
-    ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, SIDEBAR_SESSIONS,
-    WideSidebar,
-};
+pub use wide::{ActivityLink, HealthRow, HealthTone, OfficeHealth, Place, PlaceKind, WideSidebar};
 mod room_directory;
 pub use room_directory::{DirectoryRoom, RoomDirectory};
 mod room_edit;

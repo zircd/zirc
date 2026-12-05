@@ -373,13 +373,14 @@ pub struct Office {
     pub sessions_folded: Vec<SessionRow>,
     /// Beside the people's heading: how many are here, `2 here`. `None` while nobody is.
     pub people_count: Option<String>,
-    /// The sessions a sidebar lists (the user's choice, 30 Nov 2026: a few rows, then how
-    /// many more): any that asked the person first, which never hides (2 Dec 2026), then the
-    /// others [`Office::sessions`] shows, in its order, [`super::SIDEBAR_SESSIONS`] in all.
-    pub sessions_shown: Vec<SessionRow>,
-    /// Under them, what opens the rest: `5 more`. `None` when every one is shown.
-    pub sessions_more: Option<String>,
-    /// The rest: [`Office::sessions_folded`].
+    /// The sessions a sidebar lists, by what the person would do next (newcomer
+    /// simplification 7, the user's choices, 5 Dec 2026): those asking them, then those new
+    /// since they looked, each group only while it has a row ([`super::SidebarSessions`]).
+    pub sessions_groups: Vec<super::SessionGroup>,
+    /// Under them, the one row the rest fold under, which opens the Sessions page: `12 more
+    /// working quietly · Nothing new for you`. `None` when every one is shown.
+    pub sessions_quiet: Option<super::SessionsQuiet>,
+    /// The rest, in the office's order: an app lists one only while it's open.
     pub sessions_hidden: Vec<SessionRow>,
     /// What each part says beside its heading while it's folded ([`SectionFold`]).
     pub folds: OfficeFolds,
@@ -449,20 +450,6 @@ impl HeadingOpens {
             Self::Rooms => "Opens the rooms",
         }
     }
-}
-
-/// A sidebar's few of the sessions, `sessions` being those [`zirc_proto::sessions`] shows,
-/// and the rest, `folded`, after them: whoever asked the person first, wherever it stands, then
-/// the others in the office's order (the user's choices, 2 Dec 2026: agents at no desk in their
-/// own part, a session that asked first; 4 Dec 2026: by the time each row shows).
-fn sidebar_pick(
-    sessions: &[SessionRow],
-    folded: &[SessionRow],
-) -> (Vec<SessionRow>, Vec<SessionRow>) {
-    let (asked, others): (Vec<&SessionRow>, Vec<&SessionRow>) =
-        sessions.iter().partition(|desk| desk.question.is_some());
-    let shown = asked.into_iter().chain(others).cloned().collect();
-    (shown, folded.to_vec())
 }
 
 /// The office's sessions as [`Chat::office_sessions`] draws them: those shown, the line the rest
@@ -646,7 +633,8 @@ pub enum OfficePart {
     /// The desks: each named one ([`Office::coworkers`]).
     Desks,
     /// The agent sessions at no desk, a row each with its own face: the busiest few, any that
-    /// asked the person first, then how many more ([`Office::sessions_shown`]).
+    /// asked the person, those new since they looked, then one row for the rest
+    /// ([`Office::sessions_groups`]).
     Agents,
     /// The people.
     People,
@@ -2480,7 +2468,7 @@ impl Chat {
             .then(|| format!("{seated} of {}", coworkers.len()));
         let count = seated_of.as_ref().map(|of| format!("{of} taken"));
         let sessions_count = working(online_desks);
-        let (sessions_shown, sessions_hidden) = sidebar_pick(&sessions, &sessions_folded);
+        let sidebar = super::SidebarSessions::of(sessions.iter().chain(&sessions_folded));
         let mut folds = OfficeFolds::of(
             [count.clone(), people_count.clone(), sessions_count.clone()],
             coworkers.iter().filter(|c| c.question.is_some()).count(),
@@ -2500,7 +2488,6 @@ impl Chat {
                 .then(OfficeIntro::new);
         let reaching = self.office_reaching(!coworkers.is_empty());
         let no_coworkers = self.no_coworkers(coworkers.is_empty());
-        let sessions_more = sessions_fold.clone();
         let agents_page = AgentsPage::of(
             &page,
             sessions.iter().chain(&sessions_folded),
@@ -2516,11 +2503,11 @@ impl Chat {
             people,
             me,
             people_count,
-            sessions_none: (sessions_shown.is_empty() && sessions_more.is_none())
+            sessions_none: (sidebar.groups.is_empty() && sidebar.quiet.is_none())
                 .then(|| NONE_YET.to_owned()),
-            sessions_more,
-            sessions_shown,
-            sessions_hidden,
+            sessions_groups: sidebar.groups,
+            sessions_quiet: sidebar.quiet,
+            sessions_hidden: sidebar.hidden,
             folds,
             sessions_count,
             desk: zirc_proto::coworkers::DESK.to_owned(),

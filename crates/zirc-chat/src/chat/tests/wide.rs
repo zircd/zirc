@@ -84,32 +84,13 @@ fn the_health_chip_names_whats_broken_before_what_warns() {
 }
 
 #[test]
-fn the_wide_sidebar_lists_eight_sessions_and_folds_the_rest() {
-    let mut scene = office();
-    scene.hears(&[&super::office::live_away(
-        "henrik-mbp",
-        &[
-            "cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-9", "cc-a",
-        ],
-        &[("cc-8", -180)],
-    )]);
-    let office = scene.office(utc());
-    let wide = scene.wide_sidebar(&office);
-    // cc-1 sits at John's desk: eight sessions working, listed as the office picks them.
-    assert_eq!(wide.sessions_heading, "Sessions · 8 working");
-    assert_eq!(wide.sessions, office.sessions_shown);
-    assert_eq!(wide.sessions.len(), SIDEBAR_SESSIONS);
-    assert_eq!(wide.sessions_more.as_deref(), Some("+ 1 more"));
-    assert_eq!(wide.sessions_rest.len(), 1);
+fn the_wide_sidebar_ends_with_activity() {
+    let scene = office();
+    let wide = scene.wide_sidebar(&scene.office(utc()));
     assert_eq!(wide.activity.heading, "Activity");
     assert_eq!(wide.activity.title, "What changed for you");
     assert_eq!(wide.activity.count, None);
     assert!(!wide.activity.unread);
-    // With no more than eight, nothing folds.
-    let mut scene = super::office::office();
-    scene.hears(&[&super::office::live_away("henrik-mbp", &["cc-2"], &[])]);
-    let office = scene.office(utc());
-    assert_eq!(scene.wide_sidebar(&office).sessions_more, None);
 }
 
 /// The bell says something waits by a plain dot and a word, never how many (the user's

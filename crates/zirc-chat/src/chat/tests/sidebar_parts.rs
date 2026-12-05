@@ -1,6 +1,7 @@
 //! What a sidebar's parts say as the user chose them on 30 Nov 2026: a person in one line
-//! with one last word, the rooms and the sessions as a few rows then how many more, with
-//! what's unread or asked never held back, and a folded part's count and whether it asked.
+//! with one last word, the rooms as a few rows then how many more, the sessions asking you,
+//! then new since you looked, then one quiet row (5 Dec 2026), and a folded part's count and
+//! whether it asked.
 
 use super::office::*;
 use super::*;
@@ -44,62 +45,104 @@ fn conversations(desks: &[SessionRow]) -> Vec<&str> {
     desks.iter().map(|d| d.conversation.as_str()).collect()
 }
 
-#[test]
-fn a_sidebar_lists_the_newest_eight_sessions_then_how_many_more() {
-    let mut scene = office();
-    let online = [
-        "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c", "cc-d",
-    ];
-    scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -2)])]);
-    let office = scene.office(utc());
-    // The first eight in the office's order: none shows a time, so those connected come
-    // first (the user's choices, 2 Dec 2026: "capped at 8"; 4 Dec 2026: by time).
-    assert_eq!(office.sessions_shown.len(), SIDEBAR_SESSIONS);
-    assert!(office.sessions_shown.iter().all(|desk| desk.online));
-    // The other two working and the one away, last.
-    assert_eq!(
-        conversations(&office.sessions_hidden),
-        ["henrik-mbp/cc-c", "henrik-mbp/cc-d", "henrik-mbp/cc-8"]
-    );
-    assert_eq!(office.sessions_more.as_deref(), Some("3 more"));
+/// The groups' keys and their sessions' conversations.
+fn grouped(office: &Office) -> Vec<(&str, Vec<&str>)> {
+    office
+        .sessions_groups
+        .iter()
+        .map(|group| (group.key.as_str(), conversations(&group.rows)))
+        .collect()
 }
 
 #[test]
-fn a_sidebar_with_room_shows_one_gone_too_after_those_connected() {
+fn a_sidebar_folds_sessions_with_nothing_new_under_one_row_that_opens_the_page() {
+    // Newcomer simplification 7 (the user's choices, 5 Dec 2026): no rows that look the
+    // same, one row saying how many work quietly, which opens the Sessions page.
+    let mut scene = office();
+    let online = [
+        "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b",
+    ];
+    scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
+    let office = scene.office(utc());
+    assert!(office.sessions_groups.is_empty());
+    assert_eq!(office.sessions_hidden.len(), 8);
+    let quiet = office.sessions_quiet.unwrap();
+    assert_eq!(quiet.title, "8 working quietly");
+    assert_eq!(quiet.line, NOTHING_NEW);
+    assert!(!quiet.bold);
+    assert_eq!(quiet.opens, HeadingOpens::Agents);
+    assert_eq!(quiet.label, "8 working quietly, Nothing new for you");
+    assert_eq!(quiet.hint, HeadingOpens::Agents.hint());
+    assert_eq!(office.sessions_none, None);
+}
+
+#[test]
+fn a_quiet_row_with_one_away_counts_sessions_not_working_ones() {
     let mut scene = office();
     scene.hears(&[&live_away("henrik-mbp", &["cc-2"], &[("cc-8", -2)])]);
     let office = scene.office(utc());
     assert_eq!(
-        conversations(&office.sessions_shown),
+        conversations(&office.sessions_hidden),
         ["henrik-mbp/cc-2", "henrik-mbp/cc-8"]
     );
-    assert!(office.sessions_hidden.is_empty());
+    assert_eq!(office.sessions_quiet.unwrap().title, "2 sessions");
 }
 
 #[test]
-fn a_sidebar_with_few_sessions_holds_none_back() {
+fn a_session_with_something_unread_is_new_since_you_looked_the_rest_quiet_under_it() {
     let mut scene = office();
-    scene.hears(&[&live_away("henrik-mbp", &["cc-2", "cc-3"], &[])]);
+    scene.hears(&[
+        &live_away("henrik-mbp", &["cc-2", "cc-3", "cc-4"], &[]),
+        &live_away("me-mbp", &["cc-9"], &[]),
+        &dm("me-mbp", "cc-9", "Landed playbook-core", 1),
+    ]);
     let office = scene.office(utc());
-    assert_eq!(office.sessions_shown.len(), 2);
-    assert!(office.sessions_hidden.is_empty());
-    assert_eq!(office.sessions_more, None);
+    assert_eq!(grouped(&office), [("new", vec!["me-mbp/cc-9"])]);
+    let group = &office.sessions_groups[0];
+    assert_eq!(group.heading, NEW_SINCE);
+    assert_eq!(group.tone, "muted");
+    let quiet = office.sessions_quiet.unwrap();
+    assert_eq!(quiet.title, "3 more working quietly");
+    assert_eq!(quiet.line, "Nothing new for you");
 }
 
 #[test]
-fn a_session_that_asked_is_never_held_back_and_its_folded_part_says_so() {
+fn no_more_than_five_new_show_and_the_quiet_row_says_more_are_new() {
+    let mut scene = office();
+    let sessions = ["cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7"];
+    let mut lines = vec![live_away("me-mbp", &sessions, &[])];
+    for (minute, session) in (1..).zip(sessions) {
+        lines.push(dm("me-mbp", session, "Done", minute));
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    scene.hears(&lines);
+    let office = scene.office(utc());
+    assert_eq!(office.sessions_groups.len(), 1);
+    assert_eq!(office.sessions_groups[0].rows.len(), NEW_SHOWN);
+    assert_eq!(office.sessions_hidden.len(), 2);
+    let quiet = office.sessions_quiet.unwrap();
+    assert_eq!(quiet.title, "2 more");
+    assert_eq!(quiet.line, MORE_NEW);
+    assert!(quiet.bold);
+}
+
+#[test]
+fn a_session_asking_you_heads_the_sidebar_and_is_never_held_back() {
     let mut scene = tls_asks();
     let online = [
         "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-a", "cc-b", "cc-c",
     ];
     scene.hears(&[&live_away("henrik-mbp", &online, &[])]);
     let office = scene.office(utc());
-    assert!(office.sessions.len() + office.sessions_folded.len() > SIDEBAR_SESSIONS);
-    // First, wherever the office puts it (the user's choice, 2 Dec 2026), and the sidebar
-    // still a few rows.
-    assert_eq!(office.sessions_shown[0].conversation, "me-mbp/cc-9");
-    assert_eq!(office.sessions_shown.len(), SIDEBAR_SESSIONS);
+    assert_eq!(grouped(&office), [("asking", vec!["me-mbp/cc-9"])]);
+    let group = &office.sessions_groups[0];
+    assert_eq!(group.heading, ASKING_YOU);
+    assert_eq!(group.tone, "warning");
     assert!(office.sessions_hidden.iter().all(|d| d.question.is_none()));
+    assert_eq!(
+        office.sessions_quiet.unwrap().title,
+        "9 more working quietly"
+    );
     assert_eq!(office.folds.sessions.asked.as_deref(), Some("asked you"));
     assert_eq!(office.folds.sessions.count, office.sessions_count);
     assert_eq!(office.folds.coworkers.asked, None);
