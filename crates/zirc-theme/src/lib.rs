@@ -249,8 +249,8 @@ impl<T: Copy> ByMode<T> {
 /// A point on the logo's box: across from the left, down from the top.
 pub type Point = (f32, f32);
 
-/// The wordmark's braid: all its strands, across and down, in the theme's `signal-fill` blue,
-/// as filled buttons are.
+/// The wordmark's braid: all its strands, across and down, in the theme's `text`, as the name
+/// is (the user's choice, 5 Dec 2026, for the `signal-fill` blue it had: blue is the buttons').
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Braid {
@@ -258,8 +258,9 @@ pub struct Braid {
     pub strands: Strands,
     /// How high it stands beside the name, in the name's ems.
     pub height_em: f32,
-    /// How far below the name's baseline it reaches, in ems: as far as brings the top of its
-    /// upper strand across level with the top of the name's `z`.
+    /// How far below the name's baseline it reaches, in ems: as far as centres it on the name's
+    /// lowercase letters, half their height above the baseline (the user's choice, 5 Dec 2026,
+    /// with the braid made smaller).
     pub drop_em: f32,
     /// The space between it and where the name's first letter begins, in ems.
     pub gap_em: f32,
@@ -365,8 +366,7 @@ impl Strands {
 /// The tile: a rounded square in one flat colour, with a braid set in it (the user's choice,
 /// 30 Nov 2026, for the eight-sided stone in four shades it replaces). Its colour is the light
 /// theme's `signal-fill`, in dark and light alike, as an app icon on a home screen or a dock doesn't
-/// change with the app's theme: it has no colour of its own here, as the wordmark's braid
-/// hasn't.
+/// change with the app's theme: it has no colour of its own here.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Tile {
@@ -588,7 +588,7 @@ pub struct Theme {
     /// selected item. A shade darker than [`Theme::signal_fill`] in light, the same hue, so it
     /// reads at 4.5:1 on every ground.
     pub signal: Rgb,
-    /// zirc's one accent as a fill: the logo's tile and braid, and primary buttons, under
+    /// zirc's one accent as a fill: the logo's tile and primary buttons, under
     /// [`Theme::on_signal`].
     pub signal_fill: Rgb,
     /// Text on [`Theme::signal_fill`].
@@ -2801,16 +2801,13 @@ mod tests {
         assert_eq!(Tile::colour().hex(), "#0073E6");
     }
 
-    /// Beside the name, the wordmark's upper strand across tops out where the name's `z`
-    /// does: JetBrains Mono's x-height, 550 of its 1000 units.
+    /// Beside the name, the wordmark's braid is centred on the name's lowercase letters:
+    /// half JetBrains Mono's x-height (550 of its 1000 units) above the baseline.
     #[test]
-    fn stands_the_braid_level_with_the_names_z() {
+    fn centres_the_braid_on_the_names_letters() {
         let braid = &Logo::get().braid;
-        let (_, top, _, bottom) = braid.strands.bounds();
-        let strand_top = Logo::BOX / 2.0 - braid.strands.apart / 2.0 - braid.strands.stroke / 2.0;
-        let below_top = (strand_top - top) / (bottom - top) * braid.height_em;
-        let above_baseline = braid.height_em - braid.drop_em - below_top;
-        assert!((above_baseline - 0.55).abs() < 0.002, "{above_baseline}");
+        let middle = braid.height_em / 2.0 - braid.drop_em;
+        assert!((middle - 0.55 / 2.0).abs() < 0.002, "{middle}");
     }
 
     /// Both braids are four strands in eight pieces that leave each other room, inside the
