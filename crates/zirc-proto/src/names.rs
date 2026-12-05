@@ -15,7 +15,13 @@ pub const HANDLE_MAX: usize = 24;
 
 /// Handles nobody may take, on any server: `zirc` founds teams' channels (and keeps `zirc-*`
 /// machines free).
-pub const RESERVED_HANDLES: [&str; 1] = ["zirc"];
+pub const RESERVED_HANDLES: [&str; 1] = [FOUNDER];
+
+/// Zirc's own account on every office's server: its rooms are registered to it, and the
+/// server's housekeeping is done as it (the sidecar's `teams`). What it does in a room, coming
+/// and going to register one or set a description someone asked for, is nobody's news, so no
+/// app shows it; what it says there is shown as anyone's.
+pub const FOUNDER: &str = "zirc";
 
 /// zirc's own system account's nick: what tells owners a new device signed in. Every app
 /// calls it `zirc`.

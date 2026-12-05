@@ -26,8 +26,8 @@ use zirc_irc::{Credentials, Incoming, Line};
 
 use crate::ergo::{Api, Operator};
 
-/// The account team channels are registered to.
-pub const FOUNDER: &str = "zirc";
+/// The account team channels are registered to: zirc's own ([`zirc_proto::names::FOUNDER`]).
+pub const FOUNDER: &str = zirc_proto::names::FOUNDER;
 
 /// A channel as the controller wants it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

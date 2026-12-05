@@ -320,6 +320,9 @@ impl Chat {
         }
         let param = |i: usize| line.params.get(i).map_or("", String::as_str);
         let from = nick_of(line);
+        if self.zircs_own(line) {
+            return Vec::new();
+        }
         let me = from.eq_ignore_ascii_case(&self.me);
         let time = self.time_of(line);
         let event = |kind| Entry {
@@ -410,6 +413,23 @@ impl Chat {
             _ => {}
         }
         lines
+    }
+
+    /// Whether `line` is Zirc's own account's ([`zirc_proto::names::FOUNDER`]), which comes
+    /// and goes to do the server's housekeeping, a description someone in the room asked it
+    /// to set among it (`room_edit`): none of that is shown, and it's never counted among
+    /// who's here. A topic it set is the room's all the same.
+    fn zircs_own(&mut self, line: &Line) -> bool {
+        if !nick_of(line).eq_ignore_ascii_case(zirc_proto::names::FOUNDER) {
+            return false;
+        }
+        if line.command == "TOPIC"
+            && let (Some(channel), Some(topic)) = (line.params.first(), line.params.get(1))
+            && let Some(at) = self.position(channel)
+        {
+            self.conversations[at].topic = some(&strip_formatting(topic));
+        }
+        true
     }
 
     /// Someone joined a channel: us, which shows it and asks for its history, or someone

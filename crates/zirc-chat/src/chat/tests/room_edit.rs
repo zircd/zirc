@@ -257,6 +257,24 @@ fn an_owner_chooses_who_a_room_is_for_once_the_server_says_how_it_stands() {
 }
 
 #[test]
+fn a_description_the_server_set_shows_no_coming_and_going_of_zircs_account() {
+    let mut scene = in_support("member");
+    let shown = |scene: &Scene| scene.conversation("#support").unwrap().entries.len();
+    let before = shown(&scene);
+
+    scene.hears(&[
+        ":zirc!zirc@server JOIN #support",
+        ":zirc!zirc@server TOPIC #support :Help with zirc",
+        ":zirc!zirc@server PART #support",
+    ]);
+
+    assert_eq!(shown(&scene), before);
+    assert_eq!(scene.room_edit("#support").unwrap().about, "Help with zirc");
+    let members = &scene.conversation("#support").unwrap().members;
+    assert!(!members.contains_key("zirc"));
+}
+
+#[test]
 fn a_deleted_room_is_gone_from_every_list_at_once() {
     let mut scene = in_support("owner");
     let listed = |scene: &Scene| -> Vec<String> {
