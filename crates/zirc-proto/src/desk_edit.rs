@@ -83,17 +83,22 @@ pub fn seated(desk: &str, session: &str, machine: &str) -> String {
 /// Why a change that says nothing isn't made.
 pub const NOTHING: &str = "say what to change: --name, --does, --wakes or --reports";
 
-/// What removing a desk asks first, `{desk}` its handle: its account goes from the office's
+/// What removing the desk `desk`, by its handle, asks first: its account goes from the office's
 /// server and every direct message with it is deleted there, whoever wrote it (the user's
 /// choice, 5 Dec 2026: "let's delete the history, but also warn about deleting the history").
-/// For good once its server's daily snapshots, the newest seven kept, no longer hold them
-/// (controller/README.md). A desk renamed keeps its handle and what was said with it, so
+/// For good once its server's daily snapshots no longer hold them
+/// ([`crate::rooms::SNAPSHOT_DAYS`]). zirc.dev, which runs no Rust, fills `{desk}` in. A desk renamed keeps its handle and what was said with it, so
 /// it's asked of a removal alone.
-pub const REMOVE_ASKS: &str = "Remove {desk}? A session at their desk is let go and their name \
-                               is free again. Everyone's direct messages with them are deleted, \
-                               for good after 7 days.";
+#[must_use]
+pub fn remove_asks(desk: &str) -> String {
+    let days = crate::rooms::SNAPSHOT_DAYS;
+    format!(
+        "Remove {desk}? A session at their desk is let go and their name is free again. \
+         Everyone's direct messages with them are deleted, for good after {days} days."
+    )
+}
 
-/// What a removal's line adds ([`line`]), as [`REMOVE_ASKS`] warns before one.
+/// What a removal's line adds ([`line`]), as [`remove_asks`] warns before one.
 const WITH_MESSAGES: &str = "and deleted the direct messages with it";
 
 /// What a [`Change`] made, as the agents' room and its agent read it.
@@ -180,7 +185,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DESKS_CLI_PATH = {PATH:?};"),
         format!("const DESK_SEATED = {SEATED:?};"),
         format!("const DESK_NOTHING = {NOTHING:?};"),
-        format!("const DESK_REMOVE_ASKS = {REMOVE_ASKS:?};"),
+        format!("const DESK_REMOVE_ASKS = {:?};", remove_asks("{desk}")),
     ]
 }
 
