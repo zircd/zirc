@@ -235,11 +235,7 @@ impl Chat {
             under: WHAT_CHANGED.to_owned(),
             empty: (days.is_empty() && card.waiting.is_none()).then(|| NOTHING_CHANGED.to_owned()),
             // Over our own changes too, which come with the rest ([`Chat::our_changes`]).
-            rest_heading: card
-                .waiting
-                .as_ref()
-                .filter(|_| !days.is_empty())
-                .map(|_| super::activity::FOR_YOUR_INFORMATION.to_uppercase()),
+            rest_heading: super::activity::rest_heading(card.waiting.is_some(), !days.is_empty()),
             waiting: card.waiting,
             days,
         }

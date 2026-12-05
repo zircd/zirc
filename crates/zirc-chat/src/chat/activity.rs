@@ -294,8 +294,7 @@ impl Chat {
             .collect();
         let rest = self.activity_but(&requests);
         ActivityCard {
-            rest_heading: (waiting.is_some() && !rest.is_empty())
-                .then(|| FOR_YOUR_INFORMATION.to_uppercase()),
+            rest_heading: rest_heading(waiting.is_some(), !rest.is_empty()),
             waiting,
             rest,
         }
@@ -577,6 +576,13 @@ impl Chat {
         }
         hits
     }
+}
+
+/// The heading over Activity's rest ([`ActivityCard::rest_heading`]): only while something
+/// waits above it and the rest has anything. In capitals here, as Waiting for you's heading is:
+/// the native apps draw it as it comes, and the web's caps rule uppercases it again, harmlessly.
+pub(super) fn rest_heading(waiting: bool, rest: bool) -> Option<String> {
+    (waiting && rest).then(|| FOR_YOUR_INFORMATION.to_uppercase())
 }
 
 /// Whether Activity's rest shows `item`: not a question withdrawn, nor one waiting for us,
