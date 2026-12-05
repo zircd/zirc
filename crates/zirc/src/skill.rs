@@ -116,6 +116,12 @@ pub(crate) fn claude_config_dir() -> Result<PathBuf> {
         .map_or_else(|| Ok(home()?.join(".claude")), |dir| Ok(PathBuf::from(dir)))
 }
 
+/// Codex's config directory: `$CODEX_HOME`, or `~/.codex`.
+pub(crate) fn codex_home() -> Result<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map_or_else(|| Ok(home()?.join(".codex")), |dir| Ok(PathBuf::from(dir)))
+}
+
 fn home() -> Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("HOME").context("HOME isn't set")?,
@@ -139,7 +145,7 @@ fn skill_dirs(
     Ok(default_skill_dirs(
         &home()?,
         &claude_config_dir()?,
-        std::env::var_os("CODEX_HOME").map(PathBuf::from),
+        Some(codex_home()?),
         always_codex,
     ))
 }
