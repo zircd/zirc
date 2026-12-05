@@ -2264,6 +2264,12 @@ fn faces(design: &Design, out: &mut String) {
         "  --zirc-caps-tracking: {}em;",
         design.caps_tracking_em
     );
+    // A small capitals heading's whole font, said once: the caption's size and line at the
+    // section label's weight, in the UI face.
+    let _ = writeln!(
+        out,
+        "  --zirc-caps-font: var(--zirc-text-section-label-weight) var(--zirc-text-caption-size) / var(--zirc-text-caption-line) var(--zirc-font-sans);"
+    );
 }
 
 /// Where zirc.dev's own look ([`Site`]) holds: a page marked `.zirc-paper` that doesn't hold the
