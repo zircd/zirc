@@ -1877,7 +1877,7 @@ pub fn own_room(channel: &str) -> bool {
 pub fn room_header(channel: &str) -> Option<&'static str> {
     match channel.to_ascii_lowercase().as_str() {
         AGENTS_CHANNEL => Some(
-            "Sessions' work in every repository, and CI's. A line wakes only the session it names",
+            "What sessions are doing, and CI's results. Sessions only wake when a line names them.",
         ),
         gotchas::CHANNEL => {
             Some("Lessons sessions learnt about paths. zirc gotchas <path> lists them")

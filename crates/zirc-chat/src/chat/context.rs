@@ -18,8 +18,9 @@ pub const DETAILS: &str = "Details";
 /// What heads who's in a room now.
 pub const HERE_NOW: &str = "Here now";
 
-/// What heads the numbers the office's room heard today, which the page brings.
-pub const HEARD_TODAY: &str = "What it heard today";
+/// What heads what the office's room heard today, said in sentences ([`super::today_said`])
+/// from the numbers the page brings.
+pub const HEARD_TODAY: &str = "Today";
 
 /// What heads who said something in a room lately.
 pub const WHO_POSTS: &str = "Who posts here";
@@ -88,7 +89,7 @@ pub struct RoomContext {
     /// After them, as a last chip: how many more are here, people and sessions, `+26`;
     /// `None` when every face is shown.
     pub here_more: Option<String>,
-    /// [`HEARD_TODAY`], over the numbers the page brings, for the office's room alone
+    /// [`HEARD_TODAY`], over the sentences the page's numbers make ([`super::today_said`]), for the office's room alone
     /// ([`zirc_proto::AGENTS_CHANNEL`]), where CI and every session say how the day went;
     /// `None` for any other room.
     pub heard_today: Option<String>,
