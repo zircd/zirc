@@ -355,6 +355,22 @@ fn desk_lines(scene: &Scene) -> Vec<String> {
     office.sessions.into_iter().map(line).collect()
 }
 
+/// A session's header marks it as its row in the office's list does, from the core alone (the
+/// design review, 5 Dec 2026), and nothing else's header has a mark.
+#[test]
+fn a_sessions_header_marks_it_as_its_row_does() {
+    let mut scene = office();
+    scene.hears(&[&live("henrik-mbp", &["cc-4"], &[])]);
+    let office = scene.office(utc());
+    let row = &office.sessions.first().unwrap().row;
+    let mark = scene.header_mark("henrik-mbp/cc-4").unwrap();
+    assert_eq!(
+        (mark.tone.as_str(), mark.ring),
+        (row.tone.as_str(), row.ring)
+    );
+    assert_eq!(scene.header_mark("#api"), None);
+}
+
 /// Two untitled sessions with no task yet read apart: the second by its key carries a number
 /// (the user's choice, 5 Dec 2026: no two rows read the same).
 #[test]

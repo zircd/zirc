@@ -34,7 +34,45 @@ pub struct HeaderLine {
     pub kind: HeaderLineKind,
 }
 
+/// How the face in a conversation's header marks how it stands ([`Chat::header_mark`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct HeaderMark {
+    /// Its colour, by zirc-theme's name for it.
+    pub tone: String,
+    /// Whether it's a ring, not a dot.
+    pub ring: bool,
+}
+
 impl Chat {
+    /// The mark at the corner of the face in the header of the conversation `name`, decided
+    /// once for every app (the design review, 5 Dec 2026): a desk's as its page says it
+    /// ([`super::DeskPage::tone`], [`super::DeskPage::ring`]); a session's as its row in the
+    /// office's list marks it, listed or not ([`Chat::session_row_presence`]); a session at a
+    /// desk, its desk's. `None` for any other conversation.
+    #[must_use]
+    pub fn header_mark(&self, name: &str) -> Option<HeaderMark> {
+        let desk = |nick: &str| {
+            let page = self.desk_page(nick, chrono::FixedOffset::east_opt(0)?)?;
+            Some(HeaderMark {
+                tone: page.tone,
+                ring: page.ring,
+            })
+        };
+        let Some((nick, session)) = super::agent(name) else {
+            return desk(name);
+        };
+        if let Some(seat) = self.desk_of(nick, session) {
+            return desk(&seat);
+        }
+        let presence = self.session_row_presence(nick, session);
+        Some(HeaderMark {
+            tone: presence.tone().to_owned(),
+            ring: presence.ring(),
+        })
+    }
+
     /// The one line under the name of the conversation `name` in its header, the first of
     /// these there is, in every app (the user's choice, 17 Nov 2026): an agent session's, what
     /// it's doing or when it was heard; that the person in a direct message is away, `Away: lunch`; a

@@ -2171,10 +2171,7 @@ impl Chat {
             .into_iter()
             .filter(|(nick, session)| self.desk_of(nick, session).is_none())
             .map(|(nick, session)| {
-                let said = words.get(&(fold(&nick), session.clone()));
-                let said = said
-                    .map(|(at, body)| (*at, self.first_line(body)))
-                    .filter(|(_, line)| !line.is_empty());
+                let said = self.said_of(&words, &nick, &session);
                 let (seen, desk) = self.session_read(&called, &nick, &session, asked, said);
                 read.insert(seen.key.clone(), desk);
                 seen
@@ -2271,6 +2268,29 @@ impl Chat {
             bold: self.is_unread(&badge.key),
             ..row
         }
+    }
+
+    /// The first line of what the session `session` on `nick` last wrote, among `words`
+    /// ([`Chat::last_words`]), with when: `None` while it's said nothing with words.
+    fn said_of(
+        &self,
+        words: &HashMap<(String, String), (DateTime<Utc>, &str)>,
+        nick: &str,
+        session: &str,
+    ) -> Option<(DateTime<Utc>, String)> {
+        let (at, body) = words.get(&(fold(nick), session.to_owned()))?;
+        let line = self.first_line(body);
+        (!line.is_empty()).then_some((*at, line))
+    }
+
+    /// How the session `session` on the machine `nick` stands, as its row in the office's list
+    /// marks it, whether or not it's listed ([`Chat::session_read`]): what its header's face
+    /// marks too ([`Chat::header_mark`]).
+    pub(super) fn session_row_presence(&self, nick: &str, session: &str) -> super::RowPresence {
+        let asked = self.waiting_asked(chrono::Offset::fix(&Utc));
+        let said = self.said_of(&self.last_words(), nick, session);
+        let (_, desk) = self.session_read(&self.sessions_called(), nick, session, &asked, said);
+        desk.presence
     }
 
     /// The session `session` on the machine `nick` at no desk, as [`zirc_proto::sessions`]
