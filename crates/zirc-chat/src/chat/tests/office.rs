@@ -371,6 +371,27 @@ fn a_sessions_header_marks_it_as_its_row_does() {
     assert_eq!(scene.header_mark("#api"), None);
 }
 
+/// A header marks what no row lists from the core too (the design review, 5 Dec 2026): a
+/// session the list doesn't show as gone, a desk as its page does, and a session seated at a
+/// desk as its desk.
+#[test]
+fn a_header_marks_an_unlisted_session_a_desk_and_a_seated_session() {
+    let scene = office();
+    let mark = |name: &str| {
+        let mark = scene.header_mark(name).unwrap();
+        (mark.tone, mark.ring)
+    };
+    assert!(scene.office(utc()).sessions.is_empty());
+    let gone = crate::chat::RowPresence::Offline;
+    assert_eq!(
+        mark("henrik-mbp/cc-9"),
+        (gone.tone().to_owned(), gone.ring())
+    );
+    let john = scene.desk_page("john", utc()).unwrap();
+    assert_eq!(mark("john"), (john.tone.clone(), john.ring));
+    assert_eq!(mark("henrik-mbp/cc-1"), (john.tone, john.ring));
+}
+
 /// Two untitled sessions with no task yet read apart: the second by its key carries a number
 /// (the user's choice, 5 Dec 2026: no two rows read the same).
 #[test]
