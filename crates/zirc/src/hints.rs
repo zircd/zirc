@@ -196,7 +196,7 @@ async fn list(home: &Path, socket: &Path, out: &mut impl Write) -> Result<()> {
             tag(hint)
         )?;
     }
-    for hint in hints::defaults() {
+    for hint in zirc_core::team_hints::defaults_on(home) {
         writeln!(out, "{}", hints::line(hints::Layer::Default, &hint))?;
     }
     Ok(())

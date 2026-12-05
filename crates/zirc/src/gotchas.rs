@@ -190,7 +190,11 @@ pub(crate) async fn under_here(socket: &Path, session: &str, paths: &[PathBuf]) 
         return String::new();
     };
     let all = read(socket, &repo).await;
-    let found = gotchas::under(&all, &paths);
+    let home = zirc_core::paths::home();
+    let found: Vec<&Gotcha> = gotchas::under(&all, &paths)
+        .into_iter()
+        .filter(|gotcha| !zirc_core::team_hints::is_quiet(&home, repo.org.as_deref(), gotcha))
+        .collect();
     for gotcha in found.iter().take(gotchas::SHOWN) {
         if let Some(id) = &gotcha.id {
             let told = zirc_proto::activity::GotchaTold {

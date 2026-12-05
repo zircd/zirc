@@ -60,13 +60,16 @@ pub(crate) async fn playbook(
         .filter(|path| !path.is_empty())
         .cloned()
         .unwrap_or_else(|| "the repository".to_owned());
-    let found = gotchas::about(&all, &paths);
+    let found: Vec<_> = gotchas::about(&all, &paths)
+        .into_iter()
+        .filter(|gotcha| !zirc_core::team_hints::is_quiet(home, repo.org.as_deref(), gotcha))
+        .collect();
     let personal = hints::personal_in(home);
     let (team, problem) = hints::team(home, &repo);
     if let Some(problem) = problem {
         eprintln!("{PROGRAM}: {problem}");
     }
-    let defaults = hints::defaults();
+    let defaults = zirc_core::team_hints::defaults_on(home);
     let layers = [
         (Layer::Personal, personal.as_slice()),
         (Layer::Repository, team.repository.as_slice()),

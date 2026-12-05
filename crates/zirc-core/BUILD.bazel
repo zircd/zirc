@@ -4,8 +4,6 @@ load("//bazel:rust.bzl", "zirc_rust_library")
 zirc_rust_library(
     name = "zirc-core",
     surface = "daemon",
-    # zirc's default hints (hints.rs).
-    compile_data = ["src/hints/defaults.toml"],
     ergo = True,
     # Timed against budgets, alone: how soon connecting shows an office's history.
     alone_tests = ["history_speed"],

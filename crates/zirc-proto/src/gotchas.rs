@@ -45,6 +45,26 @@ pub struct Gotcha {
     pub id: Option<String>,
 }
 
+impl Gotcha {
+    /// Its key, which quieting it names ([`crate::hints::Quiet`]): the fingerprint of its
+    /// paths and words, the same on every machine whether or not the server gave its message
+    /// an id there.
+    #[must_use]
+    pub fn key(&self) -> String {
+        crate::hints::fingerprint(&format!("{}\n{}", self.paths.join("\n"), self.text))
+    }
+}
+
+/// A gotcha in words, as a change to it says it for people: `a gotcha about web/src/: <text>`.
+#[must_use]
+pub fn about(gotcha: &Gotcha) -> String {
+    format!(
+        "a gotcha about {}: {}",
+        gotcha.paths.join(", "),
+        gotcha.text
+    )
+}
+
 /// What a gotcha's event carries besides its text: the paths it's about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Data {

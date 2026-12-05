@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tracing::warn;
-use zirc_proto::hints::{Action, Change, Hint, Listing, ORG, Stored, check, is_scope, layer_of};
+use zirc_proto::hints::{
+    Action, Change, Hint, Listing, ORG, Quiet, Stored, check, is_scope, layer_of,
+};
 
 /// The file beside Ergo's history the hints are kept in.
 pub const KEPT: &str = "zirc-hints.json";
@@ -145,6 +147,40 @@ impl Kept {
         }
     }
 
+    /// Turns Zirc's default hint `id` on or off for the office: the version it made.
+    ///
+    /// # Errors
+    ///
+    /// When `id` is none of Zirc's hints.
+    pub fn switch(&mut self, id: &str, on: bool) -> Result<(u64, Hint), Refusal> {
+        let hint = zirc_proto::hints::defaults()
+            .into_iter()
+            .find(|hint| hint.id() == id)
+            .ok_or(Refusal::NotFound)?;
+        self.listing.off.retain(|off| off != id);
+        if !on {
+            self.listing.off.push(id.to_owned());
+        }
+        self.listing.version += 1;
+        Ok((self.listing.version, hint))
+    }
+
+    /// Quiets the lesson `id` (a hint's id or a gotcha's key) until `until`, as `who`, or
+    /// ends its quiet without `until`: the version it made.
+    pub fn quiet(&mut self, id: &str, until: Option<u64>, who: &Who) -> u64 {
+        self.listing.quiet.retain(|quiet| quiet.id != id);
+        if let Some(until) = until {
+            self.listing.quiet.push(Quiet {
+                id: id.to_owned(),
+                until,
+                by: who.account.clone(),
+                session: who.session.clone(),
+            });
+        }
+        self.listing.version += 1;
+        self.listing.version
+    }
+
     fn logged(&mut self, action: Action, hint: Stored, who: &Who, at: &str) -> Change {
         self.listing.version += 1;
         let change = Change {
@@ -265,13 +301,13 @@ mod tests {
             kept.add("#api", hint("ask first"), &person(), AT),
             Err(Refusal::Exists)
         );
-        assert_eq!(kept.listing.for_scope("#api").len(), 1);
+        assert_eq!(kept.listing.for_scope("#api", 0).len(), 1);
         let removed = kept.remove(&added.hint.id, &person(), AT).unwrap();
         assert_eq!(
             (removed.action, removed.by.as_str()),
             (Action::Removed, "ada")
         );
-        assert!(kept.listing.for_scope("#api").is_empty());
+        assert!(kept.listing.for_scope("#api", 0).is_empty());
         assert_eq!(kept.listing.version, 3);
         assert_eq!(kept.log.len(), 3);
         assert_eq!(kept.remove("nope", &person(), AT), Err(Refusal::NotFound));
@@ -302,7 +338,7 @@ mod tests {
         assert!(
             refused(kept.remove(&made.hint.id, &agent(), AT)).contains("only a person removes")
         );
-        assert_eq!(kept.listing.for_scope("#api").len(), 1);
+        assert_eq!(kept.listing.for_scope("#api", 0).len(), 1);
         assert!(kept.remove(&made.hint.id, &person(), AT).is_ok());
     }
 
@@ -323,6 +359,24 @@ mod tests {
         assert!(matches!(refused, Err(Refusal::Invalid(_))));
         assert_eq!(kept.listing.hints[0].id, added.hint.id);
         assert_eq!((kept.listing.version, kept.log.len()), (3, 3));
+    }
+
+    #[test]
+    fn an_office_turns_zircs_hints_off_and_quiets_its_own_for_a_while() {
+        let mut kept = Kept::default();
+        let zircs = zirc_proto::hints::defaults()[0].id();
+        assert_eq!(kept.switch(&zircs, false).unwrap().0, 1);
+        assert!(!kept.listing.is_on(&zircs));
+        assert_eq!(kept.switch(&zircs, true).unwrap().0, 2);
+        assert!(kept.listing.is_on(&zircs));
+        assert!(matches!(kept.switch("nope", false), Err(Refusal::NotFound)));
+        // A quiet lesson isn't told until its quiet ends, then is again.
+        let made = kept.add("#api", hint("ask first"), &agent(), AT).unwrap();
+        kept.quiet(&made.hint.id, Some(100), &agent());
+        assert!(kept.listing.for_scope("#api", 99).is_empty());
+        assert_eq!(kept.listing.for_scope("#api", 100).len(), 1);
+        kept.quiet(&made.hint.id, None, &person());
+        assert_eq!(kept.listing.for_scope("#api", 0).len(), 1);
     }
 
     #[test]

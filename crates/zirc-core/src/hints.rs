@@ -16,29 +16,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use zirc_proto::Event;
 
-pub use zirc_proto::hints::{FIELDS, Hint, Layer, Level, When, kind, line};
+pub use zirc_proto::hints::{FIELDS, Hint, Layer, Level, When, defaults, kind, line, parse};
 
 use crate::decisions::Provenance;
 use crate::ipc::{Heard, Repo, Why};
-
-/// A layer's file: `[[hint]]` tables.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct File {
-    #[serde(default)]
-    hint: Vec<Hint>,
-}
-
-/// The hints in `toml`, a layer's file, or why they can't be read.
-///
-/// # Errors
-///
-/// When it isn't TOML of `[[hint]]` tables with known fields.
-pub fn parse(toml: &str) -> Result<Vec<Hint>, String> {
-    toml::from_str::<File>(toml)
-        .map(|file| file.hint)
-        .map_err(|err| err.to_string())
-}
 
 /// What's wrong with `toml` as `layer`'s hints, a line each: nothing when it's fine.
 #[must_use]
@@ -68,16 +49,6 @@ pub fn personal(config_toml: &str) -> Vec<Hint> {
             ..hint
         })
         .collect()
-}
-
-/// zirc's own hints.
-///
-/// # Panics
-///
-/// Never: they're checked by a test.
-#[must_use]
-pub fn defaults() -> Vec<Hint> {
-    parse(include_str!("hints/defaults.toml")).expect("zirc's default hints read")
 }
 
 /// What an event is, as hints see it: its kind, whether it names the session, its fields.
@@ -642,7 +613,7 @@ impl Watch {
             personal: personal_in(home),
             repos,
             organisations: crate::team_hints::for_repo(home, None, "").1,
-            defaults: defaults(),
+            defaults: crate::team_hints::defaults_on(home),
             shown,
             file,
             session: session.map(str::to_owned),
@@ -812,8 +783,10 @@ mod tests {
 
     #[test]
     fn the_defaults_read_and_check() {
-        let defaults = include_str!("hints/defaults.toml");
-        assert_eq!(check(defaults, Layer::Default), Vec::<String>::new());
+        assert_eq!(
+            zirc_proto::hints::check(&defaults(), Layer::Default),
+            Vec::<String>::new()
+        );
         let kinds: Vec<&str> = defaults_kinds();
         for kind in kind::ALL {
             assert!(kinds.contains(&kind), "no default hint for {kind}");
@@ -1413,6 +1386,7 @@ mod tests {
         let listing = Listing {
             version: 1,
             hints: vec![stored("#api", "ask first"), stored(ORG, "be brief")],
+            ..Listing::default()
         };
         crate::team_hints::keep(home.path(), "zirc", &listing).unwrap();
         let (got, problem) = team(home.path(), &watched);

@@ -256,6 +256,14 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         )
         .route(&at(zirc_proto::playbook::PATH), get(super::playbook::page))
         .route(
+            &at(zirc_proto::playbook::DEFAULT_PATH),
+            put(super::playbook::switch_default),
+        )
+        .route(
+            &at(zirc_proto::playbook::QUIET_PATH),
+            put(super::playbook::quiet).delete(super::playbook::unquiet),
+        )
+        .route(
             &at(zirc_proto::playbook::SEEN_PATH),
             post(super::playbook::looks_right),
         )
@@ -543,7 +551,7 @@ struct Asking {
 
 /// Who `caller` is to the hints: a machine's account, whose agents may be asking, unless it's
 /// one of the person's own clients.
-fn hints_who(caller: &Caller, session: Option<String>) -> crate::hints::Who {
+pub(super) fn hints_who(caller: &Caller, session: Option<String>) -> crate::hints::Who {
     let machine = caller.machine;
     crate::hints::Who {
         account: caller.account.clone(),

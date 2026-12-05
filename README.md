@@ -95,7 +95,7 @@ Waits that end on one thing are commands of their own: `zirc wait landed <branch
 ## Hints
 
 Under each line that wakes a session, zirc prints what to do about it. Hints are TOML, in
-layers: the defaults in [`zirc-core`](crates/zirc-core/src/hints/defaults.toml), the
+layers: the defaults in [`zirc-proto`](crates/zirc-proto/src/hints/defaults.toml), the
 repository's `.zirc/hints.toml` (read from its default branch), and `~/.zirc/config.toml`.
 
 ```toml

@@ -76,9 +76,11 @@ impl Daemon {
             return;
         };
         let told = &self.gotchas_told;
+        let org = Some(self.org.name.as_str());
         let new: Vec<&Gotcha> = gotchas::under(kept, dirs)
             .into_iter()
             .filter(|gotcha| !told.contains(&(session.to_owned(), key(gotcha))))
+            .filter(|gotcha| !zirc_core::team_hints::is_quiet(&self.home, org, gotcha))
             .collect();
         if new.is_empty() {
             return;

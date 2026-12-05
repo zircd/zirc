@@ -439,6 +439,37 @@ pub fn check(hints: &[Hint], layer: Layer) -> Vec<String> {
     problems
 }
 
+/// A layer's file: `[[hint]]` tables.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default)]
+    hint: Vec<Hint>,
+}
+
+/// The hints in `toml`, a layer's file, or why they can't be read.
+///
+/// # Errors
+///
+/// When it isn't TOML of `[[hint]]` tables with known fields.
+pub fn parse(toml: &str) -> Result<Vec<Hint>, String> {
+    toml::from_str::<File>(toml)
+        .map(|file| file.hint)
+        .map_err(|err| err.to_string())
+}
+
+/// Zirc's own hints ([`Layer::Default`]), as `src/hints/defaults.toml` says them: what zircd
+/// shows where no layer above has one, and what the Playbook page lists for an office to turn
+/// off ([`Listing::off`]).
+///
+/// # Panics
+///
+/// Never: they're checked by a test.
+#[must_use]
+pub fn defaults() -> Vec<Hint> {
+    parse(include_str!("hints/defaults.toml")).expect("zirc's default hints read")
+}
+
 /// The names of `text`'s placeholders.
 fn placeholders(text: &str) -> Vec<&str> {
     text.split('{')
@@ -538,6 +569,36 @@ pub struct Listing {
     pub version: u64,
     /// The hints, oldest first.
     pub hints: Vec<Stored>,
+    /// Zirc's default hints the office turned off, by id ([`Hint::id`]): zircd shows none
+    /// of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub off: Vec<String>,
+    /// The lessons quieted for a while, which zircd tells nobody until then: a hint by its
+    /// id, a gotcha by its key ([`crate::gotchas::Gotcha::key`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Quiet>>")]
+    pub quiet: Vec<Quiet>,
+}
+
+/// How many days "Quiet for 30 days" quiets a lesson for.
+pub const QUIET_DAYS: u64 = 30;
+
+/// A lesson quieted for a while ([`Listing::quiet`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "QuietLesson")]
+pub struct Quiet {
+    /// The hint's id, or the gotcha's key.
+    pub id: String,
+    /// Until when, in seconds since 1970.
+    #[ts(type = "number")]
+    pub until: u64,
+    /// Who quieted it, as [`Stored::by`].
+    pub by: String,
+    /// The agent session that did, when a machine's did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub session: Option<String>,
 }
 
 impl Listing {
@@ -569,14 +630,30 @@ impl Listing {
         }
     }
 
-    /// Those for `scope`.
+    /// Those for `scope`, but those quiet at `now` (seconds since 1970).
     #[must_use]
-    pub fn for_scope(&self, scope: &str) -> Vec<Hint> {
+    pub fn for_scope(&self, scope: &str, now: u64) -> Vec<Hint> {
         self.hints
             .iter()
             .filter(|stored| stored.scope.eq_ignore_ascii_case(scope))
+            .filter(|stored| self.quiet_until(&stored.id, now).is_none())
             .map(|stored| stored.hint.clone())
             .collect()
+    }
+
+    /// Until when the lesson `id` (a hint's id or a gotcha's key) is quiet, if it is at `now`.
+    #[must_use]
+    pub fn quiet_until(&self, id: &str, now: u64) -> Option<u64> {
+        self.quiet
+            .iter()
+            .find(|quiet| quiet.id == id && quiet.until > now)
+            .map(|quiet| quiet.until)
+    }
+
+    /// Whether Zirc's default hint `id` is on for the office.
+    #[must_use]
+    pub fn is_on(&self, id: &str) -> bool {
+        !self.off.iter().any(|off| off == id)
     }
 }
 
@@ -588,6 +665,14 @@ pub enum Action {
     Added,
     /// Removed it.
     Removed,
+    /// Turned one of Zirc's default hints off for the office.
+    Off,
+    /// Turned it on again.
+    On,
+    /// Quieted a lesson for a while.
+    Quieted,
+    /// Ended its quiet.
+    Unquieted,
 }
 
 /// One change to a team's hints, as its server logs it.
@@ -606,6 +691,38 @@ pub struct Change {
     pub at: String,
     /// The version it made ([`Listing::version`]).
     pub version: u64,
+}
+
+/// Who made a change, in words: the account, and the agent session after a slash when a
+/// machine's made it.
+#[must_use]
+pub fn who(by: &str, session: Option<&str>) -> String {
+    match session {
+        Some(session) => format!("{by}/{session}"),
+        None => by.to_owned(),
+    }
+}
+
+/// What `who` turning Zirc's default `hint` on or off says, for people.
+#[must_use]
+pub fn switched_words(who: &str, on: bool, hint: &Hint) -> String {
+    let did = if on { "turned on" } else { "turned off" };
+    format!(
+        "{who} {did} Zirc's hint for the office: {}{}",
+        line(Layer::Default, hint),
+        tag(&hint.id())
+    )
+}
+
+/// What `who` quieting a lesson for [`QUIET_DAYS`], or ending its quiet, says, for people:
+/// `lesson` is [`line`] and [`tag`] for a hint, or a gotcha's [`crate::gotchas::about`].
+#[must_use]
+pub fn quiet_words(who: &str, quieted: bool, lesson: &str) -> String {
+    if quieted {
+        format!("{who} quieted for {QUIET_DAYS} days {lesson}")
+    } else {
+        format!("{who} ended the quiet of {lesson}")
+    }
 }
 
 /// The kind of the event that says a team's hints changed ([`Changed`]).
@@ -641,29 +758,32 @@ impl Changed {
     }
 
     /// As its event, saying in words for people what changed.
+    #[must_use]
+    pub fn event(&self, change: &Change) -> crate::Event {
+        let who = who(&change.by, change.session.as_deref());
+        let did = match change.action {
+            Action::Removed => "removed",
+            _ => "added",
+        };
+        let hint = &change.hint;
+        self.said(format!(
+            "{who} {did} a hint: {}{}",
+            line(hint.layer(), &hint.hint),
+            tag(&hint.id)
+        ))
+    }
+
+    /// As its event, with `text` saying it for people.
     ///
     /// # Panics
     ///
     /// Never: it serializes to JSON.
     #[must_use]
-    pub fn event(&self, change: &Change) -> crate::Event {
-        let who = match &change.session {
-            Some(session) => format!("{}/{session}", change.by),
-            None => change.by.clone(),
-        };
-        let did = match change.action {
-            Action::Added => "added",
-            Action::Removed => "removed",
-        };
-        let hint = &change.hint;
+    pub fn said(&self, text: String) -> crate::Event {
         crate::Event::Custom {
             kind: CHANGED_KIND.to_owned(),
             data: serde_json::to_value(self).expect("a change serializes"),
-            text: format!(
-                "{who} {did} a hint: {}{}",
-                line(hint.layer(), &hint.hint),
-                tag(&hint.id)
-            ),
+            text,
         }
     }
 
@@ -687,6 +807,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         When::decl(config),
         Hint::decl(config),
         Stored::decl(config),
+        Quiet::decl(config),
         Listing::decl(config),
         format!("const HINTS_ORG_SCOPE = {ORG:?};"),
         format!("const HINT_KINDS: readonly string[] = {:?};", kind::ALL),
@@ -801,8 +922,9 @@ mod tests {
         let listing = Listing {
             version: 3,
             hints: vec![stored],
+            ..Listing::default()
         };
-        assert_eq!(listing.for_scope("#API").len(), 1);
+        assert_eq!(listing.for_scope("#API", 0).len(), 1);
         assert_eq!(listing.by_id("[hint 0123]").map(Stored::whose), Ok("#api"));
         assert!(
             listing
@@ -820,6 +942,6 @@ mod tests {
                 .contains("no condition nope")
         );
         assert!(When::parse(&["lockfile=maybe".into()]).is_err());
-        assert!(listing.for_scope(ORG).is_empty());
+        assert!(listing.for_scope(ORG, 0).is_empty());
     }
 }

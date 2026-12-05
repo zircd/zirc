@@ -48,12 +48,10 @@ pub fn keep(home: &Path, org: &str, listing: &Listing) -> std::io::Result<()> {
     std::fs::rename(&partial, &path)
 }
 
-/// The hints for the repository whose channel is `channel`, and the organisation's, among
-/// those kept on this machine: from `org`'s alone when it's known, else from every
+/// The listings kept on this machine: `org`'s alone when it's known, else every
 /// organisation's, as a machine signed in to one keeps its repositories without saying whose.
-#[must_use]
-pub fn for_repo(home: &Path, org: Option<&str>, channel: &str) -> (Vec<Hint>, Vec<Hint>) {
-    let listings: Vec<Listing> = match org {
+fn listings(home: &Path, org: Option<&str>) -> Vec<Listing> {
+    match org {
         Some(org) => vec![kept(home, org)],
         None => std::fs::read_dir(home.join("team-hints"))
             .into_iter()
@@ -65,16 +63,55 @@ pub fn for_repo(home: &Path, org: Option<&str>, channel: &str) -> (Vec<Hint>, Ve
                 Some(kept(home, &org))
             })
             .collect(),
-    };
+    }
+}
+
+/// Now, in seconds since 1970, as a quiet lesson's end is kept ([`zirc_proto::hints::Quiet`]).
+#[must_use]
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// The hints for the repository whose channel is `channel`, and the organisation's, among
+/// those kept on this machine (see [`listings`]), but those quiet now.
+#[must_use]
+pub fn for_repo(home: &Path, org: Option<&str>, channel: &str) -> (Vec<Hint>, Vec<Hint>) {
+    let listings = listings(home, org);
+    let now = now();
     let repo = listings
         .iter()
-        .flat_map(|listing| listing.for_scope(channel))
+        .flat_map(|listing| listing.for_scope(channel, now))
         .collect();
     let organisation = listings
         .iter()
-        .flat_map(|listing| listing.for_scope(ORG))
+        .flat_map(|listing| listing.for_scope(ORG, now))
         .collect();
     (repo, organisation)
+}
+
+/// Zirc's default hints, but those an organisation kept on this machine turned off.
+#[must_use]
+pub fn defaults_on(home: &Path) -> Vec<Hint> {
+    let listings = listings(home, None);
+    zirc_proto::hints::defaults()
+        .into_iter()
+        .filter(|hint| {
+            let id = hint.id();
+            listings.iter().all(|listing| listing.is_on(&id))
+        })
+        .collect()
+}
+
+/// Whether `gotcha` is quiet now in `org` (any organisation kept here, when it's unknown):
+/// nobody's told it until its quiet ends.
+#[must_use]
+pub fn is_quiet(home: &Path, org: Option<&str>, gotcha: &zirc_proto::gotchas::Gotcha) -> bool {
+    let (key, now) = (gotcha.key(), now());
+    listings(home, org)
+        .iter()
+        .any(|listing| listing.quiet_until(&key, now).is_some())
 }
 
 /// Where a server's content API is: `https://<host>/api/v1`, or as `ZIRC_CONTENT_URL` says
@@ -338,12 +375,45 @@ mod tests {
     }
 
     #[test]
+    fn an_office_s_quiet_lessons_and_zircs_hints_it_turned_off_are_told_nobody() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let zircs = zirc_proto::hints::defaults();
+        let gotcha = zirc_proto::gotchas::Gotcha {
+            paths: vec!["web/".into()],
+            text: "mind the lint".into(),
+            who: "cc-1".into(),
+            at: None,
+            id: None,
+        };
+        let quiet = |id: String| zirc_proto::hints::Quiet {
+            id,
+            until: now() + 3600,
+            by: "ada".into(),
+            session: None,
+        };
+        let ask = stored("#api", "ask first");
+        let listing = Listing {
+            version: 1,
+            hints: vec![ask.clone()],
+            off: vec![zircs[0].id()],
+            quiet: vec![quiet(ask.id), quiet(gotcha.key())],
+        };
+        keep(home, "zirc", &listing).unwrap();
+        assert_eq!(defaults_on(home).len(), zircs.len() - 1);
+        assert!(for_repo(home, Some("zirc"), "#api").0.is_empty());
+        assert!(is_quiet(home, Some("zirc"), &gotcha));
+        assert!(!is_quiet(home, Some("other"), &gotcha));
+    }
+
+    #[test]
     fn keeps_the_newest_and_finds_a_repositorys_and_the_organisations() {
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
         let newer = Listing {
             version: 2,
             hints: vec![stored("#api", "ask first"), stored(ORG, "be brief")],
+            ..Listing::default()
         };
         keep(home, "zirc", &newer).unwrap();
         // An older answer, as from a read that crossed a change, doesn't undo it.
@@ -373,6 +443,7 @@ mod tests {
                 serde_json::to_string(&Listing {
                     version: 4,
                     hints: vec![stored("#api", "ask first")],
+                    ..Listing::default()
                 })
                 .unwrap(),
             ),

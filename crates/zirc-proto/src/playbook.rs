@@ -13,7 +13,7 @@ use ts_rs::TS;
 
 use crate::counted;
 use crate::gotchas::{self, Usage, Used};
-use crate::hints::{Level, Stored, When, kind};
+use crate::hints::{Level, Quiet, Stored, When, kind};
 use crate::suggestions::{self, Suggestion};
 
 /// Where the office's server serves the page, on its content API.
@@ -472,6 +472,14 @@ pub struct Words {
     pub required_field: &'static str,
     /// See [`Words::words_field`].
     pub when_field: &'static str,
+    /// Quiets a lesson for [`crate::hints::QUIET_DAYS`].
+    pub quiet: &'static str,
+    /// Ends a lesson's quiet.
+    pub unquiet: &'static str,
+    /// The row of Zirc's own hints, at the foot of the hints' section.
+    pub defaults: &'static str,
+    /// Under it, opened.
+    pub defaults_about: &'static str,
 }
 
 /// The page's fixed words.
@@ -513,6 +521,10 @@ pub const WORDS: Words = Words {
     level_field: "Level",
     required_field: "Required",
     when_field: "Condition",
+    quiet: "Quiet for 30 days",
+    unquiet: "Unquiet",
+    defaults: "Zirc's defaults",
+    defaults_about: "What a session hears where the team has no hint of its own. Turn one off to hear nothing.",
 };
 
 /// One summary tile: a count and what it counts.
@@ -629,6 +641,10 @@ pub struct HintItem {
     pub when: Option<String>,
     /// Its uses.
     pub uses: Uses,
+    /// While it's quiet: `Quiet until 4 Jan` ([`quiet_words`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet: Option<String>,
 }
 
 /// A moment's row: what happens, and the team's hints for it.
@@ -673,6 +689,12 @@ pub struct Lesson {
     pub new: Option<String>,
     /// Its uses.
     pub uses: Uses,
+    /// Its key ([`gotchas::Gotcha::key`]), which quieting it names.
+    pub key: String,
+    /// While it's quiet, as [`HintItem::quiet`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet: Option<String>,
 }
 
 /// An area's row: where in the code, and its lessons.
@@ -693,6 +715,50 @@ pub struct Area {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub more: Option<String>,
+}
+
+/// One of Zirc's own hints, in the defaults' opened row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "PlaybookDefaultHint")]
+pub struct DefaultHint {
+    /// Its id, which turning it on or off names ([`DEFAULT_PATH`]).
+    pub id: String,
+    /// What happens: `When your landing fails`.
+    pub moment: String,
+    /// Its level: `Act`.
+    pub level: String,
+    /// Its conditions in words ([`when_words`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub when: Option<String>,
+    /// What it says.
+    pub text: String,
+    /// Whether it's on for the office.
+    pub on: bool,
+}
+
+/// A family's defaults, under its name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "PlaybookDefaultFamily")]
+pub struct DefaultFamily {
+    /// The family.
+    pub family: Family,
+    /// Its name.
+    pub name: String,
+    /// Its hints, in the moments' order.
+    pub hints: Vec<DefaultHint>,
+}
+
+/// The row of Zirc's own hints, folded at the foot of the hints' section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "PlaybookDefaults")]
+pub struct Defaults {
+    /// Its words: [`Words::defaults`].
+    pub words: String,
+    /// How many, and how many are off: `45 hints · 2 off`.
+    pub count: String,
+    /// Its families, as the filter leaves them.
+    pub families: Vec<DefaultFamily>,
 }
 
 /// The page.
@@ -725,6 +791,10 @@ pub struct Page {
     pub gotchas_empty: Option<String>,
     /// Over how many days uses are counted.
     pub days: u32,
+    /// Zirc's own hints, the hints' section's last row; none when the filter leaves none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defaults: Option<Defaults>,
 }
 
 /// What the page is built from: what the office's server keeps, and how the person asks for
@@ -748,6 +818,12 @@ pub struct Facts<'a> {
     /// When someone last said the new lessons look right, in RFC 3339 UTC: a lesson kept
     /// before then isn't new.
     pub seen: Option<&'a str>,
+    /// Zirc's own hints the office turned off, by id.
+    pub off: &'a [String],
+    /// The lessons quieted for a while.
+    pub quiet: &'a [Quiet],
+    /// Now, in seconds since 1970: a lesson's quiet ends then.
+    pub now: u64,
 }
 
 /// [`Facts`] as JSON gives them, owned: what an app or a test that has them as JSON builds the
@@ -778,6 +854,15 @@ pub struct Given {
     /// See [`Facts::seen`].
     #[serde(default)]
     pub seen: Option<String>,
+    /// See [`Facts::off`].
+    #[serde(default)]
+    pub off: Vec<String>,
+    /// See [`Facts::quiet`].
+    #[serde(default)]
+    pub quiet: Vec<Quiet>,
+    /// See [`Facts::now`].
+    #[serde(default)]
+    pub now: u64,
 }
 
 impl Given {
@@ -793,6 +878,9 @@ impl Given {
             filter: &self.filter,
             new_days_ago: &self.new_days_ago,
             seen: self.seen.as_deref(),
+            off: &self.off,
+            quiet: &self.quiet,
+            now: self.now,
         }
     }
 }
@@ -869,8 +957,15 @@ pub fn page(facts: &Facts) -> Page {
     let empty = |rows: bool, none: bool, words: &str| {
         (!rows).then(|| if none { words } else { WORDS.no_match }.to_owned())
     };
-    let families = families(hints, usage, sort, filter);
-    let areas = areas(gotchas, usage, sort, filter, &new);
+    let quiet = |id: &str| {
+        facts
+            .quiet
+            .iter()
+            .find(|quiet| quiet.id == id && quiet.until > facts.now)
+            .map(|quiet| quiet_words(quiet.until))
+    };
+    let families = families(hints, usage, sort, filter, &quiet);
+    let areas = areas(gotchas, usage, sort, filter, &new, &quiet);
     let mut needs = needs(hints, usage, suggestions);
     let fresh: Vec<String> = gotchas
         .iter()
@@ -902,7 +997,74 @@ pub fn page(facts: &Facts) -> Page {
         gotchas_empty: empty(!areas.is_empty(), gotchas.is_empty(), WORDS.no_gotchas),
         areas,
         days: usage.days,
+        defaults: defaults(facts.off, filter),
     }
+}
+
+/// `Quiet until 4 Jan`: a lesson quiet `until` (seconds since 1970), by its day in UTC.
+#[must_use]
+pub fn quiet_words(until: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    // Howard Hinnant's days-to-civil, for the day and month of a day since 1970.
+    let z = until / 86_400 + 719_468;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let name = usize::try_from(month - 1).map_or("", |at| MONTHS[at]);
+    format!("Quiet until {day} {name}")
+}
+
+/// Zirc's own hints, by family, each on unless `off` names it, as the filter leaves them.
+fn defaults(off: &[String], filter: &str) -> Option<Defaults> {
+    let all = crate::hints::defaults();
+    let mut families: Vec<DefaultFamily> = Vec::new();
+    for moment in &MOMENTS {
+        for hint in all.iter().filter(|hint| hint.kind == moment.kind) {
+            let when = when_words(&hint.when);
+            let words = [
+                moment.words,
+                moment.kind,
+                &hint.text,
+                when.as_deref().unwrap_or_default(),
+            ];
+            if !matches(filter, &words) {
+                continue;
+            }
+            let id = hint.id();
+            let item = DefaultHint {
+                on: !off.contains(&id),
+                id,
+                moment: moment.words.to_owned(),
+                level: level_words(hint.level).to_owned(),
+                when,
+                text: hint.text.clone(),
+            };
+            match families.last_mut() {
+                Some(rows) if rows.family == moment.family => rows.hints.push(item),
+                _ => families.push(DefaultFamily {
+                    family: moment.family,
+                    name: moment.family.name().to_owned(),
+                    hints: vec![item],
+                }),
+            }
+        }
+    }
+    let off = all.iter().filter(|hint| off.contains(&hint.id())).count();
+    let count = counted(all.len(), "hint", "hints");
+    (!families.is_empty()).then(|| Defaults {
+        words: WORDS.defaults.to_owned(),
+        count: if off == 0 {
+            count
+        } else {
+            format!("{count}{DOT}{off} off")
+        },
+        families,
+    })
 }
 
 fn needs(hints: &[Stored], usage: &Usage, suggestions: &[Suggestion]) -> Vec<Need> {
@@ -957,7 +1119,13 @@ fn needs(hints: &[Stored], usage: &Usage, suggestions: &[Suggestion]) -> Vec<Nee
     needs
 }
 
-fn families(hints: &[Stored], usage: &Usage, sort: Sort, filter: &str) -> Vec<FamilyRows> {
+fn families(
+    hints: &[Stored],
+    usage: &Usage,
+    sort: Sort,
+    filter: &str,
+    quiet: &impl Fn(&str) -> Option<String>,
+) -> Vec<FamilyRows> {
     let mut by_kind: BTreeMap<&str, Vec<HintItem>> = BTreeMap::new();
     for stored in hints {
         let moment = moment_of(&stored.hint.kind);
@@ -986,6 +1154,7 @@ fn families(hints: &[Stored], usage: &Usage, sort: Sort, filter: &str) -> Vec<Fa
                 .to_owned(),
                 when,
                 uses: Uses::of(usage.hints.get(&stored.id)),
+                quiet: quiet(&stored.id),
                 stored: stored.clone(),
             });
     }
@@ -1047,6 +1216,7 @@ fn areas(
     sort: Sort,
     filter: &str,
     new: &impl Fn(&gotchas::Listed) -> bool,
+    quiet: &impl Fn(&str) -> Option<String>,
 ) -> Vec<Area> {
     let repositories: BTreeSet<&str> = gotchas.iter().map(|g| g.repository.as_str()).collect();
     let mut by_area: BTreeMap<String, Vec<Lesson>> = BTreeMap::new();
@@ -1074,8 +1244,11 @@ fn areas(
             .id
             .as_ref()
             .and_then(|id| usage.gotchas.get(id));
+        let key = listed.gotcha.key();
         by_area.entry(name).or_default().push(Lesson {
             new: new(listed).then(|| WORDS.new.to_owned()),
+            quiet: quiet(&key),
+            key,
             listed: listed.clone(),
             uses: Uses::of(used),
         });
@@ -1128,6 +1301,14 @@ pub const SUGGESTION_PATH: &str = "/playbook/suggestions/{id}";
 /// Where a gotcha is retired, `{id}` its message id.
 pub const GOTCHA_PATH: &str = "/gotchas/{id}";
 
+/// Where one of Zirc's own hints is turned on or off for the office, `{id}` its id: `PUT`
+/// with `{"on": true}` or `false`.
+pub const DEFAULT_PATH: &str = "/playbook/defaults/{id}";
+
+/// Where a lesson is quieted for [`crate::hints::QUIET_DAYS`], `{id}` a hint's id or a gotcha's key
+/// ([`gotchas::Gotcha::key`]): `PUT` quiets it, `DELETE` ends its quiet.
+pub const QUIET_PATH: &str = "/playbook/quiet/{id}";
+
 /// The TypeScript declarations of the page and its words.
 ///
 /// # Panics
@@ -1149,6 +1330,9 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         FamilyRows::decl(config),
         Lesson::decl(config),
         Area::decl(config),
+        DefaultHint::decl(config),
+        DefaultFamily::decl(config),
+        Defaults::decl(config),
         Page::decl(config),
         Decision::decl(config),
         format!(
@@ -1166,6 +1350,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const PLAYBOOK_SEEN_PATH = {SEEN_PATH:?};"),
         format!("const PLAYBOOK_SUGGESTION_PATH = {SUGGESTION_PATH:?};"),
         format!("const PLAYBOOK_GOTCHA_PATH = {GOTCHA_PATH:?};"),
+        format!("const PLAYBOOK_DEFAULT_PATH = {DEFAULT_PATH:?};"),
+        format!("const PLAYBOOK_QUIET_PATH = {QUIET_PATH:?};"),
         format!(
             "const PLAYBOOK_WORDS: PlaybookWords = {};",
             serde_json::to_string(&WORDS).expect("the words serialize")

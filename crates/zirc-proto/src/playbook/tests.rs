@@ -92,6 +92,9 @@ fn hints_are_rows_by_moment_in_their_family_with_their_levels() {
         filter: "",
         new_days_ago: "2026-11-28T00:00:00Z",
         seen: None,
+        off: &[],
+        quiet: &[],
+        now: 0,
     };
     let page = page(&facts);
     let names: Vec<&str> = page.families.iter().map(|f| f.name.as_str()).collect();
@@ -144,6 +147,9 @@ fn gotchas_are_rows_by_area_folded_after_three() {
         filter: "",
         new_days_ago: "2026-11-28T00:00:00Z",
         seen: None,
+        off: &[],
+        quiet: &[],
+        now: 0,
     };
     let page = page(&facts);
     let area = &page.areas[0];
@@ -180,6 +186,9 @@ fn a_filter_narrows_the_rows_and_an_office_of_two_repositories_names_them() {
         filter: "REPLACE",
         new_days_ago: "2026-11-28T00:00:00Z",
         seen: None,
+        off: &[],
+        quiet: &[],
+        now: 0,
     };
     let page = page(&facts);
     let areas: Vec<&str> = page.areas.iter().map(|a| a.area.as_str()).collect();
@@ -218,6 +227,9 @@ fn a_proposed_suggestion_waits_for_a_person_and_others_dont() {
         filter: "",
         new_days_ago: "2026-11-28T00:00:00Z",
         seen: None,
+        off: &[],
+        quiet: &[],
+        now: 0,
     };
     let page = page(&facts);
     assert_eq!(page.needs.len(), 1);
@@ -282,6 +294,9 @@ fn lessons_kept_this_week_are_new_until_someone_says_they_look_right() {
         filter: "",
         new_days_ago: "2026-11-28T00:00:00Z",
         seen: None,
+        off: &[],
+        quiet: &[],
+        now: 0,
     };
     let page = page(&facts);
     let need = page.needs.iter().find(|n| n.kind == NeedKind::New).unwrap();
@@ -299,5 +314,51 @@ fn lessons_kept_this_week_are_new_until_someone_says_they_look_right() {
             .needs
             .iter()
             .all(|n| n.kind != NeedKind::New)
+    );
+}
+
+#[test]
+fn zircs_hints_fold_at_the_foot_and_a_quiet_lesson_says_until_when() {
+    let usage = Usage::default();
+    let defaults = crate::hints::defaults();
+    let off = [defaults[0].id()];
+    let stored = stored(kind::FAILED, Level::Act, false, "Read the log");
+    let quiet = [Quiet {
+        id: stored.id.clone(),
+        until: 1_798_416_000, // 28 Dec 2026
+        by: "ada".into(),
+        session: None,
+    }];
+    let hints = [stored];
+    let mut facts = Facts {
+        hints: &hints,
+        gotchas: &[],
+        usage: &usage,
+        suggestions: &[],
+        sort: Sort::Last,
+        filter: "",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
+        off: &off,
+        quiet: &quiet,
+        now: 1_796_000_000,
+    };
+    let page = page(&facts);
+    let zircs = page.defaults.unwrap();
+    assert_eq!(zircs.count, format!("{} hints · 1 off", defaults.len()));
+    assert_eq!(zircs.families[0].name, "Starting work");
+    assert!(!zircs.families[0].hints[0].on);
+    let item = &page.families[0].moments[0].hints[0];
+    assert_eq!(item.quiet.as_deref(), Some("Quiet until 28 Dec"));
+    // Once its quiet ends it's told again, and a filter Zirc's hints don't match folds them away.
+    facts.now = 1_798_416_000;
+    facts.filter = "nothing-matches-this";
+    let later = super::page(&facts);
+    assert!(later.defaults.is_none());
+    facts.filter = "";
+    assert!(
+        super::page(&facts).families[0].moments[0].hints[0]
+            .quiet
+            .is_none()
     );
 }

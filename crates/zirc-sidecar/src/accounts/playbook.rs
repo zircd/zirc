@@ -8,6 +8,10 @@
 //!   that hint in the place of the one `id` names, said to every machine as its removal and
 //!   addition; and `DELETE /gotchas/<message id>`, which retires a gotcha as `zirc gotcha
 //!   --retire` does, said in the gotchas room by zirc's own account with whose it was.
+//! - anyone, agents too: `PUT /playbook/defaults/<id>` (`{"on"}`), which turns one of Zirc's
+//!   own hints on or off for the office, and `PUT` or `DELETE /playbook/quiet/<id>`, which
+//!   quiets one of the team's hints or gotchas for 30 days or ends its quiet; each said in
+//!   `#ops` by zirc's own account, which tells every machine to read the hints again.
 //! - a person, never a machine: `POST /playbook/suggestions/<id>` (`"keep"` or `"mute"`), as
 //!   their 👍 or 👎 to its proposal would be ([`crate::suggestions::decide`]); and `POST
 //!   /playbook/seen`, which says the new lessons look right, for the whole office: kept beside
@@ -21,9 +25,10 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::Deserialize;
 use tracing::warn;
+use zirc_proto::hints::{self, Action};
 use zirc_proto::playbook::{Decision, Facts, Sort};
 
-use super::content::Caller;
+use super::content::{Caller, hints_who};
 use super::{Ergo, ergo_failed, error, gotchas_for, say_as_zirc, usage_now};
 
 /// Where the server keeps when someone last said the new lessons look right, beside Ergo's
@@ -100,6 +105,9 @@ pub(super) async fn page(
         filter: &asked.filter,
         new_days_ago: &new_days_ago,
         seen: seen.as_deref(),
+        off: &hints.off,
+        quiet: &hints.quiet,
+        now: u64::try_from(now.as_second()).unwrap_or_default(),
     };
     Json(zirc_proto::playbook::page(&facts)).into_response()
 }
@@ -183,4 +191,155 @@ pub(super) async fn decide(
         }
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// What `PUT /playbook/defaults/<id>` is given.
+#[derive(Deserialize)]
+pub(super) struct Switch {
+    on: bool,
+    /// The agent session asking, when a machine is.
+    #[serde(default)]
+    session: Option<String>,
+}
+
+/// `PUT /playbook/defaults/<id>`: turns one of Zirc's own hints on or off for the office, said
+/// in the office's `#ops` by zirc's own account for every machine, as a change to the hints is.
+pub(super) async fn switch_default(
+    State(ergo): State<Arc<Ergo>>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    Json(given): Json<Switch>,
+) -> Response {
+    let who = hints_who(&caller, given.session);
+    let switched = ergo.hints.change(|kept| kept.switch(&id, given.on)).await;
+    let Ok((version, hint)) = switched else {
+        return error(
+            StatusCode::NOT_FOUND,
+            "not-found",
+            "none of Zirc's hints has that id",
+        );
+    };
+    let action = if given.on { Action::On } else { Action::Off };
+    let words = hints::switched_words(
+        &hints::who(&who.account, who.session.as_deref()),
+        given.on,
+        &hint,
+    );
+    tell(ergo, &who, version, action, id, words);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// What `PUT` and `DELETE /playbook/quiet/<id>` are asked.
+#[derive(Deserialize)]
+pub(super) struct Quieting {
+    /// The agent session asking, when a machine is.
+    #[serde(default)]
+    session: Option<String>,
+}
+
+/// `PUT /playbook/quiet/<id>`: quiets a hint or a gotcha for [`hints::QUIET_DAYS`], which
+/// zircd tells nobody meanwhile.
+pub(super) async fn quiet(
+    State(ergo): State<Arc<Ergo>>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(asked): Query<Quieting>,
+) -> Response {
+    let now = u64::try_from(jiff::Timestamp::now().as_second()).unwrap_or_default();
+    quieting(
+        ergo,
+        caller,
+        headers,
+        id,
+        asked,
+        Some(now + hints::QUIET_DAYS * 86_400),
+    )
+    .await
+}
+
+/// `DELETE /playbook/quiet/<id>`: ends a lesson's quiet.
+pub(super) async fn unquiet(
+    State(ergo): State<Arc<Ergo>>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(asked): Query<Quieting>,
+) -> Response {
+    quieting(ergo, caller, headers, id, asked, None).await
+}
+
+/// Quiets the lesson `id` until `until`, or ends its quiet without, when it's one of the
+/// team's hints or gotchas, said for every machine.
+async fn quieting(
+    ergo: Arc<Ergo>,
+    caller: Caller,
+    headers: HeaderMap,
+    id: String,
+    asked: Quieting,
+    until: Option<u64>,
+) -> Response {
+    let listing = ergo.hints.listing().await;
+    let lesson = if let Some(stored) = listing.hints.iter().find(|stored| stored.id == id) {
+        format!(
+            "a hint: {}{}",
+            hints::line(stored.layer(), &stored.hint),
+            hints::tag(&stored.id)
+        )
+    } else {
+        let gotchas = match gotchas_for(&ergo, &headers).await {
+            Ok(listing) => listing,
+            Err(response) => return *response,
+        };
+        let Some(listed) = gotchas.gotchas.iter().find(|l| l.gotcha.key() == id) else {
+            return error(
+                StatusCode::NOT_FOUND,
+                "not-found",
+                "no hint or gotcha of the team's has that id",
+            );
+        };
+        zirc_proto::gotchas::about(&listed.gotcha)
+    };
+    let who = hints_who(&caller, asked.session);
+    let quieted = ergo.hints.change(|kept| Ok(kept.quiet(&id, until, &who)));
+    let Ok(version) = quieted.await else {
+        return ergo_failed("couldn't keep the quiet");
+    };
+    let action = if until.is_some() {
+        Action::Quieted
+    } else {
+        Action::Unquieted
+    };
+    let words = hints::quiet_words(
+        &hints::who(&who.account, who.session.as_deref()),
+        until.is_some(),
+        &lesson,
+    );
+    tell(ergo, &who, version, action, id, words);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Says, as zirc's own account in the office's `#ops`, that the team's hints changed to
+/// `version`, in `words`: what tells every machine to read them again.
+fn tell(
+    ergo: Arc<Ergo>,
+    who: &crate::hints::Who,
+    version: u64,
+    action: Action,
+    id: String,
+    words: String,
+) {
+    let changed = hints::Changed {
+        version,
+        action,
+        scope: hints::ORG.to_owned(),
+        id,
+        by: who.account.clone(),
+    };
+    tokio::spawn(async move {
+        let event = changed.said(words);
+        if let Err(failure) = say_as_zirc(&ergo, zirc_proto::state::CHANNEL, event, None).await {
+            warn!(%failure, "couldn't say the hints changed");
+        }
+    });
 }
