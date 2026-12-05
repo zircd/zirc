@@ -1313,14 +1313,13 @@ impl Chat {
     /// Coworker `nick`'s role's brief, folded as the person left it ([`RoleBrief`]): `None`
     /// for a ready-made role, whose words are one line, and before its brief is known.
     pub(super) fn role_brief(&self, nick: &str) -> Option<RoleBrief> {
-        let brief = match self.coworker_own_brief(nick) {
-            Some(own) => own,
-            None => {
-                let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
-                    return None;
-                };
-                brief
-            }
+        let brief = if let Some(own) = self.coworker_own_brief(nick) {
+            own
+        } else {
+            let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
+                return None;
+            };
+            brief
         };
         let key = format!("brief:{}", fold(nick));
         let blocks = super::rich::rich(&brief_marked(brief));
@@ -1787,19 +1786,18 @@ impl Chat {
     /// owns.`, with no role's name before it (the user's choice, 5 Dec 2026: a role is only a
     /// template); what wakes it is a part of its own there ([`DeskPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
-        let does = match self.coworker_own_brief(nick) {
-            Some(own) => Some(own),
-            None => {
-                let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
-                    return NO_JOB.to_owned();
-                };
-                kind.map(JobKind::line).or(brief)
-            }
+        let does = if let Some(own) = self.coworker_own_brief(nick) {
+            Some(own)
+        } else {
+            let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
+                return NO_JOB.to_owned();
+            };
+            kind.map(JobKind::line).or(brief)
         };
-        // Its first line as read, not as typed: a bullet's `- ` and bold's `**` aren't words.
-        match does.and_then(|does| does.lines().map(str::trim).find(|line| !line.is_empty())) {
-            Some(line) => line.strip_prefix("- ").unwrap_or(line).replace("**", ""),
-            None => self.coworker_job(nick).unwrap_or_default(),
+        // Its first line as read, not as typed ([`zirc_proto::coworkers::brief_line`]).
+        match does.map(zirc_proto::coworkers::brief_line) {
+            Some(line) if !line.is_empty() => line,
+            _ => self.coworker_job(nick).unwrap_or_default(),
         }
     }
 

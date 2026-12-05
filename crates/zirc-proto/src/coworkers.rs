@@ -1197,6 +1197,24 @@ fn same_name(a: &str, b: &str) -> bool {
 /// `master`, which is one repository's name for it (the design review, 1 Dec 2026).
 pub const DEFAULT_BRANCH_BREAKING: &str = "the default branch is broken";
 
+/// What a desk does in one line, as read: its words' first line that says anything, without a
+/// bullet's `- ` or bold's `**`, which a desk's words are written in (`- **Never** silences a
+/// test`). The desk's line beside its conversation in every app, and each template's line in
+/// zirc.dev's Start from a template; [`BRIEF_LINE_TS`] is the same rule for zirc.dev.
+#[must_use]
+pub fn brief_line(brief: &str) -> String {
+    let line = brief
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    line.strip_prefix("- ").unwrap_or(line).replace("**", "")
+}
+
+/// [`brief_line`] in TypeScript, as `briefLine`: change the two together. Both are tested on the
+/// same lines, here (`a_desks_line_is_its_first_as_read`) and in zirc.dev's `desk-said.test.ts`.
+const BRIEF_LINE_TS: &str = r#"function briefLine(brief: string): string { const line = brief.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? ""; return (line.startsWith("- ") ? line.slice(2) : line).replaceAll("**", ""); }"#;
+
 /// The TypeScript the web app reads coworkers and jobs as.
 #[must_use]
 pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
@@ -1229,6 +1247,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const START_FROM_TEMPLATE = {START_FROM_TEMPLATE:?};"),
         format!("const NO_ROLE_WAKES = {NO_ROLE_WAKES:?};"),
         format!("const NO_JOB_BRIEF = {NO_JOB_BRIEF:?};"),
+        BRIEF_LINE_TS.to_owned(),
         format!("const COWORKER_NAME_PATH = {COWORKER_NAME_PATH:?};"),
         format!(
             "const JOB_KINDS: readonly {{ id: JobKind; label: string; line: string; wakes: string; tools: readonly InboundTool[] }}[] = [{}];",
@@ -1253,6 +1272,24 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_desks_line_is_its_first_as_read() {
+        for (brief, line) in [
+            (
+                "- **Never** silences a test\n- Fixes it",
+                "Never silences a test",
+            ),
+            (
+                "\n\n  You make tests fail.\n\nMore.",
+                "You make tests fail.",
+            ),
+            ("-not a bullet", "-not a bullet"),
+            ("", ""),
+        ] {
+            assert_eq!(brief_line(brief), line, "{brief:?}");
+        }
+    }
 
     #[test]
     fn a_job_reads_by_its_shown_name_else_its_kind_else_its_handle_with_a_capital() {
