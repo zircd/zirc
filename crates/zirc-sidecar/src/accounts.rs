@@ -1214,11 +1214,10 @@ async fn read_history(
 
 /// The conversations someone may read, each with its newest message's time and how many
 /// messages it had since `since`: a catch-up's overview.
-/// The team's gotchas the person may read (`GET /gotchas` on the content API): those kept in
+/// The team's gotchas, for any member (`GET /gotchas` on the content API): those kept in
 /// the gotchas room and not retired since ([`zirc_proto::gotchas::kept`]), each
 /// repository's apart, as a [`zirc_proto::gotchas::Listing`], newest first.
 async fn list_gotchas(State(ergo): State<Arc<Ergo>>, headers: axum::http::HeaderMap) -> Response {
-    use zirc_proto::gotchas::{self, Gotcha, Listed, Listing, Said};
     let Ok(_running) = ergo.searches.try_acquire() else {
         return busy();
     };
@@ -1226,82 +1225,13 @@ async fn list_gotchas(State(ergo): State<Arc<Ergo>>, headers: axum::http::Header
         Ok(viewer) => viewer,
         Err(response) => return *response,
     };
-    let rooms: Vec<String> = match crate::exporter::channels(&ergo.api, ergo.history.clone()).await
-    {
-        Ok(channels) => channels
-            .into_iter()
-            .map(|channel| channel.name)
-            .filter(|name| gotchas::is_room(name))
-            .collect(),
-        Err(failure) => return api_failed(failure),
-    };
     let now = jiff::Timestamp::now();
     let nanos = |t: jiff::Timestamp| i64::try_from(t.as_nanosecond()).unwrap_or(i64::MAX);
     let since = nanos(now.checked_sub(REACH).unwrap_or(now));
     let path = ergo.history.clone();
-    let read = tokio::task::spawn_blocking(move || {
-        let mut found: Vec<Listed> = Vec::new();
-        for room in rooms {
-            let Some(conversation) = history::Conversation::parse(&room, &viewer.account) else {
-                continue;
-            };
-            let query = history::Query {
-                conversation: Some(conversation),
-                since,
-                until: nanos(now),
-                limit: gotchas::READ,
-                events: true,
-                ..history::Query::default()
-            };
-            let page = history::search(&path, &viewer, &query)?;
-            // Oldest first, as they were said, by the repository each says.
-            let mut by_repo: BTreeMap<String, Vec<Said>> = BTreeMap::new();
-            for message in page.messages.into_iter().rev() {
-                let Some(zirc) = message.zirc else { continue };
-                let Some(repo) = zirc
-                    .get("repo")
-                    .and_then(Value::as_str)
-                    .filter(|repo| !repo.is_empty())
-                    .map(str::to_owned)
-                else {
-                    continue;
-                };
-                // Who learnt it: its session, as zirc's own lines name it, or the nick.
-                let session = zirc
-                    .get("session")
-                    .and_then(Value::as_str)
-                    .filter(|session| !session.is_empty())
-                    .map(str::to_owned);
-                let Ok(event) = serde_json::from_value::<zirc_proto::Event>(zirc) else {
-                    continue;
-                };
-                let said = if let Some(retired) = gotchas::retiring(&event) {
-                    Said::Retired(retired)
-                } else if let Some((paths, text)) = gotchas::lesson(&event) {
-                    Said::Kept(Gotcha {
-                        paths,
-                        text,
-                        who: session.unwrap_or(message.sender.nick),
-                        at: Some(message.time),
-                        id: Some(message.msgid),
-                    })
-                } else {
-                    continue;
-                };
-                by_repo.entry(repo).or_default().push(said);
-            }
-            for (repo, said) in by_repo {
-                found.extend(
-                    gotchas::kept(said)
-                        .into_iter()
-                        .map(|gotcha| Listed::new(&repo, gotcha)),
-                );
-            }
-        }
-        found.sort_by(|a, b| b.gotcha.at.cmp(&a.gotcha.at));
-        Ok::<_, rusqlite::Error>(Listing { gotchas: found })
-    })
-    .await;
+    let read =
+        tokio::task::spawn_blocking(move || history::gotchas(&path, &viewer, since, nanos(now)))
+            .await;
     match read {
         Ok(Ok(listing)) => Json(listing).into_response(),
         Ok(Err(failure)) => ergo_failed(failure),

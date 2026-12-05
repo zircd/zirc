@@ -198,6 +198,10 @@ pub struct Message {
     /// and its level ([`zirc_proto::Message::task`], [`zirc_proto::Message::level`]) where
     /// it says them: no event has fields of those names.
     pub zirc: Option<Value>,
+    /// The repository a zirc message is about ([`zirc_proto::Message::repo`]), apart from
+    /// [`Self::zirc`], where a commit's or a push's own `repo`, its web address, already is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
 }
 
 /// A page of what a viewer may see that a query asks for, newest first, and where the next
@@ -715,7 +719,9 @@ fn read(row: &Row, query: &Query) -> Option<Message> {
             return None;
         }
     }
+    let repo = zirc.as_ref().and_then(|m| m.repo.clone());
     Some(Message {
+        repo,
         msgid: row.msgid.clone(),
         time: Timestamp::from_nanosecond(i128::from(row.at.nanotime))
             .map(|t| t.to_string())
@@ -740,6 +746,83 @@ fn read(row: &Row, query: &Query) -> Option<Message> {
             event
         }),
     })
+}
+
+/// The team's gotchas kept in the gotchas room ([`zirc_proto::gotchas::CHANNEL`]) from `since`
+/// until `until` and not retired since ([`zirc_proto::gotchas::kept`]), each repository's
+/// apart, newest first. The room is every member's, whichever rooms they're in: the playbook
+/// is the whole team's.
+///
+/// # Errors
+///
+/// When Ergo's history can't be read.
+pub fn gotchas(
+    history: &Path,
+    viewer: &Viewer,
+    since: i64,
+    until: i64,
+) -> rusqlite::Result<zirc_proto::gotchas::Listing> {
+    use std::collections::BTreeMap;
+    use zirc_proto::gotchas::{self, Gotcha, Listed, Listing, Said};
+    let room = gotchas::CHANNEL.to_lowercase();
+    let mut channels = viewer.channels.clone();
+    channels.insert(room.clone());
+    let viewer = Viewer {
+        account: viewer.account.clone(),
+        machines: viewer.machines.clone(),
+        channels,
+        policy: viewer.policy,
+    };
+    let query = Query {
+        conversation: Some(Conversation::Channel(room)),
+        since,
+        until,
+        limit: gotchas::READ,
+        events: true,
+        ..Query::default()
+    };
+    let page = search(history, &viewer, &query)?;
+    // Oldest first, as they were said, by the repository each says.
+    let mut by_repo: BTreeMap<String, Vec<Said>> = BTreeMap::new();
+    for message in page.messages.into_iter().rev() {
+        let (Some(repo), Some(zirc)) = (message.repo.filter(|repo| !repo.is_empty()), message.zirc)
+        else {
+            continue;
+        };
+        // Who learnt it: its session, as zirc's own lines name it, or the nick.
+        let session = zirc
+            .get("session")
+            .and_then(Value::as_str)
+            .filter(|session| !session.is_empty())
+            .map(str::to_owned);
+        let Ok(event) = serde_json::from_value::<zirc_proto::Event>(zirc) else {
+            continue;
+        };
+        let said = if let Some(retired) = gotchas::retiring(&event) {
+            Said::Retired(retired)
+        } else if let Some((paths, text)) = gotchas::lesson(&event) {
+            Said::Kept(Gotcha {
+                paths,
+                text,
+                who: session.unwrap_or(message.sender.nick),
+                at: Some(message.time),
+                id: Some(message.msgid),
+            })
+        } else {
+            continue;
+        };
+        by_repo.entry(repo).or_default().push(said);
+    }
+    let mut found: Vec<Listed> = by_repo
+        .into_iter()
+        .flat_map(|(repo, said)| {
+            gotchas::kept(said)
+                .into_iter()
+                .map(move |gotcha| Listed::new(&repo, gotcha))
+        })
+        .collect();
+    found.sort_by(|a, b| b.gotcha.at.cmp(&a.gotcha.at));
+    Ok(Listing { gotchas: found })
 }
 
 /// The agent sessions with a request waiting for their person's answer, by the machine that
@@ -821,6 +904,7 @@ pub fn asking(
 mod tests {
     use super::*;
     use crate::trim::testing::{add, add_direct, history};
+    use serde_json::json;
 
     const SECOND: i64 = 1_000_000_000;
 
@@ -1254,5 +1338,79 @@ mod tests {
         let asking = asking(&path, owners).unwrap();
 
         assert_eq!(asking, [("ada-mbp".to_owned(), "cc-1".to_owned())].into());
+    }
+
+    /// A gotcha, or its retiring, as `zirc gotcha` keeps it: an event saying its repository.
+    fn gotcha_line(session: &str, repo: &str, kind: &str, data: Value, text: &str) -> String {
+        let mut message = zirc_proto::Message::new(
+            session,
+            zirc_proto::Event::Custom {
+                kind: kind.into(),
+                data,
+                text: text.into(),
+            },
+        );
+        message.repo = Some(repo.into());
+        zirc_proto::encode(&message).unwrap()
+    }
+
+    #[test]
+    fn any_member_reads_the_teams_gotchas_by_repository_without_the_retired() {
+        use zirc_proto::gotchas::{KIND, RETIRED, Retired};
+        let dir = tempfile::tempdir().unwrap();
+        let path = history(dir.path());
+        let lesson = |s, r, p: &str, t| gotcha_line(s, r, KIND, json!({ "paths": [p] }), t);
+        let retired = Retired {
+            paths: vec!["c.rs".into()],
+            sha: Retired::sha("c is gone"),
+        };
+        let retiring = json!(retired);
+        let lines = [
+            ("alice-mbp", lesson("cc-1", "web", "a.rs", "a is slow")),
+            ("alice-mbp", lesson("cc-1", "api", "b.rs", "b leaks")),
+            ("bob-mbp", lesson("cc-2", "web", "c.rs", "c is gone")),
+            (
+                "bob-mbp",
+                gotcha_line("cc-2", "web", RETIRED, retiring, "retired"),
+            ),
+            // A line with no repository is about none.
+            ("carol", "a person's line".to_owned()),
+        ];
+        for (at, (nick, line)) in (1..).zip(lines) {
+            add(
+                &path,
+                &format!("g{at}"),
+                "#gotchas",
+                at * SECOND,
+                nick,
+                &line,
+            );
+        }
+
+        // Carol, in no room at all, under the strictest policy too, reads every one still kept.
+        for policy in [
+            Visibility::Participant,
+            Visibility::Channels,
+            Visibility::Everything,
+        ] {
+            let carol = viewer("carol", &[], policy);
+            let listing = gotchas(&path, &carol, 0, 1_000 * SECOND).unwrap();
+            let got: Vec<_> = listing
+                .gotchas
+                .iter()
+                .map(|listed| (listed.repository.as_str(), listed.gotcha.text.as_str()))
+                .collect();
+            assert_eq!(
+                got,
+                [("api", "b leaks"), ("web", "a is slow")],
+                "{policy:?}"
+            );
+            assert!(
+                listing
+                    .gotchas
+                    .iter()
+                    .all(|listed| listed.gotcha.who == "cc-1")
+            );
+        }
     }
 }
