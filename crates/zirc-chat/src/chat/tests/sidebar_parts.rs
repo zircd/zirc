@@ -71,6 +71,10 @@ fn a_sidebar_folds_sessions_with_nothing_new_under_one_row() {
     assert_eq!(quiet.line, NOTHING_NEW);
     assert!(!quiet.bold);
     assert_eq!(quiet.label, "8 working quietly, Nothing new for you");
+    assert_eq!(
+        (quiet.expanded.as_str(), quiet.collapsed.as_str()),
+        (EXPANDED, COLLAPSED)
+    );
     assert_eq!(office.sessions_none, None);
 }
 
@@ -119,6 +123,36 @@ fn a_new_session_opened_keeps_its_place_until_the_person_leaves() {
     assert_eq!(grouped(&office), [("new", vec!["me-mbp/cc-9"])]);
     assert!(!office.sessions_groups[0].rows[0].row.bold);
     assert_eq!(office.sessions_quiet.unwrap().line, NOTHING_NEW);
+    // The person leaves, the app in the background: their visit's over, and it folds.
+    let _ = scene.set_background(true);
+    let office = scene.office(utc());
+    assert!(office.sessions_groups.is_empty());
+}
+
+#[test]
+fn sessions_with_something_unread_take_the_new_places_before_those_opened() {
+    // Five opened and read, newest first, then one unread: the unread one is shown, the
+    // oldest opened one folds (the design review, 5 Dec 2026).
+    let mut scene = office();
+    let sessions = ["cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6"];
+    let mut lines = vec![live_away("me-mbp", &sessions, &[])];
+    for (minute, session) in (1..).zip(sessions) {
+        lines.push(dm("me-mbp", session, "Done", 60 - minute));
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    scene.hears(&lines);
+    for session in &sessions[..5] {
+        let _ = scene.mark_read(&format!("me-mbp/{session}"));
+    }
+    let office = scene.office(utc());
+    let new = &office.sessions_groups[0].rows;
+    assert_eq!(new.len(), NEW_SHOWN);
+    assert!(
+        new.iter()
+            .any(|row| row.conversation == "me-mbp/cc-6" && row.row.bold)
+    );
+    assert_eq!(conversations(&office.sessions_hidden).len(), 1);
+    assert!(!office.sessions_hidden[0].row.bold);
 }
 
 #[test]

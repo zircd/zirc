@@ -28,6 +28,12 @@ pub const NOTHING_NEW: &str = "Nothing new for you";
 /// Its second line while something folded is new, beyond [`NEW_SHOWN`].
 pub const MORE_NEW: &str = "More new since you looked";
 
+/// What a screen reader says of the quiet row while it's unfolded.
+pub const EXPANDED: &str = "Expanded";
+
+/// What a screen reader says of it while it's folded.
+pub const COLLAPSED: &str = "Collapsed";
+
 /// One of the sidebar's groups of sessions: a heading and its rows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +64,10 @@ pub struct SessionsQuiet {
     pub bold: bool,
     /// What a screen reader says of it: `12 more working quietly, Nothing new for you`.
     pub label: String,
+    /// What a screen reader says of its state while unfolded: [`EXPANDED`].
+    pub expanded: String,
+    /// And while folded: [`COLLAPSED`].
+    pub collapsed: String,
 }
 
 /// The sidebar's Sessions: its groups, the row the rest fold under, and the rest.
@@ -74,20 +84,39 @@ pub struct SidebarSessions {
 
 impl SidebarSessions {
     /// The sidebar's pick of `rows`, the office's sessions at no desk in its order, those in
-    /// `opened` (opened while unread, this visit) keeping their place among the new.
+    /// `opened` (opened while unread, this visit) keeping their place among the new. Those
+    /// unread take [`NEW_SHOWN`]'s places first, then those opened (the design review, 5 Dec
+    /// 2026); the new are listed in the office's order.
     #[must_use]
     pub fn of<'a>(
         rows: impl IntoIterator<Item = &'a SessionRow>,
         opened: &std::collections::HashSet<String>,
     ) -> Self {
+        let rows: Vec<&SessionRow> = rows.into_iter().collect();
+        let unread = rows
+            .iter()
+            .filter(|row| row.question.is_none() && row.row.bold)
+            .count();
+        let mut opened_room = NEW_SHOWN.saturating_sub(unread);
+        let mut unread_room = NEW_SHOWN;
         let mut asking = Vec::new();
         let mut new = Vec::new();
         let mut hidden = Vec::new();
         for row in rows {
-            let new_here = row.row.bold || opened.contains(&row.conversation);
             if row.question.is_some() {
                 asking.push(row.clone());
-            } else if new_here && new.len() < NEW_SHOWN {
+                continue;
+            }
+            let room = if row.row.bold {
+                &mut unread_room
+            } else if opened.contains(&row.conversation) {
+                &mut opened_room
+            } else {
+                hidden.push(row.clone());
+                continue;
+            };
+            if *room > 0 {
+                *room -= 1;
                 new.push(row.clone());
             } else {
                 hidden.push(row.clone());
@@ -150,6 +179,8 @@ impl SessionsQuiet {
         let line = if bold { MORE_NEW } else { NOTHING_NEW }.to_owned();
         Some(Self {
             label: format!("{title}, {line}"),
+            expanded: EXPANDED.to_owned(),
+            collapsed: COLLAPSED.to_owned(),
             title,
             line,
             bold,

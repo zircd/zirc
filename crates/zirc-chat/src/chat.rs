@@ -135,8 +135,8 @@ mod settings_list;
 mod sidebar;
 mod sidebar_sessions;
 pub use sidebar_sessions::{
-    ASKING_YOU, MORE_NEW, NEW_SHOWN, NEW_SINCE, NOTHING_NEW, SessionGroup, SessionsQuiet,
-    SidebarSessions,
+    ASKING_YOU, COLLAPSED, EXPANDED, MORE_NEW, NEW_SHOWN, NEW_SINCE, NOTHING_NEW, SessionGroup,
+    SessionsQuiet, SidebarSessions,
 };
 mod speaker;
 mod split;
@@ -627,8 +627,9 @@ pub struct Chat {
     /// ([`Chat::set_intro_done`]): apps keep it per organisation, as the sidebar's folds.
     intro_done: bool,
     /// The conversations opened while something in them was unread, this visit: a session's
-    /// keeps its place under the sidebar's New since you looked until the person leaves or
-    /// reloads, rather than folding under their pointer (the user's choice, 5 Dec 2026).
+    /// keeps its place under the sidebar's New since you looked until the person leaves (the
+    /// app goes idle, locked or to the background) or reloads, rather than folding under their
+    /// pointer (the user's choice, 5 Dec 2026).
     opened_unread: std::collections::HashSet<String>,
     /// How many times the office's server said, live, that it kept new firsts
     /// ([`zirc_proto::onboarding::FIRST_KIND`]): only ever more, for an app to look again at

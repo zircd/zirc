@@ -497,6 +497,11 @@ impl Chat {
     /// Away by itself, saying `why`, when `away` and this app isn't away already; back when
     /// it isn't and it went away by itself.
     fn go_away_by_itself(&mut self, away: bool, why: &str) -> Vec<Line> {
+        // The person left, the app idle, locked or in the background: their visit's over, and
+        // the sessions they opened fold with the rest (the design review, 5 Dec 2026).
+        if away {
+            self.opened_unread.clear();
+        }
         if away && self.status.away_here.is_none() {
             self.auto_away = true;
             self.status.away_here = Some(why.to_owned());
