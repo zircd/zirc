@@ -43,7 +43,8 @@ impl Style {
             Self::Code => "36",
             Self::Link => "4",
             Self::Good => "32",
-            Self::Warn => "33",
+            // Bold, as plain yellow is faint on a light ground.
+            Self::Warn => "1;33",
             Self::Bad => "1;31",
         }
     }

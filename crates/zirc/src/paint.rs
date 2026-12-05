@@ -330,7 +330,7 @@ mod tests {
         );
         assert_eq!(
             status("zirc: connecting to irc.example:6697"),
-            "\x1b[33mzirc: connecting to irc.example:6697\x1b[0m"
+            "\x1b[1;33mzirc: connecting to irc.example:6697\x1b[0m"
         );
         assert_eq!(status("nick mbp"), "\x1b[2mnick\x1b[0m mbp");
         assert_eq!(
