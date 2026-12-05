@@ -10,6 +10,8 @@
 //! ([`zirc_proto::own_room`]); quiet rooms folded, never archived; and a session's own room
 //! left out, as it's under Sessions with its session.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -39,6 +41,17 @@ pub const LAST_ACTIVITY: &str = "Last";
 #[must_use]
 pub fn quiet_heading(count: usize) -> String {
     format!("Quiet for {QUIET_DAYS} days · {count}")
+}
+
+/// What's known of the office's rooms beyond its conversations, each by folded name.
+#[derive(Debug, Default)]
+pub(super) struct Known {
+    /// What each listed channel is for, its topic as `LIST` said it: the Rooms page's line
+    /// under a room the person isn't in.
+    pub(super) about: BTreeMap<String, String>,
+    /// What the server keeps of each room it was asked about: what deleting one would
+    /// delete ([`Chat::learn_room`]).
+    pub(super) figures: BTreeMap<String, zirc_proto::rooms::Figures>,
 }
 
 /// The room directory ([`Chat::room_directory`]), top to bottom.
@@ -193,7 +206,7 @@ impl Chat {
             .map(|at| ago_short(at, (self.clock)()));
         DirectoryRoom {
             title: title(&name),
-            about: self.listed_about.get(&fold(&name)).cloned(),
+            about: self.known_rooms.about.get(&fold(&name)).cloned(),
             zircs: zircs(&name),
             line: line(in_it.as_deref(), last.as_deref()),
             in_it,

@@ -41,10 +41,17 @@ pub fn old_rooms<'a>(channels: impl IntoIterator<Item = &'a str>) -> Vec<String>
 /// organisation's own rooms ([`kept`]).
 #[must_use]
 pub fn refused(channel: &str) -> Option<String> {
-    if !channel.starts_with('#') || channel.len() < 2 || channel.contains([' ', ',', '\x07']) {
-        return Some(format!("{channel:?} isn't a channel's name"));
-    }
-    kept(channel).then(|| format!("{channel} is the organisation's own room: it's never purged"))
+    not_a_channel(channel).or_else(|| {
+        kept(channel)
+            .then(|| format!("{channel} is the organisation's own room: it's never purged"))
+    })
+}
+
+/// Why `channel` isn't a channel's name, if it isn't.
+#[must_use]
+pub fn not_a_channel(channel: &str) -> Option<String> {
+    (!channel.starts_with('#') || channel.len() < 2 || channel.contains([' ', ',', '\x07']))
+        .then(|| format!("{channel:?} isn't a channel's name"))
 }
 
 /// What purging one channel did.

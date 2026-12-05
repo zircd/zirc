@@ -146,9 +146,11 @@ impl Chat {
                 let about = strip_formatting(param(3));
                 let about = about.trim();
                 if about.is_empty() {
-                    self.listed_about.remove(&fold(param(1)));
+                    self.known_rooms.about.remove(&fold(param(1)));
                 } else {
-                    self.listed_about.insert(fold(param(1)), about.to_owned());
+                    self.known_rooms
+                        .about
+                        .insert(fold(param(1)), about.to_owned());
                 }
             }
             // RPL_LISTEND

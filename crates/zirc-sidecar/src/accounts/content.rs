@@ -35,7 +35,9 @@
 //!   once, never a machine's.
 //! - owners: `GET /messages?q=`, `DELETE /messages/<msgid>`, `GET /export` (newline-delimited
 //!   JSON: a header, every message the owner may read, newest first, and an end line) and `GET
-//!   /log` (`{"logins", "access"}`: the login log and this API's access log, newest first).
+//!   /log` (`{"logins", "access"}`: the login log and this API's access log, newest first);
+//!   and a room's figures and its deletion, with everything said in it (`GET` and `DELETE
+//!   /rooms?name=`, [`zirc_proto::rooms`]), never one of Zirc's own.
 //!
 //! Every change, and every export, goes in the access log, beside Ergo's history on the
 //! server's own disk ([`Access`]), which owners read at `GET /log`. Reads don't.
@@ -273,6 +275,10 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         .route(&at("/messages/{msgid}"), delete(remove_message))
         .route(&at("/export"), get(export))
         .route(&at("/log"), get(log))
+        .route(
+            &at(zirc_proto::rooms::PATH),
+            get(super::room_figures).delete(super::delete_room),
+        )
         .route_layer(middleware::from_fn(|r, n| at_least(Role::Owner, r, n)));
     anyone
         .merge(owners)

@@ -21,6 +21,7 @@ mod perf;
 mod plain_words;
 mod repo_tree;
 mod room_directory;
+mod room_edit;
 mod room_tabs;
 mod row_lines;
 mod runs;

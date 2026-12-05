@@ -52,6 +52,7 @@ pub mod report;
 pub mod request;
 pub mod role;
 pub mod roles;
+pub mod rooms;
 pub mod sealed;
 pub mod search;
 pub mod session;

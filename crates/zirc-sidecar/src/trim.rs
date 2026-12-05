@@ -119,6 +119,36 @@ pub fn msgids_in(path: &Path, channel: &str) -> rusqlite::Result<Vec<String>> {
     ids.collect()
 }
 
+/// How many messages Ergo's history keeps under `channel`, and when the oldest and the newest
+/// were said, in seconds since 1970: what whoever deletes the channel is told goes
+/// ([`zirc_proto::rooms::Figures`]). Messages and notices alone, as people count them.
+///
+/// # Errors
+///
+/// When the history can't be read, or has a schema this doesn't know.
+pub fn said_in(path: &Path, channel: &str) -> rusqlite::Result<(u64, Option<i64>, Option<i64>)> {
+    const NANOS: i64 = 1_000_000_000;
+    let types = crate::exporter::MESSAGE_TYPES;
+    open(path)?.query_row(
+        &format!(
+            "SELECT count(*), min(s.nanotime), max(s.nanotime) FROM sequence s \
+             JOIN history h ON h.id = s.history_id \
+             WHERE s.target = lower(?1) AND json_extract(h.data, '$.Type') IN ({types})"
+        ),
+        [channel],
+        |row| {
+            let count: i64 = row.get(0)?;
+            let first: Option<i64> = row.get(1)?;
+            let last: Option<i64> = row.get(2)?;
+            Ok((
+                u64::try_from(count).unwrap_or(0),
+                first.map(|at| at / NANOS),
+                last.map(|at| at / NANOS),
+            ))
+        },
+    )
+}
+
 /// The channel message `msgid` was sent to, if it's a channel message in the history.
 ///
 /// # Errors

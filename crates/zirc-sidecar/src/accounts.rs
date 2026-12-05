@@ -1688,26 +1688,62 @@ async fn purge_channels(State(ergo): State<Arc<Ergo>>, Json(asked): Json<PurgeAs
     let mut purged = Vec::new();
     let mut failed = None;
     for channel in &asked.channels {
-        let history = ergo.history.clone();
-        let target = channel.clone();
-        let ids =
-            match tokio::task::spawn_blocking(move || trim::msgids_in(&history, &target)).await {
-                Ok(Ok(ids)) => ids,
-                Ok(Err(failure)) => return history_failed(failure),
-                Err(failure) => return history_failed(failure),
-            };
-        match crate::purge::purge(&ergo.operator, channel, ids).await {
-            Ok(done) => {
-                info!(channel, deleted = done.deleted, "channel purged");
-                purged.push(done);
-            }
-            Err(failure) => {
-                warn!(channel, error = %failure, "couldn't purge a channel");
-                failed = Some(format!("{channel}: {failure}"));
+        match purge_one(&ergo, channel).await {
+            Ok(done) => purged.push(done),
+            Err(Stopped::History(answer)) => return answer,
+            Err(Stopped::Ergo(why)) => {
+                failed = Some(format!("{channel}: {why}"));
                 break;
             }
         }
     }
+    let scrubbed = scrub_purged(&ergo).await;
+    let status = if failed.is_some() {
+        StatusCode::BAD_GATEWAY
+    } else {
+        StatusCode::OK
+    };
+    (
+        status,
+        Json(json!({"purged": purged, "failed": failed, "scrubbed": scrubbed})),
+    )
+        .into_response()
+}
+
+/// Why purging a channel stopped.
+enum Stopped {
+    /// Ergo's history couldn't be read: the answer to give, with nothing purged.
+    History(Response),
+    /// The operator couldn't log in, or a service refused: what it said.
+    Ergo(String),
+}
+
+/// Purges `channel` with all its history ([`crate::purge::purge`]): every message Ergo's
+/// history keeps under it, then the channel itself. The caller has checked it may go
+/// ([`crate::purge::refused`]), and scrubs after ([`scrub_purged`]).
+async fn purge_one(ergo: &Ergo, channel: &str) -> Result<crate::purge::Purged, Stopped> {
+    let history = ergo.history.clone();
+    let target = channel.to_owned();
+    let ids = match tokio::task::spawn_blocking(move || trim::msgids_in(&history, &target)).await {
+        Ok(Ok(ids)) => ids,
+        Ok(Err(failure)) => return Err(Stopped::History(history_failed(failure))),
+        Err(failure) => return Err(Stopped::History(history_failed(failure))),
+    };
+    match crate::purge::purge(&ergo.operator, channel, ids).await {
+        Ok(done) => {
+            info!(channel, deleted = done.deleted, "channel purged");
+            Ok(done)
+        }
+        Err(failure) => {
+            warn!(channel, error = %failure, "couldn't purge a channel");
+            Err(Stopped::Ergo(failure.to_string()))
+        }
+    }
+}
+
+/// Scrubs the history and prunes the search index after a purge, so no copy of a deleted
+/// message is left; whether it could. Where it couldn't, it's tried again shortly.
+async fn scrub_purged(ergo: &Ergo) -> bool {
     let history = ergo.history.clone();
     let cleaned = tokio::task::spawn_blocking(move || {
         trim::scrub(&history)?;
@@ -1719,16 +1755,77 @@ async fn purge_channels(State(ergo): State<Arc<Ergo>>, Json(asked): Json<PurgeAs
     if !scrubbed {
         warn!("couldn't scrub the history after a purge; it's tried again shortly");
     }
-    let status = if failed.is_some() {
-        StatusCode::BAD_GATEWAY
-    } else {
-        StatusCode::OK
-    };
-    (
-        status,
-        Json(json!({"purged": purged, "failed": failed, "scrubbed": scrubbed})),
-    )
-        .into_response()
+    scrubbed
+}
+
+/// Which room a rooms route is asked about ([`zirc_proto::rooms::PATH`]).
+#[derive(Deserialize)]
+struct RoomAsked {
+    name: String,
+}
+
+/// `GET /rooms?name=`, an owner's: what the server keeps of the room, for the prompt that
+/// asks before it's deleted ([`zirc_proto::rooms::Figures`]).
+async fn room_figures(State(ergo): State<Arc<Ergo>>, Query(asked): Query<RoomAsked>) -> Response {
+    if let Some(why) = crate::purge::not_a_channel(&asked.name) {
+        return error(StatusCode::BAD_REQUEST, "refused", why);
+    }
+    let history = ergo.history.clone();
+    let name = asked.name;
+    let target = name.clone();
+    match tokio::task::spawn_blocking(move || trim::said_in(&history, &target)).await {
+        Ok(Ok((messages, first, last))) => Json(zirc_proto::rooms::Figures {
+            name,
+            messages,
+            first,
+            last,
+        })
+        .into_response(),
+        Ok(Err(failure)) => history_failed(failure),
+        Err(failure) => history_failed(failure),
+    }
+}
+
+/// `DELETE /rooms?name=`, an owner's: the room goes with everything said in it, for everyone,
+/// and its name can't be used again ([`crate::purge`]). Never one of Zirc's own rooms
+/// ([`zirc_proto::rooms::may_delete`]), nor one the server doesn't have: purging a name
+/// nobody made would only keep it from ever being made. The history is scrubbed after, so no
+/// copy of what was said is left but the server's snapshots.
+async fn delete_room(State(ergo): State<Arc<Ergo>>, Query(asked): Query<RoomAsked>) -> Response {
+    let name = asked.name;
+    if let Some(why) = crate::purge::not_a_channel(&name) {
+        return error(StatusCode::BAD_REQUEST, "refused", why);
+    }
+    // The route is the owners' (`content::router`); the rule, zirc-proto's.
+    if !zirc_proto::rooms::may_delete(zirc_proto::role::Role::Owner, &name) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "zircs",
+            format!("{name} is Zirc's own room: it's never deleted"),
+        );
+    }
+    match crate::teams::channels(&ergo.api).await {
+        Ok(channels) if channels.contains(&name.to_lowercase()) => {}
+        Ok(_) => return error(StatusCode::NOT_FOUND, "not-found", "no room has that name"),
+        Err(failure) => return ergo_failed(failure),
+    }
+    match purge_one(&ergo, &name).await {
+        Ok(done) => {
+            let scrubbed = scrub_purged(&ergo).await;
+            info!(channel = %name, scrubbed, "an owner deleted a room");
+            Json(zirc_proto::rooms::Deleted {
+                name,
+                messages: u64::try_from(done.deleted).unwrap_or(u64::MAX),
+            })
+            .into_response()
+        }
+        Err(Stopped::History(answer)) => answer,
+        Err(Stopped::Ergo(why)) => {
+            // Some of its messages may have gone before it stopped: none is left on disk.
+            scrub_purged(&ergo).await;
+            ergo_failed(why)
+        }
+    }
 }
 
 fn history_failed(failure: impl std::fmt::Display) -> Response {
