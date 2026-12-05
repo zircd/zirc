@@ -403,7 +403,7 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "628b4bea78";
+pub const CAST_VERSION: &str = "cbb66176d2";
 
 /// Which of a character's four pictures: its scene, seated at its desk (the user's choice, 5 Dec
 /// 2026: one master picture per character and state), a square crop of it that the character's
