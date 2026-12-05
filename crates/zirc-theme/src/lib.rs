@@ -1628,6 +1628,21 @@ impl AvatarSizes {
         }
     }
 
+    /// Whether a conversation header's line draws the at-work dot, by the header's place
+    /// (`desktop-header`, `phone-header`): only where the header draws no picture. Where it
+    /// draws one, the face's mark is the one sign of presence and carries its tone (the
+    /// user's choice, 5 Dec 2026: a desk's header says presence once). Every app reads it,
+    /// never a branch of its own: web as `--zirc-header-line-dot-desktop-header` and
+    /// `-phone-header` (`inline-block` or `none`), the Apple apps as `Design.headerLineDot`,
+    /// Android as `R.bool.zirc_header_line_dot_phone_header`.
+    #[must_use]
+    pub fn header_line_dot(&self) -> [(&'static str, bool); 2] {
+        [
+            ("desktop-header", self.desktop_header == 0),
+            ("phone-header", self.phone_header == 0),
+        ]
+    }
+
     /// Every size, by its name in `tokens.json`.
     #[must_use]
     pub fn all(&self) -> [(&'static str, u16); 11] {
@@ -2129,6 +2144,20 @@ fn phone_scale(design: &Design) -> String {
     out
 }
 
+/// Avatar sizes by place, whether a wide layout's header draws its picture, and whether a
+/// header's line draws its dot on each layout, as CSS variables.
+fn avatars(out: &mut String, design: &Design) {
+    for (name, size) in design.avatar.all() {
+        let _ = writeln!(out, "  --zirc-avatar-{name}: {size}px;");
+    }
+    let display = design.avatar.desktop_header_display();
+    let _ = writeln!(out, "  --zirc-avatar-desktop-header-display: {display};");
+    for (place, dot) in design.avatar.header_line_dot() {
+        let display = if dot { "inline-block" } else { "none" };
+        let _ = writeln!(out, "  --zirc-header-line-dot-{place}: {display};");
+    }
+}
+
 /// The design scales as the stylesheet's custom properties, in points as pixels:
 /// `--zirc-text-caption-size`, `--zirc-space-3`, `--zirc-radius-card`, `--zirc-avatar-profile`,
 /// `--zirc-motion-fast`, `--zirc-button-filled-ground` and the rest.
@@ -2161,11 +2190,7 @@ fn scales(design: &Design) -> String {
     for (name, radius) in design.radius.all() {
         let _ = writeln!(out, "  --zirc-radius-{name}: {radius}px;");
     }
-    for (name, size) in design.avatar.all() {
-        let _ = writeln!(out, "  --zirc-avatar-{name}: {size}px;");
-    }
-    let display = design.avatar.desktop_header_display();
-    let _ = writeln!(out, "  --zirc-avatar-desktop-header-display: {display};");
+    avatars(&mut out, design);
     for (name, space) in design.message.all() {
         let _ = writeln!(out, "  --zirc-message-{name}: {space}px;");
     }
@@ -2562,6 +2587,19 @@ mod tests {
             design.avatar.phone_header
                 < text.list_title.on_phone().line + text.secondary.on_phone().line
         );
+    }
+
+    #[test]
+    fn a_headers_line_has_its_dot_only_where_the_header_has_no_picture() {
+        // A desk's header says presence once (the user's choice, 5 Dec 2026): the wide
+        // layout, with no picture, keeps the line's dot; a phone's picture carries it.
+        let avatar = Design::get().avatar;
+        assert_eq!(
+            avatar.header_line_dot(),
+            [("desktop-header", true), ("phone-header", false)]
+        );
+        assert!(css().contains("--zirc-header-line-dot-desktop-header: inline-block;"));
+        assert!(css().contains("--zirc-header-line-dot-phone-header: none;"));
     }
 
     #[test]
