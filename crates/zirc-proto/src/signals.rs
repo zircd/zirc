@@ -181,6 +181,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({"every": "7d", "instruction": "notes"}))
                 .unwrap();
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![
                 desk("john", vec![Subject::Flaky], vec![default_branch_broken()]),
                 desk(

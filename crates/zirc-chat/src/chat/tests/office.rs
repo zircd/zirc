@@ -107,6 +107,7 @@ pub(super) fn standing() -> Standing {
             },
         ],
         staff: Staff {
+            former: Vec::new(),
             coworkers: vec![
                 Coworker {
                     hired: Some(day(2026, 10, 27)),
@@ -473,6 +474,7 @@ fn sessions_go_by_the_time_each_row_shows_and_fold_past_eight() {
 fn before_its_server_answers_an_office_draws_the_hosts_staff_greyed_never_none() {
     let mut scene = Scene::in_api();
     let staff = Staff {
+        former: Vec::new(),
         coworkers: vec![Coworker {
             brief: None,
             triggers: Vec::new(),
@@ -548,6 +550,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     };
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
+        former: Vec::new(),
         coworkers: vec![coworker("john", "fixer"), coworker("ada", "release-notes")],
         jobs: Vec::new(),
     });
@@ -596,6 +599,7 @@ fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
     };
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
+        former: Vec::new(),
         coworkers: vec![
             desk(
                 "tests",
@@ -629,6 +633,7 @@ fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
 fn an_unheard_coworker_with_a_blank_shown_name_is_named_by_its_job_never_blank() {
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
+        former: Vec::new(),
         coworkers: vec![Coworker {
             brief: None,
             triggers: Vec::new(),
@@ -1865,6 +1870,29 @@ fn a_coworkers_wake_is_headed_by_its_name_never_its_nick() {
 }
 
 #[test]
+fn a_handle_a_desk_once_had_is_no_person_for_what_it_wrote() {
+    let mut scene = office();
+    let mut standing = standing();
+    standing.staff.former = vec!["lisa".into(), "tess".into()];
+    scene.learn_standing(standing);
+    scene.hears(&[
+        ":me!u@h JOIN #agents",
+        // What Lisa wrote as a desk, kept in a conversation until its server deletes it.
+        ":lisa!u@h PRIVMSG me :reviewed it",
+        ":olga!u@h PRIVMSG me :hello from outside",
+    ]);
+    let nicks = |scene: &Scene| -> Vec<String> {
+        let people = scene.office(utc()).people;
+        people.into_iter().map(|p| p.nick).collect()
+    };
+    // The user's People list, 5 Dec 2026: lisa and tess, desks long removed, among its people.
+    assert_eq!(nicks(&scene), ["olga"]);
+    // Someone connected under the name now is a person as anyone: names stay free to take.
+    scene.hears(&[":tess!u@h JOIN #agents"]);
+    assert_eq!(nicks(&scene), ["tess", "olga"]);
+}
+
+#[test]
 fn offline_the_office_keeps_its_people_as_last_seen_and_the_person_is_offline() {
     let mut scene = office();
     scene.hears(&[
@@ -2252,6 +2280,7 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
         4. Read the sign-offs: `bazel run //ops:journeys -- --all`.";
     let mut scene = Scene::in_api();
     scene.learn_host_staff(Staff {
+        former: Vec::new(),
         coworkers: vec![Coworker {
             jobs: vec!["journeys".into()],
             ..coworker("tess", "Tess", None, "char-05")

@@ -581,6 +581,7 @@ mod tests {
             seats: 1,
         };
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![
                 coworker("fixer", "John", "fixer"),
                 coworker("mary_jane", "Mary Jane", "oncall"),

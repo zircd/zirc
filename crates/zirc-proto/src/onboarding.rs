@@ -1481,6 +1481,7 @@ mod tests {
 
     fn staff(jobs: &[(&str, &[Subject])], held: &[&str]) -> Staff {
         Staff {
+            former: Vec::new(),
             coworkers: held
                 .iter()
                 .map(|job| Coworker {

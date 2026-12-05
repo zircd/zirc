@@ -794,12 +794,14 @@ pub struct Staff {
     /// Every job, held or not.
     #[serde(default)]
     pub jobs: Vec<Job>,
-    /// The handles desks once had and no desk has now, lowercased: one renamed, or removed
-    /// (the user's choice, 5 Dec 2026: "we need a way of removing the users when the desk
-    /// change name", "let's delete the history"). Its account is dropped on the office's
-    /// server with every direct message kept with it, and no app lists it as a person
-    /// ([`Staff::was_desk`]).
-    #[serde(default)]
+    /// The handles desks once had and nobody has now, lowercased: a desk removed, or the
+    /// handle one given another had; never a name a person, a machine or a desk has taken
+    /// since, nor a name a desk was only shown by (the user's choice, 5 Dec 2026: "we need a
+    /// way of removing the users when the desk change name", "let's delete the history").
+    /// The office's server deletes every direct message kept with one, and no app lists
+    /// one as a person for what it wrote ([`Staff::was_desk`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub former: Vec<String>,
 }
 
@@ -1321,6 +1323,7 @@ mod tests {
         job.shown_name = Some("Release notes".into());
         assert_eq!(job.title(), "Release notes");
         let staff = Staff {
+            former: Vec::new(),
             coworkers: Vec::new(),
             jobs: vec![job.clone()],
         };
@@ -1363,6 +1366,7 @@ mod tests {
     #[test]
     fn two_coworkers_hold_one_job_each_in_its_own_repository() {
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![
                 coworker("ada", Some("fixer"), Some("web")),
                 coworker("grace", Some("fixer"), Some("api")),
@@ -1391,6 +1395,7 @@ mod tests {
     #[test]
     fn what_comes_for_a_job_is_for_its_holders_in_that_repository_or_all_of_them() {
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![
                 coworker("ada", Some("fixer"), Some("web")),
                 coworker("grace", Some("fixer"), Some("api")),
@@ -1420,6 +1425,7 @@ mod tests {
     #[test]
     fn a_staff_needs_only_the_tools_its_held_jobs_take_reports_from() {
         let mut staff = Staff {
+            former: Vec::new(),
             coworkers: vec![coworker("ada", None, None)],
             jobs: vec![job("oncall", &[Subject::Error]), job("fixer", &[])],
         };
@@ -1434,11 +1440,13 @@ mod tests {
     #[test]
     fn a_staff_refuses_a_name_twice_and_a_job_that_isnt_there() {
         let twice = Staff {
+            former: Vec::new(),
             coworkers: vec![coworker("ada", None, None), coworker("ada", None, None)],
             jobs: Vec::new(),
         };
         assert_eq!(twice.check().unwrap_err(), "there are two desks named ada");
         let missing = Staff {
+            former: Vec::new(),
             coworkers: vec![coworker("ada", Some("fixer"), None)],
             jobs: Vec::new(),
         };
@@ -1447,6 +1455,7 @@ mod tests {
             "ada holds fixer, which isn't one of the office's roles"
         );
         let unnamed = Staff {
+            former: Vec::new(),
             coworkers: vec![coworker("Ada Lovelace", None, None)],
             jobs: Vec::new(),
         };
@@ -1506,6 +1515,7 @@ mod tests {
             ..coworker("john", None, None)
         };
         let mut staff = Staff {
+            former: Vec::new(),
             coworkers: vec![john, coworker("ada", None, None)],
             jobs: Vec::new(),
         };
@@ -1551,6 +1561,7 @@ mod tests {
             ..coworker(nick, Some(job), Some("monorepo"))
         };
         Staff {
+            former: Vec::new(),
             coworkers: vec![
                 named("fixer", "John", "fixer"),
                 named("oncall", "Grace", "oncall"),
@@ -1695,6 +1706,7 @@ mod tests {
             ..coworker("noor", Some("fixer"), None)
         };
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![
                 own,
                 coworker("john", Some("fixer"), None),
@@ -1744,6 +1756,7 @@ mod tests {
             ..coworker(name, None, None)
         };
         let staff = Staff {
+            former: Vec::new(),
             coworkers: vec![desk("ada"), desk("bo")],
             jobs: Vec::new(),
         };

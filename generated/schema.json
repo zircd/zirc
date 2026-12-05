@@ -4347,6 +4347,13 @@
           },
           "description": "Every job, held or not.",
           "default": []
+        },
+        "former": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The handles desks once had and nobody has now, lowercased: a desk removed, or the\nhandle one given another had; never a name a person, a machine or a desk has taken\nsince, nor a name a desk was only shown by (the user's choice, 5 Dec 2026: \"we need a\nway of removing the users when the desk change name\", \"let's delete the history\").\nThe office's server deletes every direct message kept with one, and no app lists\none as a person for what it wrote ([`Staff::was_desk`])."
         }
       },
       "description": "An organisation's coworkers and the jobs they hold."

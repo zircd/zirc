@@ -2815,16 +2815,25 @@ impl Chat {
     /// never a machine, an agent's session, the person themself or someone blocked. A
     /// conversation opened with someone offline is no one yet, as a coworker just added is
     /// until the office's staff says so (zirc.dev's coworkers.spec: Ada, added, was picked as
-    /// a person).
+    /// a person). Nor is a handle a desk once had ([`Staff::was_desk`]) anyone for what it
+    /// wrote as that desk, which its server deletes (the user's choice, 5 Dec 2026): only
+    /// someone connected under it now is.
     fn conversation_partners(&self) -> impl Iterator<Item = super::Person> + '_ {
+        let was_desk = |nick: &str| {
+            self.office
+                .staff
+                .as_ref()
+                .is_some_and(|staff| staff.was_desk(nick))
+        };
         self.conversations()
             .iter()
-            .filter(|c| {
+            .filter(move |c| {
                 c.kind == super::Kind::Query
                     && (self.heard_online(&c.name)
-                        || c.entries
-                            .iter()
-                            .any(|e| e.is_said() && e.from.eq_ignore_ascii_case(&c.name)))
+                        || (!was_desk(&c.name)
+                            && c.entries
+                                .iter()
+                                .any(|e| e.is_said() && e.from.eq_ignore_ascii_case(&c.name))))
                     && c.standing != super::Attendance::Left
                     && !c.name.eq_ignore_ascii_case(&self.me)
                     && super::agent(&c.name).is_none()

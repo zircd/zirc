@@ -638,6 +638,7 @@ mod tests {
         };
         let standing = zirc_proto::roles::Standing {
             staff: Staff {
+                former: Vec::new(),
                 coworkers: vec![
                     coworker("fixer", "John", "fixer"),
                     coworker("grace", "Grace", "oncall"),

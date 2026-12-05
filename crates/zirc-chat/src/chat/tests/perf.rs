@@ -493,6 +493,7 @@ fn seated(count: usize) -> zirc_proto::roles::Standing {
             })
             .collect(),
         staff: Staff {
+            former: Vec::new(),
             coworkers: (0..count)
                 .map(|n| Coworker {
                     brief: None,

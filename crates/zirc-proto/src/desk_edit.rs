@@ -83,6 +83,19 @@ pub fn seated(desk: &str, session: &str, machine: &str) -> String {
 /// Why a change that says nothing isn't made.
 pub const NOTHING: &str = "say what to change: --name, --does, --wakes or --reports";
 
+/// What removing a desk asks first, `{desk}` its handle: its account goes from the office's
+/// server and every direct message with it is deleted there, whoever wrote it (the user's
+/// choice, 5 Dec 2026: "let's delete the history, but also warn about deleting the history").
+/// For good once its server's daily snapshots, the newest seven kept, no longer hold them
+/// (controller/README.md). A desk renamed keeps its handle and what was said with it, so
+/// it's asked of a removal alone.
+pub const REMOVE_ASKS: &str = "Remove {desk}? A session at their desk is let go and their name \
+                               is free again. Everyone's direct messages with them are deleted, \
+                               for good after 7 days.";
+
+/// What a removal's line adds ([`line`]), as [`REMOVE_ASKS`] warns before one.
+const WITH_MESSAGES: &str = "and deleted the direct messages with it";
+
 /// What a [`Change`] made, as the agents' room and its agent read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Made<'a> {
@@ -110,7 +123,7 @@ const QUOTED: usize = 120;
 /// The line a desk's change is said in, in the agents' room, by the session that made it,
 /// `shares` being the other desks now on a signal it's on, by the names people call them:
 /// `added a desk, Grace: Keeps the changelog`, `changed Grace's desk: its brief, what wakes
-/// it (someone says "release"). It shares a signal with Ada`, `removed Grace's desk`. What it
+/// it (someone says "release"). It shares a signal with Ada`, `removed Grace's desk and deleted the direct messages with it`. What it
 /// shares is a sentence of its own, the desk its subject, so it never reads as the brief's
 /// (the design review, 3 Dec 2026).
 #[must_use]
@@ -141,7 +154,7 @@ pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
             }
             format!("changed {shown}'s desk: {}", what.join(", "))
         }
-        Made::Removed => format!("removed {shown}'s desk"),
+        Made::Removed => format!("removed {shown}'s desk {WITH_MESSAGES}"),
     };
     let ends = if line.ends_with(['.', '!', '?', '…']) {
         " "
@@ -167,6 +180,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DESKS_CLI_PATH = {PATH:?};"),
         format!("const DESK_SEATED = {SEATED:?};"),
         format!("const DESK_NOTHING = {NOTHING:?};"),
+        format!("const DESK_REMOVE_ASKS = {REMOVE_ASKS:?};"),
     ]
 }
 
@@ -218,7 +232,10 @@ mod tests {
             ),
             "changed Grace's desk: its brief. It shares signals with Ada, Bo and Cy"
         );
-        assert_eq!(line(&grace(), &Made::Removed, &[]), "removed Grace's desk");
+        assert_eq!(
+            line(&grace(), &Made::Removed, &[]),
+            "removed Grace's desk and deleted the direct messages with it"
+        );
         // A brief that ends its sentence isn't given a second full stop.
         assert_eq!(
             line(
