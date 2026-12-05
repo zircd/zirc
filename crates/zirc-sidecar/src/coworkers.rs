@@ -1486,7 +1486,40 @@ impl Brain {
             && sender == Sender::Integration
         {
             let data = zirc_proto::ci::Data::of(data);
-            if data.tried || data.state.as_deref() != Some("passed") {
+            if data.tried {
+                return Vec::new();
+            }
+            // A landing failing by its own fault wakes a `failed` trigger, where it failed: not
+            // the default branch's own build, whose break is a state, nor a failure sent to see
+            // an agent wake.
+            if data.state.as_deref() == Some("failed")
+                && !data.default_branch
+                && !data.test
+                && data
+                    .cause
+                    .as_deref()
+                    .is_some_and(|cause| zirc_proto::ci::OWN_FAULTS.contains(&cause))
+            {
+                let packages = zirc_proto::trigger::failed_packages(
+                    data.failed.iter().map(|failed| failed.target.as_str()),
+                );
+                let woke = Woke {
+                    build: data.build.clone(),
+                    branch: data.branch.clone(),
+                    state: Some(zirc_proto::card::State::Failed),
+                    landing: true,
+                    ..Woke::new(What::Build, By::Ci)
+                };
+                return self.triggered(
+                    &Happened::Failed {
+                        packages: &packages,
+                    },
+                    &woke,
+                    about(message).as_deref(),
+                    now,
+                );
+            }
+            if data.state.as_deref() != Some("passed") {
                 return Vec::new();
             }
             let woke = Woke {

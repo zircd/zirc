@@ -151,7 +151,8 @@ pub(crate) enum DeskCommand {
 #[derive(Debug, clap::Args)]
 pub(crate) struct Wakes {
     /// What wakes it, one trigger each time it's given, as TOML: `{ said = "refund" }`,
-    /// `{ landed = ["server"] }`, `{ reaction = "🐛" }`, `{ state = "master", level = "broken" }`,
+    /// `{ landed = ["server"] }`, `{ failed = ["."] }`, `{ reaction = "🐛" }`,
+    /// `{ state = "master", level = "broken" }`,
     /// `{ every = "1d", at = "09:00", instruction = "post the day's notes" }`. A schedule says
     /// what to do. `none` for nothing.
     #[arg(long = "wakes", value_name = "TRIGGER")]

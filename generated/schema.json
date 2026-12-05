@@ -544,6 +544,13 @@
           },
           "description": "Paths a landing changes to wake it: a file, or a directory for everything under\nit; `.` for any landing. As CI says what a landing changed ([`crate::ci::Data`])."
         },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where a landing failing by its own fault wakes it ([`crate::ci::OWN_FAULTS`]): a\nfailed target's package is one of these or under one; `.` for any such landing, a\nfailure that names no target among them. Never a try."
+        },
         "every": {
           "type": [
             "string",
@@ -573,7 +580,7 @@
           "description": "What to do when it wakes, in the words of whoever set it: what the holder is told\nafter what woke it ([`Trigger::told`]). A schedule says it, as nothing else does\n(the user's choice for the job editor, 1 Dec 2026), any other may: required of one\nadded or changed ([`Trigger::check_change`]), not of one set before it was asked."
         }
       },
-      "description": "What wakes a role's holder on its own ([`crate::roles`]), each trigger one of: a state\n([`crate::state`]) being said, a time coming round (`every`), words someone says\n(`said`), a person's reaction to a message (`reaction`), or a landing that changes some\npaths (`landed`).\n\n```toml\nstate = \"master\"\nlevel = \"broken\"\n\nevery = \"7d\"          # at least [`MIN_EVERY`]\nday = \"mon\"           # with 7d alone; Thursdays without it\nat = \"09:00\"          # UTC, when `every` is whole days; midnight without it\n\nsaid = \"refund\"       # a person or an integration says it, as words of its own\n\nreaction = \"🐛\"        # a person's, on a message\n\nlanded = [\"server\", \"MODULE.bazel\"]   # files, or everything under a directory\n```"
+      "description": "What wakes a role's holder on its own ([`crate::roles`]), each trigger one of: a state\n([`crate::state`]) being said, a time coming round (`every`), words someone says\n(`said`), a person's reaction to a message (`reaction`), a landing that changes some\npaths (`landed`), or a landing that fails there by its own fault (`failed`).\n\n```toml\nstate = \"master\"\nlevel = \"broken\"\n\nevery = \"7d\"          # at least [`MIN_EVERY`]\nday = \"mon\"           # with 7d alone; Thursdays without it\nat = \"09:00\"          # UTC, when `every` is whole days; midnight without it\n\nsaid = \"refund\"       # a person or an integration says it, as words of its own\n\nreaction = \"🐛\"        # a person's, on a message\n\nlanded = [\"server\", \"MODULE.bazel\"]   # files, or everything under a directory\n\nfailed = [\"web\"]      # a landing's target failed there; \".\" for anywhere\n```"
     },
     "OrgStatus": {
       "type": "object",

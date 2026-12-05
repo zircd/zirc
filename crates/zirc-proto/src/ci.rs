@@ -38,6 +38,11 @@ pub const CAUSES: &[&str] = &[
     "ci",
 ];
 
+/// The [`CAUSES`] that are the landing's own fault, which a role's `failed` trigger wakes on
+/// ([`crate::trigger::Trigger::failed`]): not a conflict, a stack, a moving default branch or
+/// CI's own end, which say nothing about the branch's code or tests.
+pub const OWN_FAULTS: &[&str] = &["test", "build", "lint", "format", "generated"];
+
 /// The nick CI posts as on an organisation's server, with the organisation's CI token. One of
 /// [`crate::names::RESERVED_INTEGRATION_NICKS`], so no team's hook can post as it.
 pub const NICK: &str = "zirc-ci";

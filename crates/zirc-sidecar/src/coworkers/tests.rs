@@ -284,6 +284,66 @@ fn an_integrations_line_of_its_own_kind_wakes_on_the_words_it_shows() {
 }
 
 #[test]
+fn a_landing_failing_by_its_own_fault_wakes_a_failed_trigger_where_it_failed() {
+    let mut given = given();
+    given.staff = serde_json::from_value(serde_json::json!({
+        "coworkers": [{"name": "tester", "jobs": ["tester"], "repository": "monorepo"}],
+        "jobs": [{
+            "name": "tester",
+            "brief": "Makes tests fail only for real bugs.",
+            "triggers": [{"failed": ["web"]}],
+        }],
+    }))
+    .unwrap();
+    let mut brain = Brain::new(Kept::default(), START);
+    brain.set_staff(given, START).unwrap();
+    sit_at(&mut brain, "tester", "henrik-mbp", "cc-1", LATER);
+    brain.tick(LATER + zirc_proto::leases::SETTLE);
+    let landing = |data: serde_json::Value| Input::Said {
+        channel: "#agents".into(),
+        from: "zirc-ci".into(),
+        sender: Sender::Integration,
+        id: Some("l1".into()),
+        message: Some(Message::new(
+            "ci",
+            Event::Custom {
+                kind: zirc_proto::ci::LANDING_KIND.into(),
+                data,
+                text: "cc-2: build 7 failed: //web:e2e".into(),
+            },
+        )),
+        text: String::new(),
+    };
+    let failed = |cause: &str, target: &str, flag: Option<&str>| {
+        let mut data = serde_json::json!({
+            "build": "7", "branch": "fix-it", "state": "failed", "cause": cause,
+            "failed": [{"target": target, "results": "https://zirc.dev/test-results/7"}],
+        });
+        if let Some(flag) = flag {
+            data[flag] = true.into();
+        }
+        landing(data)
+    };
+    let outs = brain.heard(failed("test", "//web:e2e", None), LATER + 5000);
+    assert_eq!(outs.len(), 1, "{outs:?}");
+    let woke = &wake_of(&outs[0]).0.woke;
+    assert_eq!(woke.words(None), "build 7 failed on fix-it");
+    // Not elsewhere, not a try, the default branch's build or a test of a wake, and not a
+    // failure that isn't the branch's own.
+    for (cause, target, flag) in [
+        ("test", "//crates/zirc:test", None),
+        ("test", "//web:e2e", Some("try")),
+        ("test", "//web:e2e", Some("default_branch")),
+        ("test", "//web:e2e", Some("test")),
+        ("conflict", "//web:e2e", None),
+        ("ci", "//web:e2e", None),
+    ] {
+        let outs = brain.heard(failed(cause, target, flag), LATER + 6000);
+        assert!(outs.is_empty(), "{cause} {target} {flag:?}: {outs:?}");
+    }
+}
+
+#[test]
 fn only_the_holders_session_speaks_as_the_role() {
     let mut brain = brain();
     take(&mut brain, "henrik-mbp", "cc-1", LATER);

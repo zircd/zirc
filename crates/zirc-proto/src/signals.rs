@@ -57,6 +57,7 @@ pub fn default_branch_broken() -> Trigger {
         said: None,
         reaction: None,
         landed: Vec::new(),
+        failed: Vec::new(),
         every: None,
         at: None,
         day: None,

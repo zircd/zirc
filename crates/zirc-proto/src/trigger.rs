@@ -15,8 +15,8 @@ use crate::state::Level;
 
 /// What wakes a role's holder on its own ([`crate::roles`]), each trigger one of: a state
 /// ([`crate::state`]) being said, a time coming round (`every`), words someone says
-/// (`said`), a person's reaction to a message (`reaction`), or a landing that changes some
-/// paths (`landed`).
+/// (`said`), a person's reaction to a message (`reaction`), a landing that changes some
+/// paths (`landed`), or a landing that fails there by its own fault (`failed`).
 ///
 /// ```toml
 /// state = "master"
@@ -31,6 +31,8 @@ use crate::state::Level;
 /// reaction = "🐛"        # a person's, on a message
 ///
 /// landed = ["server", "MODULE.bazel"]   # files, or everything under a directory
+///
+/// failed = ["web"]      # a landing's target failed there; "." for anywhere
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 // A field it doesn't know is refused, not ignored: a newer kind of trigger read without it
@@ -56,6 +58,14 @@ pub struct Trigger {
     /// it; `.` for any landing. As CI says what a landing changed ([`crate::ci::Data`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub landed: Vec<String>,
+    /// Where a landing failing by its own fault wakes it ([`crate::ci::OWN_FAULTS`]): a
+    /// failed target's package is one of these or under one; `.` for any such landing, a
+    /// failure that names no target among them. Never a try.
+    // Optional to TypeScript, as JSON leaves it out when empty: `landed` came first and every
+    // reader writes it, `failed` none need to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub failed: Vec<String>,
     /// How often it wakes by itself, such as `1d` ([`seconds`]): at every whole multiple
     /// of it since 1 January 1970 UTC, so `1d` is each midnight and `6h` is 0, 6, 12 and 18.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,6 +97,8 @@ pub enum TriggerKind {
     Reaction,
     /// `landed`.
     Landed,
+    /// `failed`.
+    Failed,
 }
 
 /// The longest `said` is, in characters.
@@ -98,13 +110,14 @@ pub const MAX_INSTRUCTION: usize = 400;
 /// Why a schedule added or changed without words is refused: what zirc.dev's editor says.
 pub const SAY_WHAT_TO_DO: &str = "A schedule says what to do when it comes round: give it words.";
 
-/// The most paths `landed` names.
+/// The most paths `landed` or `failed` names.
 pub const MAX_LANDED: usize = 16;
 
 impl TriggerKind {
     /// Every kind, in the order zirc.dev's form offers them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Landed,
+        Self::Failed,
         Self::Said,
         Self::Reaction,
         Self::State,
@@ -121,6 +134,7 @@ impl TriggerKind {
             Self::Said => "someone says…",
             Self::Reaction => "a reaction…",
             Self::Landed => "a landing changes…",
+            Self::Failed => "a landing fails in…",
         }
     }
 
@@ -133,6 +147,7 @@ impl TriggerKind {
             Self::Said => "said",
             Self::Reaction => "reaction",
             Self::Landed => "landed",
+            Self::Failed => "failed",
         }
     }
 }
@@ -206,11 +221,14 @@ impl Trigger {
             (self.said.is_some(), TriggerKind::Said),
             (self.reaction.is_some(), TriggerKind::Reaction),
             (!self.landed.is_empty(), TriggerKind::Landed),
+            (!self.failed.is_empty(), TriggerKind::Failed),
         ];
         let mut kinds = has.iter().filter(|(has, _)| *has).map(|(_, kind)| *kind);
         match (kinds.next(), kinds.next()) {
             (Some(kind), None) => Ok(kind),
-            _ => Err("a trigger has one of state, every, said, reaction and landed".to_owned()),
+            _ => Err(
+                "a trigger has one of state, every, said, reaction, landed and failed".to_owned(),
+            ),
         }
     }
 
@@ -296,6 +314,26 @@ pub enum Happened<'a> {
         /// The paths it changed.
         changed: &'a [String],
     },
+    /// A landing failed by its own fault ([`crate::ci::OWN_FAULTS`]), in the packages of
+    /// the targets that failed ([`failed_packages`]): none when CI named no target.
+    Failed {
+        /// The failed targets' packages, from the repository's root.
+        packages: &'a [String],
+    },
+}
+
+/// The packages of Bazel targets, `web` for `//web:e2e`, the root as `.`; a name that isn't
+/// a label is left out.
+#[must_use]
+pub fn failed_packages<'a>(targets: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    targets
+        .into_iter()
+        .filter_map(|target| {
+            let package = target.strip_prefix("//")?;
+            let package = package.split_once(':').map_or(package, |(p, _)| p);
+            Some(if package.is_empty() { "." } else { package }.to_owned())
+        })
+        .collect()
 }
 
 /// Whether `id` stands in `said` as a word of its own, not inside a longer name: `fix-flaky-7`
@@ -377,18 +415,23 @@ impl Trigger {
                     return Err("👍 and 👎 answer an approval: choose another reaction".to_owned());
                 }
             }
-            TriggerKind::Landed => {
-                if self.landed.len() > MAX_LANDED {
-                    return Err(format!("landed names more than {MAX_LANDED} paths"));
+            TriggerKind::Landed | TriggerKind::Failed => {
+                let paths = if kind == TriggerKind::Landed {
+                    &self.landed
+                } else {
+                    &self.failed
+                };
+                if paths.len() > MAX_LANDED {
+                    return Err(format!("{word} names more than {MAX_LANDED} paths"));
                 }
-                if let Some(bad) = self.landed.iter().find(|p| {
+                if let Some(bad) = paths.iter().find(|p| {
                     p.is_empty()
                         || p.starts_with('/')
                         || p.contains(['*', '\n'])
                         || p.contains("..")
                 }) {
                     return Err(format!(
-                        "landed names {bad:?}, which isn't a file or directory from the \
+                        "{word} names {bad:?}, which isn't a file or directory from the \
                          repository's root (no patterns: a directory is everything under it)"
                     ));
                 }
@@ -412,6 +455,11 @@ impl Trigger {
             Happened::Reaction { reaction } => self.reaction.as_deref() == Some(reaction),
             Happened::Landed { changed } => {
                 !self.landed.is_empty() && landed_under(&self.landed, changed)
+            }
+            Happened::Failed { packages } => {
+                !self.failed.is_empty()
+                    && (self.failed.iter().any(|p| p.trim_end_matches('/') == ".")
+                        || landed_under(&self.failed, packages))
             }
         }
     }
@@ -473,6 +521,7 @@ impl Trigger {
             .replace("{said}", self.said.as_deref().unwrap_or_default())
             .replace("{reaction}", self.reaction.as_deref().unwrap_or_default())
             .replace("{landed}", &self.landed.join(", "))
+            .replace("{failed}", &self.failed.join(", "))
             .replace("{every}", every);
         if let Some(day) = &self.day {
             words += &EVERY_DAY.replace("{day}", day_name(day));
@@ -487,12 +536,13 @@ impl Trigger {
 /// How each kind of trigger is said ([`Trigger::words`]), by its word ([`TriggerKind::word`]),
 /// `{field}` standing for its field's value: said here once, and to readers that can't run
 /// this crate as TypeScript ([`typescript`]).
-pub const WORDS: [(&str, &str); 5] = [
+pub const WORDS: [(&str, &str); 6] = [
     ("state", "{state} is {level}"),
     ("every", "every {every}"),
     ("said", "someone says \"{said}\""),
     ("reaction", "someone reacts {reaction}"),
     ("landed", "a landing changes {landed}"),
+    ("failed", "a landing fails in {failed}"),
 ];
 
 /// What an `every` with a `day` adds to its words.
@@ -591,7 +641,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
             )
         ),
         format!(
-            "const TRIGGER_KINDS: readonly {{ kind: \"state\" | \"every\" | \"said\" | \"reaction\" | \"landed\"; label: string }}[] = {};",
+            "const TRIGGER_KINDS: readonly {{ kind: \"state\" | \"every\" | \"said\" | \"reaction\" | \"landed\" | \"failed\"; label: string }}[] = {};",
             json(
                 TriggerKind::ALL
                     .iter()
@@ -627,6 +677,7 @@ mod tests {
             said: None,
             reaction: None,
             landed: Vec::new(),
+            failed: Vec::new(),
             every: Some("1d".into()),
             at: Some("09:00".into()),
             day: None,
@@ -714,6 +765,37 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_landing_wakes_where_its_targets_failed_or_anywhere_with_a_dot() {
+        // `.` alone hears a failure that names no target.
+        let web = trigger(serde_json::json!({"failed": ["web"]}));
+        let anywhere = trigger(serde_json::json!({"failed": ["."]}));
+        let packages = failed_packages(["//web:e2e", "//crates/zirc:test", "not a label"]);
+        assert_eq!(packages, ["web", "oss/crates/zirc"]);
+        assert_eq!(failed_packages(["//:lint"]), ["."]);
+        assert!(web.matches(&Happened::Failed {
+            packages: &packages
+        }));
+        assert!(!web.matches(&Happened::Failed {
+            packages: &["webapp".to_owned()]
+        }));
+        assert!(!web.matches(&Happened::Failed { packages: &[] }));
+        assert!(anywhere.matches(&Happened::Failed { packages: &[] }));
+        let landed = trigger(serde_json::json!({"landed": ["web"]}));
+        assert!(!landed.matches(&Happened::Failed {
+            packages: &packages
+        }));
+        assert!(!web.matches(&Happened::Landed {
+            changed: &["web/src/a.ts".to_owned()]
+        }));
+        assert_eq!(web.check(), Ok(TriggerKind::Failed));
+        assert!(
+            trigger(serde_json::json!({"failed": ["/web"]}))
+                .check()
+                .is_err()
+        );
+    }
+
+    #[test]
     fn whole_weeks_of_days_are_said_as_weeks() {
         let words = |json| trigger(json).words();
         // Whole weeks of days, as weeks; anything else, as days.
@@ -741,6 +823,10 @@ mod tests {
         assert_eq!(
             words(serde_json::json!({"landed": ["server/"]})),
             "a landing changes server/"
+        );
+        assert_eq!(
+            words(serde_json::json!({"failed": ["web", "oss/crates"]})),
+            "a landing fails in web, oss/crates"
         );
         assert_eq!(
             words(serde_json::json!({"said": "refund"})),

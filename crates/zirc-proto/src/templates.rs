@@ -224,6 +224,7 @@ fn schedule(every: &str, day: Option<&str>, instruction: &str) -> Trigger {
         said: None,
         reaction: None,
         landed: Vec::new(),
+        failed: Vec::new(),
         every: Some(every.to_owned()),
         at: Some("09:00".to_owned()),
         day: day.map(str::to_owned),
