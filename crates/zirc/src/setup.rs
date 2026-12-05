@@ -58,6 +58,10 @@ pub(crate) struct Login {
         zirc_proto::login::JOIN_MINUTES
     ))]
     pub(crate) join: Option<String>,
+    /// The name to offer for a new office: zirc.dev fills it in on the login's page, where you
+    /// make one if you have none. It makes nothing by itself.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) new_office: Option<String>,
 }
 
 impl Login {
@@ -74,6 +78,7 @@ impl Login {
             zircd: std::env::var_os("ZIRC_ZIRCD").map(PathBuf::from),
             skills: None,
             join: None,
+            new_office: None,
         }
     }
 }
@@ -134,13 +139,17 @@ pub(crate) async fn repo_first(
     command: RepoCommand,
     out: &mut (impl Write + Send),
 ) -> Result<()> {
-    // `zirc repo add --join`, as the installer runs it in a repository: the join code signs in.
-    let join = match &command {
-        RepoCommand::Add { join, .. } => join.clone(),
-        _ => None,
+    // `zirc repo add --join`, as the installer runs it in a repository: the join code signs in;
+    // `--new-office`, as an agent setting its person up runs it, names the office to make.
+    let (join, new_office) = match &command {
+        RepoCommand::Add {
+            join, new_office, ..
+        } => (join.clone(), new_office.clone()),
+        _ => (None, None),
     };
     let login = Login {
         join,
+        new_office,
         ..Login::first()
     };
     repo_signing_in(home, socket, command, login, out).await
@@ -322,6 +331,12 @@ async fn confirmed_in_browser(
         device_key: DeviceKey::public_key(&Software::machine(home)),
         connected: None,
         join: args.join.as_deref().map(|code| code.trim().to_owned()),
+        new_office: args
+            .new_office
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
     };
     let started = client.start(&request).await?;
     // A join code lets the machine in by itself, once the office's server is ready.
@@ -777,6 +792,7 @@ mod tests {
             session: None,
             org: None,
             join: None,
+            new_office: None,
         };
         let socket = home.path().join("no-zircd.sock");
         let mut out = Vec::new();
@@ -808,6 +824,7 @@ mod tests {
             session: None,
             org: None,
             join: None,
+            new_office: None,
         };
         let mut out = Vec::new();
         let _ = repo_first(home.path(), &socket, again, &mut out).await;

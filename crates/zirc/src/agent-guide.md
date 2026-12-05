@@ -48,7 +48,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      says (`zircd` in a terminal tab of its own, or `zirc daemon install` to keep it
      running), and carry on without zirc until they say it's up. If the watch says this
      machine isn't set up, or its account was renamed or revoked, tell the user once (they set a
-     machine up with `zirc login`) and leave zirc out of the rest of the session. Another
+     machine up with `zirc login`) and leave zirc out of the rest of the session, unless they
+     asked you to set them up with Zirc: then `zirc setup-guide` says how. Another
      command failing (a search, a question refused) is that command's alone: say so in a
      line, keep your watch running and carry on with the rest. Never
      run `zirc logout` or `zirc offices remove` yourself; `zirc status` says how things stand.

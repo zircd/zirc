@@ -412,6 +412,7 @@ pub async fn sign_in(
         device_key,
         connected: None,
         join: None,
+        new_office: None,
     };
     let login_started = login.start(&request).await?;
     started(&login_started);
@@ -446,6 +447,7 @@ pub async fn sign_in_adding(
         device_key,
         connected: Some(connected),
         join: None,
+        new_office: None,
     };
     let login_started = login.start(&request).await?;
     started(&login_started);

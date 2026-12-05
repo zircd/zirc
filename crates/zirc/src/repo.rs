@@ -29,6 +29,10 @@ pub(crate) enum RepoCommand {
         /// showed you, as `zirc login --join` does. What the installer runs with `--join`.
         #[arg(long, value_name = "CODE", hide = true)]
         join: Option<String>,
+        /// On a machine not signed in yet: the name to offer for a new office on the login's
+        /// page, as `zirc login --new-office` does. What `zirc setup-guide` has an agent run.
+        #[arg(long, value_name = "NAME")]
+        new_office: Option<String>,
     },
     /// Stop watching the repository at PATH, or the current directory.
     Remove {

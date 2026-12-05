@@ -31,6 +31,7 @@ mod search;
 mod service;
 mod sessions;
 mod setup;
+mod setup_guide;
 mod skill;
 mod stack;
 mod state;
@@ -91,6 +92,7 @@ How your session shows in apps (also $ZIRC_SESSION_TOOL):
 /// command line that runs as written, which a test holds them to, so none goes stale.
 const EXAMPLES: &[(&str, &[&str])] = &[
     ("login", &["zirc login", "zirc login --background"]),
+    ("setup-guide", &["zirc setup-guide"]),
     ("repo", &["zirc repo add", "zirc repo list"]),
     ("watch", &["zirc watch", "zirc watch --once --session cc-1"]),
     ("status", &["zirc status", "zirc status --json"]),
@@ -267,7 +269,10 @@ fn examples(command: &str, more: &str) -> String {
 /// scripts and CI call, the ones another now covers, and the ones few people need. A command
 /// is in one group or hidden, never both, which a test holds to.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Start", &["login", "repo", "watch", "status"]),
+    (
+        "Start",
+        &["login", "setup-guide", "repo", "watch", "status"],
+    ),
     (
         "Say",
         &[
@@ -965,6 +970,17 @@ enum Command {
     /// Such as: zirc agent-guide >> CLAUDE.md
     #[command(hide = true)]
     AgentGuide,
+    /// Print how an agent sets its person up with Zirc, in a conversation.
+    ///
+    /// For a coding agent asked to set someone up: it asks the office's name and the first
+    /// desk, signs the computer in with one zirc.dev page, and takes the desk itself. What the
+    /// installer tells people to say to their agent.
+    #[command(after_long_help = examples("setup-guide", ""))]
+    SetupGuide {
+        /// Print only what the installer says about it.
+        #[arg(long, hide = true)]
+        next: bool,
+    },
     /// Print the reference for building bots and scripts on zirc.
     ///
     /// The office's IRC server, Zirc's messages and events over it, and zircd's socket, with
@@ -1117,6 +1133,7 @@ pub async fn run(cli: Cli, out: &mut (impl Write + Send)) -> Result<()> {
         Command::Log(args) => log::log(&home, &socket, args, out).await,
         Command::Ci(command) => ci::ci(&home, &socket, command, out).await,
         Command::AgentGuide => Ok(write!(out, "{AGENT_GUIDE}")?),
+        Command::SetupGuide { next } => Ok(write!(out, "{}", setup_guide::text(next))?),
         Command::Reference => Ok(write!(out, "{REFERENCE}")?),
         Command::Skill(command) => skill::install_or_remove(command, out),
         Command::Help { all, command } => help(all, &command, out),

@@ -195,6 +195,8 @@ main() {
             [ "$on_path" = yes ] || say "Once $(shown "$install_dir") is on your PATH:"
             say "Next, in a repository you work in (it signs you in at zirc.dev the first time):"
             say "  zirc repo add"
+            # Or the same in a conversation with an agent, as zirc says it (setup_guide.rs).
+            "$zirc" setup-guide --next
             say ""
             say "For a server of your own instead: zirc init --server <host>, then zircd"
         fi

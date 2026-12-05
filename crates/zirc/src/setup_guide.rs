@@ -1,0 +1,120 @@
+//! `zirc setup-guide`: setting a person up with Zirc in a conversation with their agent, in
+//! place of zirc.dev's pages (the user's choices of 5 Dec 2026: the installer names it, one
+//! browser page with the office's name filled in, the agent that asked takes the first desk,
+//! and setup ends once the person has said hi: CI and the phone wait on Get started).
+//!
+//! The guide's words are `setup-guide.md`'s; what the core declares (the roles, what seats a
+//! session, the say-hi step) is filled in from it, never copied.
+
+use zirc_proto::coworkers::{DESK_COMMAND, JobKind};
+use zirc_proto::login::NEW_OFFICE_MAX;
+use zirc_proto::onboarding::{self, STEPS};
+
+/// What a person tells their agent to be set up, as the installer says it.
+pub(crate) const SETUP_SENTENCE: &str = "Set me up with Zirc: run zirc setup-guide and follow it.";
+
+/// What `zirc setup-guide` prints: the guide, or with `--next` only the installer's lines.
+pub(crate) fn text(next: bool) -> String {
+    if next { self::next() } else { guide() }
+}
+
+/// The guide, for an agent to follow.
+pub(crate) fn guide() -> String {
+    let roles = JobKind::ALL
+        .iter()
+        .map(|kind| {
+            format!(
+                "   - {} (`{}`): {}",
+                kind.label(),
+                kind.as_str(),
+                kind.line()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let say_hi = STEPS
+        .iter()
+        .find(|step| step.id == onboarding::id::SAY_HI)
+        .map_or_else(String::new, |step| {
+            capitalised(&onboarding::words(
+                step.next_line,
+                Some("<the desk's name>"),
+            ))
+        });
+    include_str!("setup-guide.md")
+        .replace("{roles}", &roles)
+        .replace("{say_hi}", &say_hi)
+        .replace("{desk_take}", DESK_COMMAND)
+        .replace("{office_max}", &NEW_OFFICE_MAX.to_string())
+}
+
+/// What the installer says of it, after `zirc repo add`'s way: the sentence to tell an agent.
+pub(crate) fn next() -> String {
+    format!(
+        "Or let your agent set you up: in that repository, tell Claude Code or Codex:\n  {SETUP_SENTENCE}\n"
+    )
+}
+
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_guide_has_no_placeholder_left_and_names_each_role() {
+        let guide = guide();
+        assert!(!guide.contains('{'), "{guide}");
+        for kind in JobKind::ALL {
+            assert!(guide.contains(&format!("(`{}`)", kind.as_str())), "{guide}");
+        }
+        assert!(
+            guide.contains("Say hi to <the desk's name> from"),
+            "{guide}"
+        );
+        assert!(guide.contains("zirc desk take \"<name>\""), "{guide}");
+    }
+
+    #[test]
+    fn the_guide_names_commands_the_cli_has() {
+        use clap::CommandFactory as _;
+        let cli = crate::Cli::command();
+        let guide = guide();
+        for (command, flag) in [
+            (&["repo", "add"][..], Some("new-office")),
+            (&["desk", "add"][..], Some("from")),
+            (&["desk", "take"][..], None),
+            (&["desk", "say"][..], None),
+            (&["status"][..], None),
+        ] {
+            let mut at = &cli;
+            for name in command {
+                at = at
+                    .find_subcommand(name)
+                    .unwrap_or_else(|| panic!("zirc has no {}", command.join(" ")));
+            }
+            assert!(
+                guide.contains(&format!("zirc {}", command.join(" "))),
+                "{guide}"
+            );
+            if let Some(flag) = flag {
+                assert!(
+                    at.get_arguments().any(|arg| arg.get_long() == Some(flag)),
+                    "zirc {} has no --{flag}",
+                    command.join(" ")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_installer_says_the_sentence() {
+        assert!(next().contains(SETUP_SENTENCE));
+        assert!(SETUP_SENTENCE.contains("zirc setup-guide"));
+    }
+}

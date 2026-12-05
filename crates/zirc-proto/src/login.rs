@@ -190,7 +190,17 @@ pub struct LoginRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub join: Option<String>,
+    /// For a machine's login: the name to offer for a new office, as the person's agent asked
+    /// it of them while setting them up (`zirc login --new-office`, as `zirc setup-guide` says).
+    /// The web app fills in the new office's name with it, where the person makes one on the
+    /// login's page; it makes nothing by itself. At most [`NEW_OFFICE_MAX`] characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub new_office: Option<String>,
 }
+
+/// The longest [`LoginRequest::new_office`] the web app keeps; a longer one is left out.
+pub const NEW_OFFICE_MAX: usize = 100;
 
 /// How long a join code ([`LoginRequest::join`]) is good for, in minutes, from when zirc.dev
 /// showed it.
@@ -521,6 +531,7 @@ pub fn typescript() -> String {
         format!("const CI_PATH = {CI_PATH:?};"),
         format!("const CI_TOKEN_NAME = {CI_TOKEN_NAME:?};"),
         format!("const JOIN_MINUTES = {JOIN_MINUTES};"),
+        format!("const NEW_OFFICE_MAX = {NEW_OFFICE_MAX};"),
     ])
     .chain(crate::ci::typescript())
     .chain(crate::characters::typescript())
@@ -650,6 +661,7 @@ mod tests {
             device_key: None,
             connected: None,
             join: None,
+            new_office: None,
         };
         assert!(
             serde_json::to_string(&person)
@@ -694,6 +706,7 @@ mod tests {
             device_key: None,
             connected: None,
             join: None,
+            new_office: None,
         };
         assert_eq!(
             serde_json::to_string(&several).unwrap(),

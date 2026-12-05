@@ -113,6 +113,7 @@ const ACTS: &[(&str, Acts)] = &[
     ("hints remove", Acts::Repo),
     ("hints import", Acts::Repo),
     ("agent-guide", Acts::Machine),
+    ("setup-guide", Acts::Machine),
     ("agents", Acts::Repo),
     ("desks", Acts::Repo),
     ("reference", Acts::Machine),
