@@ -331,11 +331,13 @@ fn a_header_has_the_now_line_for_an_untitled_session_too() {
     // `checkout` never registered a title card, yet its header says what it's doing.
     let header = chat.agent_header("me-mbp/cc-1").unwrap();
     assert_eq!(header.now, "⟶ the login page · 2h");
-    assert_eq!(header.heard, "Active now");
-    assert!(header.active);
-    // Every app's one line, at work: never its title again (the design review, 5 Dec 2026),
-    // and its title is its task, so when it was heard.
-    assert_eq!(header.line, "Active now");
+    // Its machine never says its watch is open, so it's marked gone: it says when it was
+    // last heard, never `Active now` (the design review, 5 Dec 2026).
+    assert_eq!(header.heard, "Last heard 1h ago");
+    assert!(!header.active);
+    // Every app's one line: never its title again, and its title is its task, so when it was
+    // heard.
+    assert_eq!(header.line, "Last heard 1h ago");
     // One that said nothing: nothing in progress, and its line when it was heard, with no
     // "Your agent": its AGENT tag says it.
     let quiet = chat.agent_header("me-mbp/cc-9").unwrap();
@@ -360,7 +362,7 @@ fn an_agents_header_line_is_its_now_line_unless_its_title_says_it() {
     let at_work = chat.header_line("me-mbp/cc-1").unwrap();
     assert_eq!(
         (at_work.text.as_str(), at_work.kind),
-        ("Active now", HeaderLineKind::AgentAtWork)
+        ("Last heard 1h ago", HeaderLineKind::Agent)
     );
     let quiet = chat.header_line("me-mbp/cc-9").unwrap();
     assert_eq!(

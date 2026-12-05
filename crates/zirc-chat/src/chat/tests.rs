@@ -3280,8 +3280,10 @@ fn an_agent_card_with_no_title_card_leads_with_its_task_its_handle_under_it() {
             now_paths: Some(" src/auth".into()),
             now_ago: Some(" · 8m".into()),
             task: Some("refactor login".into()),
-            heard: Some("Active now".into()),
-            active: true,
+            // No watch of its is heard: never `Active now` beside a gone dot (the design
+            // review, 5 Dec 2026).
+            heard: Some("Last heard 6m ago".into()),
+            active: false,
             mine: false,
             message_label: "Message".into(),
             // Its sheet's one line, each thing once: whose tool, its machine, its id.
@@ -3347,8 +3349,8 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     let header = chat.agent_header("alice-mbp/cc-1").unwrap();
     assert_eq!(header.line, "Refactor login · 1 file");
     assert_eq!(header.paths, ["src/auth"]);
-    assert_eq!(card.heard.as_deref(), Some("Active now"));
-    assert!(card.active);
+    assert_eq!(card.heard.as_deref(), Some("Last heard 5m ago"));
+    assert!(!card.active);
 
     // Once the intent's half hour is up, what it's taking on.
     let later = noon() + chrono::Duration::minutes(40);
@@ -8627,8 +8629,8 @@ fn the_card_the_note_and_the_header_are_the_wire_records() {
             "nowPaths": " src/auth",
             "nowAgo": " · 8m",
             "task": "refactor login",
-            "heard": "Active now",
-            "active": true,
+            "heard": "Last heard 6m ago",
+            "active": false,
             "mine": false,
             "messageLabel": "Message",
             "headLine": "Alice's Claude Code · alice-mbp · cc-1",

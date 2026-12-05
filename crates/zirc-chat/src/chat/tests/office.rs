@@ -393,6 +393,32 @@ fn a_header_marks_an_unlisted_session_a_desk_and_a_seated_session() {
     assert_eq!(mark("henrik-mbp/cc-1"), (john.tone, john.ring));
 }
 
+/// A session's header says how it stands once: one heard a moment ago with no watch open is
+/// marked gone, and its line says when it was heard, never that it's active (the design
+/// review, 5 Dec 2026).
+#[test]
+fn a_header_line_never_claims_more_than_its_mark() {
+    let mut scene = office();
+    let taking = Message::new(
+        "cc-9",
+        Event::Text {
+            body: "taking: the old export".into(),
+        },
+    );
+    scene.hears(&[&said_at("11:58", "henrik-mbp", &taking)]);
+    let mark = scene.header_mark("henrik-mbp/cc-9").unwrap();
+    let gone = crate::chat::RowPresence::Offline;
+    assert_eq!((mark.tone.as_str(), mark.ring), (gone.tone(), gone.ring()));
+    let line = scene.header_line("henrik-mbp/cc-9").unwrap();
+    assert_eq!(
+        (line.text.as_str(), line.kind),
+        (
+            "Henrik's session · Last heard 2m ago",
+            HeaderLineKind::Agent
+        )
+    );
+}
+
 /// Two untitled sessions with no task yet read apart: the second by its key carries a number
 /// (the user's choice, 5 Dec 2026: no two rows read the same).
 #[test]

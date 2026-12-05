@@ -280,7 +280,7 @@ impl Chat {
         let (nick, session) = agent(name)?;
         let now = (self.clock)();
         let doing = self.doing_now(nick, session, now);
-        let (heard, active) = self.heard_line(nick, session, doing.active, now);
+        let (heard, active) = self.heard_line(nick, session, now);
         // Not listening with messages waiting says so before what it was doing.
         let waiting = self.not_listening(nick, session).is_some();
         // What it's doing, unless that only says again the name its row and lines give it
@@ -292,7 +292,7 @@ impl Chat {
             Some((owner, _)) if !owner.eq_ignore_ascii_case(self.me()) => {
                 let tool = self.presence.tool_of(nick, session);
                 let whose = super::whose_tool(&self.owner_name(&owner), tool.as_deref());
-                format!("{whose} · {heard}")
+                zirc_proto::capitalised(&format!("{whose} · {heard}"))
             }
             _ => heard.clone(),
         });

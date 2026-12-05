@@ -111,7 +111,7 @@ impl super::Chat {
             .map(|owner| super::whose_tool(owner, tool.as_deref()));
         // When it was heard and whether it's online, titled or not, as its header says.
         let doing = self.doing_now(nick, session, now);
-        let (heard, active) = self.heard_line(nick, session, doing.active, now);
+        let (heard, active) = self.heard_line(nick, session, now);
         let head_line = [
             whose.clone(),
             whose_parts.as_ref().map(|(_, machine)| machine.clone()),

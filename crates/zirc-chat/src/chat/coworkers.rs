@@ -1308,6 +1308,21 @@ mod tests {
         let body = zirc_proto::encode(&taking).unwrap();
         let line = format!(":henrik-mbp!u@{host} PRIVMSG #api :{body}");
         feed(&mut chat, &[&at("08:30:00", Some("t1"), &line)]);
+        // At work only once its machine says its watch is open, never beside a gone mark (the
+        // design review, 5 Dec 2026).
+        assert_eq!(kind(&chat), Some(HeaderLineKind::Topic));
+        // Its machine says its watch is open: only a session listening is at work (the design
+        // review, 5 Dec 2026).
+        let open = zirc_proto::session::Live {
+            sessions: vec!["cc-1".into()],
+            ..Default::default()
+        };
+        let open = Message::new(zirc_proto::NO_SESSION, open.event());
+        let open = zirc_proto::encode(&open).unwrap();
+        feed(
+            &mut chat,
+            &[&format!(":henrik-mbp!u@{host} PRIVMSG #api :{open}")],
+        );
         assert_eq!(kind(&chat), Some(HeaderLineKind::AgentAtWork));
     }
 

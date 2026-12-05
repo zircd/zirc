@@ -410,13 +410,13 @@ impl Chat {
     /// while messages wait, else `Away · done 17m ago`, why and when its watch ended, when
     /// its machine says, or `Away · last heard 3h ago`; `Ended · last heard 3h ago` once
     /// it has ended; else when it was last heard. With whether it's online, for the here dot.
-    /// Where its machine never says whether a watch is open, as zircds before the lists
-    /// don't, it's active while `doing` something, as before.
+    /// Never more than its header's mark says ([`Chat::header_mark`]): where its machine never
+    /// says whether a watch is open, it's marked gone, so it's said when it was last heard,
+    /// never `Active now`, whatever it's doing (the design review, 5 Dec 2026).
     pub(super) fn heard_line(
         &self,
         nick: &str,
         session: &str,
-        doing: bool,
         now: DateTime<Utc>,
     ) -> (String, bool) {
         let ago = |at: DateTime<Utc>| match ago_short(at, now) {
@@ -444,7 +444,6 @@ impl Chat {
                 false,
             ),
             Some(Listening::Ended { .. }) => (said(ENDED), false),
-            None if doing => (ACTIVE_NOW.to_owned(), true),
             None => (
                 last.map_or_else(
                     || "Not heard yet".to_owned(),

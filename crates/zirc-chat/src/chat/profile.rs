@@ -853,8 +853,7 @@ impl Chat {
             .unwrap_or(Presence::Gone);
         card.presence = presence;
         card.away = presence == Presence::Away;
-        let doing = self.doing_now(nick, session, now).active;
-        card.standing = self.heard_line(nick, session, doing, now).0;
+        card.standing = self.heard_line(nick, session, now).0;
         card.doing = self
             .claim(nick, session)
             .map(|(task, since)| format!("{task} · {}", ago_short(since, now)));
