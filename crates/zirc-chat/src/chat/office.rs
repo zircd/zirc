@@ -210,8 +210,8 @@ impl DeskState {
     pub const ALL: [Self; 4] = [Self::Working, Self::Asked, Self::Idle, Self::Empty];
 
     /// Its colour, by zirc-theme's name for it, for a badge's strip and a row's dot: `ok`
-    /// while a session sits there, working or idle, as it stays seated only while its watch
-    /// runs, so the badge's dot matches its row's green (the user, 2 Dec 2026: "I think the
+    /// while a session sits there, working or idle, so the badge's strip matches its row's
+    /// green while its watch runs (the user, 2 Dec 2026: "I think the
     /// expectation is that it's green when the desk is watching"); `warning` while it asked
     /// the person something; `muted` while nobody sits there, an empty desk's ring
     /// too: a question is the only mark that draws attention (the user's revision, 30 Nov).
@@ -1820,7 +1820,10 @@ impl Chat {
     /// A coworker's dot, its row's and its badge's: green for any seated desk, idle or working,
     /// idle said in words only (the user's choice, 3 Dec 2026, "Green everywhere", over 1 Dec's
     /// grey ring for one at its desk and listening); amber while it asked; empty and gone as
-    /// its session stands.
+    /// its session stands. Seated, its dot follows its session's watch, as every session's
+    /// does: a session keeps its seat a while after its watch goes, but it's no longer here
+    /// (the user's choice, 5 Dec 2026: "seated is different from presence"). Green, too,
+    /// while its machine hasn't said how its watch stands.
     fn coworker_presence(
         &self,
         desk: DeskState,
@@ -1829,16 +1832,10 @@ impl Chat {
         active: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> super::RowPresence {
-        match desk {
-            DeskState::Working | DeskState::Idle if !asked => desk.presence(),
-            _ => super::RowPresence::of(
-                asked,
-                holder
-                    .and_then(|seated| self.listening(&seated.machine, &seated.session))
-                    .as_ref(),
-                active,
-                now,
-            ),
+        let listening = holder.and_then(|seated| self.listening(&seated.machine, &seated.session));
+        match (desk, &listening) {
+            (DeskState::Working | DeskState::Idle, None) if !asked => desk.presence(),
+            _ => super::RowPresence::of(asked, listening.as_ref(), active, now),
         }
     }
 

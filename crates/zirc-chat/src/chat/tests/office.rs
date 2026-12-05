@@ -710,6 +710,24 @@ fn an_empty_desks_context_says_so() {
     assert_eq!((john.tone.as_str(), john.ring), (john.desk.tone(), false));
 }
 
+/// A seated desk's dot follows its session's watch: the session keeps its seat a while after
+/// its watch goes, but it isn't here (the user's choice, 5 Dec 2026: "seated is different
+/// from presence").
+#[test]
+fn a_desk_whose_watch_is_gone_keeps_its_seat_but_is_not_here() {
+    let mut scene = office();
+    scene.hears(&[&live_away("henrik-mbp", &["cc-1"], &[("cc-1", -5)])]);
+    let john = scene.office(utc()).coworkers.remove(0);
+    assert_eq!(john.desk, DeskState::Idle, "still seated");
+    assert_eq!(john.row.presence, RowPresence::Away);
+    // Its watch open again: green.
+    scene.hears(&[&live_away("henrik-mbp", &["cc-1"], &[])]);
+    assert_eq!(
+        scene.office(utc()).coworkers[0].row.presence,
+        RowPresence::Here
+    );
+}
+
 /// A badge's mark is its row's presence, as the sidebar's row draws it, never worked out
 /// from its desk's state (the user's word, 1 Dec 2026: "grey for someone at their desk and
 /// listening, instead of green"): green while the session at its desk listens, whatever it's

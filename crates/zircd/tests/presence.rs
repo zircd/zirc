@@ -1,8 +1,8 @@
 //! Presence as zircd keeps it: a machine's working set goes to people as a TAGMSG, which no
 //! history keeps, as it changes, and to the office's recorder, which keeps it for whoever
 //! joins, never said again to them; a session is watching only while its
-//! watch is open, and one whose watch has been gone three minutes gives back its leases, so
-//! it stops holding up the next session waiting.
+//! watch is open, and one whose watch has been gone three minutes gives back its leases, a
+//! desk's after fifteen, so it stops holding up the next session waiting.
 
 use std::time::Duration;
 
