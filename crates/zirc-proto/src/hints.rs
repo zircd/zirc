@@ -581,7 +581,7 @@ pub struct Listing {
     pub quiet: Vec<Quiet>,
 }
 
-/// How many days "Quiet for 30 days" quiets a lesson for.
+/// How many days "Snooze for 30 days" quiets a lesson for.
 pub const QUIET_DAYS: u64 = 30;
 
 /// A lesson quieted for a while ([`Listing::quiet`]).
@@ -719,9 +719,9 @@ pub fn switched_words(who: &str, on: bool, hint: &Hint) -> String {
 #[must_use]
 pub fn quiet_words(who: &str, quieted: bool, lesson: &str) -> String {
     if quieted {
-        format!("{who} quieted for {QUIET_DAYS} days {lesson}")
+        format!("{who} snoozed for {QUIET_DAYS} days {lesson}")
     } else {
-        format!("{who} ended the quiet of {lesson}")
+        format!("{who} unsnoozed {lesson}")
     }
 }
 

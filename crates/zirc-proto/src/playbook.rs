@@ -476,6 +476,8 @@ pub struct Words {
     pub quiet: &'static str,
     /// Ends a lesson's quiet.
     pub unquiet: &'static str,
+    /// After how many of a row's lessons are quiet, in its head: `1 snoozed`.
+    pub quieted: &'static str,
     /// The row of Zirc's own hints, at the foot of the hints' section.
     pub defaults: &'static str,
     /// Under it, opened.
@@ -521,8 +523,9 @@ pub const WORDS: Words = Words {
     level_field: "Level",
     required_field: "Required",
     when_field: "Condition",
-    quiet: "Quiet for 30 days",
-    unquiet: "Unquiet",
+    quiet: "Snooze for 30 days",
+    unquiet: "Unsnooze",
+    quieted: "snoozed",
     defaults: "Zirc's defaults",
     defaults_about: "What a session hears where the team has no hint of its own. Turn one off to hear nothing.",
 };
@@ -641,7 +644,7 @@ pub struct HintItem {
     pub when: Option<String>,
     /// Its uses.
     pub uses: Uses,
-    /// While it's quiet: `Quiet until 4 Jan` ([`quiet_words`]).
+    /// While it's quiet: `Snoozed until 4 Jan` ([`quiet_words`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub quiet: Option<String>,
@@ -661,6 +664,10 @@ pub struct MomentRow {
     pub required: bool,
     /// How often its hints were used, together.
     pub count: u64,
+    /// How many of its hints are quiet, for its head: `1 snoozed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet: Option<String>,
     /// Its hints.
     pub hints: Vec<HintItem>,
 }
@@ -709,6 +716,10 @@ pub struct Area {
     pub lessons_words: String,
     /// How often its lessons were used, together.
     pub count: u64,
+    /// How many of its lessons are quiet, for its head, as [`MomentRow::quiet`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet: Option<String>,
     /// Its lessons; those past [`FOLDED`] fold away.
     pub lessons: Vec<Lesson>,
     /// What unfolds the rest: `11 more lessons`.
@@ -745,6 +756,10 @@ pub struct DefaultFamily {
     pub family: Family,
     /// Its name.
     pub name: String,
+    /// How many, and how many are off: `9 hints · 1 off`.
+    pub count: String,
+    /// Whether it starts opened: when a filter leaves it hints, which it opens to show.
+    pub opened: bool,
     /// Its hints, in the moments' order.
     pub hints: Vec<DefaultHint>,
 }
@@ -1001,7 +1016,7 @@ pub fn page(facts: &Facts) -> Page {
     }
 }
 
-/// `Quiet until 4 Jan`: a lesson quiet `until` (seconds since 1970), by its day in UTC.
+/// `Snoozed until 4 Jan`: a lesson quiet `until` (seconds since 1970), by its day in UTC.
 #[must_use]
 pub fn quiet_words(until: u64) -> String {
     const MONTHS: [&str; 12] = [
@@ -1016,7 +1031,7 @@ pub fn quiet_words(until: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let name = usize::try_from(month - 1).map_or("", |at| MONTHS[at]);
-    format!("Quiet until {day} {name}")
+    format!("Snoozed until {day} {name}")
 }
 
 /// Zirc's own hints, by family, each on unless `off` names it, as the filter leaves them.
@@ -1049,22 +1064,38 @@ fn defaults(off: &[String], filter: &str) -> Option<Defaults> {
                 _ => families.push(DefaultFamily {
                     family: moment.family,
                     name: moment.family.name().to_owned(),
+                    count: String::new(),
+                    opened: !filter.trim().is_empty(),
                     hints: vec![item],
                 }),
             }
         }
     }
+    for family in &mut families {
+        let off = family.hints.iter().filter(|hint| !hint.on).count();
+        family.count = off_words(family.hints.len(), off);
+    }
     let off = all.iter().filter(|hint| off.contains(&hint.id())).count();
-    let count = counted(all.len(), "hint", "hints");
     (!families.is_empty()).then(|| Defaults {
         words: WORDS.defaults.to_owned(),
-        count: if off == 0 {
-            count
-        } else {
-            format!("{count}{DOT}{off} off")
-        },
+        count: off_words(all.len(), off),
         families,
     })
+}
+
+/// `9 hints · 1 off`: how many hints, and how many of them are off.
+fn off_words(hints: usize, off: usize) -> String {
+    let count = counted(hints, "hint", "hints");
+    if off == 0 {
+        count
+    } else {
+        format!("{count}{DOT}{off} off")
+    }
+}
+
+/// `1 snoozed`: how many of a row's lessons are quiet, for its head; none when none is.
+fn quiet_count(quiet: usize) -> Option<String> {
+    (quiet > 0).then(|| format!("{quiet} {}", WORDS.quieted))
 }
 
 fn needs(hints: &[Stored], usage: &Usage, suggestions: &[Suggestion]) -> Vec<Need> {
@@ -1176,6 +1207,7 @@ fn families(
             levels: levels.join(DOT),
             required: items.iter().any(|item| item.stored.hint.required),
             count: items.iter().map(|item| item.uses.count).sum(),
+            quiet: quiet_count(items.iter().filter(|item| item.quiet.is_some()).count()),
             hints: items,
         };
         match families.last_mut() {
@@ -1264,6 +1296,7 @@ fn areas(
                 area,
                 lessons_words: counted(n, "lesson", "lessons"),
                 count: lessons.iter().map(|l| l.uses.count).sum(),
+                quiet: quiet_count(lessons.iter().filter(|l| l.quiet.is_some()).count()),
                 more: (n > FOLDED).then(|| counted(n - FOLDED, "more lesson", "more lessons")),
                 lessons,
             }

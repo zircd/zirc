@@ -348,8 +348,12 @@ fn zircs_hints_fold_at_the_foot_and_a_quiet_lesson_says_until_when() {
     assert_eq!(zircs.count, format!("{} hints · 1 off", defaults.len()));
     assert_eq!(zircs.families[0].name, "Starting work");
     assert!(!zircs.families[0].hints[0].on);
-    let item = &page.families[0].moments[0].hints[0];
-    assert_eq!(item.quiet.as_deref(), Some("Quiet until 28 Dec"));
+    let starting = zircs.families[0].hints.len();
+    assert_eq!(zircs.families[0].count, format!("{starting} hints · 1 off"));
+    assert!(!zircs.families[0].opened);
+    let row = &page.families[0].moments[0];
+    assert_eq!(row.quiet.as_deref(), Some("1 snoozed"));
+    assert_eq!(row.hints[0].quiet.as_deref(), Some("Snoozed until 28 Dec"));
     // Once its quiet ends it's told again, and a filter Zirc's hints don't match folds them away.
     facts.now = 1_798_416_000;
     facts.filter = "nothing-matches-this";
