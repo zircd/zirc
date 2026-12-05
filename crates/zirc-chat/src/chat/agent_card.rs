@@ -365,6 +365,22 @@ impl Doing {
         }
     }
 
+    /// [`Doing::headline`] under the header's title `title`, never saying its words again (the
+    /// design review, 5 Dec 2026): a session named by its task says only how many files it's
+    /// changing, `Changing 3 files`, and `None` with none, for the header to say when it was
+    /// heard instead.
+    pub(super) fn headline_under(&self, title: &str) -> Option<String> {
+        let line = self.headline();
+        let words = line.split(SEPARATOR).next().unwrap_or_default();
+        if !says_again(title, words) {
+            return Some(line);
+        }
+        (!self.paths.is_empty()).then(|| {
+            let files = zirc_proto::counted(self.paths.len(), FILE, FILES);
+            format!("{CHANGING} {files}")
+        })
+    }
+
     /// The paths as they follow the lead: ` src/auth, src/login`.
     fn paths_text(&self) -> Option<String> {
         (!self.paths.is_empty()).then(|| format!(" {}", self.paths.join(", ")))
@@ -374,4 +390,11 @@ impl Doing {
     fn ago_text(&self) -> Option<String> {
         self.ago.as_ref().map(|ago| format!("{SEPARATOR}{ago}"))
     }
+}
+
+/// Whether `words` say again what `title` says, or the other way round, whatever their
+/// capitals: `Reconnect_resumes_history on main` under `Fix reconnect_resumes_history on main`.
+fn says_again(title: &str, words: &str) -> bool {
+    let (title, words) = (title.trim().to_lowercase(), words.trim().to_lowercase());
+    !title.is_empty() && !words.is_empty() && (title.contains(&words) || words.contains(&title))
 }

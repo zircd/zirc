@@ -283,18 +283,18 @@ impl Chat {
         let (heard, active) = self.heard_line(nick, session, doing.active, now);
         // Not listening with messages waiting says so before what it was doing.
         let waiting = self.not_listening(nick, session).is_some();
-        let line = if doing.active && !waiting {
-            doing.headline()
-        } else {
-            match self.whose(nick) {
-                Some((owner, _)) if !owner.eq_ignore_ascii_case(self.me()) => {
-                    let tool = self.presence.tool_of(nick, session);
-                    let whose = super::whose_tool(&self.owner_name(&owner), tool.as_deref());
-                    format!("{whose} · {heard}")
-                }
-                _ => heard.clone(),
+        // What it's doing, unless that only says its title again.
+        let doing_line = (doing.active && !waiting)
+            .then(|| doing.headline_under(&self.agent_label(nick, session)))
+            .flatten();
+        let line = doing_line.unwrap_or_else(|| match self.whose(nick) {
+            Some((owner, _)) if !owner.eq_ignore_ascii_case(self.me()) => {
+                let tool = self.presence.tool_of(nick, session);
+                let whose = super::whose_tool(&self.owner_name(&owner), tool.as_deref());
+                format!("{whose} · {heard}")
             }
-        };
+            _ => heard.clone(),
+        });
         Some(AgentHeader {
             line,
             now: doing.line(),

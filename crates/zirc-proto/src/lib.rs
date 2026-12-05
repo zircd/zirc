@@ -152,13 +152,30 @@ pub fn times(n: u32) -> String {
 }
 
 /// `text` with its first letter a capital, as a sentence or a name starts: `ada` is `Ada`,
-/// `committed: …` is `Committed: …`.
+/// `committed: …` is `Committed: …`. A first word that's code is left as it's written
+/// ([`is_code_word`]): `reconnect_resumes_history on main` stays so (the design review, 5 Dec
+/// 2026).
 #[must_use]
 pub fn capitalised(text: &str) -> String {
+    if text.split_whitespace().next().is_some_and(is_code_word) {
+        return text.to_owned();
+    }
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
     })
+}
+
+/// Whether `word` is code, which a capital would misspell: an identifier with `_` or `::`, a
+/// path, a file's name (`reconnect.rs`), or a name in camel case (`localAddr`). Its sentence's
+/// stops around it don't count.
+#[must_use]
+pub fn is_code_word(word: &str) -> bool {
+    let word = word.trim_matches(|c: char| matches!(c, ',' | ';' | ':' | '.' | '!' | '?'));
+    let mut letters = word.chars().skip(1);
+    word.contains(['_', '/', '\\', '`', '.'])
+        || word.contains("::")
+        || letters.any(char::is_uppercase) && word.starts_with(|c: char| c.is_lowercase())
 }
 
 /// The word after `ACTION` that marks a body as zirc's.
@@ -2147,6 +2164,25 @@ pub fn from_payload(payload: &str) -> Result<Message, Error> {
 
 #[cfg(test)]
 mod tests {
+    /// A sentence starts with a capital, but code it starts with keeps its letters (the
+    /// design review, 5 Dec 2026).
+    #[test]
+    fn a_capital_starts_a_sentence_but_never_changes_code() {
+        let capitalised = |text: &str| super::capitalised(text);
+        assert_eq!(capitalised("the login bug"), "The login bug");
+        assert_eq!(capitalised("re-run it"), "Re-run it");
+        assert_eq!(capitalised("done."), "Done.");
+        for code in [
+            "reconnect_resumes_history on main",
+            "server/tests/e2e/reconnect.rs: the port",
+            "reconnect.rs is fixed",
+            "zirc_proto::capitalised now",
+            "localAddr, then the port",
+        ] {
+            assert_eq!(capitalised(code), code);
+        }
+    }
+
     #[test]
     fn a_list_is_joined_with_commas_and_a_last_and() {
         let joined = |of: usize| -> String {

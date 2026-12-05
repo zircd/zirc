@@ -215,6 +215,23 @@ fn a_push_of_one_commit_ends_on_its_sha() {
     assert_eq!(last.text, "aaa1111");
 }
 
+/// A session named as its branch is said once, as the branch (the design review, 5 Dec 2026:
+/// never `main-fix · main-fix landed`).
+#[test]
+fn a_session_named_as_its_branch_says_the_branch_once() {
+    let (nick, mut message) = push(&["Round half-even"], "aaa1111");
+    message.session = "fix-login".into();
+    let lines = room(&[(nick, message)]);
+    let branch = lines.iter().find_map(|line| line.branch.as_ref()).unwrap();
+    let texts: Vec<&str> = branch
+        .quiet
+        .iter()
+        .flat_map(|line| &line.parts)
+        .map(|part| part.text.as_str())
+        .collect();
+    assert_eq!(texts, ["fix-login", " pushed", " · ", "aaa1111"]);
+}
+
 fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
     lines
         .iter()

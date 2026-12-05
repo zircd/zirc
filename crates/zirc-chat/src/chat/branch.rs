@@ -565,6 +565,9 @@ impl Built {
             ),
             BranchState::Landing | BranchState::Failed => return None,
         };
+        // A session named as its branch is said once, as the branch (the design review, 5 Dec
+        // 2026: never `main-fix · main-fix landed`).
+        let who = who.filter(|who| !who.eq_ignore_ascii_case(branch));
         let mut parts: Vec<CardPart> = who
             .iter()
             .flat_map(|who| [CardPart::new(who.as_str(), CardStyle::Muted), apart()])

@@ -333,8 +333,9 @@ fn a_header_has_the_now_line_for_an_untitled_session_too() {
     assert_eq!(header.now, "⟶ the login page · 2h");
     assert_eq!(header.heard, "Active now");
     assert!(header.active);
-    // Every app's one line: at work, what it's doing, in words, no marker and no age.
-    assert_eq!(header.line, "The login page");
+    // Every app's one line, at work: never its title again (the design review, 5 Dec 2026),
+    // and its title is its task, so when it was heard.
+    assert_eq!(header.line, "Active now");
     // One that said nothing: nothing in progress, and its line when it was heard, with no
     // "Your agent": its AGENT tag says it.
     let quiet = chat.agent_header("me-mbp/cc-9").unwrap();
@@ -352,14 +353,14 @@ fn a_header_has_the_now_line_for_an_untitled_session_too() {
 }
 
 #[test]
-fn an_agents_header_line_is_its_now_line() {
+fn an_agents_header_line_is_its_now_line_unless_its_title_says_it() {
     use crate::chat::HeaderLineKind;
     let mut chat = scene();
     hear_checkout(&mut chat);
     let at_work = chat.header_line("me-mbp/cc-1").unwrap();
     assert_eq!(
         (at_work.text.as_str(), at_work.kind),
-        ("The login page", HeaderLineKind::AgentAtWork)
+        ("Active now", HeaderLineKind::AgentAtWork)
     );
     let quiet = chat.header_line("me-mbp/cc-9").unwrap();
     assert_eq!(
