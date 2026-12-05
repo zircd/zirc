@@ -191,20 +191,22 @@ pub mod android {
     pub const RES: &[(&str, &[u8])] = include!("../art/android/res.rs");
 }
 
-/// How the logo is put together: a hash braided from four strands. Alone, with zirc's name
-/// after it, it is the wordmark; set in a rounded tile, it is the mark that app icons and
-/// favicons show. Both are drawn on a box of [`Logo::BOX`], about its middle.
+/// How the logo is put together: a hash braided from four strands, set in a rounded tile:
+/// the mark that app icons and favicons show, drawn on a box of [`Logo::BOX`], about its
+/// middle. With zirc's name after it, the tile as high as the name's capitals, it is the
+/// wordmark (the user's choice, 5 Dec 2026: "blue tile and zirc in inter", capitalised): the
+/// name in the UI's face ([`Design::ui_family`], Inter), in the theme's `text`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Logo {
-    /// The name the wordmark spells after its braid: `zirc`.
+    /// The name the wordmark spells after its tile: `Zirc`.
     pub wordmark: String,
     /// The name's weight: bold.
     pub wordmark_weight: u16,
     /// The name's letter spacing, in ems.
     pub wordmark_tracking_em: f32,
-    /// The braid as the wordmark has it.
-    pub braid: Braid,
+    /// The space between the tile and the name, in the name's ems.
+    pub wordmark_tile_gap_em: f32,
     /// The tile, and the braid set in it.
     pub tile: Tile,
     /// How much of an app icon's side the tile takes.
@@ -248,23 +250,6 @@ impl<T: Copy> ByMode<T> {
 
 /// A point on the logo's box: across from the left, down from the top.
 pub type Point = (f32, f32);
-
-/// The wordmark's braid: all its strands, across and down, in the theme's `text`, as the name
-/// is (the user's choice, 5 Dec 2026, for the `signal-fill` blue it had: blue is the buttons').
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct Braid {
-    /// Its shape.
-    pub strands: Strands,
-    /// How high it stands beside the name, in the name's ems.
-    pub height_em: f32,
-    /// How far below the name's baseline it reaches, in ems: as far as centres it on the name's
-    /// lowercase letters, half their height above the baseline (the user's choice, 5 Dec 2026,
-    /// with the braid made smaller).
-    pub drop_em: f32,
-    /// The space between it and where the name's first letter begins, in ems.
-    pub gap_em: f32,
-}
 
 /// A braided hash's shape: two strands across and two down, leaning as a hash does, each
 /// passing over one strand and under the other.
@@ -2800,38 +2785,27 @@ mod tests {
     #[test]
     fn reads_the_logo() {
         let logo = Logo::get();
-        assert_eq!(logo.wordmark, "zirc");
+        assert_eq!(logo.wordmark, "Zirc");
         assert!((logo.icon_mark_side - 0.7).abs() < f32::EPSILON);
         assert_eq!(logo.tile.set.hex(), "#FFFFFF");
         assert_eq!(Tile::colour(), Theme::light().signal_fill);
         assert_eq!(Tile::colour().hex(), "#0073E6");
     }
 
-    /// Beside the name, the wordmark's braid is centred on the name's lowercase letters:
-    /// half JetBrains Mono's x-height (550 of its 1000 units) above the baseline.
-    #[test]
-    fn centres_the_braid_on_the_names_letters() {
-        let braid = &Logo::get().braid;
-        let middle = braid.height_em / 2.0 - braid.drop_em;
-        assert!((middle - 0.55 / 2.0).abs() < 0.002, "{middle}");
-    }
-
-    /// Both braids are four strands in eight pieces that leave each other room, inside the
-    /// box, and the tile's braid is inside the tile, clear of its rounded corners.
+    /// The braid is four strands in eight pieces that leave each other room, inside the box,
+    /// and inside the tile, clear of its rounded corners.
     #[test]
     fn braids_a_hash_that_fits() {
         let logo = Logo::get();
-        for strands in [logo.braid.strands, logo.tile.strands] {
-            let pieces = strands.pieces();
-            assert_eq!(pieces.iter().filter(|piece| piece.down).count(), 4);
-            assert_eq!(pieces.iter().filter(|piece| !piece.down).count(), 4);
-            // An upper piece across ends a gap short of the strand that passes over it.
-            let across = pieces[0].points;
-            let over = pieces[1].points;
-            assert!(over[0].0 - across[1].0 > strands.stroke + strands.gap);
-            let (left, top, right, bottom) = strands.bounds();
-            assert!(left >= 0.0 && top >= 0.0 && right <= Logo::BOX && bottom <= Logo::BOX);
-        }
+        let strands = logo.tile.strands;
+        let pieces = strands.pieces();
+        assert_eq!(pieces.iter().filter(|piece| piece.down).count(), 4);
+        assert_eq!(pieces.iter().filter(|piece| !piece.down).count(), 4);
+        // An upper piece across ends a gap short of the strand that passes over it.
+        let (across, over) = (pieces[0].points, pieces[1].points);
+        assert!(over[0].0 - across[1].0 > strands.stroke + strands.gap);
+        let (left, top, right, bottom) = strands.bounds();
+        assert!(left >= 0.0 && top >= 0.0 && right <= Logo::BOX && bottom <= Logo::BOX);
         let tile = &logo.tile;
         // A margin of a strand's width all round, corners and all.
         let margin = tile.strands.stroke;
