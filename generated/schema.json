@@ -491,6 +491,10 @@
           },
           "description": "The kinds of report it takes, all of them."
         },
+        "delete_messages": {
+          "type": "boolean",
+          "description": "That a rename may delete what was said with the handle the desk has\n([`RENAME_FLAG`]): a rename to another handle is refused without it\n([`rename_refused`])."
+        },
         "session": {
           "type": "string",
           "description": "The session asking, kept with zirc.dev's record of the change."

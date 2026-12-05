@@ -123,10 +123,14 @@ pub(crate) enum DeskCommand {
     Edit {
         /// The desk, by its name, such as Fixer.
         role: String,
-        /// Its new name. Its handle changes with it: the direct messages with the one it had
-        /// are deleted, and it's refused while a session sits at the desk.
+        /// Its new name. Its handle changes with it, which needs --delete-messages and is
+        /// refused while a session sits at the desk.
         #[arg(long)]
         name: Option<String>,
+        /// With --name: delete everyone's direct messages with the desk, which go with the
+        /// handle it has.
+        #[arg(long, requires = "name")]
+        delete_messages: bool,
         /// What it does, in place of what it says now.
         #[arg(long = "does", alias = "brief", value_name = "TEXT")]
         brief: Option<String>,
@@ -201,6 +205,7 @@ async fn change_desk(socket: &Path, command: DeskCommand, out: &mut impl Write) 
         DeskCommand::Edit {
             role,
             name,
+            delete_messages,
             brief,
             wakes,
             session,
@@ -208,6 +213,7 @@ async fn change_desk(socket: &Path, command: DeskCommand, out: &mut impl Write) 
             let change = Change {
                 desk: Some(role),
                 name,
+                delete_messages,
                 brief,
                 session: session_or_user(session),
                 ..Change::default()

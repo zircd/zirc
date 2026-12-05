@@ -44,6 +44,11 @@ pub struct Change {
     /// The kinds of report it takes, all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reports: Option<Vec<Subject>>,
+    /// That a rename may delete what was said with the handle the desk has
+    /// ([`RENAME_FLAG`]): a rename to another handle is refused without it
+    /// ([`rename_refused`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delete_messages: bool,
     /// The session asking, kept with zirc.dev's record of the change.
     pub session: String,
 }
@@ -113,6 +118,21 @@ pub fn rename_asks(desk: &str, shown: &str) -> String {
         "Rename {desk} to {shown}? Their handle changes with their name, and a session at \
          their desk is let go. {}",
         messages_go()
+    )
+}
+
+/// The flag `zirc desk edit --name` needs when the new name changes the desk's handle (the
+/// user's choice, 5 Dec 2026: "Require a flag"): a session can't be asked as a person is.
+pub const RENAME_FLAG: &str = "--delete-messages";
+
+/// Why the desk `desk` isn't renamed to another handle without [`RENAME_FLAG`]: what goes
+/// with the one it has, as [`rename_asks`] asks a person.
+#[must_use]
+pub fn rename_refused(desk: &str) -> String {
+    let days = crate::rooms::SNAPSHOT_DAYS;
+    format!(
+        "renaming {desk} changes its handle, and everyone's direct messages with it are \
+         deleted, for good after {days} days: to rename it all the same, add {RENAME_FLAG}"
     )
 }
 
@@ -220,6 +240,10 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!(
             "const DESK_RENAME_ASKS = {:?};",
             rename_asks("{desk}", "{shown}")
+        ),
+        format!(
+            "const DESK_RENAME_REFUSED = {:?};",
+            rename_refused("{desk}")
         ),
     ]
 }
