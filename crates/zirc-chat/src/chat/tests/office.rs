@@ -1020,6 +1020,48 @@ fn a_line_said_at_a_coworkers_desk_is_headed_by_its_name_and_job_with_no_tag() {
     );
 }
 
+/// A seated session's commit and push are its desk's, as its lines are: headed by the
+/// coworker's one name, with no "your Codex" after it (the one speaker rule).
+#[test]
+fn a_seated_sessions_commit_and_push_are_headed_by_its_desk() {
+    let mut scene = office();
+    let seated = |event: Event| Message {
+        desk: Some("john".into()),
+        name: Some("john".into()),
+        tool: Some(zirc_proto::CODEX.into()),
+        ..Message::new("cc-1", event)
+    };
+    let commit = seated(Event::Commit {
+        branch: "fix-login".into(),
+        sha: "abc1234def".into(),
+        subject: "Fix the login".into(),
+        paths: vec!["src/login.rs".into()],
+        repo: None,
+        body: None,
+    });
+    let push = seated(Event::Push {
+        branch: "fix-login".into(),
+        head: "abc1234def".into(),
+        forced: false,
+        subjects: vec!["Fix the login".into()],
+        paths: vec!["src/login.rs".into()],
+        base: None,
+        lines: std::collections::BTreeMap::new(),
+        repo: None,
+        on: None,
+    });
+    for message in [commit, push] {
+        scene.hears(&[&zirc("henrik-mbp", &message)]);
+        let line = scene.lines("#api", utc(), false).pop().unwrap();
+        let speaker = line.speaker.clone().unwrap();
+        assert_eq!(
+            (speaker.name.as_str(), speaker.detail.as_deref()),
+            ("John", None),
+            "{line:?}"
+        );
+    }
+}
+
 /// `message` said by machine `nick` at `hh:mm` on the test's day, to `#api`, or to
 /// `#decisions` for a request, which is longer than a line.
 pub(super) fn said_at(time: &str, nick: &str, message: &Message) -> String {
