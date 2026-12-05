@@ -117,6 +117,7 @@ impl LineQuestion {
                 mark: None,
                 words: asked.clone(),
                 tone: zirc_proto::woke::Tone::Person.role().to_owned(),
+                aside: None,
             }),
             state_apart: true,
             lead: Some(self.question.clone()),

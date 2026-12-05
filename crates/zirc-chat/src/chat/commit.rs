@@ -140,6 +140,7 @@ impl CommitCard {
                 mark: None,
                 words: self.state_words.clone(),
                 tone: zirc_proto::woke::Tone::Quiet.role().to_owned(),
+                aside: None,
             }),
             state_apart: false,
             lead: self.subject.clone(),

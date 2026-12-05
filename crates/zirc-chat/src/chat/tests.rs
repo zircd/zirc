@@ -7291,6 +7291,104 @@ fn a_cards_steps_show_each_on_its_line_and_fold_once_its_done() {
     assert!(!spoken_blocks(&landed.rich).contains("Fast-forward master"));
 }
 
+/// A posted card is the one event card (the user's choices, 5 Dec 2026): its state's mark,
+/// words and time on a line of their own over its title; its steps under it while it runs,
+/// folded behind `3 steps ›` once it's done; on a wash of its tone once it failed.
+#[test]
+fn a_posted_card_is_the_one_event_card_its_state_on_its_own_line() {
+    let mut chat = chat();
+    feed(
+        &mut chat,
+        &[":me!u@h JOIN #api", &posted(&stepped("running", 81, false))],
+    );
+    let card = |chat: &Chat| {
+        chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false)
+            .into_iter()
+            .find_map(|line| line.card)
+            .unwrap()
+    };
+    let running = card(&chat);
+    let state = running.state.clone().unwrap();
+    assert!(running.state_apart);
+    assert_eq!(
+        (
+            state.mark.as_deref(),
+            state.words.as_str(),
+            state.tone.as_str(),
+            state.aside.as_deref()
+        ),
+        (Some("◐"), "Running", "signal", Some("2:25"))
+    );
+    assert_eq!(running.lead.as_deref(), Some("Step cards"));
+    assert_eq!(running.look.kind, super::event_card::CardKind::Soft);
+    assert!(spoken_blocks(&running.body).contains("Fast-forward master"));
+    assert_eq!(running.more, None, "a running card shows all its steps");
+    feed(&mut chat, &[&posted(&stepped("passed", 214, false))]);
+    let landed = card(&chat);
+    let more = landed.more.clone().unwrap();
+    assert_eq!((more.label.as_str(), more.open), ("3 steps ›", false));
+    assert!(landed.body.is_empty());
+    chat.toggle_more(&more.key, false);
+    let open = card(&chat);
+    assert!(open.more.unwrap().open);
+    assert!(spoken_blocks(&open.body).contains("Fast-forward master"));
+    feed(&mut chat, &[&posted(&stepped("failed", 100, false))]);
+    let failed = card(&chat);
+    assert_eq!(
+        (failed.look.kind, failed.look.tone.as_deref()),
+        (super::event_card::CardKind::Wash, Some("error"))
+    );
+}
+
+/// A CI landing's state says it in a landing's words: queued, landing, landed, failed in the
+/// step that failed, held for a fix, cancelled.
+#[test]
+fn a_landings_state_is_said_in_a_landings_words() {
+    let card = |state: &str, steps: serde_json::Value| -> zirc_proto::card::Card {
+        serde_json::from_value(serde_json::json!({
+            "id": "monorepo/7", "title": "t", "state": state, "steps": steps,
+        }))
+        .unwrap()
+    };
+    let words = |state: &str, steps: serde_json::Value| {
+        super::view::card_state(&card(state, steps), true).map(|state| state.words)
+    };
+    let failed = serde_json::json!([
+        { "name": "Rebase onto master", "state": "passed", "secs": 12 },
+        { "name": "Build and test", "state": "failed", "secs": 358 },
+    ]);
+    assert_eq!(
+        words("failed", failed.clone()).as_deref(),
+        Some("Failed in Build and test")
+    );
+    assert_eq!(
+        words("pending", serde_json::json!([])).as_deref(),
+        Some("Queued")
+    );
+    assert_eq!(
+        words("running", serde_json::json!([])).as_deref(),
+        Some("Landing")
+    );
+    assert_eq!(
+        words("passed", serde_json::json!([])).as_deref(),
+        Some("Landed")
+    );
+    assert_eq!(
+        words("warning", serde_json::json!([])).as_deref(),
+        Some("Held for a fix")
+    );
+    assert_eq!(
+        words("cancelled", serde_json::json!([])).as_deref(),
+        Some("Cancelled")
+    );
+    assert_eq!(words("info", serde_json::json!([])), None);
+    let state = super::view::card_state(&card("failed", failed), true).unwrap();
+    assert_eq!(
+        (state.mark.as_deref(), state.aside.as_deref()),
+        (Some("✕"), Some("6:10"))
+    );
+}
+
 /// A landing whose start was said live too, as CI says it since 3 Dec 2026: its latest update
 /// is its card, running, with nothing unread.
 #[test]

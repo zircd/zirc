@@ -15,6 +15,18 @@ use super::LineSpeaker;
 /// user's choice, 3 Dec 2026, one mark for every such toggle, open or shut).
 pub const OPENS_MARK: &str = "›";
 
+/// What joins a field's label to its value on a card's row of fields, so the pair wraps
+/// whole: a no-break space.
+pub const PAIR_JOIN: &str = "\u{a0}";
+
+/// What stands between a card's pairs on its row of fields, and between its failed targets:
+/// an em space, where the row may wrap (the user's choice, 5 Dec 2026: fields on one wrapping
+/// row of label–value pairs).
+pub const PAIRS_APART: &str = "\u{2003}";
+
+/// The label of the last pair on a posted card's row of fields: the session it's about.
+pub const SESSION_LABEL: &str = "session";
+
 /// `words` as a toggle that opens more of a card in place says them: `Steps ›`.
 #[must_use]
 pub fn toggle(words: &str) -> String {
@@ -68,7 +80,8 @@ pub struct EventCard {
 /// How a card's ground is drawn, as meaning: each app draws it with the theme's own fills,
 /// so none picks or mixes a colour: `Soft` with its card fill (zirc-theme's `card-fill`
 /// for the ground it's on), `Asking` with its asking fill (`asking-fill-on-…`), a `Callout`
-/// with the tone's callout fill and edge (`callout-<tone>-on-…`, `callout-edge-<tone>-on-…`).
+/// with the tone's callout fill and edge (`callout-<tone>-on-…`, `callout-edge-<tone>-on-…`),
+/// a `Wash` with the tone's colour at zirc-theme's `wash`, as a chip or banner is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -92,6 +105,9 @@ pub enum CardKind {
     Callout,
     /// No surface: a one-line event, said as a line ("Cards are messages" rule 3).
     Plain,
+    /// Its tone's wash, zirc-theme's `wash` of the tone's colour, with no edge: a landing
+    /// that failed or is held for a fix (the user's choice, 5 Dec 2026).
+    Wash,
 }
 
 impl CardLook {
@@ -122,6 +138,15 @@ impl CardLook {
         }
     }
 
+    /// `tone`'s wash.
+    #[must_use]
+    pub fn wash(tone: zirc_proto::woke::Tone) -> Self {
+        Self {
+            kind: CardKind::Wash,
+            tone: Some(tone.role().to_owned()),
+        }
+    }
+
     /// A callout in `tone`.
     #[must_use]
     pub fn callout(tone: zirc_proto::woke::Tone) -> Self {
@@ -143,6 +168,8 @@ pub struct CardState {
     pub words: String,
     /// The theme role the mark and words are drawn in: `ok`, `warning`, `error`, `muted`.
     pub tone: String,
+    /// Muted after its words, after a `·`: how long a landing took, `1:40`; `None` for none.
+    pub aside: Option<String>,
 }
 
 /// One line of a card, in parts.
@@ -380,4 +407,66 @@ pub fn posted_source(card: &zirc_proto::card::Card) -> Option<super::IncidentLin
         label: format!("{} {}", link.label, zirc_proto::incident::OPENS),
         url: link.url.clone(),
     })
+}
+
+/// A posted card's fields as one row of label and value, then `session`, the session it's
+/// about, as a last pair, each pair kept whole as the row wraps: the label muted, the value in
+/// mono, a link where the field's Markdown makes it one (the user's choice, 5 Dec 2026).
+#[must_use]
+pub fn fields_row(card: &zirc_proto::card::Card, session: Option<String>) -> Vec<CardPart> {
+    let mut pairs: Vec<Vec<CardPart>> = card
+        .fields
+        .iter()
+        .map(|field| {
+            let mut pair = vec![CardPart::new(
+                format!("{}{PAIR_JOIN}", field.label),
+                CardStyle::Muted,
+            )];
+            for block in super::rich(&field.value) {
+                let super::Block::Paragraph(spans) = block else {
+                    continue;
+                };
+                pair.extend(spans.into_iter().map(|span| match span.kind {
+                    super::SpanKind::Link(url) => CardPart::link(span.text, CardStyle::Mono, url),
+                    _ => CardPart::new(span.text, CardStyle::Mono),
+                }));
+            }
+            pair
+        })
+        .collect();
+    if let Some(session) = session {
+        pairs.push(vec![
+            CardPart::new(format!("{SESSION_LABEL}{PAIR_JOIN}"), CardStyle::Muted),
+            CardPart::new(session, CardStyle::Mono),
+        ]);
+    }
+    let mut row = Vec::new();
+    for pair in pairs {
+        if !row.is_empty() {
+            row.push(CardPart::new(PAIRS_APART, CardStyle::Muted));
+        }
+        row.extend(pair);
+    }
+    row
+}
+
+/// A posted card's buttons, those it shows us, as the event card's actions: each a press of
+/// its sender's button, which every app presses as it always pressed a card's buttons.
+#[must_use]
+pub fn presses(buttons: &super::CardButtons) -> Vec<EventAction> {
+    buttons
+        .actions
+        .iter()
+        .map(|action| EventAction {
+            label: action.label.clone(),
+            primary: action.primary,
+            does: EventDoes::Press {
+                sender: buttons.sender.clone(),
+                card: buttons.card.clone(),
+                key: buttons.key.clone(),
+                action: action.id.clone(),
+                confirm: action.confirm.clone(),
+            },
+        })
+        .collect()
 }

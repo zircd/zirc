@@ -1181,7 +1181,7 @@ impl Update {
     }
 
     /// What it did, after its time: `running → failed · retried by mattias`.
-    fn what(&self) -> String {
+    pub(super) fn what(&self) -> String {
         let word = |state| state_label(state).unwrap_or("info");
         let mut parts = Vec::new();
         if self.was != self.state {
@@ -1430,6 +1430,66 @@ pub(super) fn state_label(state: State) -> Option<&'static str> {
     })
 }
 
+/// A CI landing's state in words, first on its card's state line (the user's choice, 5 Dec
+/// 2026): `Queued`, `Landing`, `Landed`, `Failed in Build and test` (the step that failed),
+/// `Held for a fix` (a failed landing waiting for a fix, CI's warning), `Cancelled`. Another
+/// card's are [`state_label`]'s, capitalised. None for [`State::Info`].
+fn state_words(card: &Card, landing: bool) -> Option<String> {
+    if !landing {
+        return state_label(card.state).map(zirc_proto::capitalised);
+    }
+    Some(match card.state {
+        State::Info => return None,
+        State::Pending => "Queued".to_owned(),
+        State::Running => super::session_page::LANDING.to_owned(),
+        State::Passed => "Landed".to_owned(),
+        State::Failed => match card.steps.iter().find(|step| step.state == State::Failed) {
+            Some(step) => format!("Failed in {}", step.name),
+            None => "Failed".to_owned(),
+        },
+        State::Warning => "Held for a fix".to_owned(),
+        State::Cancelled => "Cancelled".to_owned(),
+    })
+}
+
+/// A card's state as its mark, in its tone: `○` waiting, `◐` under way, `✓` done and well,
+/// `✕` failed, `!` needs a look, `⊘` stopped.
+fn state_mark(state: State) -> Option<&'static str> {
+    Some(match state {
+        State::Info => return None,
+        // As its steps' are.
+        State::Pending | State::Running => step_mark(state),
+        State::Passed => zirc_proto::incident::FIXED_MARK,
+        State::Failed => super::branch::FAILED_MARK,
+        State::Warning => "!",
+        State::Cancelled => "⊘",
+    })
+}
+
+/// The theme role a card's state is drawn in.
+fn state_tone(state: State) -> &'static str {
+    match state {
+        State::Info | State::Pending | State::Cancelled => "muted",
+        State::Running => "signal",
+        State::Passed => "ok",
+        State::Failed => "error",
+        State::Warning => "warning",
+    }
+}
+
+/// A posted card's state line, as the one event card draws it ([`super::EventCard::state`]):
+/// its mark, its words ([`state_words`], a CI landing's when `landing`) and, muted after them,
+/// how long its steps took so far. `None` for a card in no state.
+pub(super) fn card_state(card: &Card, landing: bool) -> Option<super::CardState> {
+    let secs: Vec<u32> = card.steps.iter().filter_map(|step| step.secs).collect();
+    Some(super::CardState {
+        mark: state_mark(card.state).map(str::to_owned),
+        words: state_words(card, landing)?,
+        tone: state_tone(card.state).to_owned(),
+        aside: (!secs.is_empty() && card.state != State::Pending).then(|| took(secs.iter().sum())),
+    })
+}
+
 /// A card as rich text: `line`, its title and state; each field, its label bold and its
 /// value as Markdown; its links in a row; and its note, in italics.
 fn card_blocks(card: &Card, line: Vec<super::Span>, steps: bool) -> Vec<super::Block> {
@@ -1486,7 +1546,7 @@ fn card_blocks(card: &Card, line: Vec<super::Span>, steps: bool) -> Vec<super::B
 /// long it took, each after a `·`: `✓ Rebase onto master · onto 43cdc6e · 0:15`,
 /// `◐ Build and test · ▰▰▰▰▱▱▱▱▱▱ 81 / 214 · 2:10`, the bar only with `bars`. Its name is
 /// bold while it runs.
-fn steps_spans(steps: &[zirc_proto::card::Step], bars: bool) -> Vec<super::Span> {
+pub(super) fn steps_spans(steps: &[zirc_proto::card::Step], bars: bool) -> Vec<super::Span> {
     let mut spans = Vec::new();
     for (i, step) in steps.iter().enumerate() {
         let newline = if i == 0 { "" } else { "\n" };
@@ -1571,13 +1631,18 @@ fn took(secs: u32) -> String {
     }
 }
 
+/// `n` steps as words: `1 step`, `4 steps`.
+pub(super) fn steps_count(n: usize) -> String {
+    match n {
+        1 => "1 step".to_owned(),
+        n => format!("{n} steps"),
+    }
+}
+
 /// A done card's steps on one line: `7 steps · 7:48`, the time all of them took, when they
 /// say.
 fn steps_summary(steps: &[zirc_proto::card::Step]) -> String {
-    let count = match steps.len() {
-        1 => "1 step".to_owned(),
-        n => format!("{n} steps"),
-    };
+    let count = steps_count(steps.len());
     let secs: Vec<u32> = steps.iter().filter_map(|step| step.secs).collect();
     if secs.is_empty() {
         count

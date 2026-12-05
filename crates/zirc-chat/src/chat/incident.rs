@@ -105,6 +105,7 @@ impl IncidentCard {
                 mark: outcome.state_mark.clone(),
                 words: words.clone(),
                 tone: outcome.state_tone.clone().unwrap_or_default(),
+                aside: None,
             }),
             text: outcome.text.clone(),
         });

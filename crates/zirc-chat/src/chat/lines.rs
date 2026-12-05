@@ -1953,9 +1953,10 @@ impl<'a> Layout<'a> {
             brief,
             card: card_line.is_some(),
             buttons: self.buttons(landing, &version),
-            card_version: landing.card.as_ref().map(|_| version),
+            card_version: landing.card.as_ref().map(|_| version.clone()),
             ..self.system(&parts, session, line.id.as_deref())
         });
+        line.card = self.landing_card(landing, &line, more, &version);
         line.question = self.question(entry);
         if let Some(question) = &line.question {
             line.card = Some(question.card());
@@ -2131,6 +2132,109 @@ impl<'a> Layout<'a> {
             card: card.id.clone(),
             key: version.to_owned(),
             actions,
+        })
+    }
+
+    /// `landing`'s card, a card an integration posted (CI's landing, a deploy, an alert), as
+    /// the one event card every app draws (the user's choices, 5 Dec 2026): its state's mark,
+    /// words and time on a line of their own; its title; its fields as one row of label and
+    /// value, then the session it's about; its steps, folded behind `4 steps ›` once it's done
+    /// and went well or was stopped; what failed, its note and its trail; its buttons. On a
+    /// wash of its tone while it failed or is held for a fix, else on the soft card fill.
+    /// `None` for a landing said without a card. `more` is its line's control, which folds
+    /// its steps and earlier updates as one, under the line's key.
+    fn landing_card(
+        &self,
+        landing: &Landing<'_>,
+        line: &Line,
+        more: Option<super::More>,
+        version: &str,
+    ) -> Option<super::EventCard> {
+        use super::event_card::{CardLine, CardLook, CardMore, CardPart, CardStyle, PAIRS_APART};
+        let card = landing.card.as_ref()?;
+        let open = more.is_none_or(|more| more.open);
+        let updates = landing.trail(more.as_ref());
+        let landing_kind = landing.kind == zirc_proto::ci::LANDING_KIND;
+        let state = super::view::card_state(card, landing_kind);
+        let row = super::event_card::fields_row(
+            card,
+            card.about
+                .as_deref()
+                .map(|about| self.chat.session_label(about)),
+        );
+        // Its steps while they show; folded, a toggle that opens them, with its earlier
+        // updates, as the line's control did.
+        let folds = landing.folds_steps();
+        let body = if card.steps.is_empty() || (folds.is_some() && !open) {
+            Vec::new()
+        } else {
+            self.chat.flat(self.chat.drawn(vec![super::Block::Paragraph(
+                super::view::steps_spans(&card.steps, true),
+            )]))
+        };
+        let more = more.map(|more| CardMore {
+            label: match folds {
+                Some(steps) => super::event_card::toggle(&super::view::steps_count(steps)),
+                None => more.label(),
+            },
+            key: line.key.clone(),
+            open: more.open,
+        });
+        // What failed, each to its results; then its note; then what changed of it, when.
+        let mut footer = Vec::new();
+        let mut chips = Vec::new();
+        for link in &card.links {
+            if !chips.is_empty() {
+                chips.push(CardPart::new(PAIRS_APART, CardStyle::Muted));
+            }
+            chips.push(CardPart::link(
+                format!("{} {}", link.label, zirc_proto::incident::OPENS),
+                CardStyle::Mono,
+                link.url.clone(),
+            ));
+        }
+        if !chips.is_empty() {
+            footer.push(CardLine::of(chips));
+        }
+        if let Some(note) = &card.note {
+            footer.push(CardLine::of(vec![CardPart::new(
+                note.clone(),
+                CardStyle::Body,
+            )]));
+        }
+        let clock = |at| self.clock(at);
+        for update in updates {
+            footer.push(CardLine::of(vec![CardPart::new(
+                format!("{} {}", clock(update.time), update.what()),
+                CardStyle::Muted,
+            )]));
+        }
+        let actions = self
+            .buttons(landing, version)
+            .map(|buttons| super::event_card::presses(&buttons))
+            .unwrap_or_default();
+        let look = match card.state {
+            zirc_proto::card::State::Failed => CardLook::wash(zirc_proto::woke::Tone::Failed),
+            zirc_proto::card::State::Warning => CardLook::wash(zirc_proto::woke::Tone::Person),
+            _ => CardLook::soft(),
+        };
+        Some(super::EventCard {
+            key: line.key.clone(),
+            look,
+            state,
+            state_apart: true,
+            lead: Some(card.title.clone()),
+            lines: if row.is_empty() {
+                Vec::new()
+            } else {
+                vec![CardLine::of(row)]
+            },
+            body,
+            more,
+            footer,
+            actions,
+            label: line.text.clone(),
+            ..super::EventCard::default()
         })
     }
 

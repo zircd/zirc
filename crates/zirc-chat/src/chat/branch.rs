@@ -179,6 +179,7 @@ impl BranchCard {
                 mark: self.state_mark.clone(),
                 words: self.state_words.clone(),
                 tone: self.state_tone.clone(),
+                aside: None,
             }),
             state_apart: false,
             lead: self.subject.clone(),
