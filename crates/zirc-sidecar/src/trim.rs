@@ -119,6 +119,25 @@ pub fn msgids_in(path: &Path, channel: &str) -> rusqlite::Result<Vec<String>> {
     ids.collect()
 }
 
+/// Every direct message Ergo's history keeps with `account`, said by it or to it, under its
+/// own copy or the other's alone (one written to it while it was off), each as who it was
+/// with and its id: what deleting a gone desk's conversations deletes
+/// ([`crate::ergo::Operator::delete_messages`], which takes a message from both its copies).
+///
+/// # Errors
+///
+/// When the history can't be read, or has a schema this doesn't know.
+pub fn direct_msgids(path: &Path, account: &str) -> rusqlite::Result<Vec<(String, String)>> {
+    let connection = open(path)?;
+    let mut statement = connection.prepare(
+        "SELECT DISTINCT CASE WHEN c.target = lower(?1) THEN c.correspondent ELSE c.target END, h.msgid \
+         FROM conversations c JOIN history h ON h.id = c.history_id \
+         WHERE (c.target = lower(?1) OR c.correspondent = lower(?1)) AND h.msgid != ''",
+    )?;
+    let ids = statement.query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    ids.collect()
+}
+
 /// How many messages Ergo's history keeps under `channel`, and when the oldest and the newest
 /// were said, in seconds since 1970: what whoever deletes the channel is told goes
 /// ([`zirc_proto::rooms::Figures`]). Messages and notices alone, as people count them.

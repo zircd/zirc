@@ -2071,6 +2071,20 @@ impl Coworkers {
         self.names.subscribe()
     }
 
+    /// The handles desks once had and none has now, as zirc.dev's staff says them
+    /// ([`Staff::former`]): whose direct messages the server deletes.
+    #[must_use]
+    pub fn former(&self) -> Vec<String> {
+        let brain = self.brain.lock().unwrap_or_else(PoisonError::into_inner);
+        let staff = brain.staff();
+        staff
+            .former
+            .iter()
+            .filter(|was| staff.was_desk(was))
+            .map(|was| was.to_lowercase())
+            .collect()
+    }
+
     /// Whether `account` is one of these roles' nicks, which count as zirc's own accounts,
     /// never a person's ([`crate::nicks::is_zircs_own`]). This server's alone: a process with
     /// several sidecars, as the controller's Ergo tests have, kept them in one static, and a

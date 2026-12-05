@@ -649,14 +649,19 @@ async fn erase_left_roles(ergo: &Ergo) {
             return;
         }
     };
-    let candidates: Vec<String> = registered
+    let registered: BTreeSet<String> = registered
         .into_iter()
         .map(|name| name.to_lowercase())
+        .collect();
+    let mut gone: Vec<String> = Vec::new();
+    let candidates: Vec<String> = registered
+        .iter()
         .filter(|name| {
-            name != teams::FOUNDER
+            *name != teams::FOUNDER
                 && !ergo.roles.is_coworker(name)
                 && ergo.machines.owner(name).is_none()
         })
+        .cloned()
         .collect();
     let hosts = match ergo.operator.hosts(&candidates).await {
         Ok(hosts) => hosts,
@@ -675,8 +680,59 @@ async fn erase_left_roles(ergo: &Ergo) {
             continue;
         }
         match erase_account(ergo, name).await {
-            Ok(()) => info!(account = name, "erased a removed role's nick"),
+            Ok(()) => {
+                info!(account = name, "erased a removed role's nick");
+                gone.push(name.clone());
+            }
             Err(failure) => warn!(%failure, account = name, "couldn't erase a removed role's nick"),
+        }
+    }
+    // What was said with a desk goes with it (the user's choice, 5 Dec 2026: "let's delete
+    // the history"): one erased just now, and each handle zirc.dev says a desk once had, where
+    // no account has it now, so one a person has since taken is left alone.
+    for was in ergo.roles.former() {
+        if !gone.contains(&was) && !registered.contains(&was) && ergo.machines.owner(&was).is_none()
+        {
+            gone.push(was);
+        }
+    }
+    let mut deleted = 0;
+    for name in &gone {
+        deleted += forget_direct(ergo, name).await;
+    }
+    if deleted > 0 {
+        scrub_purged(ergo).await;
+    }
+}
+
+/// Deletes every direct message Ergo's history keeps with `account`, a desk's handle that's
+/// gone ([`trim::direct_msgids`]): how many went. Nothing said in a room is touched.
+async fn forget_direct(ergo: &Ergo, account: &str) -> usize {
+    let history = ergo.history.clone();
+    let name = account.to_owned();
+    let ids = match tokio::task::spawn_blocking(move || trim::direct_msgids(&history, &name)).await
+    {
+        Ok(Ok(ids)) => ids,
+        Ok(Err(failure)) => {
+            warn!(%failure, account, "couldn't read a gone desk's direct messages");
+            return 0;
+        }
+        Err(failure) => {
+            warn!(%failure, account, "couldn't read a gone desk's direct messages");
+            return 0;
+        }
+    };
+    if ids.is_empty() {
+        return 0;
+    }
+    match ergo.operator.delete_messages(&ids).await {
+        Ok(deleted) => {
+            info!(account, deleted, "deleted a gone desk's direct messages");
+            deleted
+        }
+        Err(failure) => {
+            warn!(%failure, account, "couldn't delete a gone desk's direct messages");
+            0
         }
     }
 }

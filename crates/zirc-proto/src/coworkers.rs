@@ -794,9 +794,24 @@ pub struct Staff {
     /// Every job, held or not.
     #[serde(default)]
     pub jobs: Vec<Job>,
+    /// The handles desks once had and no desk has now, lowercased: one renamed, or removed
+    /// (the user's choice, 5 Dec 2026: "we need a way of removing the users when the desk
+    /// change name", "let's delete the history"). Its account is dropped on the office's
+    /// server with every direct message kept with it, and no app lists it as a person
+    /// ([`Staff::was_desk`]).
+    #[serde(default)]
+    pub former: Vec<String>,
 }
 
 impl Staff {
+    /// Whether `nick` is a handle a desk once had and none has now ([`Staff::former`]): never
+    /// a person, whatever it once said to anyone.
+    #[must_use]
+    pub fn was_desk(&self, nick: &str) -> bool {
+        self.coworker(nick).is_none()
+            && self.former.iter().any(|was| was.eq_ignore_ascii_case(nick))
+    }
+
     /// The picture Add a desk preselects (the user's choice, 1 Dec 2026): the first character
     /// no desk of the office has, as its badges deal them ([`crate::characters::of_coworkers`]),
     /// or the first of all where every one is taken.
