@@ -3091,6 +3091,10 @@ fn names_agents_first_on_every_kind_of_row() {
         (speaker.name.as_str(), speaker.detail.as_deref()),
         ("analytics", Some("Alice's Claude Code"))
     );
+    // Its face is the tool its name says, though the row's own message names none.
+    assert!(
+        matches!(&speaker.avatar, Avatar::Agent { tool: Some(tool), .. } if tool == "claude-code")
+    );
 
     // The card of an agent row describes the session: what it's called (its task, with no
     // title card) and its owner's, its handle, machine and id, what it's doing, whose agent

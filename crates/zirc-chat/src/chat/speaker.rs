@@ -377,8 +377,24 @@ impl Chat {
                     name
                 };
                 let label = agent_label(session_name.as_deref(), &shown, tool.as_deref());
+                // Its face draws the tool its name says, the session's own where a line zircd
+                // posts for it (an overlap) carries none, never another tool's robot.
+                let avatar = match agent_avatar(entry) {
+                    Some(Avatar::Agent {
+                        hue,
+                        owner,
+                        session,
+                        ..
+                    }) => Avatar::Agent {
+                        tool,
+                        hue,
+                        owner,
+                        session,
+                    },
+                    other => other.unwrap_or(Avatar::Person { nick: owner }),
+                };
                 Speaker {
-                    avatar: agent_avatar(entry).unwrap_or(Avatar::Person { nick: owner }),
+                    avatar,
                     name,
                     detail,
                     label,
