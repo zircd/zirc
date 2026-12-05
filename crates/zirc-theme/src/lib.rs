@@ -942,13 +942,6 @@ pub struct Character {
     /// The light behind the character, the same in both modes.
     #[serde(rename = "light-source")]
     pub light_source: LightSource,
-    /// How much of the page's ground a session at no desk's character is drawn on, mixed into
-    /// its ground, from 0 to 1: its own colour, faded, so a coworker at a desk stands out (the
-    /// user's choice, 2 Dec 2026: the session's colour mixed about halfway toward the page's
-    /// ground, opaque, in both modes). zirc-chat's `Face::Agent` says which: no `ground`, a
-    /// `character`. It's flat: the light is for a coworker's own ground.
-    #[serde(rename = "at-no-desk")]
-    pub at_no_desk: f32,
     /// The ink a session at no desk's tool's mark is drawn in, on its own hue's ground, as a
     /// desk's character is drawn on its (the user's choice, 5 Dec 2026: sessions' tiles as
     /// soft as desks'): darker than the ground in light mode, lighter in dark, so the mark
@@ -1071,16 +1064,8 @@ impl Character {
         Rgb::oklch(mark.lightness, mark.chroma, Self::oklch_hue(hue))
     }
 
-    /// The ground of a session at no desk whose hue is `hue` degrees, in `mode`: [`Self::colour`]
-    /// mixed [`Self::at_no_desk`] of the way toward the page's ground.
-    #[must_use]
-    pub fn at_no_desk_colour(&self, mode: Mode, hue: f32) -> Rgb {
-        self.colour(mode, hue)
-            .mixed(Theme::of(mode).ground, self.at_no_desk)
-    }
-
     /// The stylesheet's rules for a character's ground, on the element's `--zirc-hue` in degrees:
-    /// `.zirc-character-ground` lit, and with `.zirc-at-no-desk` faded and flat; the lightness
+    /// `.zirc-character-ground` lit, and `.zirc-character-mark` a tool's mark's ink on it; the lightness
     /// and chroma are each mode's `--zirc-character-lightness` and `-chroma` ([`hued_css`]).
     fn css(&self) -> String {
         let light = self.light_source;
@@ -1092,7 +1077,6 @@ impl Character {
         };
         format!(
             "\n.zirc-character-ground {{\n  background: radial-gradient(circle at 50% {}%, {}, {} {}%, {});\n}}\n\n\
-             .zirc-character-ground.zirc-at-no-desk {{\n  background: color-mix(in srgb, {} {}%, var(--zirc-ground));\n}}\n\n\
              .zirc-character-mark {{\n  color: oklch(from hsl(var(--zirc-hue) 100% 50%) \
              var(--zirc-character-mark-lightness) var(--zirc-character-mark-chroma) h);\n}}\n",
             percent(light.y),
@@ -1100,8 +1084,6 @@ impl Character {
             at("", ""),
             percent(light.reach),
             at(&format!(" - {}", light.edge), ""),
-            at("", ""),
-            percent(1. - self.at_no_desk),
         )
     }
 }
@@ -2347,8 +2329,8 @@ mod tests {
         // WCAG's 3:1 for a graphic, against the lit ground's lightest and darkest parts.
         let character = Character::get();
         for mode in [Mode::Light, Mode::Dark] {
-            for hue in (0..360).step_by(5) {
-                let (hue, lit) = (hue as f32, character.lit(mode, hue as f32));
+            for hue in (0..360_u16).step_by(5).map(f32::from) {
+                let lit = character.lit(mode, hue);
                 let mark = character.mark_colour(mode, hue);
                 for ground in [lit.centre, lit.ground, lit.edge] {
                     let contrast = mark.contrast(ground);
@@ -2361,30 +2343,6 @@ mod tests {
         }
         assert!(css().contains(".zirc-character-mark {"));
         assert!(css().contains("--zirc-character-mark-lightness: 0.42;"));
-    }
-
-    #[test]
-    fn a_session_at_no_desk_is_on_its_colour_halfway_to_the_page() {
-        for mode in [Mode::Light, Mode::Dark] {
-            let character = Character::get();
-            let (own, faded, page) = (
-                character.colour(mode, 210.),
-                character.at_no_desk_colour(mode, 210.),
-                Theme::of(mode).ground,
-            );
-            for (own, faded, page) in [
-                (own.r, faded.r, page.r),
-                (own.g, faded.g, page.g),
-                (own.b, faded.b, page.b),
-            ] {
-                let halfway = i16::from(own.midpoint(page));
-                assert!(
-                    (i16::from(faded) - halfway).abs() <= 1,
-                    "{mode:?}: {faded} of {own} and {page}"
-                );
-            }
-        }
-        assert!(css().contains("color-mix(in srgb, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 50%, var(--zirc-ground))"));
     }
 
     #[test]

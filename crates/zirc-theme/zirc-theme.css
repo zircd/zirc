@@ -578,10 +578,6 @@
   background: radial-gradient(circle at 50% 38%, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness) + 0.05) calc(var(--zirc-character-chroma) - 0.025) h), oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 60%, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness) - 0.06) calc(var(--zirc-character-chroma)) h));
 }
 
-.zirc-character-ground.zirc-at-no-desk {
-  background: color-mix(in srgb, oklch(from hsl(var(--zirc-hue) 100% 50%) calc(var(--zirc-character-lightness)) calc(var(--zirc-character-chroma)) h) 50%, var(--zirc-ground));
-}
-
 .zirc-character-mark {
   color: oklch(from hsl(var(--zirc-hue) 100% 50%) var(--zirc-character-mark-lightness) var(--zirc-character-mark-chroma) h);
 }
