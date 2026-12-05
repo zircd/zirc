@@ -11,7 +11,9 @@ use zirc_proto::login::NEW_OFFICE_MAX;
 use zirc_proto::onboarding::{self, STEPS};
 
 /// What a person tells their agent to be set up, as the installer says it.
-pub(crate) const SETUP_SENTENCE: &str = "Set me up with Zirc: run zirc setup-guide and follow it.";
+/// Short enough to type: the skill, which the installer installs, says what it means
+/// (`zirc setup-guide`), as `ops/evals`' O2 checks.
+pub(crate) const SETUP_SENTENCE: &str = "Set up Zirc.";
 
 /// What `zirc setup-guide` prints: the guide, or with `--next` only the installer's lines.
 pub(crate) fn text(next: bool) -> String {
@@ -115,6 +117,10 @@ mod tests {
     #[test]
     fn the_installer_says_the_sentence() {
         assert!(next().contains(SETUP_SENTENCE));
-        assert!(SETUP_SENTENCE.contains("zirc setup-guide"));
+        // The sentence names no command: the skill says what it means, where it loads.
+        let skill = crate::skill::skill();
+        let description = skill.split("\n---").next().unwrap_or_default();
+        assert!(description.contains("set them up with Zirc (`zirc setup-guide`)"));
+        assert!(skill.contains("(\"set up Zirc\"): run `zirc setup-guide`"));
     }
 }

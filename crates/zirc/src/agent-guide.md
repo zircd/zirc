@@ -3,6 +3,9 @@
 This repository uses zirc. People and other sessions, on this machine and others, may be changing
 the same files right now: zirc tells you when, and lets your user reach you from their apps.
 
+Asked to set your user up with Zirc ("set up Zirc"): run `zirc setup-guide` and follow it,
+before anything below.
+
 The least you need: one `zirc watch --once` running all session, `zirc intend` saying the
 task you take on, and, on the rare occasion only your user can decide something, a yes or
 no asked with `zirc request`, which reaches them wherever they are, and anything more open
@@ -49,7 +52,7 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
      running), and carry on without zirc until they say it's up. If the watch says this
      machine isn't set up, or its account was renamed or revoked, tell the user once (they set a
      machine up with `zirc login`) and leave zirc out of the rest of the session, unless they
-     asked you to set them up with Zirc: then `zirc setup-guide` says how. Another
+     asked you to set them up with Zirc: then follow `zirc setup-guide`, as above. Another
      command failing (a search, a question refused) is that command's alone: say so in a
      line, keep your watch running and carry on with the rest. Never
      run `zirc logout` or `zirc offices remove` yourself; `zirc status` says how things stand.

@@ -89,7 +89,8 @@ pub(crate) fn skill() -> String {
          concerns the session); before editing any file for a task, and again whenever the task \
          reaches a file its intent doesn't name (`zirc intend`); and when you learn \
          something the hard way about some paths that the next session changing them should \
-         know (`zirc gotcha`).\"\n\
+         know (`zirc gotcha`). Also when your user asks you to set them up with Zirc \
+         (`zirc setup-guide`).\"\n\
          ---\n\n{AGENT_GUIDE}",
         version = zirc_proto::version::get(),
     )
