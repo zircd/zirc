@@ -263,13 +263,15 @@ impl Chat {
             .filter(|(name, _)| !joined(name) && listed(name))
             .map(|(name, count)| self.directory_other(name, count))
             .partition(|room| !is_quiet(&room.name));
+        // The fold hides rooms without taking them away: the line counts them too.
+        let quiet_yours = quiet_rooms.len();
         let quiet: Vec<DirectoryRoom> = quiet_rooms.into_iter().chain(quiet_others).collect();
         RoomDirectory {
             title: SidebarSection::Channels.label().to_owned(),
             line: format!(
                 "{} · you're in {}",
-                rooms_label(rooms.len() + others.len()),
-                rooms.len()
+                rooms_label(rooms.len() + others.len() + quiet.len()),
+                rooms.len() + quiet_yours
             ),
             new_room: super::NEW_CHANNEL.to_owned(),
             room_heading: "Room".to_owned(),

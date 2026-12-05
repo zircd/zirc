@@ -165,7 +165,7 @@ fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
         Some("Quiet for 30 days · 1")
     );
     assert_eq!(directory.quiet_names.as_deref(), Some("old"));
-    // It's still the person's to leave, and left out of the count beside the title.
+    // It's still the person's to leave, and counted beside the title as any room is.
     assert_eq!(directory.quiet[0].leave.as_deref(), Some("Leave"));
     let yours = names(&directory.rooms);
     assert!(!yours.contains(&"#old".to_owned()));
@@ -174,7 +174,7 @@ fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
     }
     assert_eq!(
         directory.line,
-        format!("{0} rooms · you're in {0}", yours.len())
+        format!("{0} rooms · you're in {0}", yours.len() + 1)
     );
 }
 
