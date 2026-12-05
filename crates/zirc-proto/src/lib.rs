@@ -160,6 +160,14 @@ pub fn capitalised(text: &str) -> String {
     if text.split_whitespace().next().is_some_and(is_code_word) {
         return text.to_owned();
     }
+    name_capitalised(text)
+}
+
+/// A name with its first letter a capital, whatever it is: an app's `sentry.io` is
+/// `Sentry.io`, `pagerDuty` is `PagerDuty`. A name isn't a sentence, so code's rule
+/// ([`capitalised`]) doesn't hold (the design review, 5 Dec 2026).
+#[must_use]
+pub fn name_capitalised(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -2181,6 +2189,9 @@ mod tests {
         ] {
             assert_eq!(capitalised(code), code);
         }
+        // A name always takes its capital.
+        assert_eq!(super::name_capitalised("sentry.io"), "Sentry.io");
+        assert_eq!(super::name_capitalised("pagerDuty"), "PagerDuty");
     }
 
     #[test]

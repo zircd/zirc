@@ -3587,6 +3587,8 @@ fn keeps_zircs_apps_apart_from_people() {
 fn names_an_app_as_letters_when_short_and_a_word_when_not() {
     assert_eq!(app_name("ci"), "CI");
     assert_eq!(app_name("alerts"), "Alerts");
+    // A name takes its capital though it reads as code (the design review, 5 Dec 2026).
+    assert_eq!(app_name("sentry.io"), "Sentry.io");
     assert_eq!(app_name(""), "");
 }
 
