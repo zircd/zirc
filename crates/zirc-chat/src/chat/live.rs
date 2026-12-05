@@ -431,7 +431,7 @@ impl Chat {
                 .map_or_else(|| state.to_owned(), |last| format!("{state} · {last}"))
         };
         match self.listening(nick, session) {
-            Some(Listening::Online) => ("Active now".to_owned(), true),
+            Some(Listening::Online) => (ACTIVE_NOW.to_owned(), true),
             // `Away · done 17m ago`: why its watch ended, when its machine says, and when,
             // in place of when it was last heard, to fit a phone's header (the user's
             // choices, 5 Dec 2026).
@@ -444,7 +444,7 @@ impl Chat {
                 false,
             ),
             Some(Listening::Ended { .. }) => (said(ENDED), false),
-            None if doing => ("Active now".to_owned(), true),
+            None if doing => (ACTIVE_NOW.to_owned(), true),
             None => (
                 last.map_or_else(
                     || "Not heard yet".to_owned(),
@@ -466,3 +466,7 @@ impl MachineLive {
 
 /// What an ended session's card and header say it is.
 pub const ENDED: &str = "Ended";
+
+/// What a session's header and card say of one at work or listening now
+/// ([`Chat::heard_line`]).
+const ACTIVE_NOW: &str = "Active now";
