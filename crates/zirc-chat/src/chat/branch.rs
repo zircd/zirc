@@ -27,7 +27,7 @@ pub const PUSHED_MARK: &str = "↑";
 /// The build's page's link, from Landing on.
 pub const LOG: &str = "Log";
 /// What opens a landing's full list of steps, after its progress line, as a toggle says it
-/// ([`super::event_card::toggle`]): `Steps ›`.
+/// (each app draws the chevron after it): `Steps`.
 pub const STEPS: &str = "Steps";
 
 /// Where a branch stands, in order: Pushed → Landing → Landed, or Failed. A room shows no
@@ -133,7 +133,7 @@ pub struct BranchCard {
     pub key: String,
     /// While landing, how far it got.
     pub progress: Option<BranchProgress>,
-    /// Its commits' subjects behind their count ([`super::CardFold`]): `3 commits ›`, closed
+    /// Its commits' subjects behind their count ([`super::CardFold`]): `3 commits`, closed
     /// until pressed; `None` for one.
     pub commits: Option<super::CardFold>,
     /// Once failed, the targets that failed, in monospace, each linking its results.
@@ -475,11 +475,9 @@ impl Built {
         (self.subjects.len() > 1).then(|| {
             let key = format!("{key}:commits");
             super::CardFold {
-                label: super::event_card::toggle(&format!(
-                    "{} {}",
-                    self.subjects.len(),
-                    super::commit::MORE_COMMITS.1
-                )),
+                // Words alone: each app draws the chevron after them, turned down while open,
+                // as every fold's (Design's review, 5 Dec 2026).
+                label: format!("{} {}", self.subjects.len(), super::commit::MORE_COMMITS.1),
                 open: opened(&key),
                 key,
                 items: self.subjects.clone(),
@@ -621,7 +619,7 @@ fn progress(
         done: u32::try_from(done).unwrap_or(u32::MAX),
         of: u32::try_from(steps.len()).unwrap_or(u32::MAX),
         line,
-        label: super::event_card::toggle(STEPS),
+        label: STEPS.to_owned(),
         open,
         steps: if open {
             super::view::step_lines(steps)

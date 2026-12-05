@@ -2171,7 +2171,7 @@ impl<'a> Layout<'a> {
     /// `landing`'s card, a card an integration posted (CI's landing, a deploy, an alert), as
     /// the one event card every app draws (the user's choices, 5 Dec 2026): its state's mark,
     /// words and time on a line of their own; its title; its fields as one row of label and
-    /// value, then the session it's about; its steps, folded behind `4 steps ›` once it's done
+    /// value, then the session it's about; its steps, folded behind `4 steps` once it's done
     /// and went well or was stopped; what failed, its note and its trail; its buttons. On a
     /// wash of its tone while it failed or is held for a fix, else on the soft card fill.
     /// `None` for a landing said without a card. `more` is its line's control, which folds
@@ -3238,7 +3238,7 @@ pub(in crate::chat) mod tests {
             .commits
             .as_ref()
             .expect("its commits behind their count");
-        assert_eq!(commits.label, "3 commits ›");
+        assert_eq!(commits.label, "3 commits");
     }
 
     #[expect(clippy::too_many_lines, reason = "one story, told step by step")]

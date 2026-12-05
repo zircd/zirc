@@ -11,10 +11,6 @@ use ts_rs::TS;
 
 use super::LineSpeaker;
 
-/// The mark after what opens more of a card in place, a toggle: `Steps ›`, `3 commits ›` (the
-/// user's choice, 3 Dec 2026, one mark for every such toggle, open or shut).
-pub const OPENS_MARK: &str = "›";
-
 /// What joins a field's label to its value on a card's row of fields, so the pair wraps
 /// whole: a no-break space.
 pub const PAIR_JOIN: &str = "\u{a0}";
@@ -26,12 +22,6 @@ pub const PAIRS_APART: &str = "\u{2003}";
 
 /// The label of the last pair on a posted card's row of fields: the session it's about.
 pub const SESSION_LABEL: &str = "session";
-
-/// `words` as a toggle that opens more of a card in place says them: `Steps ›`.
-#[must_use]
-pub fn toggle(words: &str) -> String {
-    format!("{words} {OPENS_MARK}")
-}
 
 /// One event card, as every app draws it with one view.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
@@ -63,7 +53,7 @@ pub struct EventCard {
     /// Lines under the body and progress, before the outcome: a failed build's targets.
     pub footer: Vec<CardLine>,
     /// A count at the end of its first line that opens its items in place, one muted line
-    /// each, closed until pressed: a push's commits, `3 commits ›` (the user's choice, 3 Dec
+    /// each, closed until pressed: a push's commits, `3 commits`, the app drawing the chevron after (the user's choice, 3 Dec
     /// 2026, "Count that opens"). `None` for one item or none.
     pub fold: Option<CardFold>,
     /// Under a divider: who said what of it, its state first.

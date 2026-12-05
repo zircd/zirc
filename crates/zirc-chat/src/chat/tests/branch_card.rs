@@ -150,7 +150,7 @@ fn a_branch_is_the_one_event_card_its_failed_targets_last_and_landed_a_line() {
     // Its two commits behind their count.
     assert_eq!(
         card.fold.as_ref().map(|fold| fold.label.as_str()),
-        Some("2 commits ›")
+        Some("2 commits")
     );
     // Its failed target, a link to its results.
     let target = card
@@ -194,10 +194,22 @@ fn a_push_in_a_room_is_a_muted_line_its_commit_linked() {
         ]
     );
     let commits = branch.commits.as_ref().expect("its commits");
-    assert_eq!(
-        (commits.label.as_str(), commits.open),
-        ("2 commits ›", false)
-    );
+    assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
+}
+
+/// A push of one commit ends on its sha: no fold, and no separator left for one.
+#[test]
+fn a_push_of_one_commit_ends_on_its_sha() {
+    let lines = room(&[push(&["Round half-even"], "aaa1111")]);
+    let branch = lines.iter().find_map(|line| line.branch.as_ref()).unwrap();
+    assert!(branch.commits.is_none(), "{branch:#?}");
+    let last = branch
+        .quiet
+        .iter()
+        .flat_map(|line| &line.parts)
+        .last()
+        .unwrap();
+    assert_eq!(last.text, "aaa1111");
 }
 
 fn cards(lines: &[lines::Line]) -> Vec<(String, BranchCard)> {
@@ -304,10 +316,7 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
     assert_eq!(card.detail, " · build 771 · cc-1 · in Test");
     // Its two commits behind their count, closed until pressed (the user's choice, 3 Dec 2026).
     let commits = card.commits.as_ref().unwrap();
-    assert_eq!(
-        (commits.label.as_str(), commits.open),
-        ("2 commits ›", false)
-    );
+    assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
     assert_eq!(commits.items, ["One", "Two"]);
     assert_eq!(card.failed[0].label, "//web:e2e");
     // Pushed again, it's back to Pushed on the same card.

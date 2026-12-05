@@ -2120,7 +2120,7 @@ pub(crate) fn items<'a>(
 
 /// A room's `items` without the commits no push carried (the user's choice, 5 Dec 2026: three
 /// commit cards showed in #agents once the Show menu went, which had kept them to Everything):
-/// a branch's push is its first card, its commits folded in as `3 commits ›`. Sessions still
+/// a branch's push is its first card, its commits folded in as `3 commits`. Sessions still
 /// read commits for overlaps, and zircd for wakes. One left out takes its header, if it had
 /// one, to what follows it, as a carried one does ([`commits_pushed`]).
 fn room_commits_dropped(items: Vec<Item<'_>>) -> Vec<Item<'_>> {
