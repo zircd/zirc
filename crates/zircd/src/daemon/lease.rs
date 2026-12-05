@@ -24,6 +24,13 @@ use crate::{config, room};
 /// watched: as long as a watch takes to be started again, and then some.
 pub(super) const WATCH_GONE: Duration = Duration::from_mins(3);
 
+/// How long a session's watch may be gone before it leaves the desk it sits at: long enough
+/// to cover the gaps between a session's turns, whatever its tool, so its desk, and what it
+/// says meanwhile as the desk, stay its own (the user's choice, 5 Dec 2026: a Codex session
+/// left Fixer's desk between turns and its commit drew as a plain session's). Other leases
+/// keep [`WATCH_GONE`]: a gone session mustn't hold a build slot this long.
+pub(super) const DESK_GONE: Duration = Duration::from_mins(15);
+
 /// How often, at most, a session without a watch is looked at for building ([`Procs::read`]
 /// runs `ps`).
 pub(super) const BUILDING_EVERY: Duration = Duration::from_secs(10);
@@ -66,7 +73,7 @@ pub(super) struct LeaseState {
     waiters: std::collections::BTreeMap<(String, String), u32>,
     /// Since when each session holding or waiting for a lease has had no watch open.
     unwatched: std::collections::BTreeMap<String, Instant>,
-    /// The coworker whose desk each session left only as its watch was gone [`WATCH_GONE`]:
+    /// The coworker whose desk each session left only as its watch was gone [`DESK_GONE`]:
     /// it sits there again when its watch opens, if nobody sat there meanwhile, and is told
     /// either way (`super::roles`). Kept past [`LeaseState::forget_ended`], which forgets
     /// the sessions that hold nothing, as these do.
@@ -741,8 +748,8 @@ impl Daemon {
     }
 
     /// Once a second: tells each session here whose turn at a lease has come, and gives back
-    /// the leases of sessions whose watch has been gone [`WATCH_GONE`], or that have ended
-    /// ([`Self::ended`]), at once.
+    /// the leases of sessions whose watch has been gone [`WATCH_GONE`], a desk's
+    /// [`DESK_GONE`], or that have ended ([`Self::ended`]), at once.
     pub(super) async fn lease_tick(&mut self) {
         let Some(me) = self.client.as_ref().map(|client| client.nick().to_owned()) else {
             return;
@@ -760,6 +767,9 @@ impl Daemon {
         let mut gone = Vec::new();
         for turn in &mine {
             let session = &turn.want.session;
+            // A role's seat: `zirc desk take` said so, and one that came second is told apart.
+            let role = zirc_proto::desk::of_lease(&turn.want.name).is_some();
+            let grace = if role { DESK_GONE } else { WATCH_GONE };
             if watching.contains(session) || !self.missed.contains_key(session) {
                 self.leases.unwatched.remove(session);
             } else {
@@ -771,7 +781,7 @@ impl Daemon {
                     gone.push(turn.clone());
                     continue;
                 }
-                if at.duration_since(since) >= WATCH_GONE {
+                if at.duration_since(since) >= grace {
                     // A holder still building keeps its lease: its watch ended when
                     // something woke it, and the agent starts it again only once its
                     // command returns, which for a 20-minute `bazel test` is long after
@@ -787,8 +797,6 @@ impl Daemon {
             // `zirc lease` said: telling its watch too woke it for nothing.
             let at_once = self.leases.free_when_asked.contains(&turn.want.id)
                 && turn.start <= turn.want.at + leases::SETTLE;
-            // A role's seat: `zirc desk take` said so, and one that came second is told apart.
-            let role = zirc_proto::desk::of_lease(&turn.want.name).is_some();
             if turn.start <= now
                 && !role
                 && self.leases.told.insert(turn.want.id.clone())

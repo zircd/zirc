@@ -105,7 +105,7 @@ run it in, so run it in the checkout your user means. Keep your watch running: t
 desk's work reaches you through it. You're then the session at it: answer what reaches you
 as it (`zirc desk say`), and tell your user in a line that you're at its desk. You stay until
 `zirc desk leave --session <your session> --note "<what's half done, what's next>"`, which
-the next session there reads first, or until your watch has been stopped 3 minutes:
+the next session there reads first, or until your watch has been stopped 15 minutes:
 start it again before anything else. Your next watch seats you again if nobody sat there
 meanwhile, and says so either way.
 When a wake is about something reported, its line ends with an id in brackets: say what you

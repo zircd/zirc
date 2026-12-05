@@ -187,7 +187,7 @@ impl Daemon {
     }
 
     /// Seats `session`, whose watch just opened, at the desk it left only as its watch was
-    /// gone ([`super::lease::WATCH_GONE`]), as nobody sat there meanwhile, and tells its watch
+    /// gone ([`super::lease::DESK_GONE`]), as nobody sat there meanwhile, and tells its watch
     /// so; or tells it who sits there now. It never chose to leave: a watch restarted late,
     /// behind a long command, cost the fixer its desk, and the master break its wakes held,
     /// for two hours (28 Nov 2026).
@@ -211,7 +211,7 @@ impl Daemon {
         {
             return;
         }
-        let minutes = super::lease::WATCH_GONE.as_secs() / 60;
+        let minutes = super::lease::DESK_GONE.as_secs() / 60;
         let now = now_ms();
         let name = desk::lease(&role);
         let lease = self.leases.leases.lease(&name, now, me);
@@ -681,7 +681,7 @@ mod tests {
         assert_eq!(asked, [("cc-1".to_owned(), desk::lease("fixer"))]);
         assert_eq!(
             told(&mut hearing),
-            desk::back_at_desk_words("cc-1", "fixer", 3)
+            desk::back_at_desk_words("cc-1", "fixer", 15)
         );
         // Told once: the next watch finds nothing to say.
         daemon.back_at_desk_as("me", "cc-1");
@@ -712,7 +712,7 @@ mod tests {
         assert!(daemon.leases.leases.mine("me", now_ms()).is_empty());
         assert_eq!(
             told(&mut hearing),
-            desk::desk_taken_meanwhile_words("cc-1", "fixer", 3, "other/cc-2")
+            desk::desk_taken_meanwhile_words("cc-1", "fixer", 15, "other/cc-2")
         );
     }
 

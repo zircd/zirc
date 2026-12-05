@@ -536,7 +536,7 @@ pub fn take_command(role: &str) -> String {
 
 /// What `session`'s watch is told when it opens again after zircd gave coworker `role`'s
 /// desk back, its watch gone over `minutes`, and seated it there again, as nobody sat there
-/// meanwhile: `cc-1: your watch was gone over 3 minutes, so you left john's desk; you sit at
+/// meanwhile: `cc-1: your watch was gone over 15 minutes, so you left john's desk; you sit at
 /// it again`. Unsaid, a session lost its desk without knowing, and the coworker's wakes
 /// waited for whoever sat there next (28 Nov 2026).
 #[must_use]
@@ -549,7 +549,7 @@ pub fn back_at_desk_words(session: &str, role: &str, minutes: u64) -> String {
 
 /// What `session`'s watch is told when it opens again after zircd gave coworker `role`'s
 /// desk back, its watch gone over `minutes`, and `holder` sat there meanwhile: `cc-1: your
-/// watch was gone over 3 minutes, so you left john's desk, and m3-mac/cc-2 sits there now;
+/// watch was gone over 15 minutes, so you left john's desk, and m3-mac/cc-2 sits there now;
 /// zirc desk take john once it leaves`.
 #[must_use]
 pub fn desk_taken_meanwhile_words(session: &str, role: &str, minutes: u64, holder: &str) -> String {
@@ -914,12 +914,12 @@ mod tests {
     #[test]
     fn a_session_back_after_its_desk_was_given_back_is_told_where_it_sits() {
         assert_eq!(
-            back_at_desk_words("cc-1", "john", 3),
-            "cc-1: your watch was gone over 3 minutes, so you left john's desk; you sit at it again"
+            back_at_desk_words("cc-1", "john", 15),
+            "cc-1: your watch was gone over 15 minutes, so you left john's desk; you sit at it again"
         );
         assert_eq!(
-            desk_taken_meanwhile_words("cc-1", "john", 3, "m3-mac/cc-2"),
-            "cc-1: your watch was gone over 3 minutes, so you left john's desk, and m3-mac/cc-2 \
+            desk_taken_meanwhile_words("cc-1", "john", 15, "m3-mac/cc-2"),
+            "cc-1: your watch was gone over 15 minutes, so you left john's desk, and m3-mac/cc-2 \
              sits there now; zirc desk take john once it leaves"
         );
     }
