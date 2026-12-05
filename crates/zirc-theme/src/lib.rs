@@ -1180,6 +1180,11 @@ pub struct Design {
     /// The letter spacing of tags, in ems: the Alpha pill's (the design review, 2 Dec 2026:
     /// typed on zirc.dev and Android till then).
     pub tag_tracking_em: f32,
+    /// The letter spacing of a small heading in capitals that isn't a section label, in ems: a
+    /// sidebar's DESKS, SESSIONS, PEOPLE and ROOMS, and the captions set as they are (the design
+    /// review, 5 Dec 2026: typed as 0.05 and 0.06 em on the web till then). CSS
+    /// `--zirc-caps-tracking`.
+    pub caps_tracking_em: f32,
     /// Spacing, `space-1` to `space-7`, in points.
     pub space: [u16; 7],
     /// A web page's width.
@@ -2242,6 +2247,11 @@ fn faces(design: &Design, out: &mut String) {
         out,
         "  --zirc-section-label-marker: {}px;",
         design.section_label_marker
+    );
+    let _ = writeln!(
+        out,
+        "  --zirc-caps-tracking: {}em;",
+        design.caps_tracking_em
     );
 }
 

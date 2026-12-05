@@ -182,6 +182,7 @@
   --zirc-section-label-font: var(--zirc-font-mono);
   --zirc-section-label-tracking: 0.08em;
   --zirc-section-label-marker: 6px;
+  --zirc-caps-tracking: 0.06em;
   --zirc-state-hover: 0.06;
   --zirc-state-pressed: 0.1;
   --zirc-text-title-size: 24px;
