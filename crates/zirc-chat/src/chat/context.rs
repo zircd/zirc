@@ -1,7 +1,7 @@
 //! What zirc.dev's Office shows beside the conversation picked in its sidebar (boards K1 and
 //! K4, the user's choice, 29 Nov 2026): the pick's context. For a room, what it's for, who's
 //! in it now, what it heard today and who posts there; for a coworker, its page
-//! ([`Chat::coworker_page`]); for a session at no desk, its row; for a person, how they stand
+//! ([`Chat::desk_page`]); for a session at no desk, its row; for a person, how they stand
 //! and their sessions. Which of these a conversation is, and every word in them, is decided
 //! here once, for every app that draws the Office as an app.
 
@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::face::Face;
-use super::{Chat, CoworkerPage, EntryKind, OfficePerson, SessionPage, SessionRow, fold};
+use super::{Chat, DeskPage, EntryKind, OfficePerson, SessionPage, SessionRow, fold};
 
 /// What opens the context beside the conversation, where it's a pane of its own (a phone's).
 pub const DETAILS: &str = "Details";
@@ -48,7 +48,7 @@ pub enum Context {
         /// Its nick, which Edit opens the page's form for.
         nick: String,
         /// What its page says.
-        page: Box<CoworkerPage>,
+        page: Box<DeskPage>,
     },
     /// A session's at no desk: its row on the Office.
     Desk {
@@ -121,7 +121,7 @@ pub struct HereFace {
 pub struct PersonContext {
     /// Their row on the Office: face, name and how they stand, `Here · 2 sessions`.
     pub row: OfficePerson,
-    /// Under their face and name, as a coworker's page has it ([`super::CoworkerPage`]'s
+    /// Under their face and name, as a coworker's page has it ([`super::DeskPage`]'s
     /// `title_line`): `@bob · last seen Thu 11:50`, `@bob` while they're here (the user's
     /// choice, 4 Dec 2026).
     pub title_line: String,
@@ -145,12 +145,10 @@ impl Chat {
             });
         }
         if self.is_role(name) {
-            return self
-                .coworker_page(name, offset)
-                .map(|page| Context::Coworker {
-                    nick: name.to_owned(),
-                    page: Box::new(page),
-                });
+            return self.desk_page(name, offset).map(|page| Context::Coworker {
+                nick: name.to_owned(),
+                page: Box::new(page),
+            });
         }
         let office = self.office(offset);
         let mut desks = office.sessions.into_iter().chain(office.sessions_folded);

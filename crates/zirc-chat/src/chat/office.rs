@@ -73,7 +73,7 @@ pub const SHOW_CONVERSATION: &str = "Show conversation";
 /// heading, which said "Work in flight", "Yes, rename it").
 pub const IN_FLIGHT: &str = "In-flight work";
 
-/// A landing of the day, beside what it was, in [`CoworkerPage::in_flight`].
+/// A landing of the day, beside what it was, in [`DeskPage::in_flight`].
 pub const LANDED: &str = "landed";
 
 /// How many files a branch is changing: `1 file changing`, `4 files changing`.
@@ -160,7 +160,7 @@ pub fn hire_page(web: &str, org: &str) -> String {
 }
 
 /// zirc.dev's page at `web` for coworker `nick` of the organisation `org`, at its form for
-/// its name: what its Edit opens ([`CoworkerPage::edit`]).
+/// its name: what its Edit opens ([`DeskPage::edit`]).
 #[must_use]
 pub fn coworker_web_page(web: &str, org: &str, nick: &str) -> String {
     format!(
@@ -227,7 +227,7 @@ impl DeskState {
     /// How its desk's row and badge mark it where nothing more is known of its session
     /// ([`super::RowPresence`]): here while a session sits there, working or idle (the user,
     /// 3 Dec 2026: "green when at desk, and idle"), asking while it asked,
-    /// gone while nobody sits there. A card the core makes knows more ([`CoworkerCard::mark`]).
+    /// gone while nobody sits there. A card the core makes knows more ([`DeskCard::mark`]).
     #[must_use]
     pub const fn presence(self) -> super::RowPresence {
         match self {
@@ -300,7 +300,7 @@ pub struct Office {
     /// Beside it: `3 of 4 taken`. `None` with no coworkers.
     pub count: Option<String>,
     /// A card each, in the order they were hired.
-    pub coworkers: Vec<CoworkerCard>,
+    pub coworkers: Vec<DeskCard>,
     /// In place of the cards once the office's server has answered with none: `None` before
     /// it has, when [`Office::reaching`] says how that stands.
     pub no_coworkers: Option<NoCoworkers>,
@@ -585,7 +585,7 @@ impl OfficeFolds {
 pub const AGENTS: &str = zirc_proto::coworkers::COWORKERS;
 
 /// What the row for the sessions with no name of their own says, under the named agents.
-pub const UNNAMED: &str = "Unnamed agents";
+pub const UNNAMED: &str = "Unnamed sessions";
 
 /// What heads the agent sessions at no desk, the sidebar's AGENTS and the board's part
 /// ([`zirc_proto::sessions::HEADING`]).
@@ -704,7 +704,7 @@ pub struct UnnamedRow {
     pub asked: bool,
     /// Whether its name is bold: something new in one of their conversations. Never a count.
     pub bold: bool,
-    /// What a screen reader says of it: `Unnamed agents, 3 working`, or `Unnamed agents, one
+    /// What a screen reader says of it: `Unnamed sessions, 3 working`, or `Unnamed sessions, one
     /// asked you: Revoke …?`.
     pub label: String,
     /// What a screen reader hints it does: [`OPENS_THE_LIST`].
@@ -823,7 +823,7 @@ pub struct OfficePerson {
     pub bold: bool,
 }
 
-/// Something a coworker's desk has under way, a row of [`CoworkerPage::in_flight`]: a branch
+/// Something a coworker's desk has under way, a row of [`DeskPage::in_flight`]: a branch
 /// it's changing, `office-apps` · `4 files changing`, or what it landed today, `Sessions
 /// slide…` · `landed`, each toned as it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -897,13 +897,13 @@ pub struct NoCoworkers {
 
 /// A coworker's card in the office, drawn as its office badge (the user's choice, 27 Nov 2026):
 /// clipped on, [`Office::name`] and [`Office::desk`] across the top, its character on its
-/// colour, its name large, its job in small capitals, [`CoworkerCard::handle`] and a strip of
-/// its state at the bottom, toned by [`CoworkerCard::desk`]: green working, amber asked or
+/// colour, its name large, its job in small capitals, [`DeskCard::handle`] and a strip of
+/// its state at the bottom, toned by [`DeskCard::desk`]: green working, amber asked or
 /// empty, an empty desk's badge edged amber with its character faded, plain idle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct CoworkerCard {
+pub struct DeskCard {
     /// Its nick, `john`: what its page and its conversation are found by.
     pub nick: String,
     /// The name it's shown by: `John`, or its job's, `Fixer`, while it has none of its own
@@ -915,7 +915,7 @@ pub struct CoworkerCard {
     /// empty.
     pub face: Face,
     /// Its one state line: `Fixing build 431`, `Asked you · Land John's checkout fix?`,
-    /// `At desk, idle`, `Empty · 1 waiting`. Empty while [`CoworkerCard::unheard`].
+    /// `At desk, idle`, `Empty · 1 waiting`. Empty while [`DeskCard::unheard`].
     pub state: String,
     /// How its desk stands.
     pub desk: DeskState,
@@ -1208,11 +1208,11 @@ pub struct OfficeSpan {
     pub mono: bool,
 }
 
-/// A coworker's own page ([`Chat::coworker_page`]).
+/// A coworker's own page ([`Chat::desk_page`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct CoworkerPage {
+pub struct DeskPage {
     /// Its nick, `john`.
     pub nick: String,
     /// Atop the page, as atop its badge: the office's name, `Home`.
@@ -1229,9 +1229,9 @@ pub struct CoworkerPage {
     /// How its desk stands.
     pub desk: DeskState,
     /// Its mark's colour wherever the page says how its desk stands, its line's and the face's
-    /// in its conversation's header, as its row's and its badge's ([`CoworkerCard::tone`]).
+    /// in its conversation's header, as its row's and its badge's ([`DeskCard::tone`]).
     pub tone: String,
-    /// Whether that mark is a ring, not a dot ([`CoworkerCard::ring`]).
+    /// Whether that mark is a ring, not a dot ([`DeskCard::ring`]).
     pub ring: bool,
     /// Its state, in a pill with a dot: `Working`, `Asked you`, `At desk, idle`, `Desk
     /// empty · 1 waiting`.
@@ -1440,7 +1440,7 @@ impl Chat {
 
     /// Takes in the office's staff as the app's host knows it, zirc.dev's own record of
     /// whom it hired, before the office's server has said: its coworkers are drawn at once,
-    /// [`CoworkerCard::unheard`], so an office of four never reads as one of none while the
+    /// [`DeskCard::unheard`], so an office of four never reads as one of none while the
     /// app connects (the user's choice, 30 Nov 2026: "Badges from zirc.dev, greyed"). What
     /// the server says, once it does, wins.
     pub fn learn_host_staff(&mut self, staff: Staff) {
@@ -1510,7 +1510,7 @@ impl Chat {
     }
 
     /// Whether the coworkers drawn are the host's, before the office's server has said who's
-    /// there ([`CoworkerCard::unheard`]).
+    /// there ([`DeskCard::unheard`]).
     fn staff_unheard(&self) -> bool {
         self.office.from_host && !self.office_answered()
     }
@@ -1609,7 +1609,7 @@ impl Chat {
 
     /// Coworker `nick`'s job in one line, beside its conversation (mock M1): its job's name,
     /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
-    /// wakes it is a part of its own there ([`CoworkerPage::wakes_on_line`]).
+    /// wakes it is a part of its own there ([`DeskPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
         let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
             return NO_JOB.to_owned();
@@ -1855,14 +1855,14 @@ impl Chat {
         }
     }
 
-    pub(super) fn coworker_card(
+    pub(super) fn desk_card(
         &self,
         nick: &str,
         asked: &[Asked],
         wakes: &dyn Fn(&str) -> super::coworker_row::Shown,
         offset: FixedOffset,
         now: DateTime<Utc>,
-    ) -> CoworkerCard {
+    ) -> DeskCard {
         let name = self.badge_name_of(nick);
         let unheard = self.staff_unheard();
         let (desk, state, asked) = self.desk_state(nick, asked, now);
@@ -1918,7 +1918,7 @@ impl Chat {
         }
         .to_owned();
         let mark_ring = row.presence.ring() && !unheard;
-        CoworkerCard {
+        DeskCard {
             row,
             // Every heard coworker has its menu, an empty desk's too: Message, Edit, Remove.
             menu: (!unheard).then(|| super::stepping_in::menu_label(&name)),
@@ -2230,10 +2230,10 @@ impl Chat {
         // Made once, for every card that previews no message.
         let wakes = std::cell::OnceCell::new();
         let wakes = |name: &str| wakes.get_or_init(|| self.wakes_shown_all()).of(self, name);
-        let coworkers: Vec<CoworkerCard> = self
+        let coworkers: Vec<DeskCard> = self
             .coworker_nicks()
             .iter()
-            .map(|nick| self.coworker_card(nick, &asked, &wakes, offset, now))
+            .map(|nick| self.desk_card(nick, &asked, &wakes, offset, now))
             .collect();
         let (sessions, sessions_fold, sessions_folded, page, named) = self.office_sessions(&asked);
         let seated = coworkers
@@ -2363,7 +2363,7 @@ impl Chat {
         })
     }
 
-    /// What the session at the desk `seat` has under way, as [`CoworkerPage::in_flight`]
+    /// What the session at the desk `seat` has under way, as [`DeskPage::in_flight`]
     /// lists it: each branch it changes files on, in any room it's heard in, then what it
     /// landed today on a clock `offset` from UTC.
     fn in_flight(&self, seat: &Seat, offset: FixedOffset, now: DateTime<Utc>) -> Vec<FlightRow> {
@@ -2635,13 +2635,13 @@ impl Chat {
     /// Coworker `nick`'s own page, times on a clock `offset` from UTC: `None` for no
     /// coworker of the office.
     #[must_use]
-    pub fn coworker_page(&self, nick: &str, offset: FixedOffset) -> Option<CoworkerPage> {
+    pub fn desk_page(&self, nick: &str, offset: FixedOffset) -> Option<DeskPage> {
         if !self.coworker_nicks().contains(&fold(nick)) {
             return None;
         }
         let now = (self.clock)();
         let waiting = self.waiting_asked(offset);
-        let card = self.coworker_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
+        let card = self.desk_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
         let seat = self.role_seat(nick);
         let handover = self.office.handovers.get(&fold(nick));
         let pill = match card.desk {
@@ -2694,7 +2694,7 @@ impl Chat {
         let (work, work_empty) = self.coworker_work(nick);
         // No role after its name anywhere, here as on rows and badges (the user's choice,
         // 3 Dec 2026, add-desk decision 3): its Job row says what it does.
-        Some(CoworkerPage {
+        Some(DeskPage {
             about_label: format!("About {}", card.name),
             title_line: card.handle.clone(),
             job_heading: JOB.to_owned(),

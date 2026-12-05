@@ -525,7 +525,7 @@ pub const DESK: &str = "Desk";
 
 /// What the badge of a session at no desk says it is, beside its office's name (an agent: the
 /// user's choice, 2 Dec 2026, when the old word for it left what people read).
-pub const SESSION_BADGE: &str = "Agent";
+pub const SESSION_BADGE: &str = "Session";
 
 /// What a badge says under the job, `{nick}` the coworker's and `{hired}` the day it was
 /// hired, as each app words a day (`27 Nov`, `27 Nov 2025` before this year): `@john · joined

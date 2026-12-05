@@ -497,7 +497,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     });
     // A ready-made job reads from its name, as once the server has said (the design review,
     // 1 Dec 2026: "No job yet" under "Fixer · @john").
-    let john = scene.coworker_page("john", utc()).unwrap();
+    let john = scene.desk_page("john", utc()).unwrap();
     let fixer = zirc_proto::coworkers::JobKind::Fixer;
     assert!(john.job_line.starts_with("Fixer · "), "{}", john.job_line);
     assert_eq!(
@@ -506,7 +506,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     );
     assert!(john.about[0].text.ends_with(&format!("{}.", fixer.wakes())));
     // An office's own job, by its name alone; never as no job.
-    let ada = scene.coworker_page("ada", utc()).unwrap();
+    let ada = scene.desk_page("ada", utc()).unwrap();
     assert_eq!(ada.job_line, "Release notes");
     assert_eq!(ada.about[0].text, "Release notes");
     for page in [&john, &ada] {
@@ -631,7 +631,7 @@ fn john_handed_over() -> Scene {
 fn a_coworkers_page_says_who_it_is_and_what_its_on() {
     let mut scene = john_handed_over();
     scene.set_org_name(Some("Home"));
-    let page = scene.coworker_page("John", utc()).unwrap();
+    let page = scene.desk_page("John", utc()).unwrap();
     assert_eq!(
         (page.name.as_str(), page.handle.as_str()),
         ("John", "@john · joined 27 Oct")
@@ -652,12 +652,12 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
             .collect::<Vec<_>>(),
         ["09:12"]
     );
-    assert!(scene.coworker_page("nobody", utc()).is_none());
+    assert!(scene.desk_page("nobody", utc()).is_none());
 }
 
 #[test]
 fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
-    let page = john_handed_over().coworker_page("john", utc()).unwrap();
+    let page = john_handed_over().desk_page("john", utc()).unwrap();
     let about: Vec<(&str, &str)> = page
         .about
         .iter()
@@ -679,7 +679,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
 
 #[test]
 fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
-    let page = john_handed_over().coworker_page("john", utc()).unwrap();
+    let page = john_handed_over().desk_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
     assert_eq!(page.title_line, "@john · joined 27 Oct");
     assert_eq!(page.job_heading, "Role");
@@ -698,12 +698,12 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
 
 #[test]
 fn an_empty_desks_context_says_so() {
-    let julien = julien_waits().coworker_page("julien", utc()).unwrap();
+    let julien = julien_waits().desk_page("julien", utc()).unwrap();
     assert_eq!(julien.desk_line, "Empty · 1 waiting");
     // Its mark is its badge's, wherever its desk is said: a muted ring while nobody sits
     // there, a dot in its desk's colour once one does.
     assert_eq!((julien.tone.as_str(), julien.ring), ("muted", true));
-    let john = john_handed_over().coworker_page("john", utc()).unwrap();
+    let john = john_handed_over().desk_page("john", utc()).unwrap();
     assert_eq!((john.tone.as_str(), john.ring), (john.desk.tone(), false));
 }
 
@@ -824,7 +824,7 @@ fn an_empty_desk_says_what_waits_for_it() {
         )
     );
     // Its page says so too.
-    let page = scene.coworker_page("julien", utc()).unwrap();
+    let page = scene.desk_page("julien", utc()).unwrap();
     assert_eq!(page.pill, "Empty · 1 waiting");
     assert_eq!(page.about[1].text, "Empty · 1 waiting");
 }
@@ -877,7 +877,7 @@ fn a_coworkers_card_is_its_office_badge() {
             office.desk.as_str(),
             office.session_badge.as_str()
         ),
-        ("Home", "Desk", "Agent")
+        ("Home", "Desk", "Session")
     );
     let handles: Vec<&str> = office.coworkers.iter().map(|c| c.handle.as_str()).collect();
     // Hired this year says the day; another year says it too.
@@ -910,7 +910,7 @@ fn an_unnamed_coworkers_badge_says_its_job_once_as_its_name() {
     // Named, the badge says the name alone.
     let julien = &office.coworkers[1];
     assert_eq!(julien.name, "Julien");
-    let page = scene.coworker_page("fixer", utc()).unwrap();
+    let page = scene.desk_page("fixer", utc()).unwrap();
     assert_eq!(page.name, "Fixer");
     assert_eq!(
         coworker_web_page("https://zirc.dev/", "acme", "Fixer"),
@@ -951,7 +951,7 @@ fn a_sessions_badge_says_whose_it_is_its_tool_and_what_its_doing() {
     // review, 1 Dec 2026).
     assert_eq!(
         desk.label,
-        "Changing the payment form, an agent at no desk, now, Henrik's, Claude Code"
+        "Changing the payment form, a session at no desk, now, Henrik's, Claude Code"
     );
     // Whose it is is that line, not the owner's small face on its picture (the user, 28 Nov
     // 2026: "the owner picture in the bottom right corner doesn't look good").
@@ -1816,7 +1816,7 @@ fn a_coworkers_page_says_its_day_and_what_wakes_it() {
     standing.seats[0].woke_today = 2;
     let mut scene = office();
     scene.learn_standing(standing);
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     assert_eq!(page.wakes_on_heading, "Wakes on");
     assert_eq!(page.wakes_on, ["A message to John", "master breaking"]);
     assert_eq!(page.today_heading, "Today");
@@ -1840,7 +1840,7 @@ fn a_coworkers_wakes_today_are_what_the_server_says_of_its_seat() {
     let mut scene = office();
     scene.learn_standing(standing);
     let wakes = |scene: &Scene| {
-        scene.coworker_page("john", utc()).unwrap().today[0]
+        scene.desk_page("john", utc()).unwrap().today[0]
             .count
             .clone()
     };
@@ -1889,7 +1889,7 @@ fn a_coworkers_wakes_today_count_what_its_recent_wakes_list() {
         ],
     };
     scene.hears(&[&format!("@{TAG}={} :{PUSHER}!u@h TAGMSG me", said.tag())]);
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     assert_eq!(page.today[0].count, "3");
 }
 
@@ -1898,7 +1898,7 @@ fn a_coworkers_work_is_what_its_session_took_on_and_how_each_ended() {
     let mut scene = office();
     scene.learn_standing(standing());
     // Before its session says anything it took on: what's missing, in words, and no rows.
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     assert!(page.work.is_empty() && page.work_empty.is_some());
     // It took a task on, then CI said its landing failed, then that it landed: one row, the
     // landing's state in its tone, its build to open.
@@ -1929,19 +1929,19 @@ fn a_coworkers_work_is_what_its_session_took_on_and_how_each_ended() {
         ),
         &landing("failed", "12:20"),
     ]);
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     let [row] = page.work.as_slice() else {
         panic!("one task: {:?}", page.work);
     };
     assert_eq!((row.tone.as_str(), row.link.is_some()), ("warning", true));
     scene.hears(&[&landing("passed", "12:40")]);
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     assert_eq!(page.work[0].tone, "ok");
     assert_eq!(page.work_empty, None);
     // With nobody at its desk, it says so rather than guess.
     assert!(
         julien_waits()
-            .coworker_page("julien", utc())
+            .desk_page("julien", utc())
             .unwrap()
             .work_empty
             .is_some()
@@ -1950,7 +1950,7 @@ fn a_coworkers_work_is_what_its_session_took_on_and_how_each_ended() {
 
 #[test]
 fn a_desk_names_its_repository_only_while_the_office_has_several() {
-    let page = office().coworker_page("john", utc()).unwrap();
+    let page = office().desk_page("john", utc()).unwrap();
     assert_eq!(
         page.about[1].text,
         "Claude Code on henrik's mbp · since 08:02"
@@ -1959,25 +1959,19 @@ fn a_desk_names_its_repository_only_while_the_office_has_several() {
     standing.seats[1].repository = "api".into();
     let mut scene = office();
     scene.learn_standing(standing);
-    let john = scene.coworker_page("john", utc()).unwrap();
+    let john = scene.desk_page("john", utc()).unwrap();
     assert_eq!(
         john.about[1].text,
         "Claude Code on henrik's mbp, in web · since 08:02"
     );
-    let julien = scene.coworker_page("julien", utc()).unwrap();
+    let julien = scene.desk_page("julien", utc()).unwrap();
     assert_eq!(julien.about[1].text, "Empty · 1 waiting · in api");
 }
 
 #[test]
 fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
     let mut scene = office();
-    assert!(
-        scene
-            .coworker_page("john", utc())
-            .unwrap()
-            .in_flight
-            .is_empty()
-    );
+    assert!(scene.desk_page("john", utc()).unwrap().in_flight.is_empty());
     let event = zirc_proto::Event::Working {
         paths: vec!["a.rs".into(), "b.rs".into()],
         continued: false,
@@ -1988,7 +1982,7 @@ fn a_coworkers_page_says_the_branches_its_desk_is_changing() {
         committed: Vec::new(),
     };
     scene.hears(&[&zirc("henrik-mbp", &Message::new("cc-1", event))]);
-    let page = scene.coworker_page("john", utc()).unwrap();
+    let page = scene.desk_page("john", utc()).unwrap();
     assert_eq!(page.in_flight_heading, "In-flight work");
     let rows: Vec<(&str, bool, &str, &str)> = page
         .in_flight
@@ -2062,13 +2056,13 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
             ..job("journeys")
         }],
     });
-    let page = scene.coworker_page("tess", utc()).unwrap();
+    let page = scene.desk_page("tess", utc()).unwrap();
     let folded = page.brief.expect("its brief");
     assert_eq!(folded.more.as_deref(), Some(SHOW_ALL));
     // Short on a phone too: its first paragraph, or a short line and the next.
     assert!(folded.blocks.len() <= 2, "{:#?}", folded.blocks);
     scene.toggle_more(&folded.key, folded.open);
-    let open = scene.coworker_page("tess", utc()).unwrap().brief.unwrap();
+    let open = scene.desk_page("tess", utc()).unwrap().brief.unwrap();
     assert_eq!(open.more.as_deref(), Some(SHOW_LESS));
     assert!(open.blocks.len() > folded.blocks.len() || open.blocks != folded.blocks);
     assert!(

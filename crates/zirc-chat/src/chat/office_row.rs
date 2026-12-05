@@ -5,7 +5,7 @@
 //! darker amber `Asked you · …` while it waits on the person; no column at the right, the ⋯
 //! floating over the row's end. The face carries one dot for how it stands ([`RowPresence`]).
 //! What a row says and how it stands is decided here once ([`OfficeRow`]), on
-//! [`super::CoworkerCard::row`] and [`super::SessionRow::row`], for every app to draw alike.
+//! [`super::DeskCard::row`] and [`super::SessionRow::row`], for every app to draw alike.
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;

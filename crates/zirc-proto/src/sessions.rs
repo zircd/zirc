@@ -12,7 +12,7 @@ use ts_rs::TS;
 /// What heads the sessions at no desk, the sidebar's section of its own and the board's part,
 /// on every app and zirc.dev (the user's choices, 1 and 2 Dec 2026: the word for a session at no desk is gone; a
 /// session sits at a desk, or is an agent of its own).
-pub const HEADING: &str = "Agents";
+pub const HEADING: &str = "Sessions";
 
 /// Whose a session is when it's the person's own.
 pub const YOURS: &str = "Yours";
@@ -22,7 +22,7 @@ pub const YOUR: &str = "Your";
 
 /// What a screen reader says the badge of an agent at no desk is, after its session's name
 /// (the user's choice, 2 Dec 2026).
-pub const LABEL: &str = "an agent at no desk";
+pub const LABEL: &str = "a session at no desk";
 
 /// How many sessions are shown before the rest fold under [`MORE`], those asking the person
 /// among them, though however many ask are shown (the user's choices, 2 Dec 2026: "Working,
@@ -112,7 +112,7 @@ pub struct Badge {
     /// What it's doing, in the strip. None while nothing's said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<String>,
-    /// What a screen reader says of it: `checkout-form, an agent at no desk, Henrik's ·
+    /// What a screen reader says of it: `checkout-form, a session at no desk, Henrik's ·
     /// Claude Code, Changing the payment form`.
     pub label: String,
     /// Whether a watch of its is open: its dot.
@@ -167,7 +167,7 @@ pub enum AgentLook {
 pub const AWAY_GRACE_SECS: u64 = 15 * 60;
 
 /// What the Agents page says with none at work: [`AGENTS_NONE`], then [`AGENTS_NONE_HOW`].
-pub const AGENTS_NONE: &str = "No agents at work without a desk.";
+pub const AGENTS_NONE: &str = "No sessions at work without a desk.";
 
 /// How one comes to show on an empty Agents page, under [`AGENTS_NONE`], its command in
 /// backticks for code.
@@ -384,7 +384,7 @@ mod tests {
             now,
         });
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
-        assert_eq!(desks.heading, "Agents");
+        assert_eq!(desks.heading, "Sessions");
         assert_eq!(
             names(&desks.shown),
             ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "asks"]
@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(badge.whose, "Henrik's · Claude Code");
         assert_eq!(
             badge.label,
-            "checkout-form, an agent at no desk, Henrik's · Claude Code, Changing the payment form"
+            "checkout-form, a session at no desk, Henrik's · Claude Code, Changing the payment form"
         );
         let mine = super::badge(
             &Seen {
@@ -487,7 +487,7 @@ mod tests {
         );
         // Its tool unknown: whose session, never a possessive left hanging.
         assert_eq!(mine.whose, "Your session");
-        assert_eq!(mine.label, "tls, an agent at no desk, Your session");
+        assert_eq!(mine.label, "tls, a session at no desk, Your session");
         let henriks = Seen {
             owner: Some("henrik".to_owned()),
             ..seen("cart", false, Some(1))

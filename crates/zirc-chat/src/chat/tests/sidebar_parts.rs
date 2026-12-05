@@ -315,7 +315,7 @@ fn the_agents_page_lists_every_agent_the_asking_one_first() {
     scene.hears(&[&live_away("henrik-mbp", &online, &[("cc-8", -180)])]);
     let office = scene.office(utc());
     let page = &office.agents_page;
-    assert_eq!(page.title, "Agents");
+    assert_eq!(page.title, "Sessions");
     assert_eq!(page.rows[0].conversation, "me-mbp/cc-9");
     assert_eq!(
         page.rows.len(),

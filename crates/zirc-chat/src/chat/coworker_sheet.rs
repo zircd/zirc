@@ -41,7 +41,7 @@ impl Chat {
         now: DateTime<Utc>,
     ) -> Card {
         let waiting = self.waiting_asked(offset);
-        let badge = self.coworker_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
+        let badge = self.desk_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
         let rooms = &self.profile(nick).channels;
         let about: Vec<String> = [
             (!rooms.is_empty()).then(|| format!("In {}", rooms.join(", "))),

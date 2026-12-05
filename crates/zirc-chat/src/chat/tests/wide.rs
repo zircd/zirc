@@ -96,7 +96,7 @@ fn the_wide_sidebar_lists_eight_sessions_and_folds_the_rest() {
     let office = scene.office(utc());
     let wide = scene.wide_sidebar(&office);
     // cc-1 sits at John's desk: eight sessions working, listed as the office picks them.
-    assert_eq!(wide.sessions_heading, "Agents · 8 working");
+    assert_eq!(wide.sessions_heading, "Sessions · 8 working");
     assert_eq!(wide.sessions, office.sessions_shown);
     assert_eq!(wide.sessions.len(), SIDEBAR_SESSIONS);
     assert_eq!(wide.sessions_more.as_deref(), Some("+ 1 more"));

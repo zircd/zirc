@@ -95,7 +95,7 @@ mod notify;
 mod office;
 mod office_row;
 pub use office::{
-    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, CoworkerCard, CoworkerPage,
+    AGENTS, AGENTS_AT_NO_DESK, AboutRow, AddOpens, AgentsPage, CameRow, DeskCard, DeskPage,
     DeskState, EmptyDesk, FlightRow, HeadingOpens, IN_FLIGHT, NoCoworkers, OFFICE_PARTS, Office,
     OfficeFolds, OfficePart, OfficePerson, OfficeQuestion, OfficeSpan, PEOPLE, PartAdd, REMOVE,
     Reaching, ReachingState, RoleBrief, SHOW_ALL, SectionFold, SessionRow, TodayCount, UNNAMED,
