@@ -48,16 +48,20 @@ pub const READ_BACK: u64 = if WAIT_LIMIT > MAX_SECONDS * 1000 {
     MAX_SECONDS * 1000
 };
 
-/// How many sessions may hold the lease `name` at once: one, of a build as of anything else,
+/// How many sessions may hold the lease `name` at once: two of a build, one of anything else,
 /// such as an emulator. Every machine must agree, so it's said here, once, and not in each
 /// one's config. Builds were three until 28 Nov 2026, when one build alone took the team's
-/// 12-core Mac to a load of 50 to 66, and two until 3 Dec 2026, when the Mac stood at a load
-/// of 150, mostly iOS simulators beside two local builds (the user's choice, "One slot + Apple
-/// tests in CI only").
+/// 12-core Mac to a load of 50 to 66, two until 3 Dec 2026, when the Mac stood at a load of
+/// 150, mostly iOS simulators beside two local builds, and two again since 5 Dec 2026, with
+/// the Apple UI suites in CI alone, when a queue of five sessions waited on one (the user's
+/// word, "let's increase that build lease to two").
 #[must_use]
-pub fn slots(_name: &str) -> usize {
-    1
+pub fn slots(name: &str) -> usize {
+    if name == BUILD { 2 } else { 1 }
 }
+
+/// The lease every local Bazel build holds (`tools/bazel`).
+pub const BUILD: &str = "build";
 
 /// The longest a session holds a lease in a row by asking for it again while others wait
 /// for it, in seconds, unless its own request asked for longer: past that it goes to the
@@ -537,7 +541,7 @@ mod tests {
         assert_eq!(leases.state(SETTLE, "alpha").len(), 2);
     }
 
-    /// Hour-long builds, one at a time: the fourth's turn is three hours off if each ran
+    /// Hour-long turns, one at a time (as the emulator's are, and builds were): the fourth's turn is three hours off if each ran
     /// its hour, past [`WAIT_LIMIT`], though each is given back in minutes. Left out for
     /// that, it was held or waited for by nobody zircd could say, so each command asked
     /// again, and the requests came back one at a time as the queue shortened, each after
@@ -547,14 +551,14 @@ mod tests {
         let mut leases = Leases::default();
         for (n, session) in ["cc-1", "cc-2", "cc-3", "cc-x"].into_iter().enumerate() {
             let at = u64::try_from(n).unwrap() * 1_000;
-            leases.apply(want(session, "build", "alpha", session, at, 60));
+            leases.apply(want(session, "emulator", "alpha", session, at, 60));
         }
         let waiting = |leases: &Leases, now: u64| -> Vec<String> {
-            let lease = leases.lease("build", now, "alpha");
+            let lease = leases.lease("emulator", now, "alpha");
             lease.waiting.into_iter().map(|it| it.session).collect()
         };
         assert_eq!(waiting(&leases, 5_000), ["cc-2", "cc-3", "cc-x"]);
-        let turn = leases.turn_of("build", "alpha", "cc-x", 5_000).unwrap();
+        let turn = leases.turn_of("emulator", "alpha", "cc-x", 5_000).unwrap();
         assert_eq!(leases.mine("alpha", 5_000).len(), 4);
         // Given back while it waits, it's gone, however short the queue gets.
         leases.apply(LeaseEvent::Release {
@@ -568,10 +572,14 @@ mod tests {
                 at,
             });
         }
-        let lease = leases.lease("build", 3 * MIN, "alpha");
+        let lease = leases.lease("emulator", 3 * MIN, "alpha");
         assert_eq!(lease.holder.unwrap().session, "cc-3");
         assert!(lease.waiting.is_empty());
-        assert!(leases.turn_of("build", "alpha", "cc-x", 3 * MIN).is_none());
+        assert!(
+            leases
+                .turn_of("emulator", "alpha", "cc-x", 3 * MIN)
+                .is_none()
+        );
     }
 
     /// What [`WAIT_LIMIT`] is for: a request still waiting once it's waited that long is
@@ -579,22 +587,22 @@ mod tests {
     #[test]
     fn a_request_that_has_waited_its_limit_is_dropped() {
         let mut leases = Leases::default();
-        leases.apply(want("a", "build", "alpha", "cc-1", 0, 60));
+        leases.apply(want("a", "emulator", "alpha", "cc-1", 0, 60));
         leases.apply(LeaseEvent::Extend {
             id: "a".into(),
             until: 4 * 60 * MIN,
         });
-        leases.apply(want("b", "build", "alpha", "cc-2", 1_000, 60));
+        leases.apply(want("b", "emulator", "alpha", "cc-2", 1_000, 60));
         let waiting = |leases: &Leases, now: u64| -> Vec<String> {
-            let lease = leases.lease("build", now, "alpha");
+            let lease = leases.lease("emulator", now, "alpha");
             lease.waiting.into_iter().map(|it| it.session).collect()
         };
         assert_eq!(waiting(&leases, WAIT_LIMIT), ["cc-2"]);
         assert_eq!(waiting(&leases, 1_000 + WAIT_LIMIT), Vec::<String>::new());
-        leases.apply(want("c", "build", "alpha", "cc-3", 150 * MIN, 60));
+        leases.apply(want("c", "emulator", "alpha", "cc-3", 150 * MIN, 60));
         assert_eq!(waiting(&leases, 151 * MIN), ["cc-3"]);
         assert_eq!(
-            holder_of(&leases, "build", 4 * 60 * MIN),
+            holder_of(&leases, "emulator", 4 * 60 * MIN),
             Some("cc-3".into())
         );
     }
@@ -641,7 +649,7 @@ mod tests {
     }
 
     #[test]
-    fn one_holds_a_build_at_a_time_and_the_others_take_turns_in_order() {
+    fn two_hold_a_build_at_once_and_the_others_take_turns_in_order() {
         let mut leases = Leases::default();
         leases.apply(want("a", "build", "alpha", "cc-1", 0, 20));
         leases.apply(want("b", "build", "beta", "cc-2", 1_000, 10));
@@ -653,7 +661,7 @@ mod tests {
         let lease = leases.lease("build", 5_000, "alpha");
         assert_eq!(
             who(&lease),
-            (vec!["cc-1".into()], vec!["cc-2".into(), "cc-3".into()])
+            (vec!["cc-1".into(), "cc-2".into()], vec!["cc-3".into()])
         );
         let start = |id: &str| {
             leases
@@ -662,12 +670,13 @@ mod tests {
                 .find(|it| it.want.id == id)
                 .map(|it| it.start)
         };
-        // Beta's turn starts as alpha's ends, and gamma's as beta's does.
-        assert_eq!(start("b"), Some(SETTLE + 20 * MIN));
-        assert_eq!(start("c"), Some(SETTLE + 30 * MIN));
-        let lease = leases.lease("build", SETTLE + 20 * MIN + 1, "beta");
-        assert_eq!(who(&lease), (vec!["cc-2".into()], vec!["cc-3".into()]));
-        assert_eq!(slots("build"), 1);
+        // Beta builds beside alpha, and gamma takes the first slot free: beta's, whose turn
+        // is the shorter.
+        assert_eq!(start("b"), Some(1_000 + SETTLE));
+        assert_eq!(start("c"), Some(1_000 + SETTLE + 10 * MIN));
+        let lease = leases.lease("build", 1_000 + SETTLE + 10 * MIN + 1, "beta");
+        assert_eq!(who(&lease), (vec!["cc-1".into(), "cc-3".into()], vec![]));
+        assert_eq!(slots(BUILD), 2);
         assert_eq!(slots("emulator"), 1);
     }
 
