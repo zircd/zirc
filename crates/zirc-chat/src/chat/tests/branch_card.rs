@@ -190,11 +190,14 @@ fn a_push_in_a_room_is_a_muted_line_its_commit_linked() {
             (" pushed", CardStyle::Muted, false),
             (" · ", CardStyle::Muted, false),
             ("aaa1111", CardStyle::Mono, true),
-            (" · ", CardStyle::Muted, false),
         ]
     );
     let commits = branch.commits.as_ref().expect("its commits");
-    assert_eq!((commits.label.as_str(), commits.open), ("2 commits", false));
+    // Its separator is the fold's, so the line's own parts end on its sha.
+    assert_eq!(
+        (commits.lead.as_str(), commits.label.as_str(), commits.open),
+        (crate::chat::branch::QUIET_APART, "2 commits", false)
+    );
 }
 
 /// A push of one commit ends on its sha: no fold, and no separator left for one.

@@ -24,6 +24,9 @@ pub const LANDING_MARK: &str = zirc_proto::incident::ON_IT;
 pub const FAILED_MARK: &str = "✕";
 /// The mark before a pushed branch's muted line.
 pub const PUSHED_MARK: &str = "↑";
+
+/// What stands between a branch's muted line's parts, and before its commits' fold.
+pub const QUIET_APART: &str = " · ";
 /// The build's page's link, from Landing on.
 pub const LOG: &str = "Log";
 /// What opens a landing's full list of steps, after its progress line, as a toggle says it
@@ -330,7 +333,11 @@ pub(super) fn branch_cards(
             // (the user's choice, 5 Dec 2026), its commits behind their count.
             BranchState::Landing | BranchState::Failed if line.card.is_some() => {
                 line.card.take().map(|posted| super::EventCard {
-                    fold: card.commits.clone(),
+                    // On a card it ends the first line after a gap: no separator.
+                    fold: card.commits.clone().map(|fold| super::CardFold {
+                        lead: String::new(),
+                        ..fold
+                    }),
                     ..posted
                 })
             }
@@ -475,6 +482,7 @@ impl Built {
         (self.subjects.len() > 1).then(|| {
             let key = format!("{key}:commits");
             super::CardFold {
+                lead: QUIET_APART.to_owned(),
                 // Words alone: each app draws the chevron after them, turned down while open,
                 // as every fold's (Design's review, 5 Dec 2026).
                 label: format!("{} {}", self.subjects.len(), super::commit::MORE_COMMITS.1),
@@ -547,7 +555,7 @@ impl Built {
             Some(url) => CardPart::link(text, style, url),
             None => CardPart::new(text, style),
         };
-        let apart = || CardPart::new(" · ", CardStyle::Muted);
+        let apart = || CardPart::new(QUIET_APART, CardStyle::Muted);
         let ci = self.ci.as_ref();
         let (who, did) = match state {
             BranchState::Pushed => (self.who.as_ref(), super::repo_tree::PUSHED),
@@ -571,9 +579,6 @@ impl Built {
                     CardStyle::Mono,
                     commit.sha_link.as_ref(),
                 ));
-            }
-            if self.subjects.len() > 1 {
-                parts.push(apart());
             }
         } else {
             let page = ci.and_then(|ci| ci.page.as_ref());

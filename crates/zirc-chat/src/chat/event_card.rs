@@ -249,6 +249,11 @@ pub struct CardMore {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct CardFold {
+    /// What stands before it where it follows a line's words inline: [`super::branch::QUIET_APART`], ` · `,
+    /// on a branch's muted line, so the line's own parts end on its sha; empty on a card,
+    /// whose line it ends after a gap. An app that puts the fold on a line of its own skips
+    /// it (Design's review, 5 Dec 2026).
+    pub lead: String,
     /// What it says: `3 commits`.
     pub label: String,
     /// What [`super::Chat::toggle_more`] takes.
