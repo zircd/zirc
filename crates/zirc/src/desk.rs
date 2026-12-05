@@ -631,9 +631,9 @@ mod tests {
         listed(&two_desks(), &mut out).unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  what it does: No role \
+            "John\n  nick fixer (monorepo): cc-1 at the desk, on m3-mac\n  what it does: Nothing \
              yet: does what it's asked in a direct message.\n  wakes on: a direct message\nMary \
-             Jane\n  nick mary_jane (monorepo): Empty, in monorepo\n  what it does: No role yet: does \
+             Jane\n  nick mary_jane (monorepo): Empty, in monorepo\n  what it does: Nothing yet: does \
              what it's asked in a direct message.\n  wakes on: a direct message\n  sit there: \
              zirc desk take 'Mary Jane'\n"
         );

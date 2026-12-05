@@ -521,7 +521,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
 
 #[test]
 fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
-    // Test Maintainer, 5 Dec 2026: its own words and no role read "No role yet". A desk's own
+    // Test Maintainer, 5 Dec 2026: its own words and no role read as none. A desk's own
     // words win over its role's (Staff::duty), here as on its server.
     let desk = |name: &str, jobs: Vec<String>, brief: Option<&str>| Coworker {
         brief: brief.map(Into::into),

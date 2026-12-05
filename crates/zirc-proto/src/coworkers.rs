@@ -173,7 +173,7 @@ impl Given {
 
 /// What a coworker with no job does, as the brief of the role it amounts to
 /// ([`Staff::roles`]), which a role can't be without.
-pub const NO_JOB_BRIEF: &str = "No role yet: does what it's asked in a direct message.";
+pub const NO_JOB_BRIEF: &str = "Nothing yet: does what it's asked in a direct message.";
 
 /// A job zirc.dev offers ready-made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
@@ -554,9 +554,10 @@ pub fn joined(hired: &str) -> String {
         .replace("{hired}", hired)
 }
 
-/// What a desk with no role offers where it says what the desk does: a link to its page on
-/// zirc.dev, where it's given one.
-pub const GIVE_A_ROLE: &str = "Give it a role";
+/// What a desk's page on zirc.dev offers beside what the desk does: its words and what wakes it
+/// replaced by a template's, a ready-made one or one of the office's own (the user's choice,
+/// 5 Dec 2026: a role is only a template, offered where a desk is started or started again).
+pub const START_FROM_TEMPLATE: &str = "Start from a template…";
 
 /// Where a coworker's Edit opens, under zirc.dev's address: coworker `{name}`'s page in the
 /// organisation `{org}`, at its form for its name (`#name`). Under [`crate::profile::OFFICE_PAGE_PATH`],
@@ -1225,8 +1226,9 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const TAKE_WAKES = {:?};", crate::desk::TAKE_WAKES),
         format!("const BADGE_SESSION = {SESSION_BADGE:?};"),
         format!("const BADGE_HANDLE = {BADGE_HANDLE:?};"),
-        format!("const GIVE_A_ROLE = {GIVE_A_ROLE:?};"),
+        format!("const START_FROM_TEMPLATE = {START_FROM_TEMPLATE:?};"),
         format!("const NO_ROLE_WAKES = {NO_ROLE_WAKES:?};"),
+        format!("const NO_JOB_BRIEF = {NO_JOB_BRIEF:?};"),
         format!("const COWORKER_NAME_PATH = {COWORKER_NAME_PATH:?};"),
         format!(
             "const JOB_KINDS: readonly {{ id: JobKind; label: string; line: string; wakes: string; tools: readonly InboundTool[] }}[] = [{}];",
