@@ -1,4 +1,4 @@
-//! The zirc skill for Claude Code and Codex, and the guides `zirc agent-guide` and `zirc
+//! The zirc skill for Claude Code, Codex and Antigravity, and the guides `zirc agent-guide` and `zirc
 //! reference` print.
 
 use std::io::Write;
@@ -16,28 +16,38 @@ pub(crate) const REFERENCE: &str = include_str!("reference.md");
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum SkillCommand {
-    /// Write the zirc skill where Claude Code and Codex load it, replacing older ones.
+    /// Write the zirc skill where each coding tool here loads it, replacing older ones.
     ///
     /// Claude Code loads it from ~/.claude/skills/zirc. Codex loads it from
-    /// ~/.agents/skills/zirc, which is written only once Codex is set up here (its config
-    /// directory, ~/.codex unless moved, exists): run this again after installing Codex. Each
-    /// zirc update keeps both up to date.
+    /// ~/.agents/skills/zirc, as do GitHub Copilot's CLI, Amp and Factory's Droid; it's
+    /// written only once Codex is set up here (its config directory, ~/.codex unless moved,
+    /// exists). Antigravity's App and CLI load it from ~/.gemini/config/skills/zirc, written
+    /// once ~/.gemini exists. Run this again after installing either. Each zirc update keeps
+    /// them all up to date.
     Install {
-        /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
+        /// Claude Code's skills directory, and none for the others. ~/.claude/skills unless set.
         #[arg(long, hide = true)]
         skills: Option<PathBuf>,
-        /// Codex's skills directory, and none for Claude Code. ~/.agents/skills unless set.
+        /// Codex's skills directory, and none for the others. ~/.agents/skills unless set.
         #[arg(long, hide = true)]
         codex_skills: Option<PathBuf>,
+        /// Antigravity's skills directory, and none for the others. ~/.gemini/config/skills
+        /// unless set.
+        #[arg(long, hide = true)]
+        gemini_skills: Option<PathBuf>,
     },
-    /// Remove the zirc skill from Claude Code and Codex.
+    /// Remove the zirc skill from Claude Code, Codex and Antigravity.
     Uninstall {
-        /// Claude Code's skills directory, and none for Codex. ~/.claude/skills unless set.
+        /// Claude Code's skills directory, and none for the others. ~/.claude/skills unless set.
         #[arg(long, hide = true)]
         skills: Option<PathBuf>,
-        /// Codex's skills directory, and none for Claude Code. ~/.agents/skills unless set.
+        /// Codex's skills directory, and none for the others. ~/.agents/skills unless set.
         #[arg(long, hide = true)]
         codex_skills: Option<PathBuf>,
+        /// Antigravity's skills directory, and none for the others. ~/.gemini/config/skills
+        /// unless set.
+        #[arg(long, hide = true)]
+        gemini_skills: Option<PathBuf>,
     },
 }
 
@@ -46,6 +56,7 @@ pub(crate) enum SkillCommand {
 pub(crate) enum Tool {
     ClaudeCode,
     Codex,
+    Antigravity,
 }
 
 impl Tool {
@@ -53,7 +64,8 @@ impl Tool {
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::ClaudeCode => "Claude Code",
-            Self::Codex => "Codex",
+            Self::Codex => "Codex, Copilot CLI, Amp and Droid",
+            Self::Antigravity => "Antigravity",
         }
     }
 }
@@ -128,18 +140,33 @@ fn home() -> Result<PathBuf> {
     ))
 }
 
-/// The skills directory of each tool zirc's skill is for: the ones asked for, when either
-/// is; otherwise as [`default_skill_dirs`] finds them here.
-fn skill_dirs(
-    claude: Option<PathBuf>,
-    codex: Option<PathBuf>,
-    always_codex: bool,
-) -> Result<Vec<(Tool, PathBuf)>> {
-    if claude.is_some() || codex.is_some() {
+/// The config directories, in a person's home, of tools other than Codex that read
+/// `~/.agents/skills`: GitHub Copilot's CLI (docs.github.com's add-skills), Factory's Droid
+/// (docs.factory.com/docs/harness/skills) and Amp (ampcode.com's manual).
+const AGENTS_TOOLS: [&str; 3] = [".copilot", ".factory", ".config/amp"];
+
+/// Skills directories asked for by flags, each tool's or none.
+#[derive(Default)]
+pub(crate) struct AskedDirs {
+    pub(crate) claude: Option<PathBuf>,
+    pub(crate) codex: Option<PathBuf>,
+    pub(crate) antigravity: Option<PathBuf>,
+}
+
+/// The skills directory of each tool zirc's skill is for: the ones asked for, when any is;
+/// otherwise as [`default_skill_dirs`] finds them here.
+fn skill_dirs(asked: AskedDirs, always_codex: bool) -> Result<Vec<(Tool, PathBuf)>> {
+    let AskedDirs {
+        claude,
+        codex,
+        antigravity,
+    } = asked;
+    if claude.is_some() || codex.is_some() || antigravity.is_some() {
         return Ok(claude
             .map(|dir| (Tool::ClaudeCode, dir))
             .into_iter()
             .chain(codex.map(|dir| (Tool::Codex, dir)))
+            .chain(antigravity.map(|dir| (Tool::Antigravity, dir)))
             .collect());
     }
     Ok(default_skill_dirs(
@@ -150,13 +177,17 @@ fn skill_dirs(
     ))
 }
 
-/// Claude Code's skills directory, in its config directory `claude_config`; and Codex's when
-/// Codex is set up in `home` (its config directory, `codex_home` or `~/.codex`, exists), or
-/// `always_codex`, to remove or refresh a skill, which installs none.
+/// Claude Code's skills directory, in its config directory `claude_config`; the one Codex
+/// shares with GitHub Copilot's CLI, Amp and Factory's Droid when any is set up in `home`
+/// (Codex's config directory, `codex_home` or `~/.codex`, exists, or [`AGENTS_TOOLS`]'s); and
+/// Antigravity's when `~/.gemini` exists. `always_codex` gives both whatever is set up, to
+/// remove or refresh a skill, which installs none.
 ///
 /// Codex loads a person's own skills from `~/.agents/skills` since 0.95, which other tools
 /// share; its older `$CODEX_HOME/skills` still loads but is deprecated
 /// (openai/codex's codex-rs/ext/skills/src/host_roots.rs). Claude Code reads only its own.
+/// Antigravity's App and CLI both read `~/.gemini/config/skills` alone
+/// (antigravity.google/docs/customization-discovery).
 fn default_skill_dirs(
     home: &Path,
     claude_config: &Path,
@@ -165,15 +196,20 @@ fn default_skill_dirs(
 ) -> Vec<(Tool, PathBuf)> {
     let mut dirs = vec![(Tool::ClaudeCode, claude_config.join("skills"))];
     let codex_home = codex_home.unwrap_or_else(|| home.join(".codex"));
-    if always_codex || codex_home.is_dir() {
+    let agents_tool = AGENTS_TOOLS.iter().any(|dir| home.join(dir).is_dir());
+    if always_codex || agents_tool || codex_home.is_dir() {
         dirs.push((Tool::Codex, home.join(".agents").join("skills")));
+    }
+    let gemini = home.join(".gemini");
+    if always_codex || gemini.is_dir() {
+        dirs.push((Tool::Antigravity, gemini.join("config").join("skills")));
     }
     dirs
 }
 
 /// Rewrites every installed zirc skill that describes an older zirc: whether any was.
 pub(crate) fn refresh_skills() -> bool {
-    skill_dirs(None, None, true).is_ok_and(|dirs| refresh_in(&dirs))
+    skill_dirs(AskedDirs::default(), true).is_ok_and(|dirs| refresh_in(&dirs))
 }
 
 fn refresh_in(dirs: &[(Tool, PathBuf)]) -> bool {
@@ -183,11 +219,8 @@ fn refresh_in(dirs: &[(Tool, PathBuf)]) -> bool {
 
 /// Writes the zirc skill to each tool's skills directory (see [`skill_dirs`]), replacing
 /// older ones, and answers where.
-pub(crate) fn install_skills(
-    claude: Option<PathBuf>,
-    codex: Option<PathBuf>,
-) -> Result<Vec<(Tool, PathBuf)>> {
-    install_in(skill_dirs(claude, codex, false)?)
+pub(crate) fn install_skills(asked: AskedDirs) -> Result<Vec<(Tool, PathBuf)>> {
+    install_in(skill_dirs(asked, false)?)
 }
 
 fn install_in(dirs: Vec<(Tool, PathBuf)>) -> Result<Vec<(Tool, PathBuf)>> {
@@ -225,8 +258,14 @@ pub(crate) fn install_or_remove(command: SkillCommand, out: &mut impl Write) -> 
         SkillCommand::Install {
             skills,
             codex_skills,
+            gemini_skills,
         } => {
-            for (tool, path) in install_skills(skills, codex_skills)? {
+            let asked = AskedDirs {
+                claude: skills,
+                codex: codex_skills,
+                antigravity: gemini_skills,
+            };
+            for (tool, path) in install_skills(asked)? {
                 let tool = tool.name();
                 writeln!(
                     out,
@@ -239,7 +278,15 @@ pub(crate) fn install_or_remove(command: SkillCommand, out: &mut impl Write) -> 
         SkillCommand::Uninstall {
             skills,
             codex_skills,
-        } => remove_from(&skill_dirs(skills, codex_skills, true)?, out),
+            gemini_skills,
+        } => {
+            let asked = AskedDirs {
+                claude: skills,
+                codex: codex_skills,
+                antigravity: gemini_skills,
+            };
+            remove_from(&skill_dirs(asked, true)?, out)
+        }
     }
 }
 
@@ -364,7 +411,7 @@ mod tests {
             "{printed}"
         );
         assert!(
-            printed.contains("\ninstalled the zirc skill for Codex: "),
+            printed.contains("\ninstalled the zirc skill for Codex, Copilot CLI, Amp and Droid: "),
             "{printed}"
         );
         for dir in [&claude, &codex] {
@@ -426,6 +473,14 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&codex_skill).unwrap(), skill());
 
+        // Copilot's CLI, Amp and Droid read the same directory.
+        let other = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(other.path().join(".config/amp")).unwrap();
+        assert_eq!(
+            default_skill_dirs(other.path(), &claude, None, false).len(),
+            2
+        );
+
         // $CODEX_HOME counts as Codex's config directory instead of ~/.codex.
         let elsewhere = tempfile::tempdir().unwrap();
         let empty = tempfile::tempdir().unwrap();
@@ -433,6 +488,28 @@ mod tests {
             |dir: &Path| default_skill_dirs(empty.path(), &claude, Some(dir.into()), false);
         assert_eq!(codex_home(elsewhere.path()).len(), 2);
         assert_eq!(codex_home(&empty.path().join("none")).len(), 1);
+    }
+
+    #[test]
+    fn installs_for_antigravity_only_once_gemini_is_set_up() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let claude = home.join(".claude");
+        let dirs = || default_skill_dirs(home, &claude, None, false);
+        assert_eq!(dirs().len(), 1);
+
+        // Antigravity's App and CLI read ~/.gemini/config/skills, once ~/.gemini exists.
+        std::fs::create_dir(home.join(".gemini")).unwrap();
+        let skill_path = home.join(".gemini/config/skills/zirc/SKILL.md");
+        assert_eq!(
+            install_in(dirs()).unwrap()[1],
+            (Tool::Antigravity, skill_path.clone())
+        );
+        assert_eq!(std::fs::read_to_string(&skill_path).unwrap(), skill());
+        // Refreshing and removing look there whether it's set up or not.
+        let empty = tempfile::tempdir().unwrap();
+        let all = default_skill_dirs(empty.path(), &claude, None, true);
+        assert_eq!(all.last().map(|(tool, _)| *tool), Some(Tool::Antigravity));
     }
 
     #[test]

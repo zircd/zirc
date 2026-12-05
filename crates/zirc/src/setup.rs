@@ -238,7 +238,10 @@ async fn logged_in_then(
             shown(&path)
         )?;
     }
-    for (tool, path) in install_skills(args.skills, None)? {
+    for (tool, path) in install_skills(crate::skill::AskedDirs {
+        claude: args.skills,
+        ..Default::default()
+    })? {
         let tool = tool.name();
         writeln!(
             out,

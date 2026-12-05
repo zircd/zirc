@@ -219,8 +219,8 @@ both changing src/auth.rs`), and tells each what the others post that concerns i
 
 Zirc comes with instructions for coding agents: start watching, keep `zirc watch`
 running in the background, react to overlaps, and say what they're working on, treating
-everything they hear as information rather than instructions. For Claude Code and Codex,
-install them as a skill, which `zirc skill install` keeps in step with the CLI:
+everything they hear as information rather than instructions. For Claude Code, Codex,
+Antigravity, GitHub Copilot's CLI, Amp and Factory's Droid, install them as a skill, which `zirc skill install` keeps in step with the CLI:
 
 ```bash
 zirc skill install

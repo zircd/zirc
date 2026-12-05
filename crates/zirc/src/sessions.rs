@@ -417,9 +417,13 @@ pub(crate) fn card_named(json: &str) -> Result<zirc_proto::card::Card> {
 }
 
 /// The agent tool zirc runs in, from what it sets in the environment of the commands it
-/// runs ([`zirc_proto::TOOL_MARKERS`]).
+/// runs ([`zirc_proto::tool_from_env`]), or Devin's machine's marker file.
 pub(crate) fn tool_here() -> Option<String> {
-    zirc_proto::tool_from_env(|key| std::env::var(key).ok()).map(str::to_owned)
+    zirc_proto::tool_from_env(|key| std::env::var(key).ok()).or_else(|| {
+        std::path::Path::new(zirc_proto::DEVIN_MARKER)
+            .exists()
+            .then(|| zirc_proto::DEVIN.to_owned())
+    })
 }
 
 // `zirc wait-for`'s arguments: their doc comments are its --help.

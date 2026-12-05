@@ -149,8 +149,8 @@ zircd
 ```
 
 Agents learn the commands from the agent guide: `zirc skill install` installs it as a
-skill for Claude Code and Codex, and `zirc agent-guide >> AGENTS.md` gives it to any other
-agent that runs shell commands. Give each session a git worktree of its own.
+skill for Claude Code, Codex, Antigravity, GitHub Copilot's CLI, Amp and Factory's Droid, and
+`zirc agent-guide >> AGENTS.md` gives it to any other agent that runs shell commands. Give each session a git worktree of its own.
 
 ## Layout
 

@@ -1252,6 +1252,21 @@ pub const GEMINI: &str = "gemini";
 /// `OpenCode`, as [`Message::tool`] says it.
 pub const OPENCODE: &str = "opencode";
 
+/// Google's Antigravity, its App and its CLI (`agy`), as [`Message::tool`] says it.
+pub const ANTIGRAVITY: &str = "antigravity";
+
+/// Augment's agent, as [`Message::tool`] says it.
+pub const AUGMENT: &str = "augment";
+
+/// GitHub Copilot, its CLI and its agent, as [`Message::tool`] says it.
+pub const COPILOT: &str = "copilot";
+
+/// Replit's agent, as [`Message::tool`] says it.
+pub const REPLIT: &str = "replit";
+
+/// Devin, as [`Message::tool`] says it.
+pub const DEVIN: &str = "devin";
+
 /// A tool's name as people read it, wherever it's shown: `Claude Code` for [`CLAUDE_CODE`],
 /// `Codex` for [`CODEX`], and another tool's own name as it says it.
 #[must_use]
@@ -1275,33 +1290,95 @@ pub fn tool_said(tool: Option<&str>) -> String {
 }
 
 /// The tools zirc knows by name, as [`tool_name`] says them: what the web app reads too.
-pub const TOOL_NAMES: [(&str, &str); 5] = [
+pub const TOOL_NAMES: [(&str, &str); 10] = [
     (CLAUDE_CODE, "Claude Code"),
     (CODEX, "Codex"),
     (CURSOR, "Cursor"),
     (GEMINI, "Gemini CLI"),
     (OPENCODE, "OpenCode"),
+    (ANTIGRAVITY, "Antigravity"),
+    (AUGMENT, "Augment"),
+    (COPILOT, "GitHub Copilot"),
+    (REPLIT, "Replit"),
+    (DEVIN, "Devin"),
 ];
 
 /// How zirc tells which tool it runs in, by what each sets in the environment of the
 /// commands its agent runs: a variable, the value it must have (`None`: any but empty), and
 /// the tool, the first that matches winning. Claude Code's and Codex's are their own
-/// (`CLAUDECODE=1`, `CODEX_THREAD_ID`); Cursor's, Gemini CLI's and `OpenCode`'s are what
-/// agent detectors read (`is-ai-agent`, `detect-coding-agent`), not said by the tools' docs.
-pub const TOOL_MARKERS: [(&str, Option<&str>, &str); 5] = [
+/// (`CLAUDECODE=1`, `CODEX_THREAD_ID`); the rest are what Vercel's agent detector reads
+/// (vercel/vercel's packages/detect-agent/src/index.ts), not said by the tools' docs.
+///
+/// Each of these is set by a harness for its agent alone, so the innermost harness's comes
+/// first, before [`AI_AGENT`] and then [`TOOL_HINTS`].
+pub const TOOL_MARKERS: [(&str, Option<&str>, &str); 14] = [
     ("CLAUDECODE", Some("1"), CLAUDE_CODE),
     ("CODEX_THREAD_ID", None, CODEX),
+    ("ANTIGRAVITY_AGENT", None, ANTIGRAVITY),
+    ("AUGMENT_AGENT", None, AUGMENT),
     ("CURSOR_AGENT", None, CURSOR),
+    ("CURSOR_EXTENSION_HOST_ROLE", Some("agent-exec"), CURSOR),
     ("GEMINI_CLI", Some("1"), GEMINI),
     ("OPENCODE", None, OPENCODE),
+    ("OPENCODE_CLIENT", None, OPENCODE),
+    ("CLAUDE_CODE", None, CLAUDE_CODE),
+    ("CODEX_SANDBOX", None, CODEX),
+    ("CODEX_CI", None, CODEX),
+    ("COPILOT_MODEL", None, COPILOT),
+    ("COPILOT_ALLOW_ALL", None, COPILOT),
 ];
 
-/// The tool `var` says the environment is, by [`TOOL_MARKERS`]: `None` when none matches.
-pub fn tool_from_env(var: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
-    TOOL_MARKERS.iter().find_map(|&(key, wanted, tool)| {
-        let value = var(key).filter(|value| !value.is_empty())?;
-        wanted.is_none_or(|wanted| value == wanted).then_some(tool)
-    })
+/// The variable any tool may set to its own name, read after [`TOOL_MARKERS`]: such as
+/// `github-copilot-cli`, which zirc reads as [`COPILOT`] ([`AI_AGENT_NAMES`]).
+pub const AI_AGENT: &str = "AI_AGENT";
+
+/// Names `AI_AGENT` and Vercel's detector give tools zirc knows by another id.
+pub const AI_AGENT_NAMES: [(&str, &str); 5] = [
+    ("claude", CLAUDE_CODE),
+    ("cursor-cli", CURSOR),
+    ("augment-cli", AUGMENT),
+    ("github-copilot", COPILOT),
+    ("github-copilot-cli", COPILOT),
+];
+
+/// Markers read last, as [`TOOL_MARKERS`] are, because they're set for more than an agent's
+/// commands: every command in Cursor's or Replit's terminal, a person's own, and a token a
+/// person may export in their shell's profile.
+pub const TOOL_HINTS: [(&str, Option<&str>, &str); 3] = [
+    ("CURSOR_TRACE_ID", None, CURSOR),
+    ("REPL_ID", None, REPLIT),
+    ("COPILOT_GITHUB_TOKEN", None, COPILOT),
+];
+
+/// The file whose being there says zirc runs in Devin's machine, read after [`TOOL_HINTS`].
+pub const DEVIN_MARKER: &str = "/opt/.devin";
+
+/// The tool `var` says the environment is: by [`TOOL_MARKERS`], then the name [`AI_AGENT`]
+/// says, then [`TOOL_HINTS`]. `None` when none matches; [`DEVIN_MARKER`] is the caller's,
+/// as reading a file is.
+pub fn tool_from_env(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let set = |key: &str| {
+        var(key)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    let marked = |markers: &[(&str, Option<&str>, &'static str)]| {
+        markers.iter().find_map(|&(key, wanted, tool)| {
+            let value = set(key)?;
+            wanted
+                .is_none_or(|wanted| value == wanted)
+                .then(|| tool.to_owned())
+        })
+    };
+    marked(&TOOL_MARKERS)
+        .or_else(|| {
+            let name = set(AI_AGENT)?.to_lowercase();
+            AI_AGENT_NAMES
+                .iter()
+                .find(|(alias, _)| *alias == name)
+                .map_or_else(|| session_tool(&name), |(_, tool)| Some((*tool).to_owned()))
+        })
+        .or_else(|| marked(&TOOL_HINTS))
 }
 
 /// The variables an agent tool gives its commands its own id for the session in, and what
@@ -2552,12 +2629,12 @@ mod tests {
             }
         };
         assert_eq!(
-            tool_from_env(env(&[("CLAUDECODE", "1")])),
+            tool_from_env(env(&[("CLAUDECODE", "1")])).as_deref(),
             Some(CLAUDE_CODE)
         );
         assert_eq!(tool_from_env(env(&[("CLAUDECODE", "0")])), None);
         assert_eq!(
-            tool_from_env(env(&[("CODEX_THREAD_ID", "019a")])),
+            tool_from_env(env(&[("CODEX_THREAD_ID", "019a")])).as_deref(),
             Some(CODEX)
         );
         assert_eq!(tool_from_env(env(&[("CODEX_THREAD_ID", "")])), None);
@@ -2609,14 +2686,62 @@ mod tests {
                     .map(|(_, v)| (*v).to_owned())
             }
         };
-        assert_eq!(tool_from_env(env(&[("CURSOR_AGENT", "1")])), Some(CURSOR));
-        assert_eq!(tool_from_env(env(&[("GEMINI_CLI", "1")])), Some(GEMINI));
-        assert_eq!(tool_from_env(env(&[("OPENCODE", "1")])), Some(OPENCODE));
-        assert_eq!(tool_from_env(env(&[])), None);
+        let tool = |pairs| tool_from_env(env(pairs));
+        assert_eq!(tool(&[("CURSOR_AGENT", "1")]).as_deref(), Some(CURSOR));
+        assert_eq!(tool(&[("GEMINI_CLI", "1")]).as_deref(), Some(GEMINI));
+        assert_eq!(
+            tool(&[("OPENCODE_CLIENT", "tui")]).as_deref(),
+            Some(OPENCODE)
+        );
+        assert_eq!(
+            tool(&[("ANTIGRAVITY_AGENT", "1")]).as_deref(),
+            Some(ANTIGRAVITY)
+        );
+        assert_eq!(tool(&[]), None);
         // Every tool told by a marker has a name people read.
-        for (_, _, tool) in TOOL_MARKERS {
+        let tools = TOOL_MARKERS
+            .iter()
+            .chain(&TOOL_HINTS)
+            .map(|(_, _, tool)| *tool);
+        for tool in tools
+            .chain(AI_AGENT_NAMES.map(|(_, tool)| tool))
+            .chain([DEVIN])
+        {
             assert_ne!(tool_name(tool), tool);
         }
+    }
+
+    #[test]
+    fn a_harnesss_own_marker_beats_ai_agent_and_terminals_hints() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        let tool = |pairs| tool_from_env(env(pairs));
+        // AI_AGENT names a tool, by zirc's id where it knows it by another.
+        assert_eq!(
+            tool(&[("AI_AGENT", "github-copilot-cli")]).as_deref(),
+            Some(COPILOT)
+        );
+        assert_eq!(tool(&[("AI_AGENT", " Kiro ")]).as_deref(), Some("kiro"));
+        // A harness's own marker beats AI_AGENT, which beats what a terminal sets for all.
+        assert_eq!(
+            tool(&[("AI_AGENT", "kiro"), ("ANTIGRAVITY_AGENT", "1")]).as_deref(),
+            Some(ANTIGRAVITY)
+        );
+        assert_eq!(
+            tool(&[("CURSOR_TRACE_ID", "a1"), ("CLAUDECODE", "1")]).as_deref(),
+            Some(CLAUDE_CODE)
+        );
+        assert_eq!(
+            tool(&[("CURSOR_TRACE_ID", "a1"), ("AI_AGENT", "kiro")]).as_deref(),
+            Some("kiro")
+        );
+        assert_eq!(tool(&[("REPL_ID", "r")]).as_deref(), Some(REPLIT));
     }
 
     #[test]
