@@ -1629,9 +1629,12 @@ impl AvatarSizes {
     }
 
     /// Whether a conversation header's line draws the at-work dot, by the header's place
-    /// (`desktop-header`, `phone-header`): only where the header draws no picture. Where it
-    /// draws one, the face's mark is the one sign of presence and carries its tone (the
-    /// user's choice, 5 Dec 2026: a desk's header says presence once). Every app reads it,
+    /// (`desktop-header`, `phone-header`). The rule (the user's choice, 5 Dec 2026, "keep the
+    /// face's mark": a header says presence once): the line's dot shows only where the
+    /// header's face carries no mark. `true` where the header draws no face, so nothing
+    /// carries the mark and the line keeps its dot; `false` where it draws one, whose mark is
+    /// then the one sign of presence, in its tone, and the line has its dot only if that face
+    /// carries none. Every app reads it,
     /// never a branch of its own: web as `--zirc-header-line-dot-desktop-header` and
     /// `-phone-header` (`inline-block` or `none`), the Apple apps as `Design.headerLineDot`,
     /// Android as `R.bool.zirc_header_line_dot_phone_header`.
