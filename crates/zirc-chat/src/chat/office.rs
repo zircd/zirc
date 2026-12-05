@@ -969,12 +969,19 @@ pub const DESKS_ABOUT: &str = "Standing jobs. A session sits at each one.";
 pub const SESSIONS_ABOUT: &str = "Claude Code and Codex doing one-off work.";
 /// What heads the intro card on the desks page ([`OfficeIntro`]).
 pub const INTRO_TITLE: &str = "How this office works";
-/// Its paragraphs: what a desk is, then what a session at none is.
-pub const INTRO_LINES: [&str; 2] = [
-    "A desk is a standing job, like Fixer or On-call. You seat a Claude Code or Codex session \
-     at it, and it wakes when its job needs it, for example when a build fails.",
-    "Sessions not at a desk are listed under Sessions. They're doing one-off work.",
-];
+/// Its paragraphs: what a desk is, in the glossary's words ([`zirc_proto::glossary::DESK`]),
+/// then what a session at none is.
+#[must_use]
+pub fn intro_lines() -> Vec<String> {
+    let desk = zirc_proto::glossary::line(zirc_proto::glossary::DESK).unwrap_or_default();
+    vec![
+        format!(
+            "A desk is {desk}. You seat a Claude Code or Codex session at it, and it wakes when \
+             its job needs it, for example when a build fails."
+        ),
+        "Sessions not at a desk are listed under Sessions. They're doing one-off work.".to_owned(),
+    ]
+}
 /// The intro's button that puts it and the about lines away ([`Chat::set_intro_done`]).
 pub const GOT_IT: &str = "Got it";
 /// An empty desk's line two: `No session yet · Seat one`, or `No session yet · 2 waiting`.
@@ -1016,7 +1023,7 @@ pub fn seat_stands(desk: DeskState, presence: RowPresence) -> &'static str {
 pub struct OfficeIntro {
     /// [`INTRO_TITLE`].
     pub title: String,
-    /// [`INTRO_LINES`], a paragraph each.
+    /// [`intro_lines`], a paragraph each.
     pub lines: Vec<String>,
     /// [`GOT_IT`]: puts it away ([`Chat::set_intro_done`]).
     pub got_it: String,
@@ -1028,7 +1035,7 @@ impl OfficeIntro {
     fn new() -> Self {
         Self {
             title: INTRO_TITLE.to_owned(),
-            lines: INTRO_LINES.iter().map(|&line| line.to_owned()).collect(),
+            lines: intro_lines(),
             got_it: GOT_IT.to_owned(),
             add: zirc_proto::home::ADD_FIRST.to_owned(),
         }

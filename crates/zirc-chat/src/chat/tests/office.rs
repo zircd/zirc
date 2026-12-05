@@ -2144,6 +2144,8 @@ fn a_new_office_says_what_a_desk_and_a_session_are_until_one_sits_or_got_it() {
         ),
         ("How this office works", "Got it", "Add a desk")
     );
+    // What a desk is, in the glossary's words: one copy.
+    assert!(intro.lines[0].starts_with("A desk is a standing job, like Fixer. "));
     assert_eq!(intro.lines.len(), 2);
     assert!(intro.lines.iter().all(|line| !line.contains(';')));
     // Got it puts all of it away; what an app kept gives it back.
