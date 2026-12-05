@@ -2080,3 +2080,18 @@ fn a_long_brief_is_drawn_as_written_and_folds_after_its_first_lines() {
     // A target inside a command in backticks stays in the command's one code span.
     assert!(format!("{:?}", open.blocks).contains("\"bazel run //ops:journeys -- --all\""));
 }
+
+/// The office's server saying its desks changed has the app read the office again, once,
+/// and is no line of any conversation (the user's rule, 5 Dec 2026: lookups are
+/// event-based).
+#[test]
+fn desks_changed_has_the_office_read_again_once_and_shows_nothing() {
+    let mut scene = office();
+    let before = scene.lines("#api", utc(), false).len();
+    assert!(!scene.office_stale());
+    scene.hears(&[&zirc("fixer", &zirc_proto::coworkers::changed())]);
+    assert!(scene.office_stale());
+    assert!(scene.take_office_stale());
+    assert!(!scene.take_office_stale(), "taken once");
+    assert_eq!(scene.lines("#api", utc(), false).len(), before, "no line");
+}

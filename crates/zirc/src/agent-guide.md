@@ -103,7 +103,9 @@ task, what wakes you for it, and what the last session at the desk left. The fir
 sit at a new desk sets the repository the desk works in, from the checkout you
 run it in, so run it in the checkout your user means. Keep your watch running: the
 desk's work reaches you through it. You're then the session at it: answer what reaches you
-as it (`zirc desk say`), and tell your user in a line that you're at its desk. You stay until
+as it (`zirc desk say`). Then, as your reply to your user here, sum the desk up in a few lines
+of markdown: what it's responsible for, what wakes it and what the last session left; never
+with `zirc desk say` or a post, which would wake others. You stay until
 `zirc desk leave --session <your session> --note "<what's half done, what's next>"`, which
 the next session there reads first, or until your watch has been stopped 15 minutes:
 start it again before anything else. Your next watch seats you again if nobody sat there

@@ -1301,3 +1301,19 @@ fn which_desk_took_a_report_is_said_live_and_again_to_whoever_joins() {
             .all(|out| Taken::of(&out.message.event).is_none())
     );
 }
+
+/// The staff changed: its nicks say so once, for every app to read the office again; the same
+/// staff said again reads nothing (the user's rule, 5 Dec 2026: lookups are event-based).
+#[test]
+fn a_change_of_desks_is_said_once_and_the_same_staff_again_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let (roles, mut said) = Coworkers::beside(&dir.path().join("ergo_history.db"));
+    roles.set_staff(given()).unwrap();
+    let mut heard = Vec::new();
+    while let Ok(one) = said.try_recv() {
+        heard.push(one);
+    }
+    assert_eq!(heard, [Said::DesksChanged]);
+    roles.set_staff(given()).unwrap();
+    assert!(said.try_recv().is_err(), "the same staff again");
+}

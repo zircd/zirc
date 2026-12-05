@@ -178,6 +178,12 @@ pub const TAKE_ADDED_BY: &str =
 /// Its line for what wakes the desk, `{wakes}` each joined by `; `.
 pub const TAKE_WAKES: &str = "  ↳ wakes on: {wakes}";
 
+/// What [`take_lines`] ends with: what the session does with what it was told, for its own
+/// user, in its own session, where nobody else is woken (the user's choice, 5 Dec 2026).
+pub const TAKE_SUMMARY: &str = "  ↳ hint: tell your user, as your reply here, in a few lines of \
+markdown what this desk is responsible for, what wakes it and what the last session left; \
+never with zirc desk say or a post";
+
 /// Which session sat at desk `role` last, and how to ask it: `main-fix (Claude Code) on
 /// henrik-mbp sat at fixer's desk last: ask it with zirc ask --to henrik-mbp/cc-1 "…"`.
 #[must_use]
@@ -232,6 +238,7 @@ pub fn take_lines(
             .into_iter()
             .map(|line| format!("  ↳ {line}")),
     );
+    lines.push(TAKE_SUMMARY.to_owned());
     lines
 }
 
@@ -860,6 +867,7 @@ mod tests {
                 "  ↳ wakes on: a direct message",
                 "  ↳ main-fix on henrik-mbp sat at fixer's desk last: ask it with zirc ask --to \
                  henrik-mbp/cc-1 \"…\"",
+                TAKE_SUMMARY,
             ]
         );
         // Until the office's server shows it there, it isn't said to sit there.

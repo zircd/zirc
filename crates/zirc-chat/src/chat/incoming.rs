@@ -292,7 +292,9 @@ impl Chat {
     /// step, which a machine says live: never history, and never a row, its state read where it
     /// shows (presence, a card). A card's live update is the exception: it folds into its card.
     fn no_row(entry: &Entry, message: &Message) -> bool {
-        if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::LEASE_KIND) {
+        if matches!(&message.event, Event::Custom { kind, .. } if kind == zirc_proto::LEASE_KIND)
+            || zirc_proto::coworkers::says_changed(message)
+        {
             return true;
         }
         message.is_live() && entry.live_card().is_none()
@@ -367,6 +369,7 @@ impl Chat {
         let mut asked: Vec<Line> = Vec::new();
         if let EntryKind::Zirc(message) = &entry.kind {
             asked.extend(self.learn_said(&name, &entry.from, entry.time, message));
+            self.heard_desks_changed(message, history);
             // Intents and claims count from when they were said. A working set, never in
             // history, is never replaced by an older one, and is never an entry: who is
             // changing what is known from [`Chat::presence`].

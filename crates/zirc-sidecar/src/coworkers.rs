@@ -302,6 +302,9 @@ pub enum Said {
         /// `active` or `done`.
         state: String,
     },
+    /// The desks changed: one of their nicks says so in the agents' room, for every app to
+    /// read the office again ([`zirc_proto::coworkers::CHANGED_KIND`]), once one is connected.
+    DesksChanged,
 }
 
 #[cfg(test)]
@@ -310,7 +313,7 @@ impl Said {
     pub(crate) fn outs(self) -> Vec<Out> {
         match self {
             Self::Outs(outs) => outs,
-            Self::Thinking { .. } => Vec::new(),
+            Self::Thinking { .. } | Self::DesksChanged => Vec::new(),
         }
     }
 }
@@ -1927,7 +1930,16 @@ impl Coworkers {
     ///
     /// Why it won't do.
     pub fn set_staff(&self, given: Given) -> Result<(), String> {
-        self.changed(|brain| Ok(((), brain.set_staff(given, crate::now_ms())?)))
+        let differs = self.changed(|brain| {
+            let before = brain.staff().clone();
+            let outs = brain.set_staff(given, crate::now_ms())?;
+            Ok((*brain.staff() != before, outs))
+        })?;
+        // Said only when they differ: zirc.dev saying the staff again as it was reads nothing.
+        if differs {
+            let _ = self.outs.send(Said::DesksChanged);
+        }
+        Ok(())
     }
 
     /// Sits a session at coworker `name`'s desk for the first time, in a checkout of
@@ -2112,6 +2124,8 @@ impl Host {
         let mut links = Links::new();
         let (hear, mut heard) = mpsc::unbounded_channel();
         let mut due = crate::now_ms();
+        // The desks changed, to be said once a nick is connected to say it.
+        let mut desks_changed = false;
         loop {
             let wanted = names.borrow_and_update().clone();
             links.retain(|name, _| wanted.contains(name));
@@ -2132,6 +2146,13 @@ impl Host {
                     );
                     short = true;
                 }
+            }
+            if desks_changed && let Some(link) = links.values().next() {
+                let said = connection::Do::Say(
+                    zirc_proto::AGENTS_CHANNEL.to_owned(),
+                    Box::new(zirc_proto::coworkers::changed()),
+                );
+                desks_changed = link.send(said).is_err();
             }
             let wait = std::time::Duration::from_millis(due.saturating_sub(crate::now_ms()));
             tokio::select! {
@@ -2161,6 +2182,7 @@ impl Host {
                             let _ = link.send(connection::Do::Typing(to, state));
                         }
                     }
+                    Said::DesksChanged => desks_changed = true,
                 },
                 () = tokio::time::sleep(wait) => due = self.roles.tick(),
                 () = tokio::time::sleep(RETRY), if short => {}

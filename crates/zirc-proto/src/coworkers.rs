@@ -66,6 +66,40 @@ pub const DESK_PATH: &str = "/coworkers/{name}/desk";
 /// desk take`.
 pub const DESK_COMMAND: &str = "zirc desk take";
 
+/// What the office's server says in [`crate::AGENTS_CHANNEL`], from one of its desks' nicks,
+/// whenever its desks are added, changed or removed: every app reads the office's standing
+/// again ([`crate::roles::PATH`]), as it does when it connects, so a new desk shows on every
+/// app at once, with no app asking from time to time (the user's rule, 5 Dec 2026: lookups
+/// are event-based).
+pub const CHANGED_KIND: &str = "x-zirc/desks-changed";
+
+/// How long an app waits after hearing [`CHANGED_KIND`] before it reads the office again, in
+/// milliseconds: a burst of changes, as several desks edited at once, reads it once.
+pub const RELOAD_AFTER_MS: u64 = 2_000;
+
+/// The line [`CHANGED_KIND`] is, below what any app lists: `desks changed` for a plain IRC
+/// client.
+#[must_use]
+pub fn changed() -> crate::Message {
+    crate::Message {
+        level: Some(crate::Level::Debug),
+        ..crate::Message::new(
+            crate::NO_SESSION,
+            crate::Event::Custom {
+                kind: CHANGED_KIND.to_owned(),
+                data: serde_json::Value::Null,
+                text: "desks changed".to_owned(),
+            },
+        )
+    }
+}
+
+/// Whether `message` says the office's desks changed ([`CHANGED_KIND`]).
+#[must_use]
+pub fn says_changed(message: &crate::Message) -> bool {
+    matches!(&message.event, crate::Event::Custom { kind, .. } if kind == CHANGED_KIND)
+}
+
 /// What a person tells a session to sit it at a coworker's desk, `{name}` the name it's shown
 /// by ([`Coworker::shown`]): what the agent guide teaches ([`tell_a_session`]). Provisional: the sentence isn't the
 /// user's own yet.

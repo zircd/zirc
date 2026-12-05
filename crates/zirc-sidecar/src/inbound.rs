@@ -307,7 +307,7 @@ mod tests {
         tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>,
     ) {
         let history = dir.join("history.db");
-        let (roles, said) = Coworkers::beside(&history);
+        let (roles, mut said) = Coworkers::beside(&history);
         let staff: Staff = serde_json::from_value(serde_json::json!({
             "coworkers": [{"name": "oncall", "jobs": ["oncall"], "repository": "server"}],
             "jobs": [{"name": "oncall", "brief": "Owns errors and incidents in production."}],
@@ -324,6 +324,7 @@ mod tests {
                 version: "1".into(),
             })
             .unwrap();
+        desks_changed(&mut said);
         (
             Inbound {
                 roles,
@@ -331,6 +332,15 @@ mod tests {
             },
             said,
         )
+    }
+
+    /// Takes what a change of staff says first, [`crate::coworkers::Said::DesksChanged`],
+    /// so a test reads what comes after it.
+    fn desks_changed(said: &mut tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>) {
+        assert_eq!(
+            said.try_recv().ok(),
+            Some(crate::coworkers::Said::DesksChanged)
+        );
     }
 
     fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
@@ -594,7 +604,7 @@ mod tests {
         Inbound,
         tokio::sync::mpsc::UnboundedReceiver<crate::coworkers::Said>,
     ) {
-        let (inbound, said) = inbound(dir);
+        let (inbound, mut said) = inbound(dir);
         let staff: Staff = serde_json::from_value(serde_json::json!({
             "coworkers": [
                 {"name": "luca", "jobs": ["reviewer"], "repository": "server"},
@@ -621,6 +631,7 @@ mod tests {
                 version: "2".into(),
             })
             .unwrap();
+        desks_changed(&mut said);
         (inbound, said)
     }
 

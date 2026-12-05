@@ -1362,6 +1362,9 @@ pub struct EmptyDesk {
 /// what each desk hands over, and which questions its person was shown.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Known {
+    /// Whether the office's desks changed since its standing was read
+    /// ([`zirc_proto::coworkers::CHANGED_KIND`]), for the app to read it again.
+    stale: bool,
     /// The staff, as the server last said it, or as the app's host knows it until then
     /// ([`Chat::learn_host_staff`]).
     staff: Option<Staff>,
@@ -1378,6 +1381,29 @@ pub(super) struct Known {
 }
 
 impl Chat {
+    /// Whether the office's desks changed since the app last read its standing: heard live,
+    /// never from history, as connecting reads it anyway. The app reads it again
+    /// [`zirc_proto::coworkers::RELOAD_AFTER_MS`] after this first says so, as it does when it
+    /// connects, then takes it ([`Chat::take_office_stale`]). Anyone may say it: it only has
+    /// the office read again.
+    #[must_use]
+    pub fn office_stale(&self) -> bool {
+        self.office.stale
+    }
+
+    /// Whether the office is to be read again ([`Chat::office_stale`]), no longer once said.
+    pub fn take_office_stale(&mut self) -> bool {
+        std::mem::take(&mut self.office.stale)
+    }
+
+    /// Takes in `message`, if it says the office's desks changed, heard live rather than
+    /// from `history` ([`Chat::office_stale`]).
+    pub(super) fn heard_desks_changed(&mut self, message: &zirc_proto::Message, history: bool) {
+        if !history && zirc_proto::coworkers::says_changed(message) {
+            self.office.stale = true;
+        }
+    }
+
     /// Takes in how the organisation's coworkers stand, as its server's content API says
     /// ([`zirc_proto::roles::PATH`]): who they are, what they look like and their seats,
     /// which hold until a line of a coworker's says otherwise.
