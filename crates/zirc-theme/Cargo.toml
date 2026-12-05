@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 # The fonts and the CSS ship with the crate, for apps that take it as a git dependency.
-include = ["src", "bin", "fonts", "art", "tokens.json", "zirc-theme.css", "Cargo.toml"]
+include = ["src", "bin", "fonts", "art", "tokens.json", "zirc-frame.css", "zirc-theme.css", "Cargo.toml"]
 
 # Prints the web stylesheet: bazel run //crates/zirc-theme:css > crates/zirc-theme/zirc-theme.css
 [[bin]]

@@ -18,6 +18,11 @@ pub const TOKENS: &str = include_str!("../tokens.json");
 /// The web stylesheet as checked in, which [`css`] generates.
 pub const CSS: &str = include_str!("../zirc-theme.css");
 
+/// zirc's frame, laid out on [`CSS`]'s tokens: a ruled frame with a rail's card down its left,
+/// its parts down its right, a part's label and its head on the wash. Hand-written, as it's a
+/// layout and no token: zirc.dev's pages and CI's load it after the theme.
+pub const FRAME_CSS: &str = include_str!("../zirc-frame.css");
+
 /// JetBrains Mono, the `mono` role, and Inter, the `ui` role, both under the SIL Open Font
 /// License ([`fonts::LICENCE`], [`fonts::UI_LICENCE`]).
 pub mod fonts {
@@ -565,6 +570,9 @@ pub struct Theme {
     pub body: Rgb,
     /// Times, labels, and what matters less.
     pub muted: Rgb,
+    /// A section's label (`.zirc-section-label`): muted in the office, the sand of zirc.dev's
+    /// paper on its pages.
+    pub section_label: Rgb,
     /// What stands in for something that isn't there, fainter than [`Theme::muted`]: an
     /// empty conversation's `No messages yet`. Never what has to be read.
     pub faint: Rgb,
@@ -745,13 +753,14 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 54] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 55] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
             ("text", self.text),
             ("body", self.body),
             ("muted", self.muted),
+            ("section-label", self.section_label),
             ("faint", self.faint),
             ("rule", self.rule),
             ("rule-strong", self.rule_strong),
@@ -1913,6 +1922,7 @@ struct Colors {
     text: Pair,
     body: Pair,
     muted: Pair,
+    section_label: Pair,
     faint: Pair,
     rule: Pair,
     rule_strong: Pair,
@@ -2006,6 +2016,7 @@ fn themes(c: &Colors) -> (Theme, Theme) {
             text: pick(c.text),
             body: pick(c.body),
             muted: pick(c.muted),
+            section_label: pick(c.section_label),
             faint: pick(c.faint),
             rule: pick(c.rule),
             rule_strong: pick(c.rule_strong),
@@ -2215,7 +2226,7 @@ fn labels(design: &Design) -> String {
         css,
         "\n.zirc-section-label {{\n  font-family: var(--zirc-section-label-font);\n  \
          font-weight: var(--zirc-text-section-label-weight);\n  text-transform: {};\n  \
-         letter-spacing: var(--zirc-section-label-tracking);\n}}\n\n\
+         letter-spacing: var(--zirc-section-label-tracking);\n  color: var(--zirc-section-label);\n}}\n\n\
          .zirc-section-label::before {{\n  content: \"\";\n  display: inline-block;\n  \
          width: var(--zirc-section-label-marker);\n  height: var(--zirc-section-label-marker);\n  \
          margin-right: 0.6em;\n  vertical-align: 0.1em;\n  background: var(--zirc-signal);\n}}\n\n\
@@ -2499,8 +2510,16 @@ mod tests {
     }
 
     /// The roles that are read as text, and what they're read on.
-    const TEXT: [&str; 8] = [
-        "text", "body", "muted", "signal", "channel", "ok", "warning", "error",
+    const TEXT: [&str; 9] = [
+        "text",
+        "body",
+        "muted",
+        "section-label",
+        "signal",
+        "channel",
+        "ok",
+        "warning",
+        "error",
     ];
 
     fn role(theme: &Theme, name: &str) -> Rgb {
@@ -2974,7 +2993,16 @@ mod tests {
         let mut failures = Vec::new();
         for theme in every_theme() {
             let words = [
-                "text", "body", "muted", "faint", "signal", "channel", "ok", "warning", "error",
+                "text",
+                "body",
+                "muted",
+                "section-label",
+                "faint",
+                "signal",
+                "channel",
+                "ok",
+                "warning",
+                "error",
                 "agent",
             ];
             let under = GROUNDS.into_iter().chain([
@@ -2984,11 +3012,12 @@ mod tests {
                 "pill-ground",
             ]);
             for bg in under {
-                // "No messages yet" is muted on a selected row, where faint wouldn't read.
-                for fg in words
-                    .into_iter()
-                    .filter(|fg| !(*fg == "faint" && bg == "selected"))
-                {
+                // "No messages yet" is muted on a selected row, where faint wouldn't read; a
+                // section's label heads a part, on a ground, never on a row, code or a pill.
+                for fg in words.into_iter().filter(|fg| {
+                    !((*fg == "faint" && bg == "selected")
+                        || (*fg == "section-label" && !GROUNDS.contains(&bg)))
+                }) {
                     let ratio = role(theme, fg).contrast(role(theme, bg));
                     if ratio < 4.5 {
                         failures.push(format!("{:?} {fg} on {bg}: {ratio:.2}", theme.mode));

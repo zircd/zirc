@@ -1,0 +1,111 @@
+/* zirc's frame, square (no radius token: the paper's round, the frame isn't), as zirc.dev's home page drew it first (the user's choice, 4 Dec 2026, mock A3
+   "colour fields") and its docs, blog and operational pages then took (5 Dec 2026): one ruled
+   frame with square corners; a card down its left, the rail, with what's on the page or where to
+   go, held in view as the page scrolls; and the page's parts down its right, each ruled off the
+   next. A part's head is on a wash of the accent, a label over its title.
+
+   Hand-written beside zirc-theme.css and on its tokens alone, so any page that loads the theme
+   can load this after it: zirc.dev's pages (web/src/app/globals.css imports it) and CI's
+   (oss/ci, zirc_theme::FRAME_CSS). A page's own parts stay in its own sheet (the home page's in
+   web/src/app/home.css). */
+
+/* Newsreader, the paper's headings (zirc-theme's display face on .zirc-paper): a variable font
+   (weight and optical size), Latin only, under the SIL Open Font License, from Fontsource 5.3.0.
+   Only zirc.dev serves it (web/public/type, with its licence), as the apps don't use it; a page
+   under another site falls back to Georgia. */
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/type/Newsreader-Variable.woff2") format("woff2-variations");
+}
+
+/* The frame's measures, on the root so a page's header can keep to them too: how wide the frame
+   runs at most, the margin either side of it, the rail's width and how far its card sits in from
+   the page's left, and where the card sticks (under a page's fixed header, if it has one). */
+:root {
+  --zirc-frame-width: 1320px;
+  --zirc-frame-margin: 24px;
+  --zirc-frame-rail: 232px;
+  --zirc-frame-rail-inset: 24px;
+  --zirc-frame-top: 0px;
+}
+
+.zirc-frame {
+  /* A part's padding either side, and the wash its head is on. */
+  --zirc-frame-pad: 48px;
+  --zirc-frame-wash: color-mix(in oklab, var(--zirc-signal) 14%, var(--zirc-ground));
+  display: grid;
+  grid-template-columns: var(--zirc-frame-rail) minmax(0, 1fr);
+  width: calc(100% - 2 * var(--zirc-frame-margin));
+  max-width: var(--zirc-frame-width);
+  margin: 0 auto 64px;
+  padding: 0;
+}
+.zirc-frame > * { grid-column: 2; min-width: 0; }
+/* With no rail, one column. */
+.zirc-frame:not(:has(> .zirc-frame-rail)) { grid-template-columns: minmax(0, 1fr); }
+.zirc-frame:not(:has(> .zirc-frame-rail)) > * { grid-column: 1; }
+
+/* The rail: its column runs the page's length so the card can stick all the way down; the
+   column draws nothing, the card is as tall as what it holds. */
+.zirc-frame > .zirc-frame-rail { grid-column: 1; grid-row: 1 / span 20; }
+.zirc-frame-rail-card {
+  position: sticky;
+  top: var(--zirc-frame-top);
+  margin: 0 -1px 24px var(--zirc-frame-rail-inset);
+  padding: 20px 14px 18px 16px;
+  border: 1px solid var(--zirc-rule-strong);
+  background: var(--zirc-panel);
+}
+
+/* A part: the frame is drawn by the parts alone, each ruled off the one over it. */
+.zirc-frame-part { border: 1px solid var(--zirc-rule-strong); background: var(--zirc-panel); }
+.zirc-frame-part + .zirc-frame-part { border-top: 0; }
+
+/* A part's label, over its heading and in the rail: the theme's section label (mono capitals,
+   the accent's square before it; zirc-theme.css's .zirc-section-label, read through its
+   variables), the sand on zirc.dev's paper, the square laid out beside text that wraps. */
+.zirc-frame-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--zirc-section-label);
+  font-family: var(--zirc-section-label-font);
+  font-size: var(--zirc-text-section-label-size);
+  line-height: var(--zirc-text-section-label-line);
+  font-weight: var(--zirc-text-section-label-weight);
+  letter-spacing: var(--zirc-section-label-tracking);
+  text-transform: uppercase;
+}
+.zirc-frame-label::before {
+  content: "";
+  flex: none;
+  width: var(--zirc-section-label-marker);
+  height: var(--zirc-section-label-marker);
+  background: var(--zirc-signal);
+}
+
+/* A part's head on the wash: a label over its title and a line under it, ruled off what follows. */
+.zirc-frame-head {
+  padding: 44px var(--zirc-frame-pad) 36px;
+  border-bottom: 1px solid var(--zirc-rule-strong);
+  background: linear-gradient(180deg, var(--zirc-frame-wash), var(--zirc-panel) 100%);
+}
+.zirc-frame .zirc-frame-head h1 { max-width: 20em; margin: 12px 0 0; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1.08; text-wrap: balance; }
+.zirc-frame .zirc-frame-head .lede { max-width: 40em; margin: 14px 0 0; color: var(--zirc-body); font-family: var(--zirc-font-sans); font-size: var(--zirc-text-list-title-size); line-height: 1.55; text-wrap: pretty; }
+
+/* Below a laptop, one column: the rail's card leaves the side, and a page says where it goes
+   (the home page hides it, the docs and CI's pages fold it into a bar over the frame). */
+@media (max-width: 64rem) {
+  .zirc-frame { grid-template-columns: minmax(0, 1fr); }
+  .zirc-frame > *, .zirc-frame > .zirc-frame-rail { grid-column: 1; grid-row: auto; }
+  .zirc-frame-rail-card { position: static; margin: 0; }
+}
+/* On a phone, narrower margins and padding. */
+@media (max-width: 40rem) {
+  :root { --zirc-frame-margin: 8px; }
+  .zirc-frame { --zirc-frame-pad: 20px; }
+}

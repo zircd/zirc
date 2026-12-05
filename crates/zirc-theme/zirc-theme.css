@@ -308,6 +308,7 @@
   --zirc-text: #111827;
   --zirc-body: #374151;
   --zirc-muted: #4B5563;
+  --zirc-section-label: #4B5563;
   --zirc-faint: #606977;
   --zirc-rule: #E3E7ED;
   --zirc-rule-strong: #CBD2DC;
@@ -395,6 +396,7 @@
     --zirc-text: #E6E9EE;
     --zirc-body: #C3C9D2;
     --zirc-muted: #9AA3AF;
+    --zirc-section-label: #9AA3AF;
     --zirc-faint: #8B94A1;
     --zirc-rule: #262B32;
     --zirc-rule-strong: #363D46;
@@ -482,6 +484,7 @@
   --zirc-text: #E6E9EE;
   --zirc-body: #C3C9D2;
   --zirc-muted: #9AA3AF;
+  --zirc-section-label: #9AA3AF;
   --zirc-faint: #8B94A1;
   --zirc-rule: #262B32;
   --zirc-rule-strong: #363D46;
@@ -582,6 +585,7 @@
   --zirc-text: #1F1B16;
   --zirc-body: #4A433B;
   --zirc-muted: #5E554B;
+  --zirc-section-label: #80633A;
   --zirc-faint: #6E6458;
   --zirc-rule: #E5DCCD;
   --zirc-rule-strong: #CFC4B4;
@@ -626,6 +630,7 @@
     --zirc-text: #ECE8E2;
     --zirc-body: #C8C2B9;
     --zirc-muted: #A29B91;
+    --zirc-section-label: #CDB48C;
     --zirc-faint: #979087;
     --zirc-rule: #302D2A;
     --zirc-rule-strong: #45413C;
@@ -670,6 +675,7 @@
   --zirc-text: #ECE8E2;
   --zirc-body: #C8C2B9;
   --zirc-muted: #A29B91;
+  --zirc-section-label: #CDB48C;
   --zirc-faint: #979087;
   --zirc-rule: #302D2A;
   --zirc-rule-strong: #45413C;
@@ -712,6 +718,7 @@
   font-weight: var(--zirc-text-section-label-weight);
   text-transform: uppercase;
   letter-spacing: var(--zirc-section-label-tracking);
+  color: var(--zirc-section-label);
 }
 
 .zirc-section-label::before {

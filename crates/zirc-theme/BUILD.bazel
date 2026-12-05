@@ -11,6 +11,7 @@ zirc_rust_library(
     surface = "app-core",
     compile_data = [
         "tokens.json",
+        "zirc-frame.css",
         "zirc-theme.css",
         ":fonts",
     ] + glob([
@@ -33,6 +34,7 @@ rust_binary(
 
 exports_files([
     "tokens.json",
+    "zirc-frame.css",
     "zirc-theme.css",
     "art/apple-touch-icon.png",
     "art/favicon.svg",
@@ -150,12 +152,14 @@ compile_pip_requirements(
     ],
 )
 
-# A web page's stylesheet and the fonts it names relative to itself, and nothing else.
+# A web page's stylesheets, the theme and the frame laid out on it (zirc-frame.css), and the
+# fonts the theme names relative to itself, and nothing else.
 filegroup(
     name = "stylesheet",
     srcs = [
         "fonts/Inter-OFL.txt",
         "fonts/OFL.txt",
+        "zirc-frame.css",
         "zirc-theme.css",
         ":web_font_parts",
     ],
@@ -191,6 +195,7 @@ filegroup(
     srcs = [
         "fonts/Inter-OFL.txt",
         "fonts/OFL.txt",
+        "zirc-frame.css",
         "zirc-theme.css",
         ":favicons",
         ":social_cards",

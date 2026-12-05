@@ -569,7 +569,7 @@
           "FILE:@@//crates/zirc-media-worker/Cargo.toml 26f630b5543d9ca2735308e9cbe2e44ab6ef239762092d9fc493d5feac643db5",
           "FILE:@@//crates/zirc-remote/Cargo.toml 2ebf81082ab14d465446666f354e1a3a2be15c480d08e395ffa5094513262614",
           "FILE:@@//crates/zirc-server/Cargo.toml 85eabd73ba095d5533957ef8c16458918796aeb1aeddcff5521b5635f20cfc99",
-          "FILE:@@//crates/zirc-theme/Cargo.toml eee5260a3e81cae09dbe532a35bdcdd80d42c36dd256f6f3d6fa3b1c5cbb6d59"
+          "FILE:@@//crates/zirc-theme/Cargo.toml d3479d1a6a2beec7cf4e281bdc4b89c8e2662dfe2863bb8786c0c2473abacd5e"
         ],
         "generatedRepoSpecs": {
           "crates": {
