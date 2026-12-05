@@ -19,30 +19,38 @@ fn in_support(role: &str) -> Scene {
 }
 
 #[test]
-fn a_member_changes_a_rooms_description_and_leaves_it_and_nothing_else() {
+fn an_opened_room_shows_its_name_fixed_and_its_description() {
     let scene = in_support("member");
     let edit = scene.room_edit("#support").unwrap();
     assert_eq!(
         (edit.name.as_str(), edit.title.as_str()),
         ("#support", "support")
     );
-    assert_eq!(edit.name_label, "Name");
-    assert_eq!(edit.name_fixed, "A room keeps its name");
-    assert_eq!(edit.audience, None);
+    assert_eq!(
+        (edit.name_label.as_str(), edit.name_fixed.as_str()),
+        ("Name", "A room keeps its name")
+    );
     assert_eq!(edit.about_label, "Description");
     assert_eq!(edit.about, "Questions from people trying zirc");
     assert_eq!(
         edit.about_hint,
         "Shown under its name here and atop the room. Anyone in it can change it."
     );
-    assert!(edit.describes);
-    assert_eq!(edit.leave.as_deref(), Some("Leave"));
-    assert_eq!(edit.leave_prompt, Some(scene.leave_prompt("#support")));
-    assert_eq!(edit.delete, None);
     assert_eq!(
         (edit.save.as_str(), edit.cancel.as_str()),
         ("Save", "Cancel")
     );
+}
+
+#[test]
+fn a_member_changes_a_rooms_description_and_leaves_it_and_nothing_else() {
+    let scene = in_support("member");
+    let edit = scene.room_edit("#support").unwrap();
+    assert!(edit.describes);
+    assert_eq!(edit.leave.as_deref(), Some("Leave"));
+    assert_eq!(edit.leave_prompt, Some(scene.leave_prompt("#support")));
+    assert_eq!(edit.audience, None);
+    assert_eq!(edit.delete, None);
     assert_eq!(scene.room_delete("#support"), None);
 }
 
