@@ -629,20 +629,51 @@ pub fn packed_name(file: &str) -> Option<String> {
     Some(still_file(still, kind, kind.sizes()[1]))
 }
 
-/// Every still's picture tests are given, drawn once when they're built by zirc-characters
-/// (its `--draw`) and never checked in: each character in each pose, as a bust and whole, at
-/// its widest.
+/// The characters tests' builds draw: every other one stands in as one of these
+/// ([`stand_in`]). The user's choice, 5 Dec 2026: CI draws one or two characters, not the 48,
+/// whose 576 stills took CI's Mac about 80 minutes in software; anything real draws its
+/// stills when they're asked for (zirc-characters' server).
+pub const DRAWN_FOR_TESTS: [&str; 2] = ["char-07", "char-12"];
+
+/// The character of [`DRAWN_FOR_TESTS`] that `id` is drawn as in tests: itself if it's one,
+/// else one by its place in [`CHARACTERS`], so neighbours differ.
 #[must_use]
-pub fn packed_names() -> Vec<String> {
+pub fn stand_in(id: &str) -> &'static str {
+    let at = CHARACTERS
+        .iter()
+        .position(|(character, ..)| *character == id)
+        .unwrap_or_default();
+    DRAWN_FOR_TESTS
+        .iter()
+        .find(|drawn| **drawn == id)
+        .copied()
+        .unwrap_or(DRAWN_FOR_TESTS[at % DRAWN_FOR_TESTS.len()])
+}
+
+/// Every still's picture tests are given, each with the one drawn for it, its [`stand_in`]'s,
+/// drawn once when they're built by zirc-characters (its `--draw`) and never checked in: each
+/// character in each pose, as a bust and whole, at its widest. Every name is packed, so
+/// what reads the pack finds any character's (`packed_name`, the web tests' server).
+#[must_use]
+pub fn packed_stills() -> Vec<(String, String)> {
     let mut names = Vec::new();
     for (id, ..) in CHARACTERS {
         for pose in Pose::ALL {
             for kind in Kind::ALL {
-                names.push(still_file(&still(id, pose), kind, kind.sizes()[1]));
+                names.push((
+                    still_file(&still(id, pose), kind, kind.sizes()[1]),
+                    still_file(&still(stand_in(id), pose), kind, kind.sizes()[1]),
+                ));
             }
         }
     }
     names
+}
+
+/// The names of every still's picture tests are given ([`packed_stills`]).
+#[must_use]
+pub fn packed_names() -> Vec<String> {
+    packed_stills().into_iter().map(|(name, _)| name).collect()
 }
 
 /// What a still's file is made from (the user's choice, 3 Dec 2026: one drawn image per still,
@@ -895,6 +926,26 @@ mod tests {
         );
         assert!(packed_names().contains(&"char-13-empty-full-512.webp".to_owned()));
         assert_eq!(packed_name("char-07.png"), None);
+    }
+
+    #[test]
+    fn tests_draw_two_characters_that_every_other_stands_in_as() {
+        let drawn: std::collections::BTreeSet<String> = packed_stills()
+            .into_iter()
+            .map(|(_, drawn)| drawn)
+            .collect();
+        assert_eq!(drawn.len(), DRAWN_FOR_TESTS.len() * Pose::ALL.len() * 3);
+        for file in &drawn {
+            assert!(
+                DRAWN_FOR_TESTS
+                    .iter()
+                    .any(|id| file.starts_with(&format!("{id}-"))),
+                "{file}"
+            );
+        }
+        assert_eq!(stand_in("char-07"), "char-07");
+        assert_eq!(stand_in("char-12"), "char-12");
+        assert_ne!(stand_in("char-01"), stand_in("char-02"));
     }
 
     #[test]
