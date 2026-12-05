@@ -503,7 +503,7 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
     // 1 Dec 2026: "No job yet" under "Fixer · @john").
     let john = scene.desk_page("john", utc()).unwrap();
     let fixer = zirc_proto::coworkers::JobKind::Fixer;
-    assert!(john.job_line.starts_with("Fixer · "), "{}", john.job_line);
+    assert_eq!(john.job_line, fixer.line(), "no role's name before what it does");
     assert_eq!(
         john.about[0].text.split(' ').next(),
         fixer.line().split(' ').next()
@@ -517,6 +517,48 @@ fn before_its_server_answers_a_coworkers_page_says_its_job_from_the_hosts_staff(
         assert_ne!(page.job_line, super::super::office::NO_JOB);
         assert_ne!(page.about[0].text, super::super::office::NO_JOB);
     }
+}
+
+#[test]
+fn a_desk_with_words_of_its_own_says_them_whatever_its_role() {
+    // Test Maintainer, 5 Dec 2026: its own words and no role read "No role yet". A desk's own
+    // words win over its role's (Staff::duty), here as on its server.
+    let desk = |name: &str, jobs: Vec<String>, brief: Option<&str>| Coworker {
+        brief: brief.map(Into::into),
+        triggers: Vec::new(),
+        reports: Vec::new(),
+        template: None,
+        name: name.into(),
+        shown_name: None,
+        jobs,
+        repository: None,
+        picture: None,
+        hue: None,
+        added_by: None,
+        hired: Some(1_761_523_200),
+        seats: 1,
+    };
+    let mut scene = Scene::in_api();
+    scene.learn_host_staff(Staff {
+        coworkers: vec![
+            desk("tests", Vec::new(), Some("You make tests fail only for real bugs.\n\nKeep your watch running.")),
+            desk("john", vec!["fixer".into()], Some("Fix master first.")),
+            desk("idle", Vec::new(), Some("  ")),
+        ],
+        jobs: Vec::new(),
+    });
+    let tests = scene.desk_page("tests", utc()).unwrap();
+    assert_eq!(tests.job_line, "You make tests fail only for real bugs.");
+    assert_eq!(tests.about[0].label, "What it does");
+    assert!(tests.about[0].text.starts_with("You make tests fail"));
+    assert!(tests.brief.is_some(), "its words, folded as a role's are");
+    let john = scene.desk_page("john", utc()).unwrap();
+    assert_eq!(john.job_line, "Fix master first.");
+    assert_eq!(john.about[0].text, "Fix master first.");
+    // Blank words are none: it does what it's asked.
+    let idle = scene.desk_page("idle", utc()).unwrap();
+    assert_eq!(idle.job_line, super::super::office::NO_JOB);
+    assert!(idle.brief.is_none());
 }
 
 #[test]
@@ -667,7 +709,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
         .iter()
         .map(|row| (row.label.as_str(), row.text.as_str()))
         .collect();
-    assert_eq!(about[0].0, "Role");
+    assert_eq!(about[0].0, "What it does");
     assert!(about[0].1.starts_with("Owns a broken default branch"));
     assert!(
         about[0]
@@ -686,11 +728,8 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     let page = john_handed_over().desk_page("john", utc()).unwrap();
     assert_eq!(page.about_label, "About John");
     assert_eq!(page.title_line, "@john · joined 27 Oct");
-    assert_eq!(page.job_heading, "Role");
-    assert!(
-        page.job_line
-            .starts_with("Fixer · owns a broken default branch")
-    );
+    assert_eq!(page.job_heading, "What it does");
+    assert!(page.job_line.starts_with("Owns a broken default branch"));
     assert_eq!(page.desk_heading, "Desk");
     assert_eq!(page.desk_line, "Claude Code on henrik's mbp · since 08:02");
     assert_eq!(page.wakes_on_line, None);

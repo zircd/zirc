@@ -147,8 +147,9 @@ fn wake_glossary() -> Glossary {
     }
 }
 
-/// A coworker's page's row for its job.
-pub const JOB: &str = "Role";
+/// A desk's page's row for what it does: its own words, as zirc.dev's desk page heads them
+/// (the user's choice, 5 Dec 2026: a role is only a template, so no row says "Role").
+pub const JOB: &str = zirc_proto::coworkers::WHAT_IT_DOES;
 
 /// A coworker's page's row for its desk.
 pub const DESK: &str = "Desk";
@@ -1312,8 +1313,14 @@ impl Chat {
     /// Coworker `nick`'s role's brief, folded as the person left it ([`RoleBrief`]): `None`
     /// for a ready-made role, whose words are one line, and before its brief is known.
     pub(super) fn role_brief(&self, nick: &str) -> Option<RoleBrief> {
-        let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
-            return None;
+        let brief = match self.coworker_own_brief(nick) {
+            Some(own) => own,
+            None => {
+                let (_, None, Some(brief)) = self.coworker_first_job(nick)? else {
+                    return None;
+                };
+                brief
+            }
         };
         let key = format!("brief:{}", fold(nick));
         let blocks = super::rich::rich(&brief_marked(brief));
@@ -1403,13 +1410,14 @@ pub struct DeskPage {
     pub title_line: String,
     /// Job, Desk and Added by.
     pub about: Vec<AboutRow>,
-    /// Its role's brief, as the Role row draws it in place of its one line of words: `None`
-    /// for a ready-made role's, which is that line ([`RoleBrief`]).
+    /// What it does, its own words else its role's, as the What it does row draws it in place
+    /// of its one line: `None` for a ready-made role's with no words of its own, which is that
+    /// line ([`RoleBrief`]).
     pub brief: Option<RoleBrief>,
     /// What heads its job beside its conversation (mock M1): [`JOB`].
     pub job_heading: String,
-    /// Its job in one line: `Fixer · owns a broken default branch and failures nobody else owns.`, or
-    /// [`NO_JOB`].
+    /// What it does in one line, its own words' first, else its job's: `Owns a broken default
+    /// branch and failures nobody else owns.`, or [`NO_JOB`].
     pub job_line: String,
     /// What wakes it in one line, as its server says each: `the default branch is broken · a flaky test`.
     /// `None` before its server says.
@@ -1745,8 +1753,22 @@ impl Chat {
         Some((name, JobKind::of_name(name), brief))
     }
 
-    /// What coworker `nick`'s job does and what wakes it, on its page.
+    /// What desk `nick` does in its own words ([`Coworker::brief`]), which win over its
+    /// role's ([`zirc_proto::coworkers::Staff::duty`]); `None` for a desk with none, or a
+    /// blank one.
+    fn coworker_own_brief(&self, nick: &str) -> Option<&str> {
+        self.coworker_of(nick)?
+            .brief
+            .as_deref()
+            .filter(|brief| !brief.trim().is_empty())
+    }
+
+    /// What coworker `nick` does and what wakes it, on its page: its own words where it has
+    /// them, else its job's.
     fn coworker_job_words(&self, nick: &str) -> String {
+        if let Some(own) = self.coworker_own_brief(nick) {
+            return own.to_owned();
+        }
         match self.coworker_first_job(nick) {
             None => NO_JOB.to_owned(),
             Some((_, Some(kind), _)) => format!(
@@ -1760,23 +1782,24 @@ impl Chat {
         }
     }
 
-    /// Coworker `nick`'s job in one line, beside its conversation (mock M1): its job's name,
-    /// then what it does, `Fixer · owns a broken default branch and failures nobody else owns.`; what
-    /// wakes it is a part of its own there ([`DeskPage::wakes_on_line`]).
+    /// What desk `nick` does in one line, beside its conversation (mock M1): the first line of
+    /// its own words, else of its job's, `Owns a broken default branch and failures nobody else
+    /// owns.`, with no role's name before it (the user's choice, 5 Dec 2026: a role is only a
+    /// template); what wakes it is a part of its own there ([`DeskPage::wakes_on_line`]).
     fn coworker_job_line(&self, nick: &str) -> String {
-        let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
-            return NO_JOB.to_owned();
+        let does = match self.coworker_own_brief(nick) {
+            Some(own) => Some(own),
+            None => {
+                let Some((_, kind, brief)) = self.coworker_first_job(nick) else {
+                    return NO_JOB.to_owned();
+                };
+                kind.map(JobKind::line).or(brief)
+            }
         };
-        let title = self.coworker_job(nick).unwrap_or_default();
-        let Some(does) = kind.map(JobKind::line).or(brief) else {
-            return title;
-        };
-        let mut does = does.chars();
-        let does: String = does
-            .next()
-            .map(|first| first.to_lowercase().chain(does).collect())
-            .unwrap_or_default();
-        format!("{title} · {does}")
+        match does.and_then(|does| does.lines().map(str::trim).find(|line| !line.is_empty())) {
+            Some(line) => line.to_owned(),
+            None => self.coworker_job(nick).unwrap_or_default(),
+        }
     }
 
     /// What the session at coworker `nick`'s desk is on, in words: its live intent or
