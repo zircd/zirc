@@ -125,20 +125,8 @@ fn sessions_and_coworkers_carry_the_same_row() {
     assert_eq!(cc7.name, "Henrik's session");
     assert_eq!(away.words, "");
     assert!(!away.line.starts_with(" ·") && !away.line.ends_with("· "));
-    // A coworker's row says who sits at its desk, or that nobody does, its dot from the
-    // session there.
-    let words: Vec<&str> = office
-        .coworkers
-        .iter()
-        .map(|card| card.row.words.as_str())
-        .collect();
-    assert_eq!(
-        words,
-        [
-            "Claude Code on henrik's mbp · offline",
-            "No session yet · 1 waiting"
-        ]
-    );
+    // A coworker's row's dot is the session's at its desk; its words are who sits there
+    // (a_desks_line_two_says_who_sits_there_never_its_chat).
     for card in &office.coworkers {
         assert_eq!(card.row.tone, card.row.presence.tone(), "{}", card.nick);
     }
@@ -277,8 +265,12 @@ fn a_desks_line_two_says_who_sits_there_never_its_chat() {
         (julien.line.as_str(), julien.asked),
         ("No session yet · 1 waiting", true)
     );
-    // A session at no desk still says the newest line of its own conversation, not its posts
-    // in a room.
+}
+
+#[test]
+fn a_sessions_line_two_is_the_newest_line_in_its_own_conversation() {
+    let mut scene = office();
+    // Not its posts in a room.
     scene.hears(&[
         &said("me-mbp", &["cc-9"], &[]),
         "@time=2026-10-30T11:58:00.000Z :me-mbp!u@machine/me PRIVMSG #api :room chatter",
