@@ -249,6 +249,9 @@ fn a_commit_says_nothing_in_a_room_its_push_is_the_sessions_line() {
     assert_eq!(card.link, None);
     assert!(card.quiet.is_some(), "{card:#?}");
     assert!(pushed.iter().all(|line| line.card.is_none()), "{pushed:#?}");
+    // One quiet line: its time in the picture column, its mark leading its words.
+    let line = pushed.iter().find(|line| line.branch.is_some()).unwrap();
+    assert_eq!(line.gutter, crate::chat::Gutter::Time);
 }
 
 #[test]

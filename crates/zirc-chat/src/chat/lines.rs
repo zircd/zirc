@@ -171,6 +171,54 @@ impl RowShape {
     }
 }
 
+/// What a line's picture column holds, decided here for every app (the user's choice, 5 Dec
+/// 2026, mock "#agents: one place for every time", A): one column of times down a
+/// conversation, never one at the right.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub enum Gutter {
+    /// A run's head: its speaker's face, its time beside their name.
+    #[default]
+    Face,
+    /// Every other line: its time, right-aligned in the column, and nothing at the row's
+    /// right. A quiet line's mark ([`SystemLine::glyph`], a branch's
+    /// [`super::BranchCard::state_mark`]) leads its words in its tone, not in this column.
+    Time,
+    /// Nothing: a row in a box of its own ([`RowShape::Settled`], [`RowShape::Once`],
+    /// [`RowShape::Vacant`]), whose time is in it, and a note, which has none.
+    Empty,
+}
+
+impl Gutter {
+    /// What `line`'s picture column holds, from its shape and whether it carries on a run.
+    #[must_use]
+    pub fn of(line: &Line) -> Self {
+        let quiet_branch = line
+            .branch
+            .as_ref()
+            .is_some_and(|card| card.quiet.is_some());
+        match line.shape {
+            RowShape::Settled | RowShape::Once | RowShape::Vacant => Self::Empty,
+            RowShape::Quiet if line.system.is_none() => Self::Empty,
+            RowShape::Quiet | RowShape::Brief | RowShape::Pointer | RowShape::Woke => Self::Time,
+            RowShape::Message | RowShape::System | RowShape::Incident
+                if line.continues || quiet_branch =>
+            {
+                Self::Time
+            }
+            RowShape::Message | RowShape::System | RowShape::Incident => Self::Face,
+        }
+    }
+}
+
+/// Sets each line's [`Line::gutter`], once its shape and runs are settled.
+fn gutters(lines: &mut [Line]) {
+    for line in lines {
+        line.gutter = Gutter::of(line);
+    }
+}
+
 /// What a [`RowShape::System`] row draws under its head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -215,6 +263,9 @@ pub struct Line {
     pub kind: LineKind,
     /// How its row is drawn.
     pub shape: RowShape,
+    /// What its picture column holds ([`Gutter::of`]): a run's head's face, or every other
+    /// line's time, its mark leading its words.
+    pub gutter: Gutter,
     /// How a message's words are styled: an action's in italics, a notice's muted.
     pub style: WordStyle,
     /// What its level asks of its reader, drawn as its tone (the user's choice, 1 Dec 2026
@@ -835,6 +886,7 @@ impl Chat {
         }
         settle_briefs(&mut lines);
         cap_runs(&mut lines);
+        gutters(&mut lines);
         lines
     }
 
@@ -952,6 +1004,7 @@ impl Chat {
             last.clone_from(&line.room);
         }
         cap_runs(&mut lines);
+        gutters(&mut lines);
         lines
     }
 }
@@ -1731,6 +1784,7 @@ impl<'a> Layout<'a> {
             folded_in: None,
             folds: false,
             source: None,
+            gutter: Gutter::Face,
         }
     }
 
@@ -2735,6 +2789,18 @@ pub(in crate::chat) mod tests {
         // The first of a day starts a run; the rest of a sender's carry it on.
         let continues: Vec<bool> = lines.iter().map(|line| line.continues).collect();
         assert_eq!(continues, [false, false, true, false, true]);
+        // A run's head has its face; a carried-on line its time in the picture column.
+        let gutters: Vec<Gutter> = lines.iter().map(|line| line.gutter).collect();
+        assert_eq!(
+            gutters,
+            [
+                Gutter::Face,
+                Gutter::Face,
+                Gutter::Time,
+                Gutter::Face,
+                Gutter::Time
+            ]
+        );
         assert!(lines.iter().all(|line| line.kind == LineKind::Chat));
     }
 
@@ -3848,6 +3914,10 @@ pub(in crate::chat) mod tests {
         assert_eq!(lines[2].shape, RowShape::Pointer);
         assert_eq!(lines[0].shape, RowShape::System);
         assert_eq!(pointer.icon, Icon::Landed);
+        assert_eq!(
+            (lines[0].gutter, lines[2].gutter),
+            (Gutter::Face, Gutter::Time)
+        );
         assert_eq!(lines[0].system.as_ref().unwrap().points_to, None);
     }
 
@@ -3960,6 +4030,9 @@ pub(in crate::chat) mod tests {
         let system = came.system.as_ref().unwrap();
         // One quiet line, in every app (the user's choice, 16 Nov 2026).
         assert_eq!(came.shape, RowShape::Quiet);
+        // Its time in the picture column, its mark leading its words (the user's choice, 5 Dec
+        // 2026).
+        assert_eq!(came.gutter, Gutter::Time);
         assert_eq!(system.icon, Icon::Join);
         assert_eq!(system.verb, came.text);
         let nine = Utc
