@@ -520,8 +520,8 @@ impl Trigger {
             .replace("{level}", self.level.map_or("", Level::word))
             .replace("{said}", self.said.as_deref().unwrap_or_default())
             .replace("{reaction}", self.reaction.as_deref().unwrap_or_default())
-            .replace("{landed}", &self.landed.join(", "))
-            .replace("{failed}", &self.failed.join(", "))
+            .replace("{landed}", &paths_words(&self.landed))
+            .replace("{failed}", &paths_words(&self.failed))
             .replace("{every}", every);
         if let Some(day) = &self.day {
             words += &EVERY_DAY.replace("{day}", day_name(day));
@@ -610,6 +610,26 @@ fn day_name(day: &str) -> &str {
         .map_or(day, |i| DAY_NAMES[i])
 }
 
+/// How a trigger's path `.`, anywhere in the repository, reads in its words: `a landing fails in
+/// the repository`, never `in .` (Test Maintainer's, 5 Dec 2026).
+pub const ANYWHERE: &str = "the repository";
+
+/// A trigger's paths as its words list them: `web, crates`, with `.` as [`ANYWHERE`].
+/// zirc.dev's trigger-words.ts reads them so too (a copy: change both).
+fn paths_words(paths: &[String]) -> String {
+    paths
+        .iter()
+        .map(|path| {
+            if path.trim_end_matches('/') == "." {
+                ANYWHERE
+            } else {
+                path.as_str()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The TypeScript readers that can't run this crate say triggers with: [`Trigger`], and
 /// [`WORDS`] with what fills them.
 #[must_use]
@@ -629,6 +649,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
             )
         ),
         format!("const TRIGGER_EVERY_DAY = {EVERY_DAY:?};"),
+        format!("const TRIGGER_ANYWHERE = {ANYWHERE:?};"),
         format!("const TRIGGER_EVERY_AT = {EVERY_AT:?};"),
         format!(
             "const DURATION_UNITS: Record<string, string> = {};",
@@ -828,6 +849,10 @@ mod tests {
         assert_eq!(
             words(serde_json::json!({"failed": ["web", "oss/crates"]})),
             "a landing fails in web, oss/crates"
+        );
+        assert_eq!(
+            words(serde_json::json!({"failed": ["."]})),
+            "a landing fails in the repository"
         );
         assert_eq!(
             words(serde_json::json!({"said": "refund"})),
