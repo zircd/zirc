@@ -816,6 +816,10 @@ impl Chat {
     /// A session on `server`, as `nick` until the server says otherwise, that will join
     /// `joins` besides the channels the server lists.
     #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line a field of the session, each as it starts"
+    )]
     pub fn new(nick: &str, server: &str, joins: Vec<String>, options: Options) -> Self {
         Self {
             clock: crate::clock::now,
