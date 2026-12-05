@@ -96,11 +96,13 @@ pub const NAME: &str = "Zirc";
 
 /// What Zirc does for you, in a line: zirc.dev's home headline and every app's sign-in screen,
 /// from one constant (the user's choice, 1 Dec 2026: "let's make it a shared constant"). Since
-/// 5 Dec 2026 the user's words: Zirc coordinates the sessions of whichever tool you run. It said
-/// "Automate your Claude Code and Codex sessions" before. "Platform-agnostic" claims no tool by
-/// itself: wherever it stands alone, the line under it names the two (the home page's lede).
+/// 5 Dec 2026 the user's words: Zirc automates the sessions of whichever tool you run. It said
+/// "Automate your Claude Code and Codex sessions", then "Platform-agnostic agent coordination",
+/// before: "vendor", as "platform" reads as the operating system, and "automation", the outcome,
+/// with "coordination" in zirc.dev's category line. "Vendor-agnostic" claims no tool by itself:
+/// wherever it stands alone, the line under it names the two (the home page's lede).
 /// zirc.dev reads it as zirc-proto.ts's HEADLINE.
-pub const HEADLINE: &str = "Platform-agnostic agent coordination";
+pub const HEADLINE: &str = "Vendor-agnostic agent automation";
 
 /// How far along Zirc is, in the one word the pill beside its wordmark says in capitals: on
 /// zirc.dev's header, and on each app's sign-in screen and About line (the user's choice, 2 Dec
