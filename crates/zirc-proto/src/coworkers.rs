@@ -473,6 +473,10 @@ pub const COWORKERS: &str = "Desks";
 /// A coworker's page's row for who added it, in the apps and on zirc.dev.
 pub const ADDED_BY: &str = "Added by";
 
+/// What heads a desk's own words, given to whoever sits at it: on its page and in the forms
+/// that add or edit one.
+pub const WHAT_IT_DOES: &str = "What it does";
+
 /// What comes before what wakes a job (a ready-made job's [`JobKind::wakes`], a role's
 /// triggers'): `Wakes on master breaking, a flaky test`.
 pub const WAKES_ON: &str = "Wakes on";
@@ -1176,6 +1180,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const BADGE_DESK = {DESK:?};"),
         format!("const COWORKERS_TITLE = {COWORKERS:?};"),
         format!("const ADDED_BY = {ADDED_BY:?};"),
+        format!("const WHAT_IT_DOES = {WHAT_IT_DOES:?};"),
         format!("const WAKES_ON = {WAKES_ON:?};"),
         format!("const DEFAULT_BRANCH_BREAKING = {DEFAULT_BRANCH_BREAKING:?};"),
         format!("const DESK_EMPTY = {:?};", crate::desk::EMPTY),

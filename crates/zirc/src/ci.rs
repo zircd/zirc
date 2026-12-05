@@ -262,7 +262,7 @@ mod tests {
         let (web, _served) = zirc_test_ergo::web::serve(vec![
             (
                 403,
-                r#"{"error":"Only the organisation's owners and admins manage its CI tokens."}"#
+                r#"{"error":"Only the office's owners and admins manage its CI tokens."}"#
                     .to_owned(),
             ),
             (
