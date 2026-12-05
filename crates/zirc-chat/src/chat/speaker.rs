@@ -25,10 +25,6 @@ pub enum Avatar {
         owner: String,
         /// The session's id, `cc-598aa1`; `None` for the machine itself.
         session: Option<String>,
-        /// The picture it chose from the gallery, one of [`zirc_proto::AGENT_AVATARS`]'
-        /// ids, such as `rocket`; `None` when it chose none, or one the gallery hasn't, so
-        /// apps show its tool's icon instead.
-        picture: Option<String>,
     },
     /// One of zirc's apps, CI or Alerts: a glyph rather than a photo.
     App {
@@ -77,10 +73,6 @@ pub fn agent_avatar(entry: &Entry) -> Option<Avatar> {
     let session = entry.agent_session().map(str::to_owned);
     Some(Avatar::Agent {
         tool: message.and_then(|message| message.tool.clone()),
-        picture: message
-            .and_then(|message| message.avatar.as_deref())
-            .and_then(zirc_proto::characters::session_picture)
-            .map(str::to_owned),
         hue: nick_degrees(session.as_deref().unwrap_or(nick)),
         owner: owner.to_owned(),
         session,

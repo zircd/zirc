@@ -48,8 +48,6 @@ pub struct Seen {
     /// What the reader finds it by again, given back on its badge: its conversation,
     /// `henrik-mbp/cc-1`.
     pub key: String,
-    /// The session's id, `cc-1`: what its character is dealt by.
-    pub session: String,
     /// The name it goes by: `checkout-form`, or its id.
     pub name: String,
     /// Whose it is, by the name they're shown by: `Henrik`. None when unknown, or with
@@ -89,9 +87,6 @@ pub struct Seen {
 pub struct Facts {
     /// Each session at no desk.
     pub seen: Vec<Seen>,
-    /// The characters the office's coworkers have, which no session is dealt.
-    #[serde(default)]
-    pub taken: Vec<String>,
     /// Now, in seconds since the epoch.
     pub now: u64,
 }
@@ -105,8 +100,6 @@ pub struct Badge {
     pub key: String,
     /// The name it goes by, in mono: `checkout-form`.
     pub name: String,
-    /// Its dealt character ([`crate::characters::deal`]), dimmed on the muted ground.
-    pub character: String,
     /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`.
     pub whose: String,
     /// What it's doing, in the strip. None while nothing's said.
@@ -230,8 +223,8 @@ fn whose(seen: &Seen) -> String {
     crate::capitalised(&whose)
 }
 
-/// `seen`'s badge, its character dealt from those not `taken`.
-fn badge(seen: &Seen, taken: &[String]) -> Badge {
+/// `seen`'s badge.
+fn badge(seen: &Seen) -> Badge {
     let whose = whose(seen);
     let label = [
         Some(format!("{}, {LABEL}", seen.name)),
@@ -245,8 +238,6 @@ fn badge(seen: &Seen, taken: &[String]) -> Badge {
     Badge {
         key: seen.key.clone(),
         name: seen.name.clone(),
-        character: crate::characters::deal(&seen.session, taken.iter().map(String::as_str))
-            .to_owned(),
         whose,
         doing: seen.doing.clone(),
         label,
@@ -328,8 +319,8 @@ pub fn sessions(facts: &Facts) -> Sessions {
     Sessions {
         heading: HEADING.to_owned(),
         more: (!folded.is_empty()).then(|| more(folded.len())),
-        shown: shown.into_iter().map(|s| badge(s, &facts.taken)).collect(),
-        folded: folded.into_iter().map(|s| badge(s, &facts.taken)).collect(),
+        shown: shown.into_iter().map(badge).collect(),
+        folded: folded.into_iter().map(badge).collect(),
         page: agents_page(facts),
     }
 }
@@ -355,7 +346,6 @@ mod tests {
     fn seen(name: &str, online: bool, away_since: Option<u64>) -> Seen {
         Seen {
             key: format!("m/{name}"),
-            session: format!("cc-{name}"),
             name: name.to_owned(),
             online,
             away_since,
@@ -378,11 +368,7 @@ mod tests {
             asking: true,
             ..at("asks", now - 86_400, false)
         });
-        let desks = sessions(&Facts {
-            seen: rows,
-            taken: Vec::new(),
-            now,
-        });
+        let desks = sessions(&Facts { seen: rows, now });
         let names = |badges: &[Badge]| badges.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
         assert_eq!(desks.heading, "Sessions");
         assert_eq!(
@@ -394,7 +380,6 @@ mod tests {
         assert_eq!(more(1), "1 more");
         let one = Facts {
             seen: vec![seen("a", true, None)],
-            taken: Vec::new(),
             now,
         };
         assert_eq!(sessions(&one).more, None);
@@ -408,15 +393,11 @@ mod tests {
             ..seen("Henrik's Claude Code", true, None)
         };
         let keys = |seen: Vec<Seen>| {
-            sessions(&Facts {
-                seen,
-                taken: Vec::new(),
-                now,
-            })
-            .shown
-            .into_iter()
-            .map(|b| b.key)
-            .collect::<Vec<_>>()
+            sessions(&Facts { seen, now })
+                .shown
+                .into_iter()
+                .map(|b| b.key)
+                .collect::<Vec<_>>()
         };
         assert_eq!(
             keys(vec![twin("m/cc-2"), twin("m/cc-1")]),
@@ -445,7 +426,6 @@ mod tests {
                 seen("left", false, Some(now - 60)),
                 seen("left-long-ago", false, Some(now - 6000)),
             ],
-            taken: Vec::new(),
             now,
         });
         let names: Vec<_> = desks.shown.iter().map(|b| b.name.as_str()).collect();
@@ -465,26 +445,16 @@ mod tests {
             doing: Some("Changing the payment form".to_owned()),
             ..seen("checkout-form", true, None)
         };
-        let badge = badge(&henriks, &[]);
-        // Dealt as every app deals a session, never a character a coworker has.
-        assert_eq!(
-            badge.character,
-            crate::characters::deal("cc-checkout-form", [])
-        );
-        let taken = [badge.character.clone()];
-        assert_ne!(super::badge(&henriks, &taken).character, badge.character);
+        let badge = badge(&henriks);
         assert_eq!(badge.whose, "Henrik's · Claude Code");
         assert_eq!(
             badge.label,
             "checkout-form, a session at no desk, Henrik's · Claude Code, Changing the payment form"
         );
-        let mine = super::badge(
-            &Seen {
-                mine: true,
-                ..seen("tls", false, Some(1))
-            },
-            &[],
-        );
+        let mine = super::badge(&Seen {
+            mine: true,
+            ..seen("tls", false, Some(1))
+        });
         // Its tool unknown: whose session, never a possessive left hanging.
         assert_eq!(mine.whose, "Your session");
         assert_eq!(mine.label, "tls, a session at no desk, Your session");
@@ -492,13 +462,13 @@ mod tests {
             owner: Some("henrik".to_owned()),
             ..seen("cart", false, Some(1))
         };
-        assert_eq!(super::badge(&henriks, &[]).whose, "Henrik's session");
+        assert_eq!(super::badge(&henriks).whose, "Henrik's session");
         let yours = Seen {
             mine: true,
             tool: Some("Codex".to_owned()),
             ..seen("tls", false, Some(1))
         };
-        assert_eq!(super::badge(&yours, &[]).whose, "Yours · Codex");
+        assert_eq!(super::badge(&yours).whose, "Yours · Codex");
     }
 
     #[test]
@@ -521,7 +491,6 @@ mod tests {
                 active(seen("stepped-out", false, Some(now - 600)), 8_000),
                 asking,
             ],
-            taken: Vec::new(),
             now,
         };
         let page = agents_page(&facts);

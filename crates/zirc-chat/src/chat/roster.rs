@@ -69,8 +69,8 @@ impl Chat {
         rows
     }
 
-    /// What `message` says of the agent session that sent it: the name it goes by, its tool
-    /// and its picture from the gallery.
+    /// What `message` says of the agent session that sent it: the name it goes by and its
+    /// tool.
     pub(super) fn learn_session(&mut self, message: &Message) {
         let session = &message.session;
         if let Some(name) = message.name.as_deref().and_then(zirc_proto::session_name) {
@@ -78,14 +78,6 @@ impl Chat {
         }
         if let Some(tool) = &message.tool {
             self.session_tools.insert(session.clone(), tool.clone());
-        }
-        if let Some(picture) = message
-            .avatar
-            .as_deref()
-            .and_then(zirc_proto::characters::session_picture)
-        {
-            self.session_pictures
-                .insert(session.clone(), picture.to_owned());
         }
     }
 

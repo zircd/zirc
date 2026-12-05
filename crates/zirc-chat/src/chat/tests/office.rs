@@ -305,14 +305,14 @@ fn everyones_sessions_at_no_coworkers_desk_are_sessions_online_first() {
         office.sessions_heading,
         super::super::office::AGENTS_AT_NO_DESK
     );
-    // Each is dealt a character, drawn on no colour.
+    // Each is its tool's mark on its colour, never a character.
     let Face::Agent {
         character, ground, ..
     } = &office.sessions[0].face
     else {
         panic!("a session at no desk is an agent");
     };
-    assert!(character.is_some() && ground.is_none());
+    assert!(character.is_none() && ground.is_some());
 }
 
 /// What henrik's machine last told the server: cc-2 online, as checkout-form in Claude Code,

@@ -515,7 +515,6 @@ impl Chat {
                 Some(desk) => super::Avatar::Person { nick: desk },
                 None => super::Avatar::Agent {
                     tool: self.session_tools.get(session).cloned(),
-                    picture: self.session_pictures.get(session).cloned(),
                     hue: super::nick_degrees(session),
                     owner,
                     session: Some(session.to_owned()),

@@ -83,7 +83,7 @@ pub struct AgentCard {
     /// The one dot on its picture: the session's own, as its header and rows show it.
     pub presence: super::Presence,
     /// Its picture, as every list draws the session ([`super::Chat::session_face`]): its
-    /// coworker's while it sits at a desk, else its own or dealt character.
+    /// coworker's while it sits at a desk, else its tool's mark on its colour.
     pub face: super::Face,
 }
 

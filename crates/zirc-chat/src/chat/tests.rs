@@ -3193,8 +3193,8 @@ fn a_people_row_is_the_wire_record_every_app_draws() {
     );
     assert!(matches!(
         &session.face,
-        // Drawn as a character, so with no owner's small face.
-        Some(Face::Agent { owner, session: Some(id), character: Some(_), .. }) if owner.is_empty() && id == "cc-1"
+        // Its tool's mark on its colour, with no owner's small face.
+        Some(Face::Agent { owner, session: Some(id), character: None, ground: Some(_), .. }) if owner.is_empty() && id == "cc-1"
     ));
     assert_eq!(session.both, None);
 }
@@ -5740,9 +5740,6 @@ fn heads_each_row_with_an_avatar_a_name_and_a_label() {
     let mut post = Message::new("cc-598aa1", Event::Text { body: "hi".into() });
     post.name = Some("zirc-chat".into());
     post.tool = Some(zirc_proto::CLAUDE_CODE.into());
-    post.avatar = Some("Rocket".into());
-    let mut unknown = post.clone();
-    unknown.avatar = Some("unicorn".into());
     let agent = chat.speaker(&entry("mattias-matt", EntryKind::Zirc(post)));
     assert_eq!(agent.name, "zirc-chat");
     assert_eq!(agent.detail.as_deref(), Some("mattias's Claude Code"));
@@ -5752,19 +5749,11 @@ fn heads_each_row_with_an_avatar_a_name_and_a_label() {
         owner,
         session,
         hue,
-        picture,
     } = &agent.avatar
     else {
         panic!("not an agent: {agent:?}")
     };
     assert_eq!(tool.as_deref(), Some("claude-code"));
-    // A picture from the gallery, by its id; one the gallery hasn't is none.
-    assert_eq!(picture.as_deref(), Some("rocket"));
-    let unknown = chat.speaker(&entry("mattias-matt", EntryKind::Zirc(unknown)));
-    assert!(matches!(
-        unknown.avatar,
-        Avatar::Agent { picture: None, .. }
-    ));
     assert_eq!(owner, "mattias");
     assert_eq!(session.as_deref(), Some("cc-598aa1"));
     assert!(*hue < 360);

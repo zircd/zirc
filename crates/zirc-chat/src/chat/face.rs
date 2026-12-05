@@ -46,8 +46,8 @@ pub enum Face {
         /// Their photo's address, drawn in place of the initials: `None` for initials.
         photo: Option<String>,
     },
-    /// An agent: its character, or the machine itself's tool's icon, on its colour, with its
-    /// owner's face small at the bottom right.
+    /// An agent: a role's character, or a session's or the machine's tool's icon, on its colour;
+    /// the machine itself with its owner's face small at the bottom right.
     #[serde(rename_all = "camelCase")]
     #[ts(rename_all = "camelCase")]
     Agent {
@@ -56,8 +56,8 @@ pub enum Face {
         tool: Option<String>,
         /// Its colour, a hue in degrees, the same every time for the same session.
         hue: u16,
-        /// Whose agent it is, by nick; empty for one that's nobody's, a role, which every app
-        /// draws without its owner's small face.
+        /// Whose agent it is, by nick, for the machine itself; empty for a session and a role,
+        /// which every app draws without its owner's small face.
         owner: String,
         /// The owner's initials, for the small face, as a person's.
         owner_initials: String,
@@ -67,25 +67,22 @@ pub enum Face {
         owner_photo: Option<String>,
         /// The session's id, `cc-598aa1`; `None` for the machine itself and for a role.
         session: Option<String>,
-        /// The hue its square is drawn on, decided here for every app: `hue` for a session
-        /// that goes by a character of its own or a role; `None` for a session at no desk,
-        /// its dealt character drawn on `hue` faded, mixed zirc-theme's `Character::at_no_desk` of
-        /// the way toward the page's ground (the user's choice, 2 Dec 2026), and for the
-        /// machine itself, on the muted ground.
+        /// The hue its square is drawn on, decided here for every app: `hue` for a session at
+        /// no desk, its tool's mark on its colour (the user's choice, 4 Dec 2026), and for a
+        /// role, its character on its colour; `None` for the machine itself, on the muted
+        /// ground.
         ground: Option<u16>,
         /// The character it's drawn as, one of [`zirc_proto::characters::CHARACTERS`] such as
-        /// `char-07`: a coworker's, picked or dealt by its name, and a session's, its own or,
-        /// at no desk, dealt by its id from those no coworker has. Every app draws that
-        /// character's bust filling its square, edge to edge, on `ground`'s hue in
-        /// zirc-theme's character ground (lighter, dimmed in dark mode), or on the muted one
-        /// for none. `None` for the machine itself, drawn with its tool's icon.
+        /// `char-07`: a coworker's, picked or dealt by its name; faces stay on desks. Every app
+        /// draws that character's bust filling its square, edge to edge, on `ground`'s hue in
+        /// zirc-theme's character ground (lighter, dimmed in dark mode). `None` for a session
+        /// at no desk and the machine itself, drawn with its tool's icon.
         character: Option<String>,
         /// The still its character is drawn from, by what its files' names start with
         /// ([`zirc_proto::characters::still`]): `char-07`, or, where the face says how its desk
         /// stands, `char-07-working`, `-asked` or, nobody at the desk, `-empty`
         /// (the user's choices, 1 Dec 2026). A coworker's face says so everywhere but beside
-        /// its messages, which are at rest ([`Chat::face_at_rest`]); a session at no desk's,
-        /// in the Office. Every app draws `<still>-bust-…` and `<still>-full-…`, never working
+        /// its messages, which are at rest ([`Chat::face_at_rest`]). Every app draws `<still>-bust-…` and `<still>-full-…`, never working
         /// a name out from `character`. `None` with no character.
         still: Option<String>,
         /// A coworker's initials, `J` for John, which every app draws on its colour while its
@@ -209,42 +206,31 @@ impl Chat {
                 hue,
                 owner,
                 session,
-                picture,
             } => {
-                // A character it goes by is its own, on its colour; else, at no desk, it's
-                // dealt one, on no ground: every app draws it on its colour faded toward the
-                // page's (the user's choices, 27 Nov 2026: a dealt character, drawn dimmer;
-                // 2 Dec 2026: its colour, faded).
-                let own = session
-                    .as_deref()
-                    .and_then(|session| self.agent_character(session, picture.as_deref()));
-                let dealt = own.is_none().then(|| {
-                    session
-                        .as_deref()
-                        .map(|session| self.session_character(session).to_owned())
-                });
-                let ground = own.as_ref().and(session.as_ref()).map(|_| *hue);
-                let character = own.or(dealt.flatten());
-                // A face drawn as a character carries no owner's small face in its corner, in
-                // any app (the user's word, 29 Nov 2026: "remove" the small round picture of
-                // its owner); whose it is is said in words beside it. Its hue stays, for the
-                // ground of a session's card.
-                let badge = character.is_none();
+                // A session at no desk is its tool's mark on its own colour, never a character:
+                // faces stay on desks (the user's choice, 4 Dec 2026), and a seated session is
+                // drawn as its desk ([`Chat::session_face`]). Whose it is is said in words beside
+                // it, so only the machine itself, no session's, carries its owner's small face.
+                let machine = session.is_none();
                 Face::Agent {
-                    still: character.clone(),
+                    still: None,
                     initials: None,
                     tool: tool.clone(),
                     hue: *hue,
-                    owner: if badge { owner.clone() } else { String::new() },
-                    owner_initials: if badge {
+                    owner: if machine {
+                        owner.clone()
+                    } else {
+                        String::new()
+                    },
+                    owner_initials: if machine {
                         self.avatar_initials(owner)
                     } else {
                         String::new()
                     },
                     owner_hue: nick_degrees(owner),
-                    owner_photo: if badge { self.photo(owner) } else { None },
-                    ground,
-                    character,
+                    owner_photo: if machine { self.photo(owner) } else { None },
+                    ground: session.as_ref().map(|_| *hue),
+                    character: None,
                     session: session.clone(),
                 }
             }
@@ -263,13 +249,6 @@ impl Chat {
             Avatar::Person { nick } if self.is_role(nick) => self.role_face_in(nick, Pose::Idle),
             avatar => self.face(avatar),
         }
-    }
-
-    /// The coworker character the agent session `session` is drawn as, when the picture it
-    /// goes by, in `chosen` or its latest message, is one.
-    fn agent_character(&self, session: &str, chosen: Option<&str>) -> Option<String> {
-        let chosen = chosen.or_else(|| self.session_pictures.get(session).map(String::as_str))?;
-        zirc_proto::characters::character(chosen).map(str::to_owned)
     }
 
     /// A tool that posts, `label` its name in lower case (`sentry`, `ci`, zirc's own), as a
@@ -393,7 +372,7 @@ mod tests {
     }
 
     #[test]
-    fn an_agents_face_carries_its_owners() {
+    fn a_session_at_no_desk_is_its_tools_mark_on_its_colour() {
         let mut chat = chat();
         chat.set_picture_site(Some("https://zirc.dev".into()), Some("zirc".into()));
         let face = chat.face(&Avatar::Agent {
@@ -401,38 +380,41 @@ mod tests {
             hue: 42,
             owner: "ada".into(),
             session: Some("cc-598aa1".into()),
-            picture: Some("reviewer".into()),
         });
         assert_eq!(
             face,
             Face::Agent {
                 tool: Some(zirc_proto::CLAUDE_CODE.into()),
                 hue: 42,
-                // Drawn as a character: no owner's small face.
+                // Whose it is is said in words beside it: no owner's small face.
                 owner: String::new(),
                 owner_initials: String::new(),
                 owner_hue: nick_degrees("ada"),
                 owner_photo: None,
                 session: Some("cc-598aa1".into()),
-                // At no desk: dealt a character, drawn on no colour.
-                ground: None,
-                character: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
-                // At rest: only the Office says how a session stands.
-                still: Some(zirc_proto::characters::deal("cc-598aa1", []).into()),
+                // Its own colour, and no character: faces stay on desks.
+                ground: Some(42),
+                character: None,
+                still: None,
                 initials: None,
             }
         );
-        // A session that goes by a coworker's character is drawn as it.
-        let Face::Agent { character, .. } = chat.face(&Avatar::Agent {
+        // The machine itself: its tool's mark on the muted ground, its owner's face small.
+        let Face::Agent {
+            ground,
+            character,
+            owner,
+            ..
+        } = chat.face(&Avatar::Agent {
             tool: None,
             hue: 60,
             owner: "ada".into(),
-            session: Some("cc-c07".into()),
-            picture: Some("char-07".into()),
-        }) else {
+            session: None,
+        })
+        else {
             panic!("an agent's face");
         };
-        assert_eq!(character.as_deref(), Some("char-07"));
+        assert_eq!((ground, character, owner.as_str()), (None, None, "ada"));
         assert_eq!(
             chat.face(&Chat::agents_avatar()),
             Face::App {

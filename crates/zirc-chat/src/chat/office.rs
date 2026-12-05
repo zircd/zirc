@@ -960,7 +960,7 @@ pub struct DeskCard {
 }
 
 /// A session at no desk, in the office, drawn as a temporary badge: as a coworker's, but
-/// dashed, [`Office::session_badge`] atop it, its dealt character dimmed on grey, its name in
+/// dashed, [`Office::session_badge`] atop it, its tool's mark on its colour, its name in
 /// mono, [`SessionRow::whose`] under it and [`SessionRow::doing`] in the strip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -990,7 +990,7 @@ pub struct SessionRow {
     /// What a screen reader says of the badge: `Rotate the TLS certificates, an agent at no
     /// desk, Henrik's · Claude Code, Rebased onto master, landing now`.
     pub label: String,
-    /// Its dealt character, on the muted ground, without its owner's small face: whose it is
+    /// Its tool's mark on its colour, without its owner's small face ([`Chat::face`]): whose it is
     /// is [`SessionRow::whose`].
     pub face: Face,
     /// Whether a watch of its is open.
@@ -1024,7 +1024,7 @@ pub struct SessionRow {
 /// What no desk's row takes beside what [`zirc_proto::sessions`] reads of it
 /// ([`Chat::session_read`]).
 struct DeskRead<'a> {
-    /// Its dealt face.
+    /// Its face, its tool's mark on its colour.
     face: Face,
     /// What it asked the person, while it waits.
     asking: Option<&'a Asked>,
@@ -1978,8 +1978,6 @@ impl Chat {
             .collect();
         let desks = zirc_proto::sessions::sessions(&zirc_proto::sessions::Facts {
             seen,
-            // Its face is dealt as every session's ([`Chat::face`]); the badge's own isn't read.
-            taken: Vec::new(),
             now: u64::try_from(now.timestamp()).unwrap_or_default(),
         });
         let drawn = |badges: Vec<zirc_proto::sessions::Badge>| -> Vec<SessionRow> {
@@ -2140,7 +2138,6 @@ impl Chat {
         };
         let seen = zirc_proto::sessions::Seen {
             key: super::agent_channel(nick, session),
-            session: session.to_owned(),
             name,
             owner: owner.filter(|_| !mine),
             mine,
@@ -2174,11 +2171,10 @@ impl Chat {
     }
 
     /// What the session `session` on the machine `nick` is drawn as while it sits at no
-    /// desk: its own character or the one it's dealt, with whose it is ([`Chat::face`]).
+    /// desk: its tool's mark on its colour ([`Chat::face`]).
     fn session_avatar(&self, nick: &str, session: &str) -> super::Avatar {
         super::Avatar::Agent {
             tool: self.session_tools.get(session).cloned(),
-            picture: self.session_pictures.get(session).cloned(),
             hue: super::nick_degrees(session),
             owner: self
                 .whose(nick)

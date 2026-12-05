@@ -12,14 +12,6 @@ pub fn is_picture(id: &str) -> bool {
         || crate::AGENT_AVATARS.iter().any(|(bot, _)| *bot == id)
 }
 
-/// `id` as a picture a line may say its agent session goes by ([`crate::Message::avatar`]),
-/// whatever its case: one of [`crate::AGENT_AVATARS`]' bots or a picture from before them
-/// ([`crate::agent_avatar`]), or one of [`CHARACTERS`], for a coworker's; `None` for neither.
-#[must_use]
-pub fn session_picture(id: &str) -> Option<&'static str> {
-    crate::agent_avatar(id).or_else(|| character(id))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,9 +34,6 @@ mod tests {
     #[test]
     fn a_picture_is_a_character_or_a_bot() {
         assert!(is_picture("char-12") && is_picture("fixer"));
-        assert_eq!(session_picture("Char-03"), Some("char-03"));
-        assert_eq!(session_picture("rocket"), Some("rocket"));
-        assert_eq!(session_picture("unicorn"), None);
         assert!(!is_picture("CHAR-12") && !is_picture("unicorn"));
     }
 

@@ -716,8 +716,6 @@ pub struct Chat {
     session_names: HashMap<String, String>,
     /// Agent session id → the tool it runs in, as its messages say (`claude-code`).
     session_tools: HashMap<String, String>,
-    /// Agent session id → the picture it goes by, as its messages say (`char-07`).
-    session_pictures: HashMap<String, String>,
     /// Agent session id → its title card, as its machine last said it, and when
     /// ([`Chat::agent_card`]).
     session_titles: HashMap<String, (DateTime<Utc>, zirc_proto::session::SessionCard)>,
@@ -870,7 +868,6 @@ impl Chat {
             session_from: HashMap::new(),
             session_names: HashMap::new(),
             session_tools: HashMap::new(),
-            session_pictures: HashMap::new(),
             session_titles: HashMap::new(),
             live: HashMap::new(),
             admin: false,
