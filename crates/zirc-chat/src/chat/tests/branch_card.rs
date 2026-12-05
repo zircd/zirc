@@ -390,6 +390,42 @@ fn a_landed_release_is_its_branchs_line() {
     assert_eq!(card.state, BranchState::Landed, "{lines:#?}");
 }
 
+/// CI's failure with no branch after a branch's landed line, as the Mac's Apple step says one
+/// (build 14991, 5 Dec 2026): headed again, as the landed line names no one, and its `✕`
+/// leading its words, its first error under them (the user's choice, 5 Dec 2026).
+#[test]
+fn a_failure_after_a_landed_line_is_headed_and_its_mark_leads_its_words() {
+    let landed = serde_json::json!({
+        "build": "771", "branch": "fix-login", "session": "cc-1", "repo": REPO,
+        "url": "https://ci/771", "state": "passed", "landing": "monorepo/771",
+    });
+    let text = "cc-1: landed fix-login as abc1234 (build 771)";
+    let card = zirc_proto::ci::landing_card(&landed, text).expect("a card");
+    let failed = "cc-3: build 14991's Apple apps failed on 0640a50: fix it on a branch\n\
+                  - first error: `//crates/zirc-characters:stills failed`";
+    let data = serde_json::json!({"build": "14991", "state": "failed", "url": "https://ci/14991"});
+    let lines = room(&[
+        (
+            zirc_proto::ci::NICK,
+            ci_post(LANDING_KIND, card.into_data(landed), text),
+        ),
+        (zirc_proto::ci::NICK, ci_post(LANDING_KIND, data, failed)),
+    ]);
+    let [quiet, failure] = &lines[..] else {
+        panic!("two lines: {lines:#?}");
+    };
+    assert!(
+        quiet
+            .branch
+            .as_ref()
+            .is_some_and(|card| card.quiet.is_some()),
+        "{quiet:#?}"
+    );
+    assert!(!failure.continues, "{failure:#?}");
+    let system = failure.system.as_ref().unwrap();
+    assert!(system.mark_leads, "{system:#?}");
+}
+
 /// A session's conversation, gathering its rooms' lines, draws its branch as the room does:
 /// no commit, its push's card, and once landed the muted line (the user's screenshot, 5 Dec
 /// 2026: a landed release drawn whole in a desk's conversation).

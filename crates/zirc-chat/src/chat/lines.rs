@@ -212,10 +212,16 @@ impl Gutter {
     }
 }
 
-/// Sets each line's [`Line::gutter`], once its shape and runs are settled.
+/// Sets each line's [`Line::gutter`], once its shape and runs are settled, and whether a
+/// system line's marker leads its words ([`SystemLine::mark_leads`]).
 fn gutters(lines: &mut [Line]) {
     for line in lines {
         line.gutter = Gutter::of(line);
+        if let Some(system) = &mut line.system {
+            system.mark_leads = system.body == SystemBody::Blocks
+                && system.verb.is_empty()
+                && !system.lead.is_empty();
+        }
     }
 }
 
@@ -669,6 +675,10 @@ pub struct SessionName {
 /// A system line in parts ([`Parts`]): headed as a message is, by who, whose agent and the
 /// time, never its kind; then its lead (marker and verb), its details and the paths under
 /// them.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is a fact of its own about how the line is drawn"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -711,6 +721,11 @@ pub struct SystemLine {
     /// it on the same line: when its paths are listed under them, or they have lines of
     /// their own, as a push's commits do.
     pub details_apart: bool,
+    /// Whether its lead is its marker alone, in [`SystemLine::marker_tone`], which apps draw on
+    /// the first line of its words ([`SystemBody::Blocks`]), before them, never on a row of its
+    /// own: a failure's `✕` on `build 14991's Apple apps failed on 0640a50`, its first error
+    /// under it (the user's choice, 5 Dec 2026, mock "#agents: one place for every time").
+    pub mark_leads: bool,
     /// [`SystemLine::verb`] with its links ([`Chat::linked`]): a push's branch and commit to
     /// their pages on the forge. Empty when none of it links.
     pub verb_links: Vec<RichSpan>,
@@ -1052,19 +1067,25 @@ fn cap_runs(lines: &mut [Line]) {
     }
 }
 
-/// Heads again a line carrying on a run from a brief one ([`Conversation::brief`]), as a
-/// brief line has no avatar or name for it to carry on from, so no app decides it.
+/// Heads again a line carrying on a run from a quiet one with no head of its own: a brief
+/// ([`Conversation::brief`]), a card's pointer, a branch's line. It has no avatar or name for
+/// it to carry on from, so no app decides it (the design review, 5 Dec 2026: CI's lines
+/// after its landed line named no one).
 fn settle_briefs(lines: &mut [Line]) {
-    let mut after_brief = false;
+    let mut after_quiet = false;
     for line in lines {
-        let brief = line
+        let quiet = line
             .system
             .as_ref()
-            .is_some_and(|system| system.brief.is_some());
-        if after_brief && !brief {
+            .is_some_and(|system| system.brief.is_some() || system.points_to.is_some())
+            || line
+                .branch
+                .as_ref()
+                .is_some_and(|card| card.quiet.is_some());
+        if after_quiet && !quiet {
             line.continues = false;
         }
-        after_brief = brief;
+        after_quiet = quiet;
     }
 }
 
@@ -1898,6 +1919,7 @@ impl<'a> Layout<'a> {
             details_tone: parts.icon.words_tone().to_owned(),
             paths_listed,
             details_apart,
+            mark_leads: false,
             icon: parts.icon,
             glyph: parts.icon.glyph().to_owned(),
             lead,
