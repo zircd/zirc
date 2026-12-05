@@ -1163,8 +1163,18 @@ pub struct Design {
     pub ui_fallback: String,
     /// The type scale.
     pub text: TextScale,
-    /// How section labels are written: `none`, sentence case, "Rooms".
+    /// How section labels are written: `uppercase`, "ROOMS" (the office, square and colder,
+    /// 5 Dec 2026: the landing page's labels).
     pub section_label_case: String,
+    /// The letter spacing of section labels, in ems.
+    pub section_label_tracking_em: f32,
+    /// Which face section labels are set in: `mono`, [`Type::family`], or `ui`.
+    pub section_label_face: String,
+    /// The side of the [`Theme::signal`] square before a section label, in points.
+    pub section_label_marker: u16,
+    /// The face of an app's page titles (`Desks`, `Settings`): Inter, the UI face. zirc.dev's own
+    /// pages head theirs in [`Site::display_family`].
+    pub display_family: String,
     /// How tags are written: `uppercase`, "APP".
     pub tag_case: String,
     /// The letter spacing of tags, in ems: the Alpha pill's (the design review, 2 Dec 2026:
@@ -1855,6 +1865,39 @@ struct Tokens {
     character: Character,
     logo: Logo,
     design: Design,
+    site: Site,
+}
+
+/// zirc.dev's own pages (its home, blog, docs and the rest, not an office's): warm paper with
+/// softer corners and Newsreader heads, kept when the office went square and colder (the user's
+/// choice, 5 Dec 2026). Each is an override of the office's own, emitted for `.zirc-paper` in
+/// [`css`]; the office app, a page holding `.zirc-office`, keeps its own.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Site {
+    /// The colours that differ from `colors`, by role.
+    colors: serde_json::Map<String, serde_json::Value>,
+    /// The radii that differ from `design.radius`, by name.
+    pub radius: std::collections::BTreeMap<String, u16>,
+    /// The face of the site's headings, as CSS lists it.
+    pub display_family: String,
+}
+
+impl Site {
+    /// zirc.dev's own pages' look.
+    #[must_use]
+    pub fn get() -> &'static Site {
+        &TOKENS_PARSED.site
+    }
+
+    /// The site's colours in `mode`: the office's, with the site's own in place of some.
+    #[must_use]
+    pub fn theme(mode: Mode) -> &'static Theme {
+        match mode {
+            Mode::Dark => &SITE_THEMES.0,
+            Mode::Light => &SITE_THEMES.1,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -1925,8 +1968,27 @@ static TOKENS_PARSED: LazyLock<Tokens> = LazyLock::new(|| {
     serde_json::from_str(TOKENS).unwrap_or_else(|err| panic!("tokens.json: {err}"))
 });
 
-static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
-    let c = &TOKENS_PARSED.colors;
+static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| themes(&TOKENS_PARSED.colors));
+
+/// [`Site`]'s themes: `colors` with the site's in place.
+static SITE_THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
+    let raw: serde_json::Value =
+        serde_json::from_str(TOKENS).unwrap_or_else(|err| panic!("tokens.json: {err}"));
+    let mut colors = raw["colors"].as_object().cloned().unwrap_or_default();
+    for (role, pair) in &TOKENS_PARSED.site.colors {
+        assert!(
+            colors.contains_key(role),
+            "tokens.json: site.colors names no role {role}"
+        );
+        colors.insert(role.clone(), pair.clone());
+    }
+    let colors: Colors = serde_json::from_value(serde_json::Value::Object(colors))
+        .unwrap_or_else(|err| panic!("tokens.json: site.colors: {err}"));
+    themes(&colors)
+});
+
+/// The dark and light themes from `c`.
+fn themes(c: &Colors) -> (Theme, Theme) {
     let theme = |mode: Mode| {
         let pick = |pair: Pair| match mode {
             Mode::Dark => pair.dark,
@@ -2006,7 +2068,7 @@ static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
         built
     };
     (theme(Mode::Dark), theme(Mode::Light))
-});
+}
 
 /// The parts a hue is drawn with in `mode`, as variables: a person's name's HSL
 /// `--zirc-name-saturation` and `-lightness`, and a coworker's ground's OKLCH
@@ -2119,12 +2181,8 @@ pub fn css() -> String {
         "\n.zirc-label {{\n  text-transform: {};\n  letter-spacing: var(--zirc-label-tracking);\n}}\n",
         ty.label_case
     );
-    let _ = write!(
-        css,
-        "\n.zirc-section-label {{\n  text-transform: {};\n}}\n\n.zirc-tag {{\n  text-transform: {};\n  \
-         letter-spacing: {}em;\n}}\n",
-        design.section_label_case, design.tag_case, design.tag_tracking_em,
-    );
+    css.push_str(&paper(design));
+    css.push_str(&labels(design));
     css.push_str(&Character::get().css());
     css.push_str(&phone_scale(design));
     let _ = write!(
@@ -2143,6 +2201,109 @@ pub struct WordmarkHeight {
     pub desktop: u16,
     /// Under a phone's width ([`PHONE_MAX_WIDTH`]).
     pub phone: u16,
+}
+
+/// Section labels, with their marker, and tags, as classes every page can take.
+fn labels(design: &Design) -> String {
+    let mut css = String::new();
+    let _ = write!(
+        css,
+        "\n.zirc-section-label {{\n  font-family: var(--zirc-section-label-font);\n  \
+         font-weight: var(--zirc-text-section-label-weight);\n  text-transform: {};\n  \
+         letter-spacing: var(--zirc-section-label-tracking);\n}}\n\n\
+         .zirc-section-label::before {{\n  content: \"\";\n  display: inline-block;\n  \
+         width: var(--zirc-section-label-marker);\n  height: var(--zirc-section-label-marker);\n  \
+         margin-right: 0.6em;\n  vertical-align: 0.1em;\n  background: var(--zirc-signal);\n}}\n\n\
+         .zirc-tag {{\n  text-transform: {};\n  letter-spacing: {}em;\n}}\n",
+        design.section_label_case, design.tag_case, design.tag_tracking_em,
+    );
+    css
+}
+
+/// The faces of page titles and section labels, and the labels' tracking and marker.
+fn faces(design: &Design, out: &mut String) {
+    let _ = writeln!(
+        out,
+        "  --zirc-font-display: \"{}\", {};",
+        design.display_family, design.ui_fallback
+    );
+    let face = if design.section_label_face == "mono" {
+        "var(--zirc-font-mono)"
+    } else {
+        "var(--zirc-font-sans)"
+    };
+    let _ = writeln!(out, "  --zirc-section-label-font: {face};");
+    let _ = writeln!(
+        out,
+        "  --zirc-section-label-tracking: {}em;",
+        design.section_label_tracking_em
+    );
+    let _ = writeln!(
+        out,
+        "  --zirc-section-label-marker: {}px;",
+        design.section_label_marker
+    );
+}
+
+/// Where zirc.dev's own look ([`Site`]) holds: a page marked `.zirc-paper` that doesn't hold the
+/// office app (`.zirc-office`), so an office's menus and dialogs, drawn outside its frame, are the
+/// office's too. web/src/app/site-theme.css types it too, as CSS can't read a selector from a
+/// variable: keep the two in step.
+pub const PAPER: &str = ".zirc-paper:not(:has(.zirc-office))";
+
+/// [`Site`]'s overrides under [`PAPER`]: each colour that differs from the office's in either
+/// mode, the site's radii, the buttons' when they take one of those, and its headings' face.
+fn paper(design: &Design) -> String {
+    let site = Site::get();
+    let lines = |theme: &Theme| {
+        let mut all: Vec<(String, Rgb)> = theme
+            .roles()
+            .iter()
+            .map(|(role, rgb)| ((*role).to_owned(), *rgb))
+            .collect();
+        all.extend(theme.callouts());
+        all
+    };
+    let differ: Vec<String> = [Mode::Light, Mode::Dark]
+        .into_iter()
+        .flat_map(|mode| {
+            lines(Theme::of(mode))
+                .into_iter()
+                .zip(lines(Site::theme(mode)))
+                .filter(|(office, paper)| office.1 != paper.1)
+                .map(|(office, _)| office.0)
+        })
+        .fold(Vec::new(), |mut out, role| {
+            if !out.contains(&role) {
+                out.push(role);
+            }
+            out
+        });
+    let colours = |mode: Mode, indent: &str| {
+        lines(Site::theme(mode))
+            .into_iter()
+            .filter(|(role, _)| differ.contains(role))
+            .fold(String::new(), |mut out, (role, rgb)| {
+                let _ = writeln!(out, "{indent}--zirc-{role}: {};", rgb.hex());
+                out
+            })
+    };
+    let mut shape = String::new();
+    for (name, radius) in &site.radius {
+        let _ = writeln!(shape, "  --zirc-radius-{name}: {radius}px;");
+    }
+    if let Some(radius) = site.radius.get(&design.button.radius) {
+        let _ = writeln!(shape, "  --zirc-button-radius: {radius}px;");
+    }
+    let _ = writeln!(shape, "  --zirc-font-display: {};", site.display_family);
+    format!(
+        "\n{PAPER} {{\n{shape}{}}}\n\n@media (prefers-color-scheme: dark) {{\n  \
+         :root:not([data-theme=\"light\"]) {PAPER} {{\n{}  }}\n}}\n\n\
+         :root[data-theme=\"dark\"] {PAPER} {{\n{}}}\n",
+        colours(Mode::Light, "  "),
+        colours(Mode::Dark, "    "),
+        colours(Mode::Dark, "  "),
+    )
 }
 
 /// The phone scale under a phone's width ([`PHONE_MAX_WIDTH`]): each step that differs there,
@@ -2190,6 +2351,7 @@ fn scales(design: &Design) -> String {
         design.ui_fallback,
         Logo::get().wordmark_height.desktop
     );
+    faces(design, &mut out);
     let _ = writeln!(out, "  --zirc-state-hover: {};", design.state.hover);
     let _ = writeln!(out, "  --zirc-state-pressed: {};", design.state.pressed);
     for (name, style) in design.text.styles() {
@@ -2283,6 +2445,34 @@ fn scales(design: &Design) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The office's themes and zirc.dev's own ([`Site`]): each is held to the same contrast.
+    fn every_theme() -> [&'static Theme; 4] {
+        [
+            Theme::dark(),
+            Theme::light(),
+            Site::theme(Mode::Dark),
+            Site::theme(Mode::Light),
+        ]
+    }
+
+    #[test]
+    fn the_paper_scope_overrides_only_what_differs() {
+        let css = css();
+        let paper = css
+            .split(&format!("\n{PAPER} {{\n"))
+            .nth(1)
+            .and_then(|rest| rest.split("}\n").next())
+            .expect("the paper block");
+        assert!(paper.contains("--zirc-ground: #F6F1E8;"), "{paper}");
+        assert!(paper.contains("--zirc-radius-card: 16px;"), "{paper}");
+        assert!(paper.contains("--zirc-button-radius: 10px;"), "{paper}");
+        assert!(
+            paper.contains("--zirc-font-display: \"Newsreader\""),
+            "{paper}"
+        );
+        assert!(!paper.contains("--zirc-signal:"), "{paper}");
+    }
 
     /// A carried-on line's time sits in the picture's column, every conversation alike (the
     /// user's choice, 4 Dec 2026, layout A), so `00:00` at the caption's size fits it whole,
@@ -2416,7 +2606,7 @@ mod tests {
 
     #[test]
     fn a_callouts_fill_reads_and_its_edge_shows_on_each_ground() {
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             for (ground, _) in Design::get().card_fill.all() {
                 for tone in CALLOUT_TONES {
                     let fill = theme.role(&format!("callout-{tone}-on-{ground}")).unwrap();
@@ -2445,7 +2635,7 @@ mod tests {
 
     #[test]
     fn a_cards_fill_is_a_role_and_shows_on_its_conversations_ground() {
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             for (ground, fill) in Design::get().card_fill.all() {
                 let (on, card) = (role(theme, ground), role(theme, fill));
                 assert_ne!(on, card, "{:?}: a card on {ground} vanishes", theme.mode);
@@ -2479,7 +2669,7 @@ mod tests {
     #[test]
     fn every_text_role_reads_on_its_ground_and_panel() {
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             let pairs = TEXT
                 .iter()
                 .flat_map(|text| [(*text, "ground"), (*text, "panel")])
@@ -2497,7 +2687,7 @@ mod tests {
     #[test]
     fn code_and_mentions_read_on_their_grounds() {
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             let pairs = [
                 "syntax-keyword",
                 "syntax-string",
@@ -2586,10 +2776,10 @@ mod tests {
                 phone: None
             }
         );
-        assert_eq!(design.section_label_case, "none");
+        assert_eq!(design.section_label_case, "uppercase");
         assert_eq!(design.space, [4, 8, 12, 16, 20, 24, 32]);
-        assert_eq!(design.radius.card, 10);
-        assert_eq!(design.button.radius_pt(), 6);
+        assert_eq!(design.radius.card, 0);
+        assert_eq!(design.button.radius_pt(), 0);
         assert_eq!(design.avatar.profile, 80);
         assert!((design.elevation.e2.colour(Mode::Dark).alpha - 0.5).abs() < f32::EPSILON);
         assert_eq!(design.motion.fast_ms, 120);
@@ -2662,7 +2852,7 @@ mod tests {
     #[test]
     fn the_new_surfaces_and_accents_read() {
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             let surfaces = [
                 "surface-ground",
                 "surface-sidebar",
@@ -2697,7 +2887,7 @@ mod tests {
     fn presence_dots_show_on_the_lists() {
         // A dot is a graphic, so 3:1 against what it sits on, as WCAG asks of one.
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             for dot in ["presence-here", "presence-away", "presence-busy"] {
                 for bg in ["surface-sidebar", "surface-chat"] {
                     let ratio = role(theme, dot).contrast(role(theme, bg));
@@ -2737,7 +2927,7 @@ mod tests {
     fn controls_edges_show() {
         // A control's boundary is a graphic too: 3:1 on whatever a control sits on.
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             for bg in [
                 "ground",
                 "panel",
@@ -2772,7 +2962,7 @@ mod tests {
         // text, each role on each ground the apps draw it on, and on a selected row, a
         // mentioning row, code and a pill.
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             let words = [
                 "text", "body", "muted", "faint", "signal", "channel", "ok", "warning", "error",
                 "agent",
@@ -2804,7 +2994,7 @@ mod tests {
         // A person's name in their colour, every hue, on every ground (not a selected row,
         // where it's in the text's colour).
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             for bg in GROUNDS.into_iter().chain(["mention-ground"]) {
                 let worst = (0..360u16)
                     .map(|hue| {
@@ -2837,7 +3027,7 @@ mod tests {
         // A mark that says something (a control's edge, a mentioning row's edge, the edge of
         // a reaction of ours, a count's pill): 3:1 on every ground, as WCAG asks of a graphic.
         let mut failures = Vec::new();
-        for theme in [Theme::dark(), Theme::light()] {
+        for theme in every_theme() {
             // Not inside a field (surface-ground), whose edge is drawn against what's around it.
             for bg in GROUNDS.into_iter().filter(|bg| *bg != "surface-ground") {
                 for mark in ["edge", "mention-edge", "reaction-mine-border", "badge"] {
@@ -2931,9 +3121,9 @@ mod tests {
         }
         // The light wordmark by day, the dark by night.
         let day = String::from_utf8_lossy(file("drawable/zirc_wordmark.xml"));
-        assert!(day.contains(&Theme::light().text.hex()));
+        assert!(day.contains(&Site::theme(Mode::Light).text.hex()));
         let night = String::from_utf8_lossy(file("drawable-night/zirc_wordmark.xml"));
-        assert!(night.contains(&Theme::dark().text.hex()));
+        assert!(night.contains(&Site::theme(Mode::Dark).text.hex()));
     }
 
     #[test]
