@@ -50,10 +50,12 @@ pub(crate) fn guide() -> String {
         .replace("{office_max}", &NEW_OFFICE_MAX.to_string())
 }
 
-/// What the installer says of it, after `zirc repo add`'s way: the sentence to tell an agent.
+/// What the installer says comes next: the sentence to tell an agent first, then
+/// `zirc repo add`'s way by hand (the user's choice, 5 Dec 2026: the agent's way first, and
+/// "your agent", naming no tool).
 pub(crate) fn next() -> String {
     format!(
-        "Or let your agent set you up: in that repository, tell Claude Code or Codex:\n  {SETUP_SENTENCE}\n"
+        "Next, in a repository you work in, tell your agent:\n  {SETUP_SENTENCE}\nOr by hand (it signs you in at zirc.dev the first time):\n  zirc repo add\n"
     )
 }
 
@@ -116,7 +118,10 @@ mod tests {
 
     #[test]
     fn the_installer_says_the_sentence() {
-        assert!(next().contains(SETUP_SENTENCE));
+        // The agent's way first, then by hand.
+        let next = next();
+        let (agent, by_hand) = (next.find(SETUP_SENTENCE), next.find("zirc repo add"));
+        assert!(agent.is_some() && agent < by_hand, "{next}");
         // The sentence names no command: the skill says what it means, where it loads.
         let skill = crate::skill::skill();
         let description = skill.split("\n---").next().unwrap_or_default();

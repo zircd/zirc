@@ -29,6 +29,7 @@ exports_files(
         "src/decide.rs",
         "src/repo.rs",
         "src/setup.rs",
+        "src/setup_guide.rs",
         "src/skill.rs",
     ],
     visibility = ["//web:__pkg__"],
