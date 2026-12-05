@@ -138,9 +138,14 @@ pub struct ActivityPage {
     pub title: String,
     /// [`WHAT_CHANGED`].
     pub under: String,
+    /// What waits for the person's answer, over the days, as every app's Activity leads with
+    /// it ([`super::ActivityCard::waiting`]).
+    pub waiting: Option<super::WaitingCard>,
+    /// Over the days while something waits: [`super::ActivityCard::rest_heading`].
+    pub rest_heading: Option<String>,
     /// Its days, newest first.
     pub days: Vec<ActivityDay>,
-    /// [`NOTHING_CHANGED`] while there are none.
+    /// [`NOTHING_CHANGED`] while there are none, and nothing waits.
     pub empty: Option<String>,
 }
 
@@ -161,12 +166,13 @@ impl Chat {
     /// [`ActivityPage`].
     #[must_use]
     pub fn activity_page(&self, offset: FixedOffset) -> ActivityPage {
+        let card = self.activity_card(offset);
         let mut changes = if self.activity_kept() {
             Vec::new()
         } else {
             self.our_changes()
         };
-        changes.extend(self.activity().into_iter().map(|row| {
+        changes.extend(card.rest.into_iter().map(|row| {
             let kind = match row.kind {
                 ActivityKind::Mention => ChangeKind::Mention,
                 ActivityKind::Reply if zirc_rules::aimed::asks_in_words(&row.text) => {
@@ -227,7 +233,14 @@ impl Chat {
         ActivityPage {
             title: ACTIVITY.to_owned(),
             under: WHAT_CHANGED.to_owned(),
-            empty: days.is_empty().then(|| NOTHING_CHANGED.to_owned()),
+            empty: (days.is_empty() && card.waiting.is_none()).then(|| NOTHING_CHANGED.to_owned()),
+            // Over our own changes too, which come with the rest ([`Chat::our_changes`]).
+            rest_heading: card
+                .waiting
+                .as_ref()
+                .filter(|_| !days.is_empty())
+                .map(|_| super::activity::FOR_YOUR_INFORMATION.to_uppercase()),
+            waiting: card.waiting,
             days,
         }
     }

@@ -7,6 +7,13 @@
 //! user's choice, 1 Dec 2026: "Drop them"), which its session, #agents and its row say. Direct messages aren't Activity, a reply in one included: the sidebar's own rows
 //! and badges say those, as they say an agent's post or a channel set to notify everything.
 //!
+//! What waits for the person's answer leads it, answered in place, in every app (newcomer
+//! simplification 10, the user's choices, 5 Dec 2026): `WAITING FOR YOU · 2`, as Waiting for
+//! you has it ([`super::waiting`]), then the rest under `FOR YOUR INFORMATION`
+//! ([`Chat::activity_card`]). A question still waiting is only up there; one its session
+//! withdrew leaves Activity altogether; one answered stays in the rest, saying how:
+//! `asked you · answered yes`.
+//!
 //! The office's server keeps it for a week (zirc-sidecar's pusher, [`zirc_proto::push`]):
 //! asked for on each connect, it's said whole, then each item as it comes, and how far the
 //! person has seen it, which opening Activity on any app moves to its newest
@@ -16,6 +23,7 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
+use chrono::FixedOffset;
 use serde::Serialize;
 use ts_rs::TS;
 use zirc_proto::push::{self, ActivityItem, ActivityState, PUSHER, Said};
@@ -38,9 +46,9 @@ pub fn asked() -> String {
     zirc_proto::home::ASKED_YOU.to_lowercase()
 }
 
-/// What a question's row says, after its asker's name, once it was withdrawn, so it no
-/// longer reads as still asking.
-pub const WITHDREW: &str = "withdrew a question";
+/// Over the rest of Activity while something waits for the person ([`ActivityCard`]), in
+/// capitals as Waiting for you's heading is.
+pub const FOR_YOUR_INFORMATION: &str = "For your information";
 /// What a landing's row says it is, by how it stands ([`landing_words`]).
 pub const LANDING_FAILED: &str = "landing failed";
 /// A landing that landed, CI having named us on it: the office's word for one.
@@ -159,6 +167,22 @@ pub struct ActivityRow {
     pub unread: bool,
 }
 
+/// Activity as every app draws it, the header's bell panel and the phones' tab alike
+/// ([`Chat::activity_card`]): what waits for the person's answer, with its buttons, then
+/// the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct ActivityCard {
+    /// What waits for the person's answer, as Waiting for you has it, its heading
+    /// `WAITING FOR YOU · 2`: `None` while nothing does.
+    pub waiting: Option<super::WaitingCard>,
+    /// Over the rest while something waits and there's any: `FOR YOUR INFORMATION`.
+    pub rest_heading: Option<String>,
+    /// The rest, newest first ([`Chat::activity`]).
+    pub rest: Vec<ActivityRow>,
+}
+
 /// The inbox's button in a header, as the web, the desktop and the Mac draw it (the user's
 /// choice, 12 Nov 2026): a bell that opens Activity in a panel under it, with a dot while
 /// anything there is unread. The phones have Activity's tab instead, with its count.
@@ -166,7 +190,8 @@ pub struct ActivityRow {
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct InboxButton {
-    /// Whether anything in Activity is unread ([`Chat::activity_unread`]): the bell's dot.
+    /// Whether anything in Activity waits or is unread ([`Chat::activity_unread`]): the
+    /// bell's dot.
     pub dot: bool,
     /// What it's called, on hover and to a screen reader: `Activity`, or with what's
     /// unread, `Activity, 3 unread`.
@@ -256,16 +281,43 @@ impl Chat {
         vec![to_pusher(&Said::ActivitySeen { at_ms: newest })]
     }
 
-    /// Activity, newest first: what's aimed at us, as the office's server keeps it
-    /// ([`Kept`]); until it's said all of it, mentions of us and replies to our messages in
+    /// Activity as every app draws it ([`ActivityCard`]), times on a clock `offset` from UTC:
+    /// what waits for the person's answer, then the rest.
+    #[must_use]
+    pub fn activity_card(&self, offset: FixedOffset) -> ActivityCard {
+        let waiting = self.waiting_card(None, offset);
+        let requests: HashSet<String> = waiting
+            .iter()
+            .flat_map(|card| &card.items)
+            .filter(|item| item.kind == super::WaitingKind::Request)
+            .map(|item| item.key.clone())
+            .collect();
+        let rest = self.activity_but(&requests);
+        ActivityCard {
+            rest_heading: (waiting.is_some() && !rest.is_empty())
+                .then(|| FOR_YOUR_INFORMATION.to_uppercase()),
+            waiting,
+            rest,
+        }
+    }
+
+    /// Activity's rest, newest first ([`ActivityCard::rest`]): what's aimed at us, as the
+    /// office's server keeps it ([`Kept`]), but a question waiting for us, which leads it, and
+    /// one withdrawn; until it's said all of it, mentions of us and replies to our messages in
     /// channels, and reactions to our messages in every conversation we have, never our own.
     #[must_use]
     pub fn activity(&self) -> Vec<ActivityRow> {
+        self.activity_but(&self.waiting_ids().0)
+    }
+
+    /// [`Chat::activity`], leaving out the requests `waiting`, by their ids.
+    fn activity_but(&self, waiting: &HashSet<String>) -> Vec<ActivityRow> {
         if self.kept_activity.whole {
             return self
                 .kept_activity
                 .items
                 .iter()
+                .filter(|item| shown(item, waiting))
                 .map(|item| self.kept_row(item))
                 .collect();
         }
@@ -298,18 +350,24 @@ impl Chat {
         }
     }
 
-    /// How many of Activity's rows are unread ([`ActivityRow::unread`]): its badge.
+    /// What Activity's badge counts: everything waiting for the person's answer, read or not,
+    /// and the rest's rows unread ([`ActivityRow::unread`]).
     #[must_use]
     pub fn activity_unread(&self) -> usize {
+        let (requests, questions) = self.waiting_ids();
+        let waiting = requests.len() + questions;
         let kept = &self.kept_activity;
         if kept.whole {
-            return kept
-                .items
-                .iter()
-                .filter(|item| item.at_ms > kept.seen_ms)
-                .count();
+            return waiting
+                + kept
+                    .items
+                    .iter()
+                    .filter(|item| item.at_ms > kept.seen_ms && shown(item, &requests))
+                    .count();
         }
-        self.conversations
+        waiting
+            + self
+                .conversations
             .iter()
             .map(|conversation| {
                 self.activity_in(conversation)
@@ -317,7 +375,7 @@ impl Chat {
                     .filter(|hit| hit.unread)
                     .count()
             })
-            .sum()
+            .sum::<usize>()
     }
 
     /// Whether Activity is the office server's ([`Kept`]), not made from the conversations.
@@ -372,7 +430,15 @@ impl Chat {
             (ActivityKind::Reaction, None, _) => REACTED.to_owned(),
             (ActivityKind::Reply, ..) => REPLIED.to_owned(),
             (ActivityKind::Mention, ..) => MENTIONED.to_owned(),
-            (ActivityKind::Question, _, Some(ActivityState::Withdrawn)) => WITHDREW.to_owned(),
+            // Answered, in Waiting for you's words: `asked you · answered yes`.
+            (ActivityKind::Question, _, Some(ActivityState::Answered | ActivityState::Held)) => {
+                let how = item
+                    .request
+                    .as_deref()
+                    .and_then(|id| self.request_settled(id, FixedOffset::east_opt(0)?))
+                    .unwrap_or_else(|| super::waiting::ANSWERED.to_owned());
+                format!("{} · {}", asked(), how.to_lowercase())
+            }
             (ActivityKind::Question, ..) => asked(),
             (ActivityKind::Landing, _, state) => landing_words(state).to_owned(),
         };
@@ -511,6 +577,17 @@ impl Chat {
         }
         hits
     }
+}
+
+/// Whether Activity's rest shows `item`: not a question withdrawn, nor one waiting for us,
+/// whose request is among `waiting`, as Waiting for you leads with it.
+fn shown(item: &ActivityItem, waiting: &HashSet<String>) -> bool {
+    item.kind != push::ActivityKind::Question
+        || (item.state != Some(ActivityState::Withdrawn)
+            && !item
+                .request
+                .as_deref()
+                .is_some_and(|id| waiting.contains(id)))
 }
 
 /// What a landing's row says it is, by how it stands: each state worded once.

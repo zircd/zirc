@@ -547,22 +547,8 @@ impl Chat {
     /// first.
     fn questions(&self) -> Vec<Asked> {
         let mut asked: Vec<Asked> = self
-            .conversations()
-            .iter()
-            .filter_map(|conversation| {
-                let (nick, session) = agent(&conversation.name)?;
-                if !self.ours(nick) || self.session_live(nick, session) == Some(false) {
-                    return None;
-                }
-                let entry = conversation
-                    .entries
-                    .iter()
-                    .rev()
-                    .find(|entry| conversation.lists(entry))?;
-                if entry.from.eq_ignore_ascii_case(&self.me) {
-                    return None;
-                }
-                let question = asks(entry)?;
+            .asked_directly()
+            .map(|(conversation, nick, session, entry, question)| {
                 let row = self.session_row(nick, session, nick.to_owned());
                 let item = WaitingItem {
                     key: conversation.name.clone(),
@@ -579,16 +565,64 @@ impl Chat {
                     opens: conversation.name.clone(),
                     at: entry.id.clone(),
                 };
-                Some(Asked {
+                Asked {
                     machine: nick.to_owned(),
                     session: session.to_owned(),
                     at: entry.time,
                     item,
-                })
+                }
             })
             .collect();
         asked.sort_by_key(|asked| asked.at);
         asked
+    }
+
+    /// The questions [`Chat::questions`] lists, unworded: each conversation with one of the
+    /// person's agent sessions, still known to its machine, whose newest line is the agent's
+    /// own question, with the agent's machine, its session, that line and the question.
+    fn asked_directly(
+        &self,
+    ) -> impl Iterator<Item = (&super::conversation::Conversation, &str, &str, &Entry, String)>
+    {
+        self.conversations().iter().filter_map(|conversation| {
+            let (nick, session) = agent(&conversation.name)?;
+            if !self.ours(nick) || self.session_live(nick, session) == Some(false) {
+                return None;
+            }
+            let entry = conversation
+                .entries
+                .iter()
+                .rev()
+                .find(|entry| conversation.lists(entry))?;
+            if entry.from.eq_ignore_ascii_case(&self.me) {
+                return None;
+            }
+            let question = asks(entry)?;
+            Some((conversation, nick, session, entry, question))
+        })
+    }
+
+    /// The ids of the requests waiting for the person ([`Chat::waiting`]'s requests), and how
+    /// many questions their agents put to them directly wait besides, unworded: what
+    /// Activity leaves out of its rest and counts ([`Chat::activity_unread`]).
+    pub(super) fn waiting_ids(&self) -> (std::collections::HashSet<String>, usize) {
+        let requests = request::waiting(self.requests_heard(), &self.me)
+            .into_iter()
+            .map(|waiting| waiting.request.id)
+            .collect();
+        (requests, self.asked_directly().count())
+    }
+
+    /// How the request `id` stands at last, as its line says it once it doesn't wait
+    /// ([`settled`]): `Answered yes`, `Left to the session`. `None` while it's open, or
+    /// for a request not heard here.
+    pub(super) fn request_settled(&self, id: &str, offset: FixedOffset) -> Option<String> {
+        let posted = self
+            .requests_heard()
+            .into_iter()
+            .rev()
+            .find(|posted| posted.request.id == id)?;
+        settled(&posted.request.state, offset)
     }
 
     /// When an open request's recommendation is taken if the person doesn't answer

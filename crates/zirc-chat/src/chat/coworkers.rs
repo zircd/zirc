@@ -900,7 +900,7 @@ mod tests {
                 body: "on the flaky test".into(),
             },
         );
-        let mut item = zirc_proto::push::ActivityItem {
+        let item = zirc_proto::push::ActivityItem {
             id: "q:henrik-mbp/1".into(),
             kind: zirc_proto::push::ActivityKind::Question,
             conversation: zirc_proto::request::CHANNEL.into(),
@@ -921,11 +921,6 @@ mod tests {
         assert_eq!(row.conversation, "fixer");
         assert_eq!(row.speaker.name, chat.person_speaker("fixer").name);
         assert_eq!(row.headline, super::super::activity::asked());
-        item.state = Some(zirc_proto::push::ActivityState::Withdrawn);
-        assert_eq!(
-            chat.kept_row(&item).headline,
-            super::super::activity::WITHDREW
-        );
     }
 
     #[test]

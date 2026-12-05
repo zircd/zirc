@@ -746,3 +746,167 @@ fn a_request_posted_without_its_card_is_still_its_question() {
     assert_eq!(line.question, "Merge the release branch?");
     assert!(line.asked.is_some());
 }
+
+/// What the office's server says of a question of the machine `me-mbp`'s, `request`, as an
+/// Activity item, at `at_ms`, standing `state`.
+fn activity_question(
+    request: &str,
+    at_ms: i64,
+    state: zirc_proto::push::ActivityState,
+) -> zirc_proto::push::ActivityItem {
+    zirc_proto::push::ActivityItem {
+        id: format!("q:{request}"),
+        kind: zirc_proto::push::ActivityKind::Question,
+        conversation: zirc_proto::request::CHANNEL.into(),
+        from: "me-mbp".into(),
+        msgid: "r1".into(),
+        at_ms,
+        text: "Revoke it now?".into(),
+        emoji: None,
+        state: Some(state),
+        request: Some(request.into()),
+        session: None,
+    }
+}
+
+/// `items` said by the office's server as all of Activity, seen until `seen_ms`.
+fn kept(scene: &mut Scene, items: Vec<zirc_proto::push::ActivityItem>, seen_ms: i64) {
+    use zirc_proto::push::{PUSHER, Said, TAG};
+    let said = |said: &Said| format!("@{TAG}={} :{PUSHER}!u@h TAGMSG me", said.tag());
+    scene.hears(&[
+        &said(&Said::ActivityItems { items }),
+        &said(&Said::ActivityDone { seen_ms }),
+    ]);
+}
+
+fn mentioned(at_ms: i64) -> zirc_proto::push::ActivityItem {
+    zirc_proto::push::ActivityItem {
+        id: "m1".into(),
+        kind: zirc_proto::push::ActivityKind::Mention,
+        conversation: "#api".into(),
+        from: "bob".into(),
+        msgid: "m1".into(),
+        at_ms,
+        text: "me: can you look?".into(),
+        emoji: None,
+        state: None,
+        request: None,
+        session: None,
+    }
+}
+
+/// Activity leads with what waits, as Waiting for you has it, buttons and all, then the rest
+/// under its own heading; a question waiting is up there alone, never in the rest too
+/// (newcomer simplification 10, the user's choice, 5 Dec 2026).
+#[test]
+fn activity_leads_with_what_waits_then_the_rest() {
+    use zirc_proto::push::ActivityState;
+    let mut scene = revoke_waits();
+    kept(
+        &mut scene,
+        vec![
+            activity_question("me-mbp/1", 3_000, ActivityState::Open),
+            mentioned(1_000),
+        ],
+        0,
+    );
+    let card = scene.activity_card(utc());
+    let waiting = card.waiting.expect("the request waits");
+    assert_eq!(waiting, scene.waiting_card(None, utc()).unwrap(), "one model");
+    assert_eq!(waiting.title, "WAITING FOR YOU · 1");
+    assert_eq!(labels(&waiting.items[0].buttons), ["Yes", "No"]);
+    assert_eq!(card.rest_heading.as_deref(), Some("FOR YOUR INFORMATION"));
+    let rest: Vec<ActivityKind> = card.rest.iter().map(|row| row.kind).collect();
+    assert_eq!(rest, [ActivityKind::Mention]);
+    assert_eq!(scene.activity(), card.rest);
+
+    // Nothing waiting: no headings, Activity as it was.
+    let mut quiet = in_decisions();
+    kept(&mut quiet, vec![mentioned(1_000)], 0);
+    let card = quiet.activity_card(utc());
+    assert_eq!((card.waiting, card.rest_heading), (None, None));
+    assert_eq!(card.rest.len(), 1);
+}
+
+/// A question its session withdrew leaves Activity altogether; one answered stays in the
+/// rest, saying how in Waiting for you's words.
+#[test]
+fn a_withdrawn_question_leaves_activity_and_an_answered_one_says_how() {
+    use zirc_proto::push::ActivityState;
+    let mut scene = in_decisions();
+    let revoke = ask("me-mbp/1", "cc-1", "Revoke it now?");
+    let keep = ask("me-mbp/2", "cc-1", "Keep the old one?");
+    let drop = ask("me-mbp/3", "cc-1", "Drop the table?");
+    let withdrawn = Request {
+        state: State::Withdrawn {
+            at: "2026-10-30T12:05:00Z".into(),
+            why: Withdrawal::Done,
+        },
+        ..drop.clone()
+    };
+    scene.hears(&[
+        &posted("me-mbp", "r1", &revoke),
+        &posted("me-mbp", "r2", &answered(&revoke, Answer::Yes)),
+        &posted("me-mbp", "r3", &keep),
+        &posted("me-mbp", "r4", &answered(&keep, Answer::Yours)),
+        &posted("me-mbp", "r5", &drop),
+        &posted("me-mbp", "r6", &withdrawn),
+    ]);
+    kept(
+        &mut scene,
+        vec![
+            activity_question("me-mbp/3", 5_000, ActivityState::Withdrawn),
+            activity_question("me-mbp/2", 4_000, ActivityState::Answered),
+            activity_question("me-mbp/1", 3_000, ActivityState::Answered),
+            // Answered, its request not heard here: answered, and no more.
+            activity_question("me-mbp/9", 2_000, ActivityState::Answered),
+        ],
+        0,
+    );
+    let card = scene.activity_card(utc());
+    assert_eq!(card.waiting, None);
+    let whats: Vec<String> = card.rest.into_iter().map(|row| row.what).collect();
+    assert_eq!(
+        whats,
+        [
+            format!("{} · left to the session", asked()),
+            format!("{} · answered yes", asked()),
+            format!("{} · answered", asked()),
+        ]
+    );
+}
+
+/// The bell's dot, its label and the phones' tab count everything waiting, read or not,
+/// besides the rest's unread rows; a question waiting is counted once.
+#[test]
+fn activitys_count_includes_what_waits() {
+    use zirc_proto::push::ActivityState;
+    let mut scene = asked_directly();
+    let revoke = ask("me-mbp/1", "cc-1", "Revoke it now?");
+    scene.hears(&[&posted("me-mbp", "r1", &revoke)]);
+    // Nothing seen: the request and the direct question, and the mention; the request,
+    // unseen too, isn't counted twice.
+    kept(
+        &mut scene,
+        vec![
+            activity_question("me-mbp/1", 3_000, ActivityState::Open),
+            mentioned(1_000),
+        ],
+        0,
+    );
+    assert_eq!(scene.waiting(utc()).len(), 2);
+    assert_eq!(scene.activity_unread(), 3);
+    assert_eq!(scene.badges().activity, 3);
+    // All of it seen: what waits still counts.
+    let seen = zirc_proto::push::Said::ActivitySeen { at_ms: 3_000 };
+    scene.hears(&[&format!(
+        "@{}={} :{}!u@h TAGMSG me",
+        zirc_proto::push::TAG,
+        seen.tag(),
+        zirc_proto::push::PUSHER
+    )]);
+    assert_eq!(scene.activity_unread(), 2);
+    let button = scene.inbox_button();
+    assert!(button.dot);
+    assert_eq!(button.label, "Activity, 2 unread");
+}
