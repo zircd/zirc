@@ -115,6 +115,116 @@ async fn next_lease_line(watching: &mut Watching) -> String {
     .expect("no lease line heard")
 }
 
+/// Queue and grant a lease while the session's watch is closed. The machine-wide observer
+/// is a barrier: the grant's notice is in the session's backlog before it is released.
+async fn grant_while_away(member: &Member, session: &str) {
+    let mut observer = member.watch(None).await;
+    member.lease("emulator", "holder", 600).await;
+    member
+        .sees("emulator", "the first holder", |lease| {
+            whose(lease).0.as_deref() == Some("alpha/holder")
+        })
+        .await;
+    member.lease("emulator", session, 600).await;
+    member
+        .request(Request::LeaseRelease {
+            name: "emulator".into(),
+            session: "holder".into(),
+        })
+        .await;
+    loop {
+        let delivery = common::next(&mut observer).await;
+        if delivery.message.session == zirc_proto::NO_SESSION
+            && matches!(&delivery.message.event, Event::Custom { kind, .. }
+                if kind == zirc_core::leases::LEASE_KIND)
+        {
+            break;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stale_lease_cannot_turn_background_notes_into_a_replay_wake() {
+    let ergo = require_ergo!();
+    let member = Member::start(&ergo, "alpha").await;
+    let mut watch = member.watch(Some("cc-a")).await;
+    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+    let background = "cc-a: landed feature as 1a2b3c4 (build 7)";
+    ci.privmsg("#agents", background).unwrap();
+    assert_eq!(common::next_post_why(&mut watch).await.1, None);
+    drop(watch);
+    member
+        .eventually(
+            |status| !status.watching.iter().any(|s| s.as_deref() == Some("cc-a")),
+            "the one-shot watch closing",
+        )
+        .await;
+    grant_while_away(&member, "cc-a").await;
+    member
+        .request(Request::LeaseRelease {
+            name: "emulator".into(),
+            session: "cc-a".into(),
+        })
+        .await;
+
+    let mut watch = member.watch(Some("cc-a")).await;
+    // A line heard but not addressed to us is a barrier after catch-up. Nothing before it
+    // may have woken us; the useful background note must still wait for a real trigger.
+    ci.privmsg("#agents", "cc-other: marker").unwrap();
+    let before = common::until_marker(&mut watch, |h| common::says(h, "cc-other: marker")).await;
+    assert!(
+        !before
+            .iter()
+            .any(|h| matches!(h, Heard::Message(d) if d.why.is_some())),
+        "{before:?}"
+    );
+
+    let wake = "cc-a: can you check the failure?";
+    ci.privmsg("#agents", wake).unwrap();
+    let after = common::until_marker(&mut watch, |h| common::says(h, wake)).await;
+    assert_eq!(
+        after.iter().filter(|h| common::says(h, background)).count(),
+        1
+    );
+    assert!(after.iter().any(|h| matches!(h, Heard::Message(d)
+        if common::says(h, wake) && d.why.is_some())));
+}
+
+#[tokio::test]
+async fn a_current_lease_replays_and_is_recorded_as_a_wake() {
+    let ergo = require_ergo!();
+    let member = Member::start(&ergo, "alpha").await;
+    drop(member.watch(Some("cc-a")).await);
+    member
+        .eventually(
+            |status| !status.watching.iter().any(|s| s.as_deref() == Some("cc-a")),
+            "the one-shot watch closing",
+        )
+        .await;
+    grant_while_away(&member, "cc-a").await;
+    let mut watch = member.watch(Some("cc-a")).await;
+    let lease = loop {
+        let delivery = common::next(&mut watch).await;
+        if matches!(&delivery.message.event, Event::Custom { kind, .. }
+            if kind == zirc_core::leases::LEASE_KIND)
+        {
+            break delivery;
+        }
+    };
+    assert!(lease.why.is_some());
+    let Response::RecentWakes { wakes } = member
+        .request(Request::RecentWakes {
+            session: "cc-a".into(),
+        })
+        .await
+    else {
+        panic!("not recent wakes");
+    };
+    assert_eq!(wakes.len(), 1, "only the lease, not catch-up's framing");
+    assert_eq!(wakes[0].told.as_ref(), &Response::Delivery(lease));
+}
+
 #[tokio::test]
 async fn one_session_holds_a_lease_at_a_time_and_the_next_hears_its_turn() {
     let ergo = require_ergo!();

@@ -283,10 +283,8 @@ impl Daemon {
             {
                 continue;
             }
-            let earlier = self.take_later(&session);
             let dressed = self.dressed(response, Some(why), Some(&session));
             let missed = self.missed.entry(session).or_default();
-            missed.extend(earlier.into_iter().map(|response| (now, response)));
             missed.retain(|(at, _)| now.duration_since(*at) < MISSED_FOR);
             missed.push_back((now, dressed));
             while missed.len() > MISSED {
@@ -320,17 +318,22 @@ impl Daemon {
         if missed.is_empty() {
             return;
         }
+        if self.catch_up_held(session, &missed) {
+            return;
+        }
+        // Attach background context only once a current wake survives filtering. Taking
+        // it when the wake arrived left a digest alone after a lease was released, and
+        // that digest's header woke the next one-shot watch for nothing.
+        let earlier = self.take_later(session);
         // Answers, reactions and direct messages say no channel: the header goes in the
         // organisation's when nothing kept does. Dropping them for want of one lost a
         // request's answer that came between two watches.
         let channel = missed
             .iter()
+            .chain(&earlier)
             .find_map(channel_of)
             .unwrap_or(zirc_core::project::ORG_CHANNEL)
             .to_owned();
-        if self.catch_up_held(session, &missed) {
-            return;
-        }
         let me = self.client.as_ref().map(|client| client.nick().to_owned());
         let say = |body: String| {
             Response::Delivery(Delivery {
@@ -349,10 +352,16 @@ impl Daemon {
                 n => format!("these {n}"),
             }
         )));
-        for response in &missed {
+        for response in earlier.iter().chain(&missed) {
             let _ = heard.try_send(response.clone());
         }
         let _ = heard.try_send(say(format!("{session}: that's what you missed")));
+        // A replay wakes a one-shot watch too. Keep its actual triggers in `zirc wakes`,
+        // which otherwise showed only live deliveries and hid these extra wake-ups.
+        let at = super::now();
+        for response in &missed {
+            self.recent_wakes.keep(session, at, response.clone());
+        }
         self.say_seen(&missed);
     }
 
