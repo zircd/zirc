@@ -9,7 +9,9 @@
 //!   addition; and `DELETE /gotchas/<message id>`, which retires a gotcha as `zirc gotcha
 //!   --retire` does, said in the gotchas room by zirc's own account with whose it was.
 //! - a person, never a machine: `POST /playbook/suggestions/<id>` (`"keep"` or `"mute"`), as
-//!   their 👍 or 👎 to its proposal would be ([`crate::suggestions::decide`]).
+//!   their 👍 or 👎 to its proposal would be ([`crate::suggestions::decide`]); and `POST
+//!   /playbook/seen`, which says the new lessons look right, for the whole office: kept beside
+//!   the history ([`SEEN`]), so no lesson kept before then is new.
 
 use std::sync::Arc;
 
@@ -23,6 +25,37 @@ use zirc_proto::playbook::{Decision, Facts, Sort};
 
 use super::content::Caller;
 use super::{Ergo, ergo_failed, error, gotchas_for, say_as_zirc, usage_now};
+
+/// Where the server keeps when someone last said the new lessons look right, beside Ergo's
+/// history: `{"at": "<RFC 3339>", "by": "<person>"}`.
+const SEEN: &str = "playbook-seen.json";
+
+/// When someone last said the new lessons look right, if anyone has.
+fn seen(history: &std::path::Path) -> Option<String> {
+    let bytes = std::fs::read(history.with_file_name(SEEN)).ok()?;
+    let kept: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    kept["at"].as_str().map(str::to_owned)
+}
+
+/// `POST /playbook/seen`: a person says the new lessons look right, for the whole office.
+pub(super) async fn looks_right(
+    State(ergo): State<Arc<Ergo>>,
+    Extension(caller): Extension<Caller>,
+) -> Response {
+    if caller.machine {
+        return error(
+            StatusCode::FORBIDDEN,
+            "role",
+            "only a person says the new lessons look right, never a machine",
+        );
+    }
+    let at = jiff::Timestamp::now().to_string();
+    let path = ergo.history.with_file_name(SEEN);
+    match crate::save_json(&path, &serde_json::json!({ "at": at, "by": caller.person })) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => ergo_failed(failure),
+    }
+}
 
 /// What `GET /playbook` is asked.
 #[derive(Deserialize)]
@@ -48,6 +81,10 @@ pub(super) async fn page(
         Ok(usage) => usage,
         Err(response) => return *response,
     };
+    let seen = seen(&ergo.history);
+    let now = jiff::Timestamp::now();
+    let week = std::time::Duration::from_hours(24 * u64::from(zirc_proto::playbook::NEW_DAYS));
+    let new_days_ago = now.checked_sub(week).unwrap_or(now).to_string();
     let history = ergo.history.clone();
     let suggestions =
         match tokio::task::spawn_blocking(move || crate::suggestions::listed(&history)).await {
@@ -61,6 +98,8 @@ pub(super) async fn page(
         suggestions: &suggestions,
         sort: asked.sort,
         filter: &asked.filter,
+        new_days_ago: &new_days_ago,
+        seen: seen.as_deref(),
     };
     Json(zirc_proto::playbook::page(&facts)).into_response()
 }

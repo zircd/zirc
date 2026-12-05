@@ -18,6 +18,12 @@ use crate::suggestions::{self, Suggestion};
 /// Where the office's server serves the page, on its content API.
 pub const PATH: &str = "/playbook";
 
+/// For how many days a lesson kept is new, until someone says the new ones look right.
+pub const NEW_DAYS: u32 = 7;
+
+/// Where a person says the new lessons look right, for the office.
+pub const SEEN_PATH: &str = "/playbook/seen";
+
 /// How many lessons an opened area shows before the rest fold away ([`Area::more`]).
 pub const FOLDED: usize = 3;
 
@@ -453,6 +459,10 @@ pub struct Words {
     pub retired: &'static str,
     /// Brings a removed hint back.
     pub undo: &'static str,
+    /// What a lesson kept lately says until someone says it looks right.
+    pub new: &'static str,
+    /// Says the new lessons look right, for the whole office, which clears [`Words::new`].
+    pub looks_right: &'static str,
     /// The edit form's fields: the hint's words, level, whether it's required and its
     /// conditions.
     pub words_field: &'static str,
@@ -496,6 +506,8 @@ pub const WORDS: Words = Words {
     removed: "Hint removed.",
     retired: "Gotcha retired.",
     undo: "Undo",
+    new: "New",
+    looks_right: "Looks right",
     words_field: "Words",
     level_field: "Level",
     required_field: "Required",
@@ -521,6 +533,8 @@ pub enum NeedKind {
     Suggested,
     /// The team's hints nobody used in the days counted.
     Unused,
+    /// Lessons kept lately that nobody has said look right.
+    New,
 }
 
 /// A suggested lesson, waiting for a person.
@@ -549,6 +563,14 @@ pub struct Need {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Suggested>>")]
     pub suggested: Vec<Suggested>,
+    /// A second button, [`Words::looks_right`] for [`NeedKind::New`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub confirm: Option<String>,
+    /// The new lessons, by message id, for [`NeedKind::New`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub lessons: Vec<String>,
     /// The hints nobody used, by id, for [`NeedKind::Unused`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<String>>")]
@@ -644,12 +666,17 @@ pub struct FamilyRows {
 pub struct Lesson {
     /// The gotcha, as the server lists it, which retiring it names.
     pub listed: gotchas::Listed,
+    /// [`Words::new`] while it's new ([`NEW_DAYS`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub new: Option<String>,
     /// Its uses.
     pub uses: Uses,
 }
 
 /// An area's row: where in the code, and its lessons.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(rename = "PlaybookArea")]
 pub struct Area {
     /// The area: `web/src/`, after its repository's name when the office has more than one
@@ -669,6 +696,7 @@ pub struct Area {
 
 /// The page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(rename = "PlaybookPage")]
 pub struct Page {
     /// The summary tiles.
@@ -681,10 +709,19 @@ pub struct Page {
     pub hints_count: String,
     /// The hints' families with a row.
     pub families: Vec<FamilyRows>,
+    /// What the hints' section says when it has no row: [`Words::no_hints`], or
+    /// [`Words::no_match`] when the filter left none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hints_empty: Option<String>,
     /// How many gotchas the gotchas' section says it holds, as `60 gotchas`.
     pub gotchas_count: String,
     /// The gotchas' areas.
     pub areas: Vec<Area>,
+    /// What the gotchas' section says when it has no row, as [`Page::hints_empty`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gotchas_empty: Option<String>,
     /// Over how many days uses are counted.
     pub days: u32,
 }
@@ -705,6 +742,58 @@ pub struct Facts<'a> {
     pub sort: Sort,
     /// The filter: every word must be in an item's words, case ignored.
     pub filter: &'a str,
+    /// [`NEW_DAYS`] ago, in RFC 3339 UTC: a lesson kept since is new.
+    pub new_days_ago: &'a str,
+    /// When someone last said the new lessons look right, in RFC 3339 UTC: a lesson kept
+    /// before then isn't new.
+    pub seen: Option<&'a str>,
+}
+
+/// [`Facts`] as JSON gives them, owned: what an app or a test that has them as JSON builds the
+/// page from ([`Given::facts`]).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Given {
+    /// The team's hints.
+    #[serde(default)]
+    pub hints: Vec<Stored>,
+    /// Its gotchas.
+    #[serde(default)]
+    pub gotchas: Vec<gotchas::Listed>,
+    /// How often each was used.
+    #[serde(default)]
+    pub usage: Usage,
+    /// Its suggestions.
+    #[serde(default)]
+    pub suggestions: Vec<Suggestion>,
+    /// How the rows are ordered.
+    #[serde(default)]
+    pub sort: Sort,
+    /// The filter.
+    #[serde(default)]
+    pub filter: String,
+    /// See [`Facts::new_days_ago`].
+    #[serde(default)]
+    pub new_days_ago: String,
+    /// See [`Facts::seen`].
+    #[serde(default)]
+    pub seen: Option<String>,
+}
+
+impl Given {
+    /// Them, as [`page`] takes them.
+    #[must_use]
+    pub fn facts(&self) -> Facts<'_> {
+        Facts {
+            hints: &self.hints,
+            gotchas: &self.gotchas,
+            usage: &self.usage,
+            suggestions: &self.suggestions,
+            sort: self.sort,
+            filter: &self.filter,
+            new_days_ago: &self.new_days_ago,
+            seen: self.seen.as_deref(),
+        }
+    }
 }
 
 /// Whether every word of `filter` is in `words`, case ignored.
@@ -735,7 +824,9 @@ pub fn page(facts: &Facts) -> Page {
         suggestions,
         sort,
         filter,
+        ..
     } = *facts;
+    let new = |listed: &gotchas::Listed| is_new(listed.gotcha.at.as_deref(), facts);
     let heard: u64 = usage
         .hints
         .values()
@@ -774,14 +865,41 @@ pub fn page(facts: &Facts) -> Page {
             ),
         },
     ];
+    let empty = |rows: bool, none: bool, words: &str| {
+        (!rows).then(|| if none { words } else { WORDS.no_match }.to_owned())
+    };
+    let families = families(hints, usage, sort, filter);
+    let areas = areas(gotchas, usage, sort, filter, &new);
+    let mut needs = needs(hints, usage, suggestions);
+    let fresh: Vec<String> = gotchas
+        .iter()
+        .filter(|listed| new(listed))
+        .filter_map(|listed| listed.gotcha.id.clone())
+        .collect();
+    if !fresh.is_empty() {
+        needs.push(Need {
+            kind: NeedKind::New,
+            words: format!(
+                "{} this week",
+                counted(fresh.len(), "new lesson", "new lessons")
+            ),
+            action: WORDS.review.to_owned(),
+            confirm: Some(WORDS.looks_right.to_owned()),
+            suggested: Vec::new(),
+            lessons: fresh,
+            hints: Vec::new(),
+        });
+    }
     Page {
         summary,
-        needs: needs(hints, usage, suggestions),
+        needs,
         sort,
         hints_count: counted(hints.len(), "hint", "hints"),
-        families: families(hints, usage, sort, filter),
+        hints_empty: empty(!families.is_empty(), hints.is_empty(), WORDS.no_hints),
+        families,
         gotchas_count: counted(gotchas.len(), "gotcha", "gotchas"),
-        areas: areas(gotchas, usage, sort, filter),
+        gotchas_empty: empty(!areas.is_empty(), gotchas.is_empty(), WORDS.no_gotchas),
+        areas,
         days: usage.days,
     }
 }
@@ -810,7 +928,9 @@ fn needs(hints: &[Stored], usage: &Usage, suggestions: &[Suggestion]) -> Vec<Nee
                 counted(suggested.len(), "suggested lesson", "suggested lessons")
             ),
             action: WORDS.review.to_owned(),
+            confirm: None,
             suggested,
+            lessons: Vec::new(),
             hints: Vec::new(),
         });
     }
@@ -827,7 +947,9 @@ fn needs(hints: &[Stored], usage: &Usage, suggestions: &[Suggestion]) -> Vec<Nee
                 usage.days
             ),
             action: WORDS.show.to_owned(),
+            confirm: None,
             suggested: Vec::new(),
+            lessons: Vec::new(),
             hints: unused,
         });
     }
@@ -908,7 +1030,23 @@ fn families(hints: &[Stored], usage: &Usage, sort: Sort, filter: &str) -> Vec<Fa
     families
 }
 
-fn areas(gotchas: &[gotchas::Listed], usage: &Usage, sort: Sort, filter: &str) -> Vec<Area> {
+/// Whether a lesson kept `at` is new: kept in the last [`NEW_DAYS`] and since someone last
+/// said the new ones look right. Times are RFC 3339 UTC, compared to the second.
+fn is_new(at: Option<&str>, facts: &Facts) -> bool {
+    let second = |time: &str| time.get(..19).unwrap_or(time).to_owned();
+    at.is_some_and(|at| {
+        let at = second(at);
+        at > second(facts.new_days_ago) && facts.seen.is_none_or(|seen| at > second(seen))
+    })
+}
+
+fn areas(
+    gotchas: &[gotchas::Listed],
+    usage: &Usage,
+    sort: Sort,
+    filter: &str,
+    new: &impl Fn(&gotchas::Listed) -> bool,
+) -> Vec<Area> {
     let repositories: BTreeSet<&str> = gotchas.iter().map(|g| g.repository.as_str()).collect();
     let mut by_area: BTreeMap<String, Vec<Lesson>> = BTreeMap::new();
     for listed in gotchas {
@@ -933,6 +1071,7 @@ fn areas(gotchas: &[gotchas::Listed], usage: &Usage, sort: Sort, filter: &str) -
             .as_ref()
             .and_then(|id| usage.gotchas.get(id));
         by_area.entry(name).or_default().push(Lesson {
+            new: new(listed).then(|| WORDS.new.to_owned()),
             listed: listed.clone(),
             uses: Uses::of(used),
         });
@@ -1008,7 +1147,19 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Area::decl(config),
         Page::decl(config),
         Decision::decl(config),
+        format!(
+            "const PLAYBOOK_MOMENTS: readonly {{ kind: string, family: PlaybookFamily, words: string }}[] = {};",
+            serde_json::to_string(
+                &MOMENTS
+                    .iter()
+                    .map(|m| serde_json::json!({"kind": m.kind, "family": m.family, "words": m.words}))
+                    .collect::<Vec<_>>()
+            )
+            .expect("the moments serialize")
+        ),
         format!("const PLAYBOOK_PATH = {PATH:?};"),
+        format!("const PLAYBOOK_FOLDED = {FOLDED};"),
+        format!("const PLAYBOOK_SEEN_PATH = {SEEN_PATH:?};"),
         format!("const PLAYBOOK_SUGGESTION_PATH = {SUGGESTION_PATH:?};"),
         format!("const PLAYBOOK_GOTCHA_PATH = {GOTCHA_PATH:?};"),
         format!(

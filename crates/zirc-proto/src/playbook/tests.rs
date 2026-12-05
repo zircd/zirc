@@ -90,6 +90,8 @@ fn hints_are_rows_by_moment_in_their_family_with_their_levels() {
         suggestions: &[],
         sort: Sort::Last,
         filter: "",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
     };
     let page = page(&facts);
     let names: Vec<&str> = page.families.iter().map(|f| f.name.as_str()).collect();
@@ -140,6 +142,8 @@ fn gotchas_are_rows_by_area_folded_after_three() {
         suggestions: &[],
         sort: Sort::Most,
         filter: "",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
     };
     let page = page(&facts);
     let area = &page.areas[0];
@@ -174,12 +178,15 @@ fn a_filter_narrows_the_rows_and_an_office_of_two_repositories_names_them() {
         suggestions: &[],
         sort: Sort::Last,
         filter: "REPLACE",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
     };
     let page = page(&facts);
     let areas: Vec<&str> = page.areas.iter().map(|a| a.area.as_str()).collect();
     assert_eq!(areas, ["ops · ops/"]);
-    // The section still counts every gotcha.
+    // The section still counts every gotcha; the hints' says the team has none.
     assert_eq!(page.gotchas_count, "2 gotchas");
+    assert_eq!(page.hints_empty.as_deref(), Some(WORDS.no_hints));
 }
 
 #[test]
@@ -209,6 +216,8 @@ fn a_proposed_suggestion_waits_for_a_person_and_others_dont() {
         suggestions: &suggestions,
         sort: Sort::Last,
         filter: "",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
     };
     let page = page(&facts);
     assert_eq!(page.needs.len(), 1);
@@ -233,4 +242,62 @@ fn conditions_are_said_in_words() {
         Some("when it names you, on branches api-*")
     );
     assert_eq!(when_words(&When::default()), None);
+}
+
+#[test]
+fn the_facts_read_from_json_build_the_same_page() {
+    let given: Given = serde_json::from_value(serde_json::json!({
+        "hints": [stored(kind::LANDED, Level::Act, false, "Tell the user")],
+        "usage": {"days": 90, "hints": {}, "gotchas": {}},
+        "sort": "most",
+    }))
+    .unwrap();
+    let page = page(&given.facts());
+    assert_eq!(
+        (page.sort, page.hints_count.as_str()),
+        (Sort::Most, "1 hint")
+    );
+    assert_eq!(page.families[0].moments[0].words, "When your landing lands");
+}
+
+#[test]
+fn lessons_kept_this_week_are_new_until_someone_says_they_look_right() {
+    let gotchas = [
+        listed("api", &["web/a.ts"], "kept lately", "m1"),
+        listed("api", &["web/b.ts"], "kept long ago", "m2"),
+    ];
+    let mut old = gotchas[1].clone();
+    old.gotcha.at = Some("2026-11-01T00:00:00Z".into());
+    let gotchas = [gotchas[0].clone(), old];
+    let usage = Usage {
+        days: 90,
+        ..Usage::default()
+    };
+    let mut facts = Facts {
+        hints: &[],
+        gotchas: &gotchas,
+        usage: &usage,
+        suggestions: &[],
+        sort: Sort::Last,
+        filter: "",
+        new_days_ago: "2026-11-28T00:00:00Z",
+        seen: None,
+    };
+    let page = page(&facts);
+    let need = page.needs.iter().find(|n| n.kind == NeedKind::New).unwrap();
+    assert_eq!(
+        (need.words.as_str(), need.lessons.as_slice()),
+        ("1 new lesson this week", &["m1".to_owned()][..])
+    );
+    assert_eq!(need.confirm.as_deref(), Some(WORDS.looks_right));
+    let lessons = &page.areas[0].lessons;
+    assert_eq!(lessons.iter().filter(|l| l.new.is_some()).count(), 1);
+    // Said to look right after it was kept, it isn't new.
+    facts.seen = Some("2026-12-02T00:00:00.5Z");
+    assert!(
+        super::page(&facts)
+            .needs
+            .iter()
+            .all(|n| n.kind != NeedKind::New)
+    );
 }

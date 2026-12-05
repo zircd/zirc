@@ -252,6 +252,10 @@ pub(super) fn router(ergo: Arc<Ergo>) -> Router {
         )
         .route(&at(zirc_proto::playbook::PATH), get(super::playbook::page))
         .route(
+            &at(zirc_proto::playbook::SEEN_PATH),
+            post(super::playbook::looks_right),
+        )
+        .route(
             &at(zirc_proto::playbook::SUGGESTION_PATH),
             post(super::playbook::decide),
         )
