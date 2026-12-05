@@ -150,14 +150,26 @@ pub fn sender_text(
     }
 }
 
-/// The mark for an agent's tool, as apps draw it on the agent's colour when its session
-/// chose no picture: ✳ for Claude Code, ◎ for Codex, ⚙ for any other.
+/// Which mark an agent's tool is drawn with, where its face has no character: one rule for
+/// every app, each of which draws the mark its own way (the web chat's `TOOL_ICONS`, Android's
+/// `ic_tool_*` drawables).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolMark {
+    /// Claude Code's spark.
+    ClaudeCode,
+    /// Codex's prompt.
+    Codex,
+    /// A robot, for any other tool.
+    Other,
+}
+
+/// The mark for an agent's tool, by zirc-proto's names for them.
 #[must_use]
-pub fn tool_mark(tool: Option<&str>) -> &'static str {
+pub fn tool_mark(tool: Option<&str>) -> ToolMark {
     match tool {
-        Some(zirc_proto::CLAUDE_CODE) => "✳",
-        Some(zirc_proto::CODEX) => "◎",
-        _ => "⚙",
+        Some(zirc_proto::CLAUDE_CODE) => ToolMark::ClaudeCode,
+        Some(zirc_proto::CODEX) => ToolMark::Codex,
+        _ => ToolMark::Other,
     }
 }
 
