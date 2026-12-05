@@ -123,7 +123,8 @@ pub(crate) enum DeskCommand {
     Edit {
         /// The desk, by its name, such as Fixer.
         role: String,
-        /// Its new name.
+        /// Its new name. Its handle changes with it: the direct messages with the one it had
+        /// are deleted, and it's refused while a session sits at the desk.
         #[arg(long)]
         name: Option<String>,
         /// What it does, in place of what it says now.

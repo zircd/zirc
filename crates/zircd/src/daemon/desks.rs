@@ -431,6 +431,10 @@ impl Daemon {
             },
             How::Edit => Made::Edited {
                 was: was.as_deref().filter(|was| *was != changed.shown),
+                handle: change
+                    .desk
+                    .as_deref()
+                    .is_some_and(|desk| desk != changed.desk),
                 brief: change.brief.is_some(),
                 wakes,
             },

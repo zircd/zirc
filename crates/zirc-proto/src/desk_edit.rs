@@ -83,22 +83,41 @@ pub fn seated(desk: &str, session: &str, machine: &str) -> String {
 /// Why a change that says nothing isn't made.
 pub const NOTHING: &str = "say what to change: --name, --does, --wakes or --reports";
 
-/// What removing the desk `desk`, by its handle, asks first: its account goes from the office's
-/// server and every direct message with it is deleted there, whoever wrote it (the user's
-/// choice, 5 Dec 2026: "let's delete the history, but also warn about deleting the history").
-/// For good once its server's daily snapshots no longer hold them
-/// ([`crate::rooms::SNAPSHOT_DAYS`]). zirc.dev, which runs no Rust, fills `{desk}` in. A desk renamed keeps its handle and what was said with it, so
-/// it's asked of a removal alone.
+/// How [`remove_asks`] and [`rename_asks`] end: every direct message with the desk's handle is
+/// deleted on the office's server, whoever wrote it (the user's choice, 5 Dec 2026: "let's
+/// delete the history, but also warn about deleting the history when renaming a desk"), for
+/// good once its daily snapshots no longer hold them ([`crate::rooms::SNAPSHOT_DAYS`]), as a
+/// room's delete prompt says.
+fn messages_go() -> String {
+    let days = crate::rooms::SNAPSHOT_DAYS;
+    format!("Everyone's direct messages with them are deleted, for good after {days} days.")
+}
+
+/// What removing the desk `desk`, by the name it's shown by, asks first: its account goes from
+/// the office's server with what was said with it ([`messages_go`]). zirc.dev, which runs no
+/// Rust, fills `{desk}` in.
 #[must_use]
 pub fn remove_asks(desk: &str) -> String {
-    let days = crate::rooms::SNAPSHOT_DAYS;
     format!(
-        "Remove {desk}? A session at their desk is let go and their name is free again. \
-         Everyone's direct messages with them are deleted, for good after {days} days."
+        "Remove {desk}? A session at their desk is let go and their name is free again. {}",
+        messages_go()
     )
 }
 
-/// What a removal's line adds ([`line`]), as [`remove_asks`] warns before one.
+/// What renaming the desk `desk` to `shown` asks first: its handle changes with its name (the
+/// user's choice, 5 Dec 2026: "We want both display and nick to be changed"), so the one it
+/// had goes as a removed desk's does ([`remove_asks`]).
+#[must_use]
+pub fn rename_asks(desk: &str, shown: &str) -> String {
+    format!(
+        "Rename {desk} to {shown}? Their handle changes with their name, and a session at \
+         their desk is let go. {}",
+        messages_go()
+    )
+}
+
+/// What a line adds of a desk removed, or renamed to another handle ([`line`]), as
+/// [`remove_asks`] and [`rename_asks`] warn before one.
 const WITH_MESSAGES: &str = "and deleted the direct messages with it";
 
 /// What a [`Change`] made, as the agents' room and its agent read it.
@@ -113,6 +132,9 @@ pub enum Made<'a> {
     Edited {
         /// Its name before, when it was renamed.
         was: Option<&'a str>,
+        /// Whether its handle changed with its name, and what was said with the one it had
+        /// went.
+        handle: bool,
         /// Whether its brief changed.
         brief: bool,
         /// What wakes it now, as people read it, when that changed.
@@ -146,10 +168,19 @@ pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
             };
             format!("added a desk, {shown}: {quoted}{more}")
         }
-        Made::Edited { was, brief, wakes } => {
+        Made::Edited {
+            was,
+            handle,
+            brief,
+            wakes,
+        } => {
             let mut what = Vec::new();
-            if let Some(was) = was {
-                what.push(format!("renamed it from {was}"));
+            match was {
+                Some(was) if *handle => {
+                    what.push(format!("renamed it from {was} {WITH_MESSAGES}"));
+                }
+                Some(was) => what.push(format!("renamed it from {was}")),
+                None => {}
             }
             if *brief {
                 what.push("its brief".to_owned());
@@ -186,6 +217,10 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DESK_SEATED = {SEATED:?};"),
         format!("const DESK_NOTHING = {NOTHING:?};"),
         format!("const DESK_REMOVE_ASKS = {:?};", remove_asks("{desk}")),
+        format!(
+            "const DESK_RENAME_ASKS = {:?};",
+            rename_asks("{desk}", "{shown}")
+        ),
     ]
 }
 
@@ -217,19 +252,21 @@ mod tests {
                 &grace(),
                 &Made::Edited {
                     was: Some("Gracie"),
+                    handle: true,
                     brief: true,
                     wakes: Some("someone says \"release\"".into()),
                 },
                 &["Ada".into()],
             ),
-            "changed Grace's desk: renamed it from Gracie, its brief, what wakes it (someone \
-             says \"release\"). It shares a signal with Ada"
+            "changed Grace's desk: renamed it from Gracie and deleted the direct messages with \
+             it, its brief, what wakes it (someone says \"release\"). It shares a signal with Ada"
         );
         assert_eq!(
             line(
                 &grace(),
                 &Made::Edited {
                     was: None,
+                    handle: false,
                     brief: true,
                     wakes: None,
                 },
