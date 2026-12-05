@@ -283,9 +283,10 @@ impl Chat {
         let (heard, active) = self.heard_line(nick, session, doing.active, now);
         // Not listening with messages waiting says so before what it was doing.
         let waiting = self.not_listening(nick, session).is_some();
-        // What it's doing, unless that only says its title again.
+        // What it's doing, unless that only says again the name its row and lines give it
+        // ([`Chat::session_base`]).
         let doing_line = (doing.active && !waiting)
-            .then(|| doing.headline_under(&self.agent_label(nick, session)))
+            .then(|| doing.headline_under(&self.session_base(nick, session)))
             .flatten();
         let line = doing_line.unwrap_or_else(|| match self.whose(nick) {
             Some((owner, _)) if !owner.eq_ignore_ascii_case(self.me()) => {

@@ -1436,9 +1436,11 @@ fn a_sessions_column_has_its_id_and_files_which_its_header_counts() {
     assert!(!page.lead.contains("cc-9"), "{}", page.lead);
     assert_eq!(page.files_heading, "Files");
     assert_eq!(page.files, ["api/payments.rs", "api/retry.rs"]);
+    // Named by its task, its header's line counts its files alone: never its name again (the
+    // design review, 5 Dec 2026).
     assert_eq!(
         scene.header_line("me-mbp/cc-9").unwrap().text,
-        "Payments retry · 2 files"
+        "Changing 2 files"
     );
 }
 
