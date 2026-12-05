@@ -403,36 +403,32 @@ pub const STILLS_PATH: &str = "/characters";
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "c0ead75a2e";
+pub const CAST_VERSION: &str = "5d57e805c8";
 
-/// Which of a character's four pictures: its scene, seated at its desk (the user's choice, 5 Dec
-/// 2026: one master picture per character and state), a square crop of it that the character's
-/// [`Crop`] decides, or its standing figure, kept though nothing shows it yet (the user's word:
-/// "they are cool"). zirc-characters draws each once, as its master ([`Kind::master`]), and
-/// imgproxy resizes it to [`Kind::sizes`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which of a character's three pictures (the user's choice, 5 Dec 2026: "separate the bust
+/// picture from the desk picture"): its bust, the figure alone on nothing, which every app draws
+/// on the character's soft-light ground wherever it's small; its scene, seated at its desk, the
+/// big picture of a desk's profile and its details panel alone; or its standing figure, kept
+/// though nothing shows it yet (the user's word: "they are cool"). zirc-characters draws each
+/// once, as its master ([`Kind::master`]), and imgproxy resizes it to [`Kind::sizes`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Square: the character's own crop ([`Crop::rect`]), from [`FACE_BELOW`] points up.
+    /// Square: the figure's head and shoulders on nothing, framed so its hair is never cut off,
+    /// for every row, badge and avatar, at any size, on the character's ground (zirc-theme's
+    /// `.zirc-character-ground`, lit from behind in its hue).
     Bust,
     /// The standing figure on its own, four wide by five high: what `full` was before desks, so
     /// an app from before still gets a figure.
     Full,
-    /// Square: the face ([`Crop::FACE`]) from a seat at the usual height, whatever the
-    /// character's crop, below [`FACE_BELOW`] points, in rows and badges.
-    Face,
-    /// The whole scene at its desk, four wide by three high ([`Kind::aspect`]), for the desk
-    /// panel and a profile.
+    /// The whole scene at its desk, four wide by three high ([`Kind::aspect`]), only for a
+    /// desk's profile and its details panel.
     Scene,
 }
 
-/// Below how many points wide a character's square is its face, whatever its [`Crop`] (the
-/// user's choice, 5 Dec 2026: rows and badges show the face; each character's own crop from 40
-/// up). [`Kind::tile`] applies it.
-pub const FACE_BELOW: u32 = 40;
-
 impl Kind {
     /// Every kind, as zirc-characters draws them.
-    pub const ALL: [Self; 4] = [Self::Bust, Self::Full, Self::Face, Self::Scene];
+    pub const ALL: [Self; 3] = [Self::Bust, Self::Full, Self::Scene];
 
     /// Its name in a picture's file.
     #[must_use]
@@ -440,7 +436,6 @@ impl Kind {
         match self {
             Self::Bust => "bust",
             Self::Full => "full",
-            Self::Face => "face",
             Self::Scene => "scene",
         }
     }
@@ -451,23 +446,11 @@ impl Kind {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
-    /// The square to draw `points` wide, in a row, a badge or a tile: the face below
-    /// [`FACE_BELOW`], the character's own crop from there up. Every app asks this, never
-    /// deciding by size itself.
-    #[must_use]
-    pub const fn tile(points: u32) -> Self {
-        if points < FACE_BELOW {
-            Self::Face
-        } else {
-            Self::Bust
-        }
-    }
-
     /// Its width to its height.
     #[must_use]
     pub const fn aspect(self) -> (u32, u32) {
         match self {
-            Self::Bust | Self::Face => (1, 1),
+            Self::Bust => (1, 1),
             Self::Full => (4, 5),
             Self::Scene => (4, 3),
         }
@@ -480,7 +463,6 @@ impl Kind {
         match self {
             Self::Bust => [128, 256],
             Self::Full | Self::Scene => [256, 512],
-            Self::Face => [64, 128],
         }
     }
 
@@ -492,7 +474,6 @@ impl Kind {
         match self {
             Self::Bust => 512,
             Self::Full | Self::Scene => 1024,
-            Self::Face => 256,
         }
     }
 
@@ -504,32 +485,29 @@ impl Kind {
     }
 }
 
-/// How a character's square pictures crop its scene, chosen for each character in the character
-/// maker and saved in its record as `crop` (the user's choices, 5 Dec 2026). The rectangles are
-/// fractions of the scene, x, y, width and height, and square in it: zirc-characters' worker
-/// page and the maker read them from [`crops_js`], never a copy.
+/// How high a character sits at its desk in its scene, chosen for each character in the
+/// character maker and saved in its record as `seat` (the user's choice, 5 Dec 2026, made as
+/// the Low crop): all that's left of the crops once the bust stopped being cut from the scene.
+/// zirc-characters' worker page and the maker read them from [`seats_js`], never a copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Crop {
+pub enum Seat {
     /// The default: head and shoulders over the desk's edge.
-    Head,
+    Usual,
     /// Sitting low, only the eyes and the top of the head over the desk's edge, the mouth
-    /// hidden: the engine seats the figure lower for it, so its scene changes too.
+    /// hidden.
     Low,
-    /// The face alone.
-    Close,
 }
 
-impl Crop {
-    /// Every crop, as the maker offers them, the default first.
-    pub const ALL: [Self; 3] = [Self::Head, Self::Low, Self::Close];
+impl Seat {
+    /// Every seat, as the maker offers them, the default first.
+    pub const ALL: [Self; 2] = [Self::Usual, Self::Low];
 
-    /// Its name in a record's `crop`, which the engine also reads (`low` seats the figure low).
+    /// Its name in a record's `seat`, which the engine reads.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Head => "head",
+            Self::Usual => "usual",
             Self::Low => "low",
-            Self::Close => "close",
         }
     }
 
@@ -537,78 +515,29 @@ impl Crop {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Head => "Head and shoulders",
+            Self::Usual => "Usual",
             Self::Low => "Low",
-            Self::Close => "Close",
         }
     }
 
-    /// The crop named `name`, or the default for none or one unknown.
+    /// The seat named `name`, or the default for none or one unknown.
     #[must_use]
     pub fn named(name: Option<&str>) -> Self {
         Self::ALL
             .into_iter()
-            .find(|crop| Some(crop.name()) == name)
-            .unwrap_or(Self::Head)
-    }
-
-    /// The bust's rectangle ([`Kind::Bust`]), from [`FACE_BELOW`] points up.
-    #[must_use]
-    pub const fn rect(self) -> [f32; 4] {
-        match self {
-            Self::Head => [0.2188, 0.0, 0.5625, 0.75],
-            Self::Low => [0.275, 0.2, 0.45, 0.6],
-            Self::Close => Self::FACE,
-        }
-    }
-
-    /// The face's rectangle: [`Close`](Self::Close)'s, and every character's [`Kind::Face`]
-    /// below [`FACE_BELOW`] points, cut from the scene seated at the usual height whatever its
-    /// crop (the user's choice, 5 Dec 2026).
-    pub const FACE: [f32; 4] = [0.3125, 0.05, 0.375, 0.5];
-
-    /// The rectangle `kind` is cropped to, or none for the whole scene.
-    #[must_use]
-    pub const fn of(self, kind: Kind) -> Option<[f32; 4]> {
-        match kind {
-            Kind::Bust => Some(self.rect()),
-            Kind::Face => Some(Self::FACE),
-            Kind::Full | Kind::Scene => None,
-        }
+            .find(|seat| Some(seat.name()) == name)
+            .unwrap_or(Self::Usual)
     }
 }
 
-/// The crops as a script for zirc-characters' worker page and the maker, which load it before the
-/// engine: `window.CROPS`, by name, each with its label and its bust's rectangle, the default
-/// first, `window.CROP_FACE`, the face's, and `window.CHARACTER_KINDS`, each kind's master's width
-/// and height.
+/// The seats as a script for zirc-characters' worker page and the maker, which load it before
+/// the engine: `window.SEATS`, each one's label by its name, the default first.
 #[must_use]
-pub fn crops_js() -> String {
-    let crops = Crop::ALL
-        .map(|crop| {
-            format!(
-                "{:?}: {{ label: {:?}, rect: {:?} }}",
-                crop.name(),
-                crop.label(),
-                crop.rect()
-            )
-        })
+pub fn seats_js() -> String {
+    let seats = Seat::ALL
+        .map(|seat| format!("{:?}: {:?}", seat.name(), seat.label()))
         .join(", ");
-    let kinds = Kind::ALL
-        .map(|kind| {
-            let (w, h) = kind.aspect();
-            format!(
-                "{:?}: [{}, {}]",
-                kind.name(),
-                kind.master(),
-                kind.master() * h / w
-            )
-        })
-        .join(", ");
-    let face = Crop::FACE;
-    format!(
-        "window.CROPS = {{ {crops} }};\nwindow.CROP_FACE = {face:?};\nwindow.CHARACTER_KINDS = {{ {kinds} }};\n"
-    )
+    format!("window.SEATS = {{ {seats} }};\n")
 }
 
 /// Where zirc.dev says each character's token, by id, as [`Tokens`]: what its pictures are
@@ -814,14 +743,15 @@ pub fn still_typescript() -> Vec<String> {
             )
         },
         format!(
-            "function characterStill(still: string, kind: \"bust\" | \"full\" | \"face\" | \"scene\", size: number): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.{STILL_EXTENSION}`; }}",
+            "function characterStill(still: string, kind: {union}, size: number): string {{ const token = characterTokens[still.slice(0, {ID_LENGTH})]; return `{STILLS_PATH}/v${{token !== undefined && /^[0-9a-f]{{{len}}}$/.test(token) ? token : {CAST_VERSION:?}}}/${{still}}-${{kind}}-${{size}}.{STILL_EXTENSION}`; }}",
+            union = Kind::ALL.map(|kind| format!("{:?}", kind.name())).join(" | "),
             len = CAST_VERSION.len()
         ),
-        // Kind::tile and Kind::sizes, for a square `points` wide: its picture at 1x and 2x.
+        // Kind::Bust's sizes, for a bust drawn at any size: its picture at 1x and 2x.
         format!(
-            "function characterTile(still: string, points: number): {{ src: string; srcSet: string }} {{ const kind = points < {FACE_BELOW} ? \"face\" : \"bust\"; const [one, two] = kind === \"face\" ? {face:?} : {bust:?}; return {{ src: characterStill(still, kind, one), srcSet: `${{characterStill(still, kind, one)}} 1x, ${{characterStill(still, kind, two)}} 2x` }}; }}",
-            face = Kind::Face.sizes(),
-            bust = Kind::Bust.sizes(),
+            "function characterBust(still: string): {{ src: string; srcSet: string }} {{ return {{ src: characterStill(still, \"bust\", {one}), srcSet: `${{characterStill(still, \"bust\", {one})}} 1x, ${{characterStill(still, \"bust\", {two})}} 2x` }}; }}",
+            one = Kind::Bust.sizes()[0],
+            two = Kind::Bust.sizes()[1],
         ),
         // Kind::aspect of the whole scene, as CSS's aspect-ratio has it.
         format!(
@@ -902,40 +832,30 @@ mod tests {
     }
 
     #[test]
-    fn rows_and_badges_show_the_face_and_tiles_from_forty_points_the_characters_crop() {
-        assert_eq!(Kind::tile(24), Kind::Face);
-        assert_eq!(Kind::tile(39), Kind::Face);
-        assert_eq!(Kind::tile(40), Kind::Bust);
+    fn small_pictures_are_the_bust_and_the_scene_is_four_by_three() {
+        assert_eq!(Kind::ALL.map(Kind::name), ["bust", "full", "scene"]);
+        assert_eq!(Kind::named("face"), None);
+        assert_eq!(Kind::Bust.aspect(), (1, 1));
         assert_eq!(Kind::Scene.aspect(), (4, 3));
         assert_eq!(Kind::Full.aspect(), (4, 5));
-        assert_eq!(Crop::Close.of(Kind::Bust), Crop::Head.of(Kind::Face));
-        assert_eq!(Crop::Low.of(Kind::Face), Some(Crop::FACE));
-        assert_eq!(Crop::Low.of(Kind::Scene), None);
     }
 
     #[test]
-    fn a_crop_is_named_or_the_default_and_each_is_a_square_inside_the_scene() {
-        assert_eq!(Crop::named(None), Crop::Head);
-        assert_eq!(Crop::named(Some("low")), Crop::Low);
-        assert_eq!(Crop::named(Some("sideways")), Crop::Head);
-        // Each rectangle is square in the four-by-three scene, and inside it.
-        for crop in Crop::ALL {
-            for [x, y, w, h] in [crop.rect(), Crop::FACE] {
-                assert!((w * 4.0 - h * 3.0).abs() < 0.002, "{crop:?} isn't square");
-                assert!(x >= 0.0 && y >= 0.0 && x + w <= 1.0 && y + h <= 1.0);
-            }
-        }
+    fn a_seat_is_named_or_the_default() {
+        assert_eq!(Seat::named(None), Seat::Usual);
+        assert_eq!(Seat::named(Some("low")), Seat::Low);
+        assert_eq!(Seat::named(Some("sideways")), Seat::Usual);
     }
 
     #[test]
-    fn the_engine_and_the_web_apps_read_the_crops_and_kinds_from_here() {
-        let js = crops_js();
-        assert!(js.contains(r#""low": { label: "Low", rect: [0.275, 0.2, 0.45, 0.6]"#));
-        assert!(js.contains("window.CROP_FACE = [0.3125, 0.05, 0.375, 0.5];"));
-        assert!(js.contains(r#""scene": [1024, 768]"#));
-        assert!(js.contains(r#""full": [1024, 1280]"#));
+    fn the_engine_and_the_web_apps_read_the_seats_and_kinds_from_here() {
+        assert_eq!(
+            seats_js(),
+            "window.SEATS = { \"usual\": \"Usual\", \"low\": \"Low\" };\n"
+        );
         let typescript = still_typescript().join("\n");
-        assert!(typescript.contains("points < 40 ? \"face\" : \"bust\""));
+        assert!(typescript.contains(r#"kind: "bust" | "full" | "scene", size: number"#));
+        assert!(typescript.contains(r#"characterStill(still, "bust", 256)} 2x"#));
         assert!(typescript.contains("CHARACTER_SCENE_ASPECT = \"4 / 3\""));
     }
 
@@ -959,7 +879,7 @@ mod tests {
         );
         // A file cut short gives what's whole.
         assert_eq!(packed(&file[..file.len() - 3]).len(), 1);
-        assert_eq!(packed_names().len(), CHARACTERS.len() * Pose::ALL.len() * 4);
+        assert_eq!(packed_names().len(), CHARACTERS.len() * Pose::ALL.len() * 3);
         assert_eq!(
             packed_name("char-07-working-bust-128.webp").as_deref(),
             Some("char-07-working-bust-256.webp")
@@ -970,13 +890,9 @@ mod tests {
 
     #[test]
     fn each_still_is_made_from_its_one_master() {
-        // One master of each still: 48 characters, 5 poses, 4 kinds.
-        assert_eq!(master_files().len(), CHARACTERS.len() * Pose::ALL.len() * 4);
-        assert!(master_files().contains(&"char-13-empty-face-256.webp".to_owned()));
-        assert_eq!(
-            made_from("char-07-face-64.webp").map(|m| m.master),
-            Some("char-07-face-256.webp".to_owned())
-        );
+        // One master of each still: 48 characters, 5 poses, 3 kinds.
+        assert_eq!(master_files().len(), CHARACTERS.len() * Pose::ALL.len() * 3);
+        assert_eq!(made_from("char-07-face-64.webp"), None);
         assert!(master_files().contains(&"char-13-empty-full-1024.webp".to_owned()));
         assert!(master_files().contains(&"char-13-empty-bust-512.webp".to_owned()));
         // A file any app asks for is made from its master, as WebP or, as apps from before ask, PNG.
