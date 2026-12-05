@@ -30,6 +30,8 @@
   --zirc-frame-rail: 232px;
   --zirc-frame-rail-inset: 24px;
   --zirc-frame-top: 0px;
+  /* A dense frame's width (below); a site whose header keeps to the frame's width sets it to that. */
+  --zirc-frame-dense-width: 1480px;
 }
 
 .zirc-frame {
@@ -97,15 +99,41 @@
 .zirc-frame .zirc-frame-head h1 { max-width: 20em; margin: 12px 0 0; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1.08; text-wrap: balance; }
 .zirc-frame .zirc-frame-head .lede { max-width: 40em; margin: 14px 0 0; color: var(--zirc-body); font-family: var(--zirc-font-sans); font-size: var(--zirc-text-list-title-size); line-height: 1.55; text-wrap: pretty; }
 
+/* A dense frame, for pages of tools (zirc's operational pages: CI's builds and tests, zirc.dev's
+   portal and admin): wider, so a build's words fit beside the rail (the user's choice, 29 Nov
+   2026: "Wide: list 1200px, build full"), a part's padding tighter, and the page one part
+   whose label and heading sit on the wash at its top. */
+.zirc-frame-dense { --zirc-frame-width: var(--zirc-frame-dense-width); --zirc-frame-pad: 32px; margin-top: 24px;
+  /* What a tool's page holds is square, as the frame is. */
+  --zirc-radius-card: 0; --zirc-radius-control: 0; --zirc-button-radius: 0; }
+.zirc-frame-dense > .zirc-frame-part { padding: 24px var(--zirc-frame-pad) 40px;
+  background: linear-gradient(180deg, var(--zirc-frame-wash), var(--zirc-panel) 100px) var(--zirc-panel); }
+.zirc-frame-dense > .zirc-frame-part > .zirc-frame-label:first-child { margin-bottom: 12px; }
+.zirc-frame-dense h1 { font-family: var(--zirc-font-display); font-weight: 500; font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  line-height: 1.1; letter-spacing: -0.015em; margin: 0 0 8px; text-wrap: balance; }
+
+/* A rail's places: links down its card, where the reader is marked by the accent's bar. */
+.zirc-frame-places { display: grid; gap: 2px; margin: 12px 0 0; }
+.zirc-frame-places a { padding: 6px 10px; color: var(--zirc-body); text-decoration: none; font-size: var(--zirc-text-secondary-size); }
+.zirc-frame-places a:hover { background: var(--zirc-ground); color: var(--zirc-text); }
+.zirc-frame-places a[aria-current] { background: var(--zirc-ground); color: var(--zirc-text); font-weight: 600;
+  box-shadow: inset 2px 0 var(--zirc-signal); }
+
 /* Below a laptop, one column: the rail's card leaves the side, and a page says where it goes
    (the home page hides it, the docs and CI's pages fold it into a bar over the frame). */
 @media (max-width: 64rem) {
   .zirc-frame { grid-template-columns: minmax(0, 1fr); }
   .zirc-frame > *, .zirc-frame > .zirc-frame-rail { grid-column: 1; grid-row: auto; }
   .zirc-frame-rail-card { position: static; margin: 0; }
+  /* A dense frame's rail is a bar over the page, its places in a row. */
+  .zirc-frame-dense { margin-top: 12px; }
+  .zirc-frame-dense > .zirc-frame-rail .zirc-frame-rail-card { padding: 12px 14px 10px; border-bottom: 0; }
+  .zirc-frame-places { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; }
+  .zirc-frame-places a[aria-current] { box-shadow: inset 0 -2px var(--zirc-signal); }
 }
 /* On a phone, narrower margins and padding. */
 @media (max-width: 40rem) {
   :root { --zirc-frame-margin: 8px; }
   .zirc-frame { --zirc-frame-pad: 20px; }
+  .zirc-frame-dense { --zirc-frame-pad: 16px; }
 }
