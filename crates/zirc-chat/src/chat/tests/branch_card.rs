@@ -280,9 +280,7 @@ fn a_landing_is_cis_on_the_same_card_its_steps_in_one_line() {
         (Some("●"), "Landing", "warning")
     );
     // Its session as people see it, on the machine its commits came from, never its id.
-    let who = chat()
-        .session_named("cc-1", Some("me-mbp"))
-        .unwrap_or_default();
+    let who = chat().session_named("cc-1", Some("me-mbp")).unwrap();
     assert_eq!(card.detail, format!(" · build 771 · {who}"));
     assert_eq!(
         card.link.as_ref().map(|link| link.label.as_str()),
@@ -474,4 +472,25 @@ fn a_sessions_conversation_draws_its_rooms_branch_as_the_room_does() {
         panic!("one card: {lines:#?}");
     };
     assert_eq!(card.state, BranchState::Landed, "{lines:#?}");
+}
+
+/// A room's preview of CI's failure says it as its row does, without the session it's
+/// addressed to (the design review, 5 Dec 2026: `CI: cc-3: build 14991's …`).
+#[test]
+fn a_rooms_preview_of_cis_line_leaves_out_the_session_it_names() {
+    let mut chat = chat();
+    feed(&mut chat, &[":me!u@h JOIN #api"]);
+    let failed = "cc-3: build 14991's Apple apps failed on 0640a50: fix it on a branch";
+    let data = serde_json::json!({"build": "14991", "state": "failed"});
+    let body = zirc_proto::encode_up_to(&ci_post(LANDING_KIND, data, failed), 8192).unwrap();
+    let nick = zirc_proto::ci::NICK;
+    feed(
+        &mut chat,
+        &[&format!(":{nick}!u@{nick}.zirc PRIVMSG #api :{body}")],
+    );
+    let preview = chat.preview("#api").map(|preview| preview.text);
+    assert_eq!(
+        preview.as_deref(),
+        Some("CI: build 14991's Apple apps failed on 0640a50: fix it on a branch")
+    );
 }

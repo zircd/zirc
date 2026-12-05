@@ -2180,7 +2180,7 @@ impl Chat {
             })
             .collect();
         let desks = zirc_proto::sessions::sessions(&zirc_proto::sessions::Facts {
-            seen,
+            seen: numbered(seen),
             now: u64::try_from(now.timestamp()).unwrap_or_default(),
         });
         let drawn = |badges: Vec<zirc_proto::sessions::Badge>| -> Vec<SessionRow> {
@@ -2293,10 +2293,17 @@ impl Chat {
         let owner = self.whose(nick).map(|(owner, _)| self.owner_name(&owner));
         let mine = owner.as_deref() == Some(super::speaker::YOU);
         let tool = self.session_tools.get(session);
-        let titled = self.agent_title(nick, session);
-        // With no title or task, its row says whose it is and its tool, `Henrik's Claude
+        // What it's on, worked out once: its name, its row's words and its face's pose read it.
+        let now_on = self.doing_words(nick, session, (self.clock)());
+        // Its title, else the task it took on, else what its intent says it's on: an untitled
+        // session goes by its task (the user's choice, 5 Dec 2026, "Its task").
+        let titled = Some(self.agent_title(nick, session))
+            .filter(|titled| titled != session)
+            .or_else(|| now_on.clone())
+            .unwrap_or_else(|| session.to_owned());
+        // With none of these yet, its row says whose it is and its tool, `Henrik's Claude
         // Code` (the user's choice, 30 Nov 2026), its bare id only while whose it is isn't
-        // known either.
+        // known either; two alike are told apart by a number ([`numbered`]).
         let named_whose = titled == session && owner.is_some();
         let name = match &owner {
             Some(owner) if named_whose => {
@@ -2309,8 +2316,6 @@ impl Chat {
         // Line two's words, the first that holds (the design review's rules, 30 Nov 2026): what
         // it asked, what it's on now (its intent or what it took on), what it last
         // said. Never its name again: an untitled session is named by its task.
-        // What it's on, worked out once: its row's words and its face's pose both read it.
-        let now_on = self.doing_words(nick, session, (self.clock)());
         let pose = if asking.is_some() {
             Pose::Asked
         } else if now_on.is_some() {
@@ -3231,4 +3236,21 @@ fn asked_by<'a>(asked: &'a [Asked], machine: &str, session: &str) -> Option<&'a 
     asked
         .iter()
         .find(|asked| zirc_proto::session::same(&asked.machine, &asked.session, machine, session))
+}
+
+/// `seen` with no two named alike: the second and later of a name, by their keys' order,
+/// which a session keeps all its life, carry a number after it, `Your Claude Code 2`, so
+/// no two rows read the same (the user's choice, 5 Dec 2026).
+fn numbered(mut seen: Vec<zirc_proto::sessions::Seen>) -> Vec<zirc_proto::sessions::Seen> {
+    let mut order: Vec<usize> = (0..seen.len()).collect();
+    order.sort_by(|a, b| seen[*a].key.cmp(&seen[*b].key));
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for at in order {
+        let had = count.entry(seen[at].name.clone()).or_default();
+        *had += 1;
+        if *had > 1 {
+            seen[at].name = format!("{} {had}", seen[at].name);
+        }
+    }
+    seen
 }

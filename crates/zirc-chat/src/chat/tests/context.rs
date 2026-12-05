@@ -38,6 +38,29 @@ fn a_room_says_who_is_here_now_and_who_posts_and_only_agents_hears_today() {
     assert_eq!(api.heard_today, None);
 }
 
+/// A session that posts in a room is among who posts there by its name, never its id (the
+/// design review, 5 Dec 2026).
+#[test]
+fn a_session_posting_in_a_room_is_named_among_who_posts_never_by_its_id() {
+    let mut scene = office();
+    let posted = Message::new(
+        "cc-2",
+        Event::Text {
+            body: "on it".into(),
+        },
+    );
+    scene.hears(&[
+        ":me!u@h JOIN #api",
+        ":henrik-mbp!u@machine/henrik JOIN #api",
+        &live("henrik-mbp", &["cc-2"], &[]),
+        &zirc("henrik-mbp", &posted),
+    ]);
+    let Some(Context::Room { room }) = scene.context("#api", utc()) else {
+        panic!("#api is a room");
+    };
+    assert_eq!(room.posters, ["Henrik's session"]);
+}
+
 #[test]
 fn a_rooms_topic_leads_its_column_and_its_header_says_only_who_is_in_it() {
     let mut scene = office();

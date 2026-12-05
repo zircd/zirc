@@ -133,6 +133,12 @@ impl Chat {
                         named(line(&self.request_named(request).text()))
                     }
                 }
+                // An integration's post as its row says it, without the session it's addressed
+                // to: `CI: build 14991's Apple apps failed …`, never `CI: cc-3: …` (the design
+                // review, 5 Dec 2026).
+                _ if let Some(landing) = super::view::landing(entry, message, false) => {
+                    named(line(landing.said()))
+                }
                 event => named(super::describe::describe(event).headline),
             },
             _ => return None,

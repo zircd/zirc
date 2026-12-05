@@ -1376,7 +1376,11 @@ pub fn trail_stubs(
 /// An integration's post's row ([`SenderKind::Integration`]): CI saying how a landing or a
 /// deploy went, zirc-alerts, and any `x-zirc/landing` event; and anyone's event carrying a
 /// card.
-fn landing<'a>(entry: &'a Entry, message: &'a Message, continues: bool) -> Option<Landing<'a>> {
+pub(super) fn landing<'a>(
+    entry: &'a Entry,
+    message: &'a Message,
+    continues: bool,
+) -> Option<Landing<'a>> {
     let Event::Custom { kind, data, text } = &message.event else {
         return None;
     };

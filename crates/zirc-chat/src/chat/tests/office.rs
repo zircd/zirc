@@ -355,6 +355,21 @@ fn desk_lines(scene: &Scene) -> Vec<String> {
     office.sessions.into_iter().map(line).collect()
 }
 
+/// Two untitled sessions with no task yet read apart: the second by its key carries a number
+/// (the user's choice, 5 Dec 2026: no two rows read the same).
+#[test]
+fn two_sessions_with_no_title_or_task_yet_never_read_the_same() {
+    let mut scene = office();
+    scene.hears(&[&live("henrik-mbp", &["cc-4", "cc-5"], &[])]);
+    assert_eq!(
+        desk_lines(&scene),
+        [
+            "henrik-mbp/cc-4 Henrik's session (Henrik's session) true",
+            "henrik-mbp/cc-5 Henrik's session 2 (Henrik's session) true",
+        ]
+    );
+}
+
 #[test]
 fn the_servers_word_of_the_sessions_gives_the_sessions_until_each_machine_says_its_own() {
     let mut scene = office();
@@ -1267,10 +1282,11 @@ fn a_question_shows_on_its_askers_row_and_opens_there_not_atop_the_office() {
     assert_eq!(question.asked, "Asked you · 25m");
     assert_eq!(
         (question.name.as_str(), question.mono),
-        ("Your session", false)
+        ("Rotating the TLS certificates", false)
     );
-    // Never the name twice (the design review, 1 Dec 2026).
-    assert_eq!(question.under, "");
+    // Named by its task, whose it is goes under it; never the name twice (the design review,
+    // 1 Dec 2026).
+    assert_eq!(question.under, "Your session");
     assert_eq!(
         (
             question.opens.as_str(),

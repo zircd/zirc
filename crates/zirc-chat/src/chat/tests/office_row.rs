@@ -140,7 +140,7 @@ fn sessions_and_coworkers_carry_the_same_row() {
 }
 
 #[test]
-fn a_session_says_what_its_on_now_ahead_of_what_it_last_said() {
+fn an_untitled_session_is_named_by_what_its_on_and_says_what_it_last_said() {
     use super::office::{intent, live, said_at};
     let mut scene = office();
     scene.hears(&[
@@ -166,12 +166,13 @@ fn a_session_says_what_its_on_now_ahead_of_what_it_last_said() {
         .chain(&office.sessions_folded)
         .find(|desk| desk.conversation == "me-mbp/cc-9")
         .unwrap();
-    // On something now: that, not what it last said, which the row keeps apart.
-    assert_eq!(desk.row.words, "Fixing build 11,482");
+    // Untitled, it goes by its task, and line two says what it last said (the user's choice,
+    // 5 Dec 2026, "Its task").
+    assert_eq!(desk.name, "Fixing build 11,482");
     assert_eq!(desk.said.as_deref(), Some("Rebased onto master"));
     // Line two whole, the separator the core's: when, then the words.
     let when = desk.row.when.clone().unwrap();
-    assert_eq!(desk.row.line, format!("{when} · Fixing build 11,482"));
+    assert_eq!(desk.row.line, format!("{when} · Rebased onto master"));
 }
 
 #[test]
