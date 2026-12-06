@@ -868,8 +868,10 @@ impl Chat {
         card.away = presence == Presence::Away;
         card.mark = Some(self.session_mark(nick, session));
         card.standing = self.heard_line(nick, session, now).0;
+        // What it's on, unless its title says it already (the design review, 6 Dec 2026).
         card.doing = self
             .claim(nick, session)
+            .filter(|(task, _)| !super::agent_card::says_again(&card.title, task))
             .map(|(task, since)| format!("{task} · {}", ago_short(since, now)));
         card.safety = false;
         card

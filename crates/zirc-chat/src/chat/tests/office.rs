@@ -2460,3 +2460,24 @@ fn an_untitled_sessions_header_and_cards_call_it_as_its_row_does() {
     assert_eq!(agent.title, row);
     assert_eq!(agent.head_line, "henrik-mbp · cc-4");
 }
+
+/// A session named by its task says it once on its cards, as its header does: no Now line nor
+/// doing line that only says the title again (the design review, 6 Dec 2026).
+#[test]
+fn a_session_named_by_its_task_says_it_once_on_its_cards() {
+    let mut scene = office();
+    let taking = Message::new(
+        "cc-9",
+        Event::Text {
+            body: "taking: the old export".into(),
+        },
+    );
+    scene.hears(&[&said_at("11:58", "henrik-mbp", &taking)]);
+    let now = (scene.clock)();
+    let agent = scene.agent_card("henrik-mbp", "cc-9", now);
+    assert_eq!(agent.title, "the old export");
+    assert_eq!((agent.now, agent.task), (None, None));
+    let card = scene.session_card("henrik-mbp", "cc-9", now, |at| at.naive_utc());
+    assert!(card.title.starts_with("the old export"), "{}", card.title);
+    assert_eq!(card.doing, None);
+}

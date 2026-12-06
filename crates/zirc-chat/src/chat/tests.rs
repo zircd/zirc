@@ -3103,13 +3103,8 @@ fn names_agents_first_on_every_kind_of_row() {
     let card = chat.session_card("alice-mbp", "cc-1", noon(), |at| at.naive_utc());
     assert_eq!(card.title, "the login bug · Alice");
     assert_eq!(card.ids.as_deref(), Some("alice-mbp · cc-1"));
-    assert!(
-        card.doing
-            .as_deref()
-            .is_some_and(|doing| doing.starts_with("the login bug · ")),
-        "{:?}",
-        card.doing
-    );
+    // What it's on is its title already: said once (the design review, 6 Dec 2026).
+    assert_eq!(card.doing, None);
     assert_eq!(card.agent.as_deref(), Some("Alice's Claude Code"));
     assert!(!card.work.is_empty());
     // Its standing is the session's own, as its header says it, never its machine's.
@@ -3359,7 +3354,8 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     // Once the intent's half hour is up, what it's taking on.
     let later = noon() + chrono::Duration::minutes(40);
     let card = chat.agent_card("alice-mbp", "cc-1", later);
-    assert_eq!(card.now.as_deref(), Some("⟶ the login bug · 47m"));
+    // Its title already, so no Now line says it again (the design review, 6 Dec 2026).
+    assert_eq!(card.now, None);
     assert_eq!(card.task, None);
 
     // Done with it: nothing in progress, and when it was last heard.

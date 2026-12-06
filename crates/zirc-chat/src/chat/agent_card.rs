@@ -170,6 +170,10 @@ impl super::Chat {
             .into_iter()
             .chain(whose_parts.map(|(_, machine)| machine))
             .collect();
+        // Its Now line, unless it only says the title again, as a session named by its task's
+        // would (the design review, 6 Dec 2026): its header leaves it out too.
+        let shown = !doing.says(&title);
+        let task = doing.task.clone().filter(|task| !says_again(&title, task));
         AgentCard {
             session: session.to_owned(),
             title,
@@ -182,11 +186,11 @@ impl super::Chat {
             whose,
             tool,
             place: (!place.is_empty()).then(|| place.join(SEPARATOR)),
-            now: Some(doing.line()),
-            now_lead: Some(doing.lead.clone()),
-            now_paths: doing.paths_text(),
-            now_ago: doing.ago_text(),
-            task: doing.task,
+            now: shown.then(|| doing.line()),
+            now_lead: shown.then(|| doing.lead.clone()),
+            now_paths: doing.paths_text().filter(|_| shown),
+            now_ago: doing.ago_text().filter(|_| shown),
+            task,
             heard: Some(heard),
             active,
             mine,
@@ -391,6 +395,13 @@ impl Doing {
             let files = zirc_proto::counted(self.paths.len(), FILE, FILES);
             format!("{CHANGING} {files}")
         })
+    }
+
+    /// Whether the line says no more than `title` does: words that say it again
+    /// ([`says_again`]), past its marker, and no paths.
+    pub(super) fn says(&self, title: &str) -> bool {
+        let words = self.lead.split_once(' ').map_or("", |(_, words)| words);
+        self.paths.is_empty() && says_again(title, words)
     }
 
     /// The paths as they follow the lead: ` src/auth, src/login`.
