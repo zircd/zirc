@@ -86,6 +86,11 @@ pub struct RoomContext {
     pub here_heading: String,
     /// The faces of the people and coworkers here, the person's own among them.
     pub here: Vec<HereFace>,
+    /// Whether every face of [`RoomContext::here`] is drawn round, a desk's as a person's:
+    /// always, in this strip alone, where they overlap in one row (the user's choice, 6 Dec
+    /// 2026). Everywhere else a person's face is round and a desk's or a session's square,
+    /// so an app reads this, never decides it.
+    pub here_round: bool,
     /// After them, as a last chip: how many more are here, people and sessions, `+26`;
     /// `None` when every face is shown.
     pub here_more: Option<String>,
@@ -226,6 +231,7 @@ impl Chat {
             header: self.channel_counts(name),
             here_heading: format!("{HERE_NOW} · {}", here.len() + hidden + sessions),
             here,
+            here_round: true,
             here_more,
             heard_today: (fold(name) == fold(zirc_proto::AGENTS_CHANNEL))
                 .then(|| HEARD_TODAY.to_owned()),

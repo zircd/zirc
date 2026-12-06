@@ -27,6 +27,8 @@ fn a_room_says_who_is_here_now_and_who_posts_and_only_agents_hears_today() {
     assert_eq!(here, ["henrik", "me"]);
     assert_eq!(room.here_heading, "Here now · 3");
     assert_eq!(room.here_more.as_deref(), Some("+1"));
+    // Every face in the strip round, the desks' too: the strip's own shape.
+    assert!(room.here_round);
     assert_eq!(room.heard_today.as_deref(), Some("Today"));
     assert_eq!(room.posters_heading, "Who posts here");
     assert_eq!(room.posters, ["henrik", "me"]);
