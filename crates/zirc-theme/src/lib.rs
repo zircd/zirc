@@ -1374,6 +1374,12 @@ pub struct Radii {
     pub sheet: u16,
     /// An app's square avatar, such as CI's.
     pub app_avatar: u16,
+    /// A desk's badge, its card: rounded on every surface, the office's and zirc.dev's alike
+    /// (the user's word, 6 Dec 2026: "badges and profile pictures should always have rounded
+    /// corners"), though the office's cards are square.
+    pub badge: u16,
+    /// The picture on a badge.
+    pub badge_picture: u16,
     /// Pills, badges and avatars: fully round.
     pub full: u16,
 }
@@ -1381,7 +1387,7 @@ pub struct Radii {
 impl Radii {
     /// Every radius, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 7] {
+    pub fn all(&self) -> [(&'static str, u16); 9] {
         [
             ("code", self.code),
             ("tag", self.tag),
@@ -1389,6 +1395,8 @@ impl Radii {
             ("card", self.card),
             ("sheet", self.sheet),
             ("app-avatar", self.app_avatar),
+            ("badge", self.badge),
+            ("badge-picture", self.badge_picture),
             ("full", self.full),
         ]
     }
@@ -1879,20 +1887,38 @@ struct Tokens {
     character: Character,
     logo: Logo,
     design: Design,
+    brand: Brand,
     site: Site,
 }
 
-/// zirc.dev's own pages (its home, blog, docs and the rest, not an office's): warm paper with
-/// softer corners and Newsreader heads, kept when the office went square and colder (the user's
-/// choice, 5 Dec 2026). Each is an override of the office's own, emitted for `.zirc-paper` in
-/// [`css`]; the office app, a page holding `.zirc-office`, keeps its own.
+/// The logo art's own colours: the warm paper and ink the wordmark, the app icon and the Mac's
+/// disk image were drawn in, kept when the office went colder ("the wordmark and app icon:
+/// unchanged", 5 Dec 2026) and when zirc.dev's pages followed it (6 Dec 2026). Only
+/// `zirc-theme-art` and the disk image read them: no page or app draws its interface in them.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Brand {
+    /// The colours that differ from `colors`, by role.
+    colors: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Brand {
+    /// The art's colours in `mode`: the theme's, with the brand's own in place of some.
+    #[must_use]
+    pub fn theme(mode: Mode) -> &'static Theme {
+        match mode {
+            Mode::Dark => &BRAND_THEMES.0,
+            Mode::Light => &BRAND_THEMES.1,
+        }
+    }
+}
+
+/// zirc.dev's own pages (its home, blog, docs and the rest, not an office's): the office's
+/// colours and corners (the user's word, 6 Dec 2026: "cool everywhere"), with Newsreader heads
+/// alone their own, emitted for `.zirc-paper` in [`css`].
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Site {
-    /// The colours that differ from `colors`, by role.
-    colors: serde_json::Map<String, serde_json::Value>,
-    /// The radii that differ from `design.radius`, by name.
-    pub radius: std::collections::BTreeMap<String, u16>,
     /// The face of the site's headings, as CSS lists it.
     pub display_family: String,
 }
@@ -1902,15 +1928,6 @@ impl Site {
     #[must_use]
     pub fn get() -> &'static Site {
         &TOKENS_PARSED.site
-    }
-
-    /// The site's colours in `mode`: the office's, with the site's own in place of some.
-    #[must_use]
-    pub fn theme(mode: Mode) -> &'static Theme {
-        match mode {
-            Mode::Dark => &SITE_THEMES.0,
-            Mode::Light => &SITE_THEMES.1,
-        }
     }
 }
 
@@ -1985,20 +2002,20 @@ static TOKENS_PARSED: LazyLock<Tokens> = LazyLock::new(|| {
 
 static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| themes(&TOKENS_PARSED.colors));
 
-/// [`Site`]'s themes: `colors` with the site's in place.
-static SITE_THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
+/// [`Brand`]'s themes: `colors` with the brand's in place.
+static BRAND_THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
     let raw: serde_json::Value =
         serde_json::from_str(TOKENS).unwrap_or_else(|err| panic!("tokens.json: {err}"));
     let mut colors = raw["colors"].as_object().cloned().unwrap_or_default();
-    for (role, pair) in &TOKENS_PARSED.site.colors {
+    for (role, pair) in &TOKENS_PARSED.brand.colors {
         assert!(
             colors.contains_key(role),
-            "tokens.json: site.colors names no role {role}"
+            "tokens.json: brand.colors names no role {role}"
         );
         colors.insert(role.clone(), pair.clone());
     }
     let colors: Colors = serde_json::from_value(serde_json::Value::Object(colors))
-        .unwrap_or_else(|err| panic!("tokens.json: site.colors: {err}"));
+        .unwrap_or_else(|err| panic!("tokens.json: brand.colors: {err}"));
     themes(&colors)
 });
 
@@ -2197,7 +2214,7 @@ pub fn css() -> String {
         "\n.zirc-label {{\n  text-transform: {};\n  letter-spacing: var(--zirc-label-tracking);\n}}\n",
         ty.label_case
     );
-    css.push_str(&paper(design));
+    css.push_str(&paper());
     css.push_str(&labels(design));
     css.push_str(&Character::get().css());
     css.push_str(&phone_scale(design));
@@ -2278,58 +2295,11 @@ fn faces(design: &Design, out: &mut String) {
 /// variable: keep the two in step.
 pub const PAPER: &str = ".zirc-paper:not(:has(.zirc-office))";
 
-/// [`Site`]'s overrides under [`PAPER`]: each colour that differs from the office's in either
-/// mode, the site's radii, the buttons' when they take one of those, and its headings' face.
-fn paper(design: &Design) -> String {
-    let site = Site::get();
-    let lines = |theme: &Theme| {
-        let mut all: Vec<(String, Rgb)> = theme
-            .roles()
-            .iter()
-            .map(|(role, rgb)| ((*role).to_owned(), *rgb))
-            .collect();
-        all.extend(theme.callouts());
-        all
-    };
-    let differ: Vec<String> = [Mode::Light, Mode::Dark]
-        .into_iter()
-        .flat_map(|mode| {
-            lines(Theme::of(mode))
-                .into_iter()
-                .zip(lines(Site::theme(mode)))
-                .filter(|(office, paper)| office.1 != paper.1)
-                .map(|(office, _)| office.0)
-        })
-        .fold(Vec::new(), |mut out, role| {
-            if !out.contains(&role) {
-                out.push(role);
-            }
-            out
-        });
-    let colours = |mode: Mode, indent: &str| {
-        lines(Site::theme(mode))
-            .into_iter()
-            .filter(|(role, _)| differ.contains(role))
-            .fold(String::new(), |mut out, (role, rgb)| {
-                let _ = writeln!(out, "{indent}--zirc-{role}: {};", rgb.hex());
-                out
-            })
-    };
-    let mut shape = String::new();
-    for (name, radius) in &site.radius {
-        let _ = writeln!(shape, "  --zirc-radius-{name}: {radius}px;");
-    }
-    if let Some(radius) = site.radius.get(&design.button.radius) {
-        let _ = writeln!(shape, "  --zirc-button-radius: {radius}px;");
-    }
-    let _ = writeln!(shape, "  --zirc-font-display: {};", site.display_family);
+/// [`Site`]'s own under [`PAPER`]: its headings' face.
+fn paper() -> String {
     format!(
-        "\n{PAPER} {{\n{shape}{}}}\n\n@media (prefers-color-scheme: dark) {{\n  \
-         :root:not([data-theme=\"light\"]) {PAPER} {{\n{}  }}\n}}\n\n\
-         :root[data-theme=\"dark\"] {PAPER} {{\n{}}}\n",
-        colours(Mode::Light, "  "),
-        colours(Mode::Dark, "    "),
-        colours(Mode::Dark, "  "),
+        "\n{PAPER} {{\n  --zirc-font-display: {};\n}}\n",
+        Site::get().display_family
     )
 }
 
@@ -2473,32 +2443,32 @@ fn scales(design: &Design) -> String {
 mod tests {
     use super::*;
 
-    /// The office's themes and zirc.dev's own ([`Site`]): each is held to the same contrast.
+    /// Both themes, the office's and zirc.dev's alike, and the logo art's ([`Brand`]): each is
+    /// held to the same contrast.
     fn every_theme() -> [&'static Theme; 4] {
         [
             Theme::dark(),
             Theme::light(),
-            Site::theme(Mode::Dark),
-            Site::theme(Mode::Light),
+            Brand::theme(Mode::Dark),
+            Brand::theme(Mode::Light),
         ]
     }
 
+    /// zirc.dev's own pages take the office's colours and corners (the user's word, 6 Dec 2026:
+    /// "cool everywhere"): only their headings' face is their own.
     #[test]
-    fn the_paper_scope_overrides_only_what_differs() {
+    fn the_paper_scope_sets_only_its_headings_face() {
         let css = css();
         let paper = css
             .split(&format!("\n{PAPER} {{\n"))
             .nth(1)
             .and_then(|rest| rest.split("}\n").next())
             .expect("the paper block");
-        assert!(paper.contains("--zirc-ground: #F6F1E8;"), "{paper}");
-        assert!(paper.contains("--zirc-radius-card: 16px;"), "{paper}");
-        assert!(paper.contains("--zirc-button-radius: 10px;"), "{paper}");
+        assert_eq!(paper.matches("--zirc-").count(), 1, "{paper}");
         assert!(
             paper.contains("--zirc-font-display: \"Newsreader\""),
             "{paper}"
         );
-        assert!(!paper.contains("--zirc-signal:"), "{paper}");
     }
 
     /// A carried-on line's time sits in the picture's column, every conversation alike (the
@@ -3166,9 +3136,9 @@ mod tests {
         }
         // The light wordmark by day, the dark by night.
         let day = String::from_utf8_lossy(file("drawable/zirc_wordmark.xml"));
-        assert!(day.contains(&Site::theme(Mode::Light).text.hex()));
+        assert!(day.contains(&Brand::theme(Mode::Light).text.hex()));
         let night = String::from_utf8_lossy(file("drawable-night/zirc_wordmark.xml"));
-        assert!(night.contains(&Site::theme(Mode::Dark).text.hex()));
+        assert!(night.contains(&Brand::theme(Mode::Dark).text.hex()));
     }
 
     #[test]
