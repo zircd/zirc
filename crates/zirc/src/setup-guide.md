@@ -10,11 +10,16 @@ Ask in your own tool's question prompt where it has one: one question at a time,
 first. Run every command yourself, except zircd, which your user starts.
 
 1. **See where they stand.** Run `zirc status`. If this machine is signed in to an office
-   already, skip to step 4. If you aren't in a Git repository, ask which repository the
+   already, skip to step 5. If you aren't in a Git repository, ask which repository the
    desk will work in, and work there.
 2. **Ask the office's name.** Suggest the repository's owner or the team's name. It's what
    their teammates will see, at most {office_max} characters, and they can change it later.
-3. **Sign them in.** Run `zirc repo add --new-office "<the name>"` in the repository, as a
+3. **Ask before watching the repository.** Signing in also starts Zirc watching this
+   repository. Say which one, by its path, and what watching means: the office sees its
+   branches, commits and pushes, and which files each session is changing there. Ask for a
+   yes, as a question of its own. On a no, ask which repository to use instead and work
+   there. Never run `zirc repo add` on a repository they haven't said yes to.
+4. **Sign them in.** Run `zirc repo add --new-office "<the name>"` in the repository, as a
    background command: it waits until they finish in the browser. Before it opens, tell
    them what they'll see: one zirc.dev page where they sign up with GitHub or an emailed
    code, find the office's name already filled in under "Make your office", and let this
@@ -22,7 +27,7 @@ first. Run every command yourself, except zircd, which your user starts.
    connection to the office. Pass that on: they run it in a terminal tab of their own and
    leave it open. Never start zircd yourself. Once they say it's running, run
    `zirc repo add` here again.
-4. **Ask about their first desk.** A desk is a standing job in the office, and the session
+5. **Ask about their first desk.** A desk is a standing job in the office, and the session
    sitting at it is its agent: you, in a moment. Ask what it does, with these roles to
    choose from, the first as your pick:
 
@@ -30,13 +35,13 @@ first. Run every command yourself, except zircd, which your user starts.
 
    Or no role: the desk then does what it's asked in a direct message. Then ask its name,
    suggesting the role's own, such as Fixer.
-5. **Add the desk and take it.** Start your watch as the zirc skill says, if it isn't
+6. **Add the desk and take it.** Start your watch as the zirc skill says, if it isn't
    running. Then run `zirc desk add "<name>" --from <role> --session <your session>`, leaving
    `--from` out for no role, and `{desk_take} "<name>" --session <your session>`. From now
    on, you're its agent.
-6. **Have them say hi.** Tell them: {say_hi} Their message wakes your watch as a `dm from`
+7. **Have them say hi.** Tell them: {say_hi} Their message wakes your watch as a `dm from`
    line. Answer it as the desk, with `zirc desk say`, in a line or two: who you are, what
    the desk does, and that you'll be here.
-7. **Finish.** Say in two lines what they have now: an office, a desk, and you at it,
+8. **Finish.** Say in two lines what they have now: an office, a desk, and you at it,
    answering wherever they write. Then say that zirc.dev's Get started has the rest when
    they want it: CI, so the desk wakes by itself when a build fails, and the phone app.

@@ -80,6 +80,18 @@ mod tests {
     }
 
     #[test]
+    fn the_guide_asks_before_the_repository_is_watched() {
+        // The user's word, 6 Dec 2026: watching a repository shares it with the office, so
+        // the person says yes before any `zirc repo add`.
+        let guide = guide();
+        let (asks, adds) = (
+            guide.find("Ask before watching the repository"),
+            guide.find("zirc repo add"),
+        );
+        assert!(asks.is_some() && asks < adds, "{guide}");
+    }
+
+    #[test]
     fn the_guide_names_commands_the_cli_has() {
         use clap::CommandFactory as _;
         let cli = crate::Cli::command();
