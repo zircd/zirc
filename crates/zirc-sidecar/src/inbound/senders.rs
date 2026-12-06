@@ -96,7 +96,10 @@ pub fn read(
     body: &[u8],
     signing: Signing<'_>,
 ) -> Result<(Tool, Read), Refused> {
-    let json: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let json: Value = serde_json::from_slice(body)
+        .ok()
+        .or_else(|| form_payload(header, body))
+        .unwrap_or(Value::Null);
     let tool = tool_of(header, &json);
     if tool != Tool::Other {
         check_signature(tool, header, body, signing)?;
@@ -110,6 +113,15 @@ pub fn read(
     }
     .ok_or(Refused::Unreadable)?;
     Ok((tool, read))
+}
+
+/// GitHub's post as a form, its JSON in the `payload` field: what a webhook sends whose
+/// content type was left at GitHub's default, `application/x-www-form-urlencoded`. Its
+/// signature is of the body as sent, so it's checked as any other's.
+fn form_payload(header: &dyn Fn(&str) -> Option<String>, body: &[u8]) -> Option<Value> {
+    header("x-github-event")?;
+    let (_, payload) = form_urlencoded::parse(body).find(|(name, _)| name == "payload")?;
+    serde_json::from_str(&payload).ok()
 }
 
 /// Whether `body` is signed by `tool`, where the server has its secret: a post that should be
@@ -871,6 +883,51 @@ mod tests {
             Err(Refused::Signature)
         );
         assert!(post(&[("x-github-event", "issues")], GITHUB_ISSUE, &none).is_ok());
+    }
+
+    #[test]
+    fn a_github_issue_posted_as_a_form_is_read_as_its_json() {
+        let none = BTreeMap::new();
+        // As GitHub sends one whose content type was left at its default.
+        let form: String = form_urlencoded::Serializer::new(String::new())
+            .append_pair("payload", &String::from_utf8_lossy(GITHUB_ISSUE))
+            .finish();
+        // Signed over the form as sent, not over the JSON in it.
+        let signature = format!("sha256={}", sign(SECRET, form.as_bytes()));
+        let headers = [
+            ("x-github-event", "issues"),
+            ("x-hub-signature-256", signature.as_str()),
+        ];
+        let report = reported(post(&headers, form.as_bytes(), &none));
+        assert_eq!(report.kind, Subject::Issue);
+        assert_eq!(report.key, "github:zirc/server#412");
+        let over_json = format!("sha256={}", sign(SECRET, GITHUB_ISSUE));
+        assert_eq!(
+            post(
+                &[
+                    ("x-github-event", "issues"),
+                    ("x-hub-signature-256", &over_json)
+                ],
+                form.as_bytes(),
+                &none
+            ),
+            Err(Refused::Signature)
+        );
+        // A form without a payload, or from no tool that sends one, is no more readable.
+        assert_eq!(
+            post(&[("x-github-event", "issues")], b"other=1", &none),
+            Err(Refused::Unreadable)
+        );
+        let ping = form_urlencoded::Serializer::new(String::new())
+            .append_pair(
+                "payload",
+                &String::from_utf8_lossy(include_bytes!("testdata/github_ping.json")),
+            )
+            .finish();
+        assert_eq!(
+            post(&[("x-github-event", "ping")], ping.as_bytes(), &none),
+            Ok((Tool::Github, Read::Test))
+        );
     }
 
     #[test]

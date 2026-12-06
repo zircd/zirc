@@ -4486,6 +4486,7 @@ dependencies = [
  "base64 0.22.1",
  "bcrypt",
  "clap",
+ "form_urlencoded",
  "futures",
  "jiff",
  "notify",
