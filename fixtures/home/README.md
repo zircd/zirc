@@ -20,7 +20,7 @@ one story, the home page's).
 | `terminals.json` | The same morning as `zirc` and `zircd` print it | `//crates/zirc:zirc_terminals_test` |
 
 Screenshots made from it are retaken by hand, and nothing checks them: the home page's with
-`bazel run //web/art:home-shots` (the Mac's window on the office's board and the iPhone's screen in
+`bazel run //web/art:home-shots` (the Mac's window in `#agents` and the iPhone's screen in
 `#agents` and `#backend`), the stores' with `bazel run //web/art:store-gallery`.
 
 ## What it holds
