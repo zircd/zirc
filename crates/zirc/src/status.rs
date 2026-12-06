@@ -183,7 +183,7 @@ pub(crate) fn own_places(session: &str, repos: &[Repo]) -> Vec<String> {
         .collect();
     if lines.is_empty() {
         vec![format!(
-            "{session} works in no watched repository: zirc repo add --session {session}"
+            "{session} works in no watched repository: `zirc repo add --session {session}`"
         )]
     } else {
         lines
@@ -256,7 +256,7 @@ mod tests {
         );
         assert_eq!(
             own("cc-3", &repos),
-            ["cc-3 works in no watched repository: zirc repo add --session cc-3"]
+            ["cc-3 works in no watched repository: `zirc repo add --session cc-3`"]
         );
         // A second worktree took cc-2's name lately: warned of, for cc-2 alone.
         let mut shared = repo("/src/api-2", &["cc-2"]);

@@ -174,10 +174,7 @@ async fn repo_signing_in(
                 writeln!(out, "Once it's running, run zirc repo add here again.")?;
                 return Ok(());
             }
-            writeln!(
-                out,
-                "Waiting here for zircd to start; Ctrl-C stops waiting."
-            )?;
+            writeln!(out, "Waiting here for zircd to start. Ctrl-C to stop.")?;
             out.flush()?;
             while ipc::request(socket, &Request::Status).await.is_err() {
                 tokio::time::sleep(Duration::from_millis(250)).await;
@@ -296,9 +293,9 @@ fn run_it(command: &str, next: bool, out: &mut impl Write) -> Result<()> {
     writeln!(out)?;
     writeln!(
         out,
-        "It holds this machine's connection to your office for your sessions, and prints a line \
-         for each thing it does. Ctrl-C stops it. Once you'd rather it ran out of sight, \
-         `zirc daemon install` runs it at login instead."
+        "It holds this machine's connection to your office for your sessions, and prints\n\
+         a line for each thing it does. Ctrl-C stops it. Once you'd rather it ran out of\n\
+         sight, `zirc daemon install` runs it at login instead."
     )?;
     if next {
         writeln!(out)?;
@@ -351,14 +348,14 @@ async fn confirmed_in_browser(
     writeln!(
         out,
         "It shows the code {}; check that it's this one.",
-        started.code
+        crate::paint::strong(&started.code)
     )?;
     if !args.no_browser {
         zirc_core::login::open_browser(&started.url);
     }
     writeln!(
         out,
-        "Waiting for you there. The link works for {}; Ctrl-C stops waiting.",
+        "Waiting for you there. The link works for {}. Ctrl-C to stop.",
         zirc_core::login::link_lifetime(&started)
     )?;
     out.flush()?;
@@ -686,7 +683,7 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("It shows the code WDJB-MJHT;"), "{out}");
-        assert!(out.contains("The link works for 1 minute;"), "{out}");
+        assert!(out.contains("The link works for 1 minute."), "{out}");
         assert!(
             out.contains("this machine connects to zirc.irc.zirc.dev"),
             "{out}"

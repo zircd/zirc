@@ -33,7 +33,7 @@ pub(crate) fn strong(text: &str) -> String {
 pub(crate) fn who(text: &str) -> String {
     let indent = text.len() - text.trim_start().len();
     match indent {
-        0 if !text.is_empty() => styled(Style::Room, text),
+        0 if text.starts_with('#') => styled(Style::Room, text),
         2 if text.ends_with(':') => styled(Style::Quiet, text),
         2 => styled(Style::Strong, text),
         4 => {
@@ -47,6 +47,15 @@ pub(crate) fn who(text: &str) -> String {
                 None => format!("{space}{}", words(entry)),
             }
         }
+        _ => line(text),
+    }
+}
+
+/// A line of `zirc setup-guide --next`, what the installer ends on: each thing to do next,
+/// two spaces in, as something to type or say.
+pub(crate) fn next_steps(text: &str) -> String {
+    match text.strip_prefix("  ") {
+        Some(what) if !what.starts_with(' ') => format!("  {}", styled(Style::Code, what)),
         _ => line(text),
     }
 }
@@ -173,7 +182,7 @@ pub(crate) fn help(text: &str) -> String {
         );
     }
     // An example alone on its line.
-    if indent.len() == 2 && body.starts_with("zirc ") {
+    if zirc_core::ansi::is_example(indent, body) {
         return format!("{indent}{}", styled(Style::Code, body));
     }
     text.to_owned()
@@ -301,6 +310,32 @@ mod tests {
     fn says_a_states_words() {
         let text = "2026-12-05T00:20:14.012Z #monorepo master/publish is broken: `b188d27`";
         assert_eq!(plain(&state(text)), text.replace('`', ""));
+    }
+
+    #[test]
+    fn paints_what_to_type_and_what_went_well() {
+        assert_eq!(next_steps("  Set up Zirc"), "  \x1b[36mSet up Zirc\x1b[0m");
+        assert_eq!(
+            next_steps("Or by hand (it signs you in):"),
+            "Or by hand (it signs you in):"
+        );
+        assert_eq!(
+            line("  /opt/bin/zirc daemon run"),
+            "  \x1b[36m/opt/bin/zirc daemon run\x1b[0m"
+        );
+        assert_eq!(
+            line("Logged in: this machine connects"),
+            "\x1b[32mLogged in\x1b[0m: this machine connects"
+        );
+        assert_eq!(
+            line("- **Never** silences a test"),
+            "- \x1b[1mNever\x1b[0m silences a test"
+        );
+        // A message, not a room.
+        assert_eq!(
+            who("not watching any repositories: run `zirc repo add`"),
+            "not watching any repositories: run \x1b[36mzirc repo add\x1b[0m"
+        );
     }
 
     #[test]

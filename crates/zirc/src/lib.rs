@@ -1212,6 +1212,7 @@ fn painted(command: &Command) -> (fn(&str) -> String, bool) {
         Command::State(_) => (paint::state, true),
         Command::Desks | Command::Agents { command: None } => (paint::desks, true),
         Command::Help { .. } => (paint::help, true),
+        Command::SetupGuide { next: true } => (paint::next_steps, true),
         Command::AgentGuide | Command::Reference => (zirc_core::ansi::line, false),
         _ => (zirc_core::ansi::line, true),
     }

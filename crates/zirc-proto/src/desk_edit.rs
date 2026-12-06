@@ -186,7 +186,12 @@ pub fn line(changed: &Changed, made: &Made<'_>, shares: &[String]) -> String {
             } else {
                 ""
             };
-            format!("added a desk, {shown}: {quoted}{more}")
+            // A desk added from a role alone has no words of its own to quote.
+            if quoted.is_empty() {
+                format!("added a desk, {shown}")
+            } else {
+                format!("added a desk, {shown}: {quoted}{more}")
+            }
         }
         Made::Edited {
             was,
@@ -257,6 +262,12 @@ mod tests {
             desk: "grace".into(),
             shown: "Grace".into(),
         }
+    }
+
+    #[test]
+    fn a_desk_added_from_a_role_alone_ends_on_its_name() {
+        let added = Made::Added { brief: "" };
+        assert_eq!(line(&grace(), &added, &[]), "added a desk, Grace");
     }
 
     #[test]

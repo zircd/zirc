@@ -173,8 +173,17 @@ pub fn line(text: &str) -> String {
             styled(Style::Quiet, hint)
         );
     }
+    // Something to type, alone on its line.
+    if is_example(indent, body) {
+        return format!("{indent}{}", styled(Style::Code, body));
+    }
     let mut rest = body;
     let mut out = String::from(indent);
+    // What a line opens with to say it went well.
+    if let Some(lead) = WENT_WELL.iter().find(|lead| rest.starts_with(**lead)) {
+        out.push_str(&styled(Style::Good, lead));
+        rest = &rest[lead.len()..];
+    }
     // `HH:MM ` first, as catchup and search start a line, or an RFC 3339 moment, as wakes.
     if let Some((time, after)) = rest.split_once(' ')
         && (is_time(time) || is_moment(time))
@@ -202,6 +211,20 @@ pub fn line(text: &str) -> String {
     }
     out.push_str(&words(rest));
     out
+}
+
+/// What a line opens with when a step a person waited on went well, as signing in does.
+const WENT_WELL: [&str; 2] = ["Logged in", "zircd is running"];
+
+/// Whether `body`, after `indent`, is a zirc command alone on its line, there to be typed:
+/// two spaces in, `zirc …` or zirc by its path, and no gap before words about it.
+#[must_use]
+pub fn is_example(indent: &str, body: &str) -> bool {
+    let program = body.split(' ').next().unwrap_or_default();
+    indent.len() == 2
+        && body.contains(' ')
+        && !body.contains("  ")
+        && (program == "zirc" || program.ends_with("/zirc"))
 }
 
 /// `HH:MM`.
@@ -260,6 +283,16 @@ pub fn words(text: &str) -> String {
         {
             out.push_str(&styled(Style::Code, &after[..end]));
             rest = &after[end + 1..];
+            continue;
+        }
+        // Markdown's bold, as a desk's brief has it: strong, shown without its asterisks.
+        if let Some(after) = rest.strip_prefix("**")
+            && let Some(end) = after.find("**")
+            && end > 0
+            && !after[..end].contains('\n')
+        {
+            out.push_str(&styled(Style::Strong, &after[..end]));
+            rest = &after[end + 2..];
             continue;
         }
         // An id, `[id 24tcghvr]` or `[q0f28a75]`.

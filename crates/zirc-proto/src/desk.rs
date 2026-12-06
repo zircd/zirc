@@ -171,6 +171,16 @@ pub const TAKE_UNSEEN: &str = "asked for {name}'s desk, but the office doesn't s
 /// Its line for what the desk does.
 pub const TAKE_BRIEF: &str = "  ↳ what it does: {brief}";
 
+/// [`TAKE_BRIEF`] for `brief`: one of several lines, a list often, starts under the line and
+/// stays in under it, so no line of it reads as zirc's own.
+fn brief_line(brief: &str) -> String {
+    if !brief.contains('\n') {
+        return TAKE_BRIEF.replace("{brief}", brief);
+    }
+    let under = format!("\n    {}", brief.lines().collect::<Vec<_>>().join("\n    "));
+    TAKE_BRIEF.replace(" {brief}", &under)
+}
+
 /// Its line for who added the desk, `{owner}` by nick, and how to tell them something as it.
 pub const TAKE_ADDED_BY: &str =
     "  ↳ added by {owner}, whom you tell as its agent with zirc desk say --to {owner} \"…\"";
@@ -221,7 +231,7 @@ pub fn take_lines(
         } else {
             TAKE_UNSEEN.replace("{name}", name)
         },
-        TAKE_BRIEF.replace("{brief}", role.brief.trim()),
+        brief_line(role.brief.trim()),
     ];
     if let Some(owner) = added_by {
         lines.push(TAKE_ADDED_BY.replace("{owner}", owner));
@@ -880,6 +890,14 @@ mod tests {
 
     use super::*;
     use crate::woke::{By, What};
+
+    #[test]
+    fn a_brief_of_several_lines_sits_under_its_label() {
+        assert_eq!(
+            brief_line("- Owns the build\n- Never silences a test"),
+            "  ↳ what it does:\n    - Owns the build\n    - Never silences a test"
+        );
+    }
 
     fn holder() -> Holder {
         Holder {
