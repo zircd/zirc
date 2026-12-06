@@ -805,6 +805,30 @@ impl Conversation {
         self.reactions.get(id).map_or(&[], Vec::as_slice)
     }
 
+    /// Adds `given`, another conversation's reactions to the message `id`, to those kept
+    /// here, each emoji and each giver once: for a conversation drawn with lines said
+    /// elsewhere, never one kept.
+    pub(super) fn with_reactions(&mut self, id: &str, given: &[Reaction]) {
+        if given.is_empty() {
+            return;
+        }
+        let kept = self.reactions.entry(id.to_owned()).or_default();
+        for reaction in given {
+            match kept.iter_mut().find(|r| r.emoji == reaction.emoji) {
+                Some(have) => {
+                    let new: Vec<String> = reaction
+                        .nicks
+                        .iter()
+                        .filter(|nick| !have.by(nick))
+                        .cloned()
+                        .collect();
+                    have.nicks.extend(new);
+                }
+                None => kept.push(reaction.clone()),
+            }
+        }
+    }
+
     /// The ids of the messages whose reactions changed since the last call.
     pub fn take_touched(&mut self) -> Vec<String> {
         std::mem::take(&mut self.touched).into_iter().collect()

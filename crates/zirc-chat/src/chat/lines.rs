@@ -1000,6 +1000,19 @@ impl Chat {
             key.is_none_or(|key| seen.insert(key))
         });
         let mut merged = conversation.clone();
+        // Each line's reactions with it, from the conversation it was said in.
+        for id in found
+            .iter()
+            .filter_map(|activity| activity.entry.id.as_deref())
+        {
+            for said in self
+                .conversations
+                .iter()
+                .filter(|c| c.name != conversation.name)
+            {
+                merged.with_reactions(id, said.reactions(id));
+            }
+        }
         merged.entries = found
             .iter()
             .map(|activity| activity.entry.clone())

@@ -975,6 +975,50 @@ mod tests {
         assert_eq!(chat.selected().name, "fixer");
     }
 
+    /// A reaction given in a desk's conversation to what its session said to us goes to the
+    /// session's machine, where the message was said, and shows on the message once the
+    /// server echoes it, with no reload (the user's report, 6 Dec 2026). One an older app
+    /// sent to the desk itself shows there too, and ours given again is taken back.
+    #[test]
+    fn a_reaction_in_a_desks_conversation_shows_on_its_sessions_message() {
+        let mut chat = with_fixer();
+        cc1_takes_the_fixer(&mut chat, "09:00:00");
+        let body = "Shall I rerun it?".to_owned();
+        from_cc1(
+            &mut chat,
+            "me",
+            "09:10:00",
+            zirc_proto::Event::Text { body },
+        );
+        let _ = chat.open("fixer");
+        let id = "h09:10:00";
+        let sent = |chat: &Chat| chat.react("fixer", id, "👍").remove(0).to_string();
+        assert_eq!(
+            sent(&chat),
+            format!("@+draft/react=👍;+draft/reply={id} TAGMSG henrik-mbp")
+        );
+        feed(
+            &mut chat,
+            &[
+                &format!("@+draft/react=👍;+draft/reply={id} :me!u@h TAGMSG henrik-mbp"),
+                &format!("@+draft/react=🎉;+draft/reply={id} :me!u@h TAGMSG fixer"),
+            ],
+        );
+        let lines = chat.lines("fixer", utc(), false);
+        let line = lines.iter().find(|line| line.id.as_deref() == Some(id));
+        let given: Vec<(&str, bool)> = line
+            .iter()
+            .flat_map(|line| &line.reactions)
+            .map(|reaction| (reaction.emoji.as_str(), reaction.mine))
+            .collect();
+        assert_eq!(given, [("👍", true), ("🎉", true)]);
+        assert!(
+            sent(&chat).starts_with("@+draft/unreact=👍"),
+            "{}",
+            sent(&chat)
+        );
+    }
+
     /// A coworker whose desk a session has just taken, with nothing said by either, still
     /// opens on its intro: the seat taken isn't said in its one conversation.
     #[test]

@@ -191,21 +191,36 @@ impl Chat {
         lines
     }
 
-    /// The line that gives `emoji` to message `id` in `target`, or takes it back if we gave
-    /// it already: an `IRCv3` `+draft/react` (or `+draft/unreact`) TAGMSG replying to it.
+    /// The line that gives `emoji` to message `id`, shown in `target`, or takes it back if
+    /// we gave it already: an `IRCv3` `+draft/react` (or `+draft/unreact`) TAGMSG replying
+    /// to it. It goes where the message was said ([`Chat::holding`]): a desk's conversation
+    /// shows what its session said to us and in the rooms, and a reaction sent to the desk
+    /// instead was kept apart from its message until the next reload.
     #[must_use]
     pub fn react(&self, target: &str, id: &str, emoji: &str) -> Vec<Line> {
-        let given = self
-            .conversation(target)
+        let said = self.holding(target, id).map(|at| &self.conversations[at]);
+        let given = said
             .and_then(|c| c.reactions(id).iter().find(|r| r.emoji == emoji))
             .is_some_and(|r| r.by(&self.me));
         let tag = if given { UNREACT } else { REACT };
-        let mut line = Line::new("TAGMSG", [super::target(target)]);
+        let to = said.map_or(target, |c| c.name.as_str());
+        let mut line = Line::new("TAGMSG", [super::target(to)]);
         line.tags = vec![
             (tag.to_owned(), Some(emoji.to_owned())),
             (REPLY.to_owned(), Some(id.to_owned())),
         ];
         vec![line]
+    }
+
+    /// Where the conversation is that keeps the reactions to message `id`, named by a line
+    /// in the conversation `name`: `name`'s when it holds the message, else whichever does
+    /// (a conversation with an agent goes to its machine, and a desk's shows its session's
+    /// and the rooms' lines), else `name`'s, for a message not kept here.
+    pub(super) fn holding(&self, name: &str, id: &str) -> Option<usize> {
+        self.position(name)
+            .filter(|&at| self.conversations[at].holds(id))
+            .or_else(|| self.conversations.iter().position(|c| c.holds(id)))
+            .or_else(|| self.position(name))
     }
 
     /// The line that asks the server to trim message `id` from `target`'s history, saying

@@ -236,13 +236,7 @@ impl Chat {
         } else {
             from
         };
-        // A reaction in a conversation with an agent goes to its machine.
-        let at = self
-            .position(name)
-            .filter(|&at| self.conversations[at].holds(id))
-            .or_else(|| self.conversations.iter().position(|c| c.holds(id)))
-            .or_else(|| self.position(name));
-        if let Some(at) = at {
+        if let Some(at) = self.holding(name, id) {
             let time = self.time_of(line);
             self.conversations[at].react(id, from, emoji, on, time);
         }
