@@ -835,9 +835,12 @@ impl Chat {
         let label = self.card_title(nick, session);
         if let Some((owner, machine)) = &profile.machine {
             let owner = self.shown_name(owner);
-            // Titled, with whose; untitled, as its row calls it alone, which says whose or
-            // what it's on, and the line under it says whose (the design review, 6 Dec 2026).
-            card.title = if self.agent_title(nick, session) == session {
+            // Whose session and its tool, as every row says it: the one place that's composed.
+            let tool = self.session_tools.get(session).map(String::as_str);
+            let whose = super::whose_tool(&owner, tool);
+            // With whose, unless its name says so already, `Henrik's session` (the design
+            // review, 6 Dec 2026), as its list title ([`Chat::title`]).
+            card.title = if super::agent_card::says_again(&label, &whose) {
                 label.clone()
             } else {
                 format!("{label} · {owner}")
@@ -852,9 +855,6 @@ impl Chat {
                 .chain([machine.as_str(), session])
                 .collect();
             card.ids = Some(ids.join(" · "));
-            // Whose session and its tool, as every row says it: the one place that's composed.
-            let tool = self.session_tools.get(session).map(String::as_str);
-            let whose = super::whose_tool(&owner, tool);
             card.agent = (!super::agent_card::says_again(&card.title, &whose)).then_some(whose);
         } else {
             card.title = label;
