@@ -42,9 +42,6 @@ Name the machine in the browser (say `pi`, making `you-pi`). The new `config.tom
 `ZIRC_HOME` holds its `[account]` `name` and `password`, and the server under `[server]`. Keep
 the password somewhere only the host's user can read; it never goes in the host's config.
 
-For short-lived hosts, such as one per CI build, zirc.dev can mint machines instead: see
-[CI machines](#ci-machines).
-
 ## Write its config
 
 ```json
@@ -138,27 +135,9 @@ RestartSec=5
 ## Keep it safe
 
 - It runs as whoever starts it, and so do its commands. Run it as a user of its own, and have a
-  command that needs more ask for exactly that (`sudo` for one service), or drop to less, as
-  CI's `ask` does (`setpriv` to a user that can read the logs and nothing else).
+  command that needs more ask for exactly that (`sudo` for one service), or drop to less
+  (`setpriv` to a user that can read the logs and nothing else).
 - Put nothing in `exec` that runs what a caller types: no `sh -c "{text}"`. Arguments are
   values, checked against their type, length and `enum`.
 - Secrets reach only the commands that name them, and only while they run.
 - Who is who comes from the server's accounts (SASL and `account-tag`), never from nicks.
-
-## CI machines
-
-A CI build can be steered while it runs by giving it a machine of its own for its length, as
-zirc's CI does (`ci/run.sh`, `start_steering`):
-
-1. Designate one long-lived machine of yours as CI's minter, once: from an owner's or admin's
-   machine, `POST https://zirc.dev/api/cli/ci-machine/minter` with `{"machine": "<name>",
-   "on": true}` (zirc's `deploy/buildkite/ci-minter-secret.sh` does this).
-2. Each build, with the minter's credentials (HTTP Basic), `POST /api/cli/ci-machine` with
-   `{"for": "<owner's handle>", "build": "<number>"}`: a one-time token for the machine
-   `<owner>-build-<number>`.
-3. The build redeems it, `POST /api/cli/ci-machine/redeem` with `{"token": "…"}`, for the
-   machine's credentials, and starts `zirc-remote` with them.
-
-The machine goes a few minutes after the build ends and it disconnects, or after three hours
-at most, and its owner's apps drop it from the sidebar a few minutes after the build ends. Give the minter's credentials to the build's privileged setup
-alone, never to the code it tests.
