@@ -29,12 +29,13 @@ pub(crate) fn strong(text: &str) -> String {
 }
 
 /// A line of `zirc who`: a room, a machine under it in bold, a heading quiet, and who an entry
-/// is of in cyan, its paths quiet.
+/// is of in cyan, its paths quiet. A room nobody changes anything in says so plainly.
 pub(crate) fn who(text: &str) -> String {
     let indent = text.len() - text.trim_start().len();
     match indent {
         0 if text.starts_with('#') => styled(Style::Room, text),
         2 if text.ends_with(':') => styled(Style::Quiet, text),
+        2 if text.trim_start() == crate::sessions::NOBODY => text.to_owned(),
         2 => styled(Style::Strong, text),
         4 => {
             let (space, entry) = text.split_at(indent);
@@ -251,7 +252,8 @@ impl<W: Write> Drop for Lines<'_, W> {
 }
 
 /// An error as `zirc` says it on standard error, `<program>: <err>`: at a terminal, the
-/// program's name in red and the rest painted as any line.
+/// program's name in red, and in what it says only what to type, rooms and links: the name
+/// says it went wrong, once, however often the error's own words do.
 #[must_use]
 pub fn error(program: &str, err: &str) -> String {
     if !zirc_core::ansi::wanted_on_stderr() {
@@ -261,7 +263,7 @@ pub fn error(program: &str, err: &str) -> String {
     let mut said = format!(
         "{}: {}",
         styled(Style::Bad, program),
-        words(lines.next().unwrap_or_default())
+        zirc_core::ansi::told(lines.next().unwrap_or_default())
     );
     for rest in lines {
         said.push('\n');
@@ -274,6 +276,14 @@ pub fn error(program: &str, err: &str) -> String {
 mod tests {
     use super::*;
     use zirc_core::ansi::plain;
+
+    #[test]
+    fn a_room_nobody_changes_anything_in_says_so_plainly() {
+        let empty = format!("  {}", crate::sessions::NOBODY);
+        assert_eq!(who(&empty), empty);
+        // A machine's name, at the same indent, stays bold.
+        assert_ne!(who("  mbp"), "  mbp");
+    }
 
     #[test]
     fn piped_every_byte_is_what_the_command_wrote() {

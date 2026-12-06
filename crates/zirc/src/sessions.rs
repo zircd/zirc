@@ -206,6 +206,9 @@ pub(crate) fn wakes_text(counts: &[ipc::WakeCount], days: u32) -> String {
     text
 }
 
+/// What `zirc who` says under a room where no machine has uncommitted changes.
+pub(crate) const NOBODY: &str = "nobody has uncommitted changes";
+
 /// `zirc who` for reading, compact enough for an agent's context: per room, each
 /// machine's changes by branch, what sessions are about to change and have taken on, and
 /// what's landed lately. Long lists of paths are cut; `--json` has them all.
@@ -217,7 +220,7 @@ pub(crate) fn who_text(channels: &[ChannelPresence], now: u64) -> String {
             &channel_in(&channel.channel, channel.org.as_deref()),
         );
         if channel.members.is_empty() {
-            put(&mut text, "  nobody has uncommitted changes");
+            put(&mut text, &format!("  {NOBODY}"));
         }
         let mut members: Vec<&Member> = channel.members.iter().collect();
         members.sort_by(|a, b| (&a.nick, &a.branch).cmp(&(&b.nick, &b.branch)));

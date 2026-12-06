@@ -276,6 +276,17 @@ fn is_who(text: &str) -> bool {
 /// and links in their colour, and words that say how something went in theirs.
 #[must_use]
 pub fn words(text: &str) -> String {
+    spans(text, true)
+}
+
+/// As [`words`], but for words that say how something went, which stay plain: for an error,
+/// whose line already opens in red.
+#[must_use]
+pub fn told(text: &str) -> String {
+    spans(text, false)
+}
+
+fn spans(text: &str, outcomes: bool) -> String {
     let mut out = String::with_capacity(text.len() + 16);
     let mut rest = text;
     while !rest.is_empty() {
@@ -318,11 +329,13 @@ pub fn words(text: &str) -> String {
                 Some(Style::Link)
             } else if is_room(word) {
                 Some(Style::Room)
-            } else {
+            } else if outcomes {
                 OUTCOMES
                     .iter()
                     .find(|(said, _)| *said == word)
                     .map(|(_, style)| *style)
+            } else {
+                None
             };
             if let Some(style) = style {
                 out.push_str(&styled(style, word));
@@ -429,5 +442,19 @@ mod tests {
         assert_eq!(line("oss/crates/zirc: 3 files"), "oss/crates/zirc: 3 files");
         assert_eq!(line("issue #42 landed"), "issue #42 \x1b[32mlanded\x1b[0m");
         assert_eq!(line("unfailed errors"), "unfailed errors");
+    }
+
+    #[test]
+    fn an_error_says_it_went_wrong_once() {
+        // Its words about how it went stay plain; what to type and a link keep their colour.
+        let said = told("tcp connect error: Connection refused, run `zirc status`");
+        assert_eq!(
+            said,
+            format!(
+                "tcp connect error: Connection refused, run {}",
+                styled(Style::Code, "zirc status")
+            )
+        );
+        assert_ne!(words("connect error"), "connect error");
     }
 }

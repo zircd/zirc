@@ -553,7 +553,7 @@ mod tests {
             &["zirc", "who"],
         ] {
             let err = run_in(args).await.unwrap_err().to_string();
-            assert!(err.contains("run `zirc login`"), "{args:?}: {err}");
+            assert!(err.contains("Run `zirc login`"), "{args:?}: {err}");
             assert!(
                 err.contains("`zirc init --server <host>`"),
                 "{args:?}: {err}"

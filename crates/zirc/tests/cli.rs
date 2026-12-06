@@ -312,7 +312,7 @@ async fn watches_a_repository_and_hears_another_machine() {
     .await
     .unwrap();
     assert!(
-        added.starts_with("watching ") && added.contains(" as web in #agents: "),
+        added.starts_with("watching ") && added.contains(" as web in #agents\nSee who's working"),
         "{added}"
     );
     zirc(

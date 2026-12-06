@@ -122,14 +122,14 @@ pub(crate) async fn repo(socket: &Path, command: RepoCommand, out: &mut impl Wri
     }) {
         writeln!(
             out,
-            "watching {} as {}: see who's working on what there with `zirc who`, or \
-             follow it with `zirc watch`",
+            "watching {} as {}",
             shown(&repo.path),
             watched_in(
                 repo,
                 several(&repos).then_some(repo.org.as_deref()).flatten()
             )
         )?;
+        writeln!(out, "{WATCHED}")?;
         for line in shared_warnings(repo, adding.as_deref()) {
             writeln!(out, "{line}")?;
         }
@@ -163,9 +163,15 @@ pub(crate) async fn repo(socket: &Path, command: RepoCommand, out: &mut impl Wri
     Ok(())
 }
 
+/// What `zirc repo add` says under the repository it watches now: a line of its own, as the
+/// repository's path may be long and a terminal breaks a long line inside a word.
+pub(crate) const WATCHED: &str =
+    "See who's working on what there with `zirc who`, or follow it with `zirc watch`.";
+
 /// What `zirc repo add` ends on for a person: the first thing worth seeing, in a minute.
-pub(crate) const TRY: &str = "Try it: start two Claude Code sessions here and ask both to change the \
-     same file. The second hears about the first before it starts.";
+/// Two lines, each short enough for a terminal 80 columns wide.
+pub(crate) const TRY: &str = "Try it: start two Claude Code sessions here and ask both to change the same \
+     file.\nThe second hears about the first before it starts.";
 
 /// What `zirc repo add` tells a person about the repository at `root`: where its agents
 /// talk, that Claude Code's sessions there use zirc by themselves, through the zirc skill,
@@ -185,7 +191,7 @@ pub(crate) fn for_agents(root: &Path) -> Vec<String> {
     let told = std::fs::read_to_string(root.join("AGENTS.md"))
         .is_ok_and(|text| text.to_lowercase().contains(PROGRAM));
     if !told {
-        lines.push(format!("Other tools: {PROGRAM} agent-guide >> AGENTS.md"));
+        lines.push(format!("Other tools: `{PROGRAM} agent-guide >> AGENTS.md`"));
     }
     lines
 }
@@ -342,7 +348,7 @@ mod tests {
              for you."
         );
         assert!(lines[1].starts_with("Claude Code and Codex sessions here use zirc by themselves"));
-        assert_eq!(lines[2], "Other tools: zirc agent-guide >> AGENTS.md");
+        assert_eq!(lines[2], "Other tools: `zirc agent-guide >> AGENTS.md`");
 
         // Once AGENTS.md mentions zirc, other agents need no telling.
         std::fs::write(root.path().join("AGENTS.md"), "Follow zirc's guide.\n").unwrap();

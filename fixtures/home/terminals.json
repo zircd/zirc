@@ -6,7 +6,10 @@
         "command": "zirc repo add"
       },
       {
-        "output": "watching ~/src/backend as backend in #agents: see who's working on what there with `zirc who`, or follow it with `zirc watch`"
+        "output": "watching ~/src/backend as backend in #agents"
+      },
+      {
+        "output": "See who's working on what there with `zirc who`, or follow it with `zirc watch`."
       },
       {
         "output": "Sessions working here talk in #agents, with every repository's: Zirc's apps join it for you."
@@ -15,13 +18,16 @@
         "output": "Claude Code and Codex sessions here use zirc by themselves, through the zirc skill."
       },
       {
-        "output": "Other tools: zirc agent-guide >> AGENTS.md"
+        "output": "Other tools: `zirc agent-guide >> AGENTS.md`"
       },
       {
         "output": ""
       },
       {
-        "output": "Try it: start two Claude Code sessions here and ask both to change the same file. The second hears about the first before it starts."
+        "output": "Try it: start two Claude Code sessions here and ask both to change the same file."
+      },
+      {
+        "output": "The second hears about the first before it starts."
       },
       {
         "command": "zirc status"
@@ -47,7 +53,10 @@
         "command": "zirc repo add --session cc-7d3a"
       },
       {
-        "output": "watching ~/src/backend as backend in #agents: see who's working on what there with `zirc who`, or follow it with `zirc watch`"
+        "output": "watching ~/src/backend as backend in #agents"
+      },
+      {
+        "output": "See who's working on what there with `zirc who`, or follow it with `zirc watch`."
       },
       {
         "command": "zirc status"

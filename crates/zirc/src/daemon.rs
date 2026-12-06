@@ -211,11 +211,11 @@ pub(crate) async fn stop(socket: &Path, out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-/// What to do on a machine zirc isn't set up on yet.
+/// What to do on a machine zirc isn't set up on yet: two lines, each short enough for a terminal.
 pub(crate) fn not_set_up() -> String {
     format!(
-        "this machine isn't set up for {PROGRAM} yet: run `zirc login`, or `zirc init --server \
-         <host>` for a server of your own"
+        "this machine isn't set up for {PROGRAM} yet.\nRun `zirc login`, or `zirc init --server \
+         <host>` for a server of your own."
     )
 }
 
