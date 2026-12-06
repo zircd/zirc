@@ -1109,6 +1109,13 @@ pub struct SessionRow {
     /// only while whose it is isn't known either. Never the short name its watch made up (the
     /// user's choice, 29 Nov 2026: "title only").
     pub name: String,
+    /// [`SessionRow::name`] as a row draws it: [`SessionRow::name_cut`] cut to the room
+    /// there is, then this whole, its number, ` 2`, so numbered look-alikes never read the
+    /// same however narrow (the design review, 6 Dec 2026: `Henrik Sandberg's ses… 2`).
+    /// Empty for a name with no number.
+    pub name_kept: String,
+    /// [`SessionRow::name`] before [`SessionRow::name_kept`]: what a row may cut.
+    pub name_cut: String,
     /// Whose it is and its tool: `Henrik's · Claude Code`, `Yours · Codex`. On
     /// [`AgentsPage::rows`], empty where its name says it already, `Your Claude Code` for a
     /// session with no title or task (the design review, 2 Dec 2026: "Your session" twice).
@@ -2207,6 +2214,11 @@ impl Chat {
                         .and_then(|at| DateTime::from_timestamp(i64::try_from(at).ok()?, 0));
                     let active = at.map(|at| super::profile::ago_short(at, now));
                     let row = self.session_row_of(desk, &badge, at, now);
+                    // Its number kept whole past what a narrow row cuts.
+                    let kept = (called.kept(&badge.key))
+                        .filter(|kept| badge.name.ends_with(kept))
+                        .unwrap_or_default();
+                    let cut = &badge.name[..badge.name.len() - kept.len()];
                     Some(SessionRow {
                         label: session_label(&badge, desk.named_whose, &row),
                         row,
@@ -2217,6 +2229,8 @@ impl Chat {
                         tone: tone.to_owned(),
                         menu: super::stepping_in::menu_label(&badge.name),
                         face: desk.face.clone(),
+                        name_kept: kept.to_owned(),
+                        name_cut: cut.to_owned(),
                         conversation: badge.key,
                         name: badge.name,
                         whose: badge.whose,

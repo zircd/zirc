@@ -2483,3 +2483,31 @@ fn a_session_named_by_its_task_says_it_once_on_its_cards() {
     assert!(card.title.starts_with("the old export"), "{}", card.title);
     assert_eq!(card.doing, None);
 }
+
+/// Look-alike sessions' rows keep their number whole past what a narrow row cuts, so two never
+/// read the same (the design review, 6 Dec 2026: both drawn `Henrik4fd05 Person's ses…`).
+#[test]
+fn a_numbered_sessions_row_keeps_its_number_apart_from_what_it_may_cut() {
+    let mut scene = office();
+    scene.hears(&[&live("henrik-mbp", &["cc-2", "cc-3"], &[])]);
+    let office = scene.office(utc());
+    let mut parts: Vec<(&str, &str, &str)> = office
+        .sessions
+        .iter()
+        .map(|row| {
+            (
+                row.name.as_str(),
+                row.name_cut.as_str(),
+                row.name_kept.as_str(),
+            )
+        })
+        .collect();
+    parts.sort_unstable();
+    assert_eq!(
+        parts,
+        [
+            ("Henrik's session", "Henrik's session", ""),
+            ("Henrik's session 2", "Henrik's session", " 2"),
+        ]
+    );
+}

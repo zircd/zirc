@@ -142,12 +142,8 @@ impl Chat {
             .map(|(key, base)| {
                 let had = count.entry(base.clone()).or_default();
                 *had += 1;
-                let name = if *had > 1 {
-                    format!("{base} {had}")
-                } else {
-                    base
-                };
-                (key, name)
+                let kept = (*had > 1).then(|| format!(" {had}"));
+                (key, (base, kept))
             })
             .collect();
         Called(called)
@@ -627,7 +623,7 @@ impl Chat {
 /// Each agent session's name, by its conversation ([`Chat::sessions_called`]), worked out once
 /// for all that read it.
 #[derive(Debug, Clone, Default)]
-pub struct Called(HashMap<String, String>);
+pub struct Called(HashMap<String, (String, Option<String>)>);
 
 impl Called {
     /// What the session `session` on `machine` is called: as worked out, else, for one its
@@ -636,7 +632,18 @@ impl Called {
     pub fn of(&self, chat: &Chat, machine: &str, session: &str) -> String {
         self.0
             .get(&super::agent_channel(machine, session))
-            .cloned()
-            .unwrap_or_else(|| chat.session_base(machine, session))
+            .map_or_else(
+                || chat.session_base(machine, session),
+                |(base, kept)| format!("{base}{}", kept.as_deref().unwrap_or_default()),
+            )
+    }
+
+    /// The number the session whose conversation is `key` carries after its name, as its
+    /// name ends, ` 2`: what a row keeps whole when it cuts the rest of the name, so two never
+    /// read the same however narrow (the design review, 6 Dec 2026). `None` for the first of a
+    /// name.
+    #[must_use]
+    pub fn kept(&self, key: &str) -> Option<&str> {
+        self.0.get(key)?.1.as_deref()
     }
 }
