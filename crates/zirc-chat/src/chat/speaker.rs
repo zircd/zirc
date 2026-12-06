@@ -55,6 +55,10 @@ pub struct Speaker {
     /// Whether it's one of zirc's apps, named by the app's name, with no tag: its picture and
     /// name say it's a tool (the user's choice, 1 Dec 2026, "CI's card and the tools' pictures").
     pub is_app: bool,
+    /// Whether it's an agent session that has ended, as its machine says
+    /// ([`Chat::session_live`]): its name, the last title it had, is drawn dimmed (the
+    /// user's choice, 6 Dec 2026). Never a desk, which outlives its sessions.
+    pub gone: bool,
 }
 
 /// The avatar of the agent `entry` is from, when it's from one: what [`Chat::speaker`] gives
@@ -342,6 +346,7 @@ impl Chat {
                     detail: None,
                     label: format!("{}, app", app_name(&label)),
                     is_app: true,
+                    gone: false,
                 }
             }
             SenderKind::Agent => {
@@ -361,6 +366,7 @@ impl Chat {
                         detail: Some(format!("{} machine", possessive(&shown))),
                         name,
                         is_app: false,
+                        gone: false,
                     };
                 }
                 let tool = message
@@ -403,12 +409,15 @@ impl Chat {
                     },
                     other => other.unwrap_or(Avatar::Person { nick: owner }),
                 };
+                let gone = (session.as_deref())
+                    .is_some_and(|session| self.session_live(nick, session) == Some(false));
                 Speaker {
                     avatar,
                     name,
                     detail,
                     label,
                     is_app: false,
+                    gone,
                 }
             }
             SenderKind::Person => self.person_speaker(nick),
@@ -432,6 +441,7 @@ impl Chat {
             name,
             detail: None,
             is_app: false,
+            gone: false,
         }
     }
 }

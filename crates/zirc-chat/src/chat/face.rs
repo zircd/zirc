@@ -123,6 +123,9 @@ pub struct LineSpeaker {
     /// for anyone since a tool lost its APP tag (the user's choice, 1 Dec 2026: its picture and
     /// name say it's a tool). Goes once no app reads it.
     pub tag: Option<String>,
+    /// Whether it's an agent session that has ended ([`super::Speaker::gone`]): every app
+    /// draws its name dimmed, in its muted text role.
+    pub gone: bool,
 }
 
 /// Where pictures load from: the web app and the organisation signed in to
@@ -269,6 +272,7 @@ impl Chat {
             session: None,
             app: true,
             tag: None,
+            gone: false,
         }
     }
 
@@ -310,6 +314,7 @@ impl Chat {
             // A coworker has no tag: its job follows its name, muted, as its detail (the
             // user's choice, 27 Nov 2026, in place of a ROLE tag); nor has a tool.
             tag: None,
+            gone: speaker.gone,
         }
     }
 }

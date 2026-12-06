@@ -110,6 +110,28 @@ fn our_session_is_listed_from_its_first_watch_before_it_writes_to_us() {
 
 /// A teammate's agent, live but silent, has no row: only our own are listed before they
 /// write to us (the user's choice, 24 Nov 2026).
+/// A session that has ended is drawn dimmed on its lines, by the last name it had (the
+/// user's choice, 6 Dec 2026); while its machine says it's live, it isn't.
+#[test]
+fn an_ended_sessions_lines_say_it_is_gone() {
+    let mut chat = with_mbp();
+    feed(
+        &mut chat,
+        &[
+            &zirc("me-mbp", &live(&["cc-new"])),
+            &dm("me-mbp", "cc-new", "on it", 1),
+        ],
+    );
+    let gone = |chat: &Chat| {
+        let entry = &chat.conversation("me-mbp/cc-new").unwrap().entries[0];
+        (chat.line_speaker(entry).gone, chat.speaker(entry).name)
+    };
+    let (dimmed, name) = gone(&chat);
+    assert!(!dimmed, "live: {name}");
+    feed(&mut chat, &[&zirc("me-mbp", &live(&[]))]);
+    assert_eq!(gone(&chat), (true, name), "ended, its name kept");
+}
+
 #[test]
 fn a_teammates_silent_session_has_no_row() {
     let mut chat = with_mbp();
