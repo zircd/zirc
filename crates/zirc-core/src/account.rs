@@ -65,6 +65,9 @@ pub mod keys {
     pub const REGISTERED_AT: &str = "zirc-push-registered";
     /// The id zirc.dev gave its push endpoint, which every push for it carries as `ep`.
     pub const ENDPOINT: &str = "zirc-push-endpoint";
+    /// The office's desks by nick with the name each is shown by, as JSON: what a push,
+    /// which comes with no roster, names a desk by.
+    pub const DESKS: &str = "zirc-desk-names";
     /// Getting started's prompts the person put away there, which the apps kept until 27 Nov
     /// 2026: none writes it now, and signing out still deletes it.
     pub const PUT_AWAY: &str = "zirc-prompts-put-away";
@@ -142,6 +145,7 @@ impl OrgStore {
             keys::REGISTERED_AT,
             keys::ENDPOINT,
             keys::PUT_AWAY,
+            keys::DESKS,
         ] {
             self.secrets.delete(&org_key(name, org))?;
             if self.mirror && LEGACY_KEYS.contains(&name) {

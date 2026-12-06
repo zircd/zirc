@@ -1751,6 +1751,18 @@ impl Chat {
         )
     }
 
+    /// Each desk of the office by its nick, with the one name it's shown by
+    /// ([`Chat::coworker_name`]): what a phone keeps between runs, as a push comes with no
+    /// roster and still names a desk as the office does ([`Chat::learn_desk_names`]).
+    #[must_use]
+    pub fn desk_names(&self) -> Vec<(String, String)> {
+        let staff = self.office.staff.iter();
+        staff
+            .flat_map(|staff| &staff.coworkers)
+            .map(|coworker| (fold(&coworker.name), self.coworker_name(&coworker.name)))
+            .collect()
+    }
+
     /// Coworker `nick`'s job as people read it ([`Staff::job_title`]): `Fixer`, or a job of
     /// the office's own by the name it was given.
     pub(super) fn coworker_job(&self, nick: &str) -> Option<String> {

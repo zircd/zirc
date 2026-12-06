@@ -186,6 +186,17 @@ impl Chat {
             .map_or_else(|| nick.to_owned(), str::to_owned)
     }
 
+    /// Takes in the office's desks as an earlier run kept them ([`Chat::desk_names`]), for
+    /// a reader with no roster: each is a desk, shown by its name. What the office's staff
+    /// says, where it's known, still wins.
+    pub fn learn_desk_names(&mut self, desks: &[(String, String)]) {
+        for (nick, name) in desks {
+            let nick = fold(nick);
+            self.roles.insert(nick.clone());
+            self.names.entry(nick).or_default().name = Some(name.clone());
+        }
+    }
+
     /// The name the server or zirc.dev said `nick` goes by, if either has.
     pub(super) fn said_name(&self, nick: &str) -> Option<String> {
         self.names

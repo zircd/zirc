@@ -1019,6 +1019,17 @@ mod tests {
         );
     }
 
+    /// Desks an earlier run kept are desks to a reader with no roster, each by its name;
+    /// with no staff known, there are none to keep.
+    #[test]
+    fn desks_kept_from_an_earlier_run_are_named_with_no_roster() {
+        let mut chat = chat();
+        assert!(chat.desk_names().is_empty());
+        chat.learn_desk_names(&[("OnCall".into(), "On-call".into())]);
+        assert!(chat.is_role("oncall"));
+        assert_eq!(chat.person_speaker("oncall").name, "On-call");
+    }
+
     /// A session's line says its title (the user's choice, 6 Dec 2026, "zircd stamps each
     /// line"), so one whose card we never heard goes by it on its lines and its row, and an
     /// older line's title never takes a newer one's place.
