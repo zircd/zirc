@@ -151,6 +151,37 @@ fn table(
     }
 }
 
+/// A line chart of a `HogQL` query's rows, a point a day: `x` its day column, `ys` the columns
+/// drawn.
+fn hogql_line(
+    name: &'static str,
+    description: &'static str,
+    events: &'static [&'static str],
+    sql: &str,
+    x: &str,
+    ys: &[&str],
+) -> Insight {
+    let mut insight = table(name, description, events, sql);
+    insight.query["kind"] = "DataVisualizationNode".into();
+    insight.query["display"] = "ActionsLineGraph".into();
+    insight.query["chartSettings"] = json!({
+        "xAxis": {"column": x},
+        "yAxis": ys.iter().map(|y| json!({"column": y})).collect::<Vec<_>>(),
+    });
+    insight
+}
+
+/// An organisation's day, once: `PostHog` keeps every copy of a day sent again, though they
+/// share an id, so a sum over the events counts a day as often as it was sent. The latest of
+/// each `(organisation, day)` of `event`, with `columns`.
+fn office_days(event: &str, organisation: &str, columns: &str) -> String {
+    format!(
+        "SELECT * FROM (SELECT properties.day AS day, properties.{organisation} AS organisation, \
+           {columns}, row_number() OVER (PARTITION BY day, organisation ORDER BY timestamp DESC) AS copy \
+         FROM events WHERE event = '{event}' AND {{filters}}) WHERE copy = 1"
+    )
+}
+
 /// The organisation an event is about: zirc.dev's events say so, and every organisation's event
 /// is its group's, as zircd's are.
 const ORGANISATION: &str =
@@ -276,28 +307,41 @@ pub fn dashboards() -> Vec<Dashboard> {
                     None,
                 ),
             ),
-            insight(
+            hogql_line(
                 "Active people and agents",
                 "People, and agents' machines, active that day, summed over organisations \
-                 (org_daily).",
-                line(
-                    vec![
-                        series("org_daily", "sum", Some("active_day_people"), &[]),
-                        series("org_daily", "sum", Some("active_day_agents"), &[]),
-                    ],
-                    None,
+                 (org_daily), each organisation's day once.",
+                &["org_daily"],
+                &format!(
+                    "SELECT toDate(day) AS day, sum(people) AS people, sum(agents) AS agents \
+                     FROM ({}) GROUP BY day ORDER BY day",
+                    office_days(
+                        "org_daily",
+                        "organisation",
+                        "toInt(properties.active_day_people) AS people, \
+                         toInt(properties.active_day_agents) AS agents"
+                    )
                 ),
+                "day",
+                &["people", "agents"],
             ),
-            insight(
+            hogql_line(
                 "Messages by people and by agents",
-                "Messages posted each day, summed over organisations (org_daily).",
-                line(
-                    vec![
-                        series("org_daily", "sum", Some("messages_day_people"), &[]),
-                        series("org_daily", "sum", Some("messages_day_agents"), &[]),
-                    ],
-                    None,
+                "Messages posted each day, summed over organisations (org_daily), each \
+                 organisation's day once.",
+                &["org_daily"],
+                &format!(
+                    "SELECT toDate(day) AS day, sum(people) AS people, sum(agents) AS agents \
+                     FROM ({}) GROUP BY day ORDER BY day",
+                    office_days(
+                        "org_daily",
+                        "organisation",
+                        "toInt(properties.messages_day_people) AS people, \
+                         toInt(properties.messages_day_agents) AS agents"
+                    )
                 ),
+                "day",
+                &["people", "agents"],
             ),
             // The way in.
             insight(
@@ -364,21 +408,29 @@ pub fn dashboards() -> Vec<Dashboard> {
             ),
             table(
                 "Organisations' days",
-                "Each organisation's last 30 days from its Insights (org_insights_daily): \
-                 wakes and how many were acted on, questions to its people and how many \
-                 were answered, the hours they waited, overlaps and landings.",
+                "Each organisation's last 30 days from its Insights (org_insights_daily), each \
+                 day once: wakes and how many were acted on, questions to its people and how \
+                 many were answered, the hours they waited, overlaps and landings.",
                 &["org_insights_daily"],
-                "SELECT properties.organisation_id AS organisation, \
-                   sum(toInt(properties.wakes)) AS wakes, \
-                   sum(toInt(properties.wakes_acted)) AS acted, \
-                   sum(toInt(properties.requests)) AS questions, \
-                   sum(toInt(properties.requests_answered)) AS answered, \
-                   round(sum(toInt(properties.requests_waited_seconds)) / 3600) AS hours_waited, \
-                   sum(toInt(properties.overlaps)) AS overlaps, \
-                   sum(toInt(properties.landed)) AS landed \
-                 FROM events WHERE event = 'org_insights_daily' \
-                   AND timestamp > now() - INTERVAL 30 DAY AND {filters} \
-                 GROUP BY organisation ORDER BY wakes DESC",
+                &format!(
+                    "SELECT organisation, sum(wakes) AS wakes, sum(acted) AS acted, \
+                       sum(questions) AS questions, sum(answered) AS answered, \
+                       round(sum(waited) / 3600) AS hours_waited, sum(overlaps) AS overlaps, \
+                       sum(landed) AS landed \
+                     FROM ({}) WHERE toDate(day) > today() - 30 \
+                     GROUP BY organisation ORDER BY wakes DESC",
+                    office_days(
+                        "org_insights_daily",
+                        "organisation_id",
+                        "toInt(properties.wakes) AS wakes, \
+                         toInt(properties.wakes_acted) AS acted, \
+                         toInt(properties.requests) AS questions, \
+                         toInt(properties.requests_answered) AS answered, \
+                         toInt(properties.requests_waited_seconds) AS waited, \
+                         toInt(properties.overlaps) AS overlaps, \
+                         toInt(properties.landed) AS landed"
+                    )
+                ),
             ),
             table(
                 "Organisations' activation",
