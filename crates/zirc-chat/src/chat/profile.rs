@@ -225,6 +225,11 @@ pub struct Card {
     pub away: bool,
     /// Their dot ([`Standing::presence`]).
     pub presence: Presence,
+    /// On an agent session's card, the mark on its picture, as its row in the office's list
+    /// and its header mark it, amber while it asks the person something
+    /// ([`super::Chat::session_mark`]): what apps draw there, in place of
+    /// [`Card::presence`]'s dot. `None` on anyone else's.
+    pub mark: Option<super::HeaderMark>,
     /// For a machine, whose agent it is and where, the same in every app: `Agent of dana,
     /// on matt`, and with [`Card::with_session`] `dana's sessions, on matt · cc-55aa66`. The
     /// machine and session are said here, never in a message's header.
@@ -327,6 +332,7 @@ impl Profile {
             standing: standing.label(),
             away: matches!(standing, Standing::Away(_)),
             presence: standing.presence(),
+            mark: None,
             agent: self.agent(),
             about,
             work: self.work(),
@@ -814,8 +820,8 @@ impl Chat {
     /// field · Henrik Sandberg`, its handle, machine and id under that, `checkout · mbp · cc-4e21`,
     /// what it's doing, `fix the coupon field · 4m`, a line for whose
     /// agent it is and its tool, `Henrik Sandberg's agent · Claude Code`, then what it's changing
-    /// and has taken on ([`Profile::session_card`]). Its dot and standing are the session's own,
-    /// as its header says them ([`Chat::session_presence`]).
+    /// and has taken on ([`Profile::session_card`]). Its mark and standing are the session's
+    /// own, as its row and header say them ([`Chat::session_mark`]).
     #[must_use]
     pub fn session_card(
         &self,
@@ -846,13 +852,14 @@ impl Chat {
         } else {
             card.title = label;
         }
-        // Whether the session is here is its own, from its watch, never its machine's: the
-        // dot its row and header have, and its header's words ([`Chat::session_presence`]).
+        // Whether the session is here is its own, from its watch, never its machine's, and its
+        // mark its row's and header's ([`Chat::session_mark`]).
         let presence = self
             .session_presence(nick, session)
             .unwrap_or(Presence::Gone);
         card.presence = presence;
         card.away = presence == Presence::Away;
+        card.mark = Some(self.session_mark(nick, session));
         card.standing = self.heard_line(nick, session, now).0;
         card.doing = self
             .claim(nick, session)

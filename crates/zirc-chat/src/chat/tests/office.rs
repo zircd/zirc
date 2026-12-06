@@ -393,6 +393,19 @@ fn a_header_marks_an_unlisted_session_a_desk_and_a_seated_session() {
     assert_eq!(mark("henrik-mbp/cc-1"), (john.tone, john.ring));
 }
 
+/// A session's card and profile card mark it as its row and header do, amber while its
+/// question waits on the person (the user's choice, 6 Dec 2026).
+#[test]
+fn a_sessions_cards_mark_it_as_its_row_and_header_do() {
+    let scene = tls_asks();
+    let header = scene.header_mark("me-mbp/cc-9").unwrap();
+    assert_eq!(header.tone, "warning");
+    let now = (scene.clock)();
+    assert_eq!(scene.agent_card("me-mbp", "cc-9", now).mark, header);
+    let card = scene.session_card("me-mbp", "cc-9", now, |at| at.naive_utc());
+    assert_eq!(card.mark, Some(header));
+}
+
 /// A session's header says how it stands once: one heard a moment ago with no watch open is
 /// marked gone, and its line says when it was heard, never that it's active (the design
 /// review, 5 Dec 2026).

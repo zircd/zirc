@@ -34,7 +34,8 @@ pub struct HeaderLine {
     pub kind: HeaderLineKind,
 }
 
-/// How the face in a conversation's header marks how it stands ([`Chat::header_mark`]).
+/// How a face marks how it stands, in a conversation's header ([`Chat::header_mark`]) and on
+/// a session's cards ([`Chat::session_mark`]), as its row in the office's list marks it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -53,23 +54,37 @@ impl Chat {
     /// desk, its desk's. `None` for any other conversation.
     #[must_use]
     pub fn header_mark(&self, name: &str) -> Option<HeaderMark> {
-        let desk = |nick: &str| {
-            let page = self.desk_page(nick, chrono::FixedOffset::east_opt(0)?)?;
-            Some(HeaderMark {
-                tone: page.tone,
-                ring: page.ring,
-            })
-        };
         let Some((nick, session)) = super::agent(name) else {
-            return desk(name);
+            return self.desk_mark(name);
         };
-        if let Some(seat) = self.desk_of(nick, session) {
-            return desk(&seat);
-        }
-        let presence = self.session_row_presence(nick, session);
+        Some(self.session_mark(nick, session))
+    }
+
+    /// The mark on the face of the session `session` on the machine `nick`, wherever its face
+    /// shows with one, its header and its cards alike: as its row in the office's list marks
+    /// it, listed or not ([`Chat::session_row_presence`]), amber while a question of its waits
+    /// on the person (the user's choice, 6 Dec 2026); at a desk, its desk's.
+    #[must_use]
+    pub fn session_mark(&self, nick: &str, session: &str) -> HeaderMark {
+        let seated = self.desk_of(nick, session);
+        seated
+            .and_then(|desk| self.desk_mark(&desk))
+            .unwrap_or_else(|| {
+                let presence = self.session_row_presence(nick, session);
+                HeaderMark {
+                    tone: presence.tone().to_owned(),
+                    ring: presence.ring(),
+                }
+            })
+    }
+
+    /// The desk `desk`'s mark, as its page says it ([`super::DeskPage::tone`],
+    /// [`super::DeskPage::ring`]).
+    fn desk_mark(&self, desk: &str) -> Option<HeaderMark> {
+        let page = self.desk_page(desk, chrono::FixedOffset::east_opt(0)?)?;
         Some(HeaderMark {
-            tone: presence.tone().to_owned(),
-            ring: presence.ring(),
+            tone: page.tone,
+            ring: page.ring,
         })
     }
 

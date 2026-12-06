@@ -80,8 +80,13 @@ pub struct AgentCard {
     /// 3 Dec 2026): whose and its tool, its machine, its id, `your Claude Code · mattias-mbp ·
     /// cc-t1s0rt`; its id left out where it's the title already.
     pub head_line: String,
-    /// The one dot on its picture: the session's own, as its header and rows show it.
+    /// Whether a watch of the session's is open, as a dot ([`super::Chat::session_presence`]):
+    /// until every app draws [`AgentCard::mark`] instead, when it goes.
     pub presence: super::Presence,
+    /// The mark on its picture, as its row in the office's list and its header mark it,
+    /// amber while it asks the person something ([`super::Chat::session_mark`]): what apps
+    /// draw there, in place of [`AgentCard::presence`]'s dot.
+    pub mark: super::HeaderMark,
     /// Its picture, as every list draws the session ([`super::Chat::session_face`]): its
     /// coworker's while it sits at a desk, else its tool's mark on its colour.
     pub face: super::Face,
@@ -125,6 +130,7 @@ impl super::Chat {
             .session_presence(nick, session)
             .unwrap_or(super::Presence::Gone);
         let face = self.session_face(nick, session);
+        let mark = self.session_mark(nick, session);
         let registered = self.session_titles.get(session).map(|(_, card)| card);
         if registered.is_none() && !titled {
             return AgentCard {
@@ -147,6 +153,7 @@ impl super::Chat {
                 message_label: MESSAGE.to_owned(),
                 head_line,
                 presence,
+                mark,
                 face,
             };
         }
@@ -182,6 +189,7 @@ impl super::Chat {
             message_label: MESSAGE.to_owned(),
             head_line,
             presence,
+            mark,
             face,
         }
     }
