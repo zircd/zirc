@@ -156,7 +156,12 @@ pub(crate) async fn start(home: &Path, zirc: &Path, out: &mut impl Write) -> Res
     let deadline = tokio::time::Instant::now() + DAEMON_WAIT;
     loop {
         if ipc::request(&socket, &Request::Status).await.is_ok() {
-            writeln!(out, "zircd is running, logging to {}", shown(&log_path))?;
+            writeln!(
+                out,
+                "{}, logging to {}",
+                zirc_proto::onboarding::ZIRCD_RUNNING,
+                shown(&log_path)
+            )?;
             return Ok(());
         }
         let exited = match child.as_mut() {

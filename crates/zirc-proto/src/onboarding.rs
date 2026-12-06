@@ -404,6 +404,14 @@ pub const SETUP_SENTENCE: &str = "Set up Zirc";
 /// choice, 5 Dec 2026).
 pub const TELL_YOUR_AGENT: &str = "tell your agent";
 
+/// What the login's line opens with once it's through. Said here once: the line is built
+/// from it, a terminal paints it as what went well, and zirc.dev's terminals are checked
+/// against it.
+pub const LOGGED_IN: &str = "Logged in";
+
+/// What a line opens with to say zircd is up, as [`LOGGED_IN`].
+pub const ZIRCD_RUNNING: &str = "zircd is running";
+
 /// What runs zircd, the computer's one connection for its agents, in a terminal tab of its
 /// own, where it shows a line for each thing it does: what [`REPO_ADD_COMMAND`] waits for
 /// once it's signed the computer in. [`ZIRCD_BACKGROUND_COMMAND`] runs it at login instead.
@@ -1021,6 +1029,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const REPO_ADD_COMMAND = {REPO_ADD_COMMAND:?};"),
         format!("const SETUP_SENTENCE = {SETUP_SENTENCE:?};"),
         format!("const TELL_YOUR_AGENT = {TELL_YOUR_AGENT:?};"),
+        format!("const LOGGED_IN = {LOGGED_IN:?};"),
+        format!("const ZIRCD_RUNNING = {ZIRCD_RUNNING:?};"),
         format!("const ZIRCD_COMMAND = {ZIRCD_COMMAND:?};"),
         format!("const ZIRCD_ABOUT = {ZIRCD_ABOUT:?};"),
         format!("const ZIRCD_BACKGROUND_COMMAND = {ZIRCD_BACKGROUND_COMMAND:?};"),

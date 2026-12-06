@@ -214,7 +214,10 @@ pub fn line(text: &str) -> String {
 }
 
 /// What a line opens with when a step a person waited on went well, as signing in does.
-const WENT_WELL: [&str; 2] = ["Logged in", "zircd is running"];
+const WENT_WELL: [&str; 2] = [
+    zirc_proto::onboarding::LOGGED_IN,
+    zirc_proto::onboarding::ZIRCD_RUNNING,
+];
 
 /// Whether `body`, after `indent`, is a zirc command alone on its line, there to be typed:
 /// two spaces in, `zirc …` or zirc by its path, and no gap before words about it.
@@ -288,8 +291,7 @@ pub fn words(text: &str) -> String {
         // Markdown's bold, as a desk's brief has it: strong, shown without its asterisks.
         if let Some(after) = rest.strip_prefix("**")
             && let Some(end) = after.find("**")
-            && end > 0
-            && !after[..end].contains('\n')
+            && is_bold(&out, &after[..end], &after[end + 2..])
         {
             out.push_str(&styled(Style::Strong, &after[..end]));
             rest = &after[end + 2..];
@@ -335,6 +337,23 @@ pub fn words(text: &str) -> String {
         rest = chars.as_str();
     }
     out
+}
+
+/// Whether `inner`, between two `**`, is Markdown's bold and not what lies between two globs
+/// (`src/**/*.rs, web/**`): it opens a word after `before`, starts and ends on a letter or
+/// digit, and a word ends after it.
+fn is_bold(before: &str, inner: &str, after: &str) -> bool {
+    let edge = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    before
+        .chars()
+        .last()
+        .is_none_or(|c| c.is_whitespace() || c == '(')
+        && edge(inner.chars().next())
+        && edge(inner.chars().last())
+        && after
+            .chars()
+            .next()
+            .is_none_or(|c| c.is_whitespace() || TRAILING.contains(&c))
 }
 
 /// What's between an id's brackets: `id ` and a short code, or a code alone of 8 letters and

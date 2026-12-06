@@ -13,6 +13,7 @@ use zirc_core::paths;
 use zirc_core::settings::{Account, Organisation, Server, Settings};
 use zirc_proto::PROGRAM;
 use zirc_proto::login::{Credentials, LoginRequest};
+use zirc_proto::onboarding::{LOGGED_IN, ZIRCD_RUNNING};
 
 use crate::client::{shown, tail};
 use crate::daemon::{foreground, restart, stop, this_zirc};
@@ -235,7 +236,7 @@ async fn logged_in_then(
             .map_or_else(String::new, |account| format!(" as {}", account.name));
         writeln!(
             out,
-            "Logged in: this machine connects to {}{how}, as set in {}",
+            "{LOGGED_IN}: this machine connects to {}{how}, as set in {}",
             org.server.host,
             shown(&path)
         )?;
@@ -454,13 +455,13 @@ pub(crate) async fn connected_to(
             if at_login {
                 writeln!(
                     out,
-                    "zircd is running at login, connected to {} as {nick}.",
+                    "{ZIRCD_RUNNING} at login, connected to {} as {nick}.",
                     status.server
                 )?;
             } else {
                 writeln!(
                     out,
-                    "zircd is running, connected to {} as {nick}.",
+                    "{ZIRCD_RUNNING}, connected to {} as {nick}.",
                     status.server
                 )?;
             }

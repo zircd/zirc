@@ -331,6 +331,9 @@ mod tests {
             line("- **Never** silences a test"),
             "- \x1b[1mNever\x1b[0m silences a test"
         );
+        // Two globs aren't bold.
+        let globs = "about to change src/**/*.rs, web/**";
+        assert_eq!(line(globs), globs);
         // A message, not a room.
         assert_eq!(
             who("not watching any repositories: run `zirc repo add`"),
