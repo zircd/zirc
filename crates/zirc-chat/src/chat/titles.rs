@@ -96,8 +96,9 @@ impl Chat {
     /// The conversation called `name` as every app shows it in its list: a channel as named,
     /// a person by the name they show as, `Carol Danvers`, as their messages are headed
     /// ([`Chat::shown_name`]), one of our machines as its owner and its own name,
-    /// `mattias · mbp`; one of our agent sessions by what it goes by, `checkout`, and a
-    /// teammate's by that and whose, `checkout · Henrik Sandberg`.
+    /// `mattias · mbp`; one of our agent sessions as its row calls it, `checkout`, and a
+    /// teammate's by that and whose, `checkout · Henrik Sandberg`, unless that says whose
+    /// already, `Henrik's session` ([`Chat::session_called`]): never its id.
     #[must_use]
     pub fn title(&self, name: &str) -> String {
         if self.is_server(name) {
@@ -114,14 +115,18 @@ impl Chat {
                 let owner = self
                     .machine(nick)
                     .map_or_else(|| self.owner_of(nick).to_owned(), |(owner, _)| owner);
+                let called = self.session_called(nick, session);
                 if owner.eq_ignore_ascii_case(&self.me) {
-                    self.agent_label(nick, session)
+                    return called;
+                }
+                // Whose, unless its name says so already, `Henrik's session` (the design
+                // review, 6 Dec 2026): as its profile card's title.
+                let owner = self.owner_name(&owner);
+                let tool = self.session_tools.get(session).map(String::as_str);
+                if super::agent_card::says_again(&called, &super::whose_tool(&owner, tool)) {
+                    called
                 } else {
-                    format!(
-                        "{} · {}",
-                        self.agent_label(nick, session),
-                        self.owner_name(&owner)
-                    )
+                    format!("{called} · {owner}")
                 }
             }
             None if is_group(name) => self.group_title(name),

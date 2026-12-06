@@ -80,7 +80,8 @@ pub struct MemberSession {
     pub short: String,
     /// What it said it's taking on, if it did.
     pub task: Option<String>,
-    /// What it goes by, `zirc-chat`, or else its id, first on its row.
+    /// What it's called, as its row in the office's list calls it ([`Chat::session_called`]),
+    /// first on its row.
     pub label: String,
     /// Its avatar: its tool on its colour, its owner's photo small. Always there; optional
     /// only so the phones' fakes may leave it out.
@@ -187,6 +188,8 @@ impl Chat {
 
     fn member_session(&self, agent: Agent, both: &[BothChanging]) -> MemberSession {
         let both = super::both::both_changing_among(both.iter().cloned(), &agent.short);
+        // As its row calls it, never its id (the design review, 6 Dec 2026).
+        let label = self.session_called(&agent.machine, &agent.short);
         MemberSession {
             both: self
                 .both_changing_caption(&both, &agent.short)
@@ -195,7 +198,7 @@ impl Chat {
             conversation: agent.name,
             short: agent.short,
             task: agent.task,
-            label: agent.label,
+            label,
             machine: agent.machine,
         }
     }

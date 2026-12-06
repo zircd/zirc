@@ -2511,3 +2511,24 @@ fn a_numbered_sessions_row_keeps_its_number_apart_from_what_it_may_cut() {
         ]
     );
 }
+
+/// A teammate's untitled session is listed as its row calls it, never by its id: whose added
+/// only where the name doesn't say it already (the design review, 6 Dec 2026).
+#[test]
+fn a_teammates_untitled_session_is_listed_as_its_row_calls_it() {
+    let mut scene = office();
+    scene.hears(&[&live("henrik-mbp", &["cc-4"], &[])]);
+    assert_eq!(scene.title("henrik-mbp/cc-4"), "Henrik's session");
+    let taking = Message::new(
+        "cc-9",
+        Event::Text {
+            body: "taking: the old export".into(),
+        },
+    );
+    scene.hears(&[&said_at("11:58", "henrik-mbp", &taking)]);
+    let title = scene.title("henrik-mbp/cc-9");
+    assert!(
+        title.to_lowercase().starts_with("the old export · henrik"),
+        "{title}"
+    );
+}
