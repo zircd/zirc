@@ -59,13 +59,20 @@ pub const KINDS: [&str; 8] = [
 /// rather than to a channel, so no one else's client is sent them.
 pub const RECORDER: &str = "zirc-recorder";
 
+/// [`Wake::why`] for zircd's own line telling a session what concerned it while none of its
+/// watches ran, or what was held for it: no news of its own, which the Insights page doesn't
+/// count as a wake. web/src/lib/collaboration.ts types it again, as it does the kinds: Node
+/// runs that file as it is for `//ops:activity`, so it can import types alone.
+pub const CATCH_UP: &str = "catch-up";
+
 /// A session's watch woke on a line: what the line was, never what it said.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Wake {
     /// This wake's id, which its [`WakeOutcome`] names.
     pub id: String,
     /// Why it concerned the session, as `zirc watch` says it: `mention`, `overlap`,
-    /// `paths`, `landing` and so on.
+    /// `paths`, `landing` and so on; [`CATCH_UP`] for the line a watch starts with that
+    /// tells what was missed.
     pub why: String,
     /// The line's kind: its event's (`text`, `intent`, `commit`) or, for a custom event,
     /// its custom kind (`x-zirc/landing`).

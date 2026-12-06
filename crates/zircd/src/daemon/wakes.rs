@@ -69,6 +69,9 @@ pub(super) struct Line {
     pub desk: Option<String>,
     /// Who wrote it to that coworker, when a person did ([`activity::Wake::wrote`]).
     pub wrote: Option<activity::Wrote>,
+    /// zircd's own line, never on the server, such as the one a watch starts with that tells
+    /// what concerned the session while none of its watches ran.
+    pub own: bool,
 }
 
 impl Line {
@@ -86,6 +89,7 @@ impl Line {
                 },
                 level: delivery.message.level(),
                 msgid: delivery.id.clone(),
+                own: delivery.message.session == super::WATCHER_SESSION && delivery.id.is_none(),
                 ..Self::default()
             },
             // A direct message has an id too, so what a session was woken by can be looked
@@ -315,9 +319,16 @@ impl Daemon {
     ) -> Option<String> {
         let id = self.wakes.woke(session, why, automatic, now())?;
         self.save_wakes();
+        // What this machine's watch says first of what was missed, or held, is no news of its
+        // own: recorded apart, so the Insights page doesn't count it as a wake.
+        let said = if line.own && why == Why::Mention {
+            activity::CATCH_UP.to_owned()
+        } else {
+            reason(why)
+        };
         let record = activity::Wake {
             id: id.clone(),
-            why: reason(why),
+            why: said,
             kind: line.kind,
             level: line.level,
             line: line.msgid,
@@ -504,6 +515,28 @@ mod tests {
             "changing web/a.rs on main (said by zircd)",
             false
         )));
+    }
+
+    #[test]
+    fn only_this_machines_own_watcher_line_is_its_own() {
+        let said = |session: &str, id: Option<&str>| {
+            let mut delivery = zirc_core::ipc::Delivery::new(
+                "#api",
+                "ada-mbp",
+                zirc_proto::Message::new(
+                    session,
+                    Event::Text {
+                        body: "cc-1: while no watch of yours ran, this concerned you:".into(),
+                    },
+                ),
+            );
+            delivery.id = id.map(str::to_owned);
+            Line::of(&Response::Delivery(delivery), None).own
+        };
+        assert!(said(super::super::WATCHER_SESSION, None));
+        // Another machine's watcher, heard from the server, and any session's line aren't.
+        assert!(!said(super::super::WATCHER_SESSION, Some("m1")));
+        assert!(!said("cc-2", None));
     }
 
     #[test]
