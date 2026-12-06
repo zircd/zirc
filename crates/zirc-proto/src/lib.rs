@@ -1283,7 +1283,8 @@ pub const CLAUDE_CODE: &str = "claude-code";
 /// Codex, as [`Message::tool`] says it.
 pub const CODEX: &str = "codex";
 
-/// Cursor's agent, as [`Message::tool`] says it.
+/// Grok Build, which Cursor's agent became, as [`Message::tool`] says it: the id and its
+/// markers keep Cursor's name, and people read Grok Build (the user's choice, 6 Dec 2026).
 pub const CURSOR: &str = "cursor";
 
 /// Gemini CLI, as [`Message::tool`] says it.
@@ -1333,7 +1334,7 @@ pub fn tool_said(tool: Option<&str>) -> String {
 pub const TOOL_NAMES: [(&str, &str); 10] = [
     (CLAUDE_CODE, "Claude Code"),
     (CODEX, "Codex"),
-    (CURSOR, "Cursor"),
+    (CURSOR, "Grok Build"),
     (GEMINI, "Gemini CLI"),
     (OPENCODE, "OpenCode"),
     (ANTIGRAVITY, "Antigravity"),
