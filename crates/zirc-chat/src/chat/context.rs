@@ -236,22 +236,35 @@ impl Chat {
     }
 
     /// Who said something in `entries`, those who said most first, by the names every row
-    /// gives them (an app's label, a session's name, a person's): the first few, and how
-    /// many more.
+    /// gives them (an app's label, a desk's name, a person's): the first few, and how many
+    /// more. Sessions at no desk are named by the task each is on, a line apiece, so they're
+    /// said last as one count, `3 sessions` (the user's choice, 6 Dec 2026).
     fn posters(&self, entries: &[super::Entry]) -> (Vec<String>, Option<String>) {
         let called = self.sessions_called();
         let mut said: Vec<(String, usize)> = Vec::new();
+        let mut at_no_desk: Vec<(&str, &str)> = Vec::new();
         for entry in entries {
             let name = match &entry.kind {
-                EntryKind::Zirc(message) => super::view::app_label(&entry.from, Some(message))
-                    .or_else(|| {
-                        // By its name, never its id (the design review, 5 Dec 2026).
-                        (message.session != zirc_proto::NO_SESSION && self.is_machine(&entry.from))
+                EntryKind::Zirc(message) => {
+                    let label = super::view::app_label(&entry.from, Some(message));
+                    let session = label.is_none()
+                        && message.session != zirc_proto::NO_SESSION
+                        && self.is_machine(&entry.from);
+                    if session && self.desk_of(&entry.from, &message.session).is_none() {
+                        let one = (entry.from.as_str(), message.session.as_str());
+                        if !at_no_desk.contains(&one) {
+                            at_no_desk.push(one);
+                        }
+                        continue;
+                    }
+                    label.or_else(|| {
+                        session
                             .then(|| {
                                 self.session_named(&called, &message.session, Some(&entry.from))
                             })
                             .flatten()
-                    }),
+                    })
+                }
                 EntryKind::Message(_) | EntryKind::Action(_) | EntryKind::Notice(_) => None,
                 _ => continue,
             };
@@ -269,11 +282,14 @@ impl Chat {
         // Most first; among equals, who spoke first.
         said.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
         let more = said.len().saturating_sub(POSTERS);
-        let names = said
+        let mut names: Vec<String> = said
             .into_iter()
             .take(POSTERS)
             .map(|(name, _)| name)
             .collect();
+        if !at_no_desk.is_empty() {
+            names.push(zirc_proto::counted(at_no_desk.len(), "session", "sessions"));
+        }
         (names, (more > 0).then(|| format!("+{more}")))
     }
 }

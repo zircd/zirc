@@ -38,56 +38,43 @@ fn a_room_says_who_is_here_now_and_who_posts_and_only_agents_hears_today() {
     assert_eq!(api.heard_today, None);
 }
 
-/// A session that posts in a room is among who posts there by its name, never its id (the
-/// design review, 5 Dec 2026).
+/// Sessions at no desk that post in a room are one count among who posts there, never a
+/// line each of the task it's on (the user's choice, 6 Dec 2026); a session at a desk is
+/// its desk.
 #[test]
-fn a_session_posting_in_a_room_is_named_among_who_posts_never_by_its_id() {
+fn sessions_at_no_desk_are_one_count_among_who_posts_and_a_desks_session_is_its_desk() {
     let mut scene = office();
-    let posted = Message::new(
-        "cc-2",
-        Event::Text {
-            body: "on it".into(),
-        },
-    );
+    let says = |session: &str| {
+        Message::new(
+            session,
+            Event::Text {
+                body: "on it".into(),
+            },
+        )
+    };
     scene.hears(&[
         ":me!u@h JOIN #api",
         ":henrik-mbp!u@machine/henrik JOIN #api",
-        &live("henrik-mbp", &["cc-2"], &[]),
-        &zirc("henrik-mbp", &posted),
+        &live("henrik-mbp", &["cc-1", "cc-2"], &[]),
+        &zirc("henrik-mbp", &says("cc-2")),
     ]);
-    let Some(Context::Room { room }) = scene.context("#api", utc()) else {
-        panic!("#api is a room");
+    let posters = |scene: &Scene| {
+        let Some(Context::Room { room }) = scene.context("#api", utc()) else {
+            panic!("#api is a room");
+        };
+        room.posters
     };
-    assert_eq!(room.posters, ["Henrik's session"]);
-}
+    assert_eq!(posters(&scene), ["1 session"]);
 
-/// A numbered session reads the same in its office row as among who posts (the design
-/// review, 5 Dec 2026): both read `Chat::sessions_called`.
-#[test]
-fn a_numbered_session_reads_the_same_in_its_row_and_among_who_posts() {
-    let mut scene = office();
-    let posted = Message::new(
-        "cc-5",
-        Event::Text {
-            body: "on it".into(),
-        },
-    );
+    // Another, and the first again: two sessions, each counted once. cc-1 sits at John's
+    // desk, and is named as it, ahead of the count though it said less.
     scene.hears(&[
-        ":me!u@h JOIN #api",
-        ":henrik-mbp!u@machine/henrik JOIN #api",
-        &live("henrik-mbp", &["cc-4", "cc-5"], &[]),
-        &zirc("henrik-mbp", &posted),
+        &live("henrik-mbp", &["cc-1", "cc-2", "cc-3"], &[]),
+        &zirc("henrik-mbp", &says("cc-3")),
+        &zirc("henrik-mbp", &says("cc-2")),
+        &zirc("henrik-mbp", &says("cc-1")),
     ]);
-    let Some(Context::Room { room }) = scene.context("#api", utc()) else {
-        panic!("#api is a room");
-    };
-    let office = scene.office(utc());
-    let row = office
-        .sessions
-        .iter()
-        .find(|row| row.conversation == "henrik-mbp/cc-5");
-    assert_eq!(row.unwrap().name, "Henrik's session 2");
-    assert_eq!(room.posters, ["Henrik's session 2"]);
+    assert_eq!(posters(&scene), ["John", "2 sessions"]);
 }
 
 #[test]
