@@ -8255,6 +8255,13 @@ fn previews_a_conversations_last_words_as_discord_does() {
         (bob.preview.as_deref(), bob.when.as_deref()),
         (Some("2 images"), Some("9m"))
     );
+    // Our own in a one-to-one conversation: the text alone, as theirs is (the user's choice,
+    // 6 Dec 2026).
+    feed(
+        &mut chat,
+        &[&at("11:55:00", ":me!u@h PRIVMSG bob :got them".to_owned())],
+    );
+    assert_eq!(chat.preview("bob").unwrap().text, "got them");
 }
 
 /// `count` numbered lines, one to a line: `line 1`, `line 2`…

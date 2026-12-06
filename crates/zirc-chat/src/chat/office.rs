@@ -848,6 +848,11 @@ pub struct OfficePerson {
     /// Whether their name is bold: anything in your conversation with them unread
     /// ([`super::OfficeRow::bold`]'s rule). Never for the person themself.
     pub bold: bool,
+    /// Their row as a desk's and a session's is ([`super::OfficeRow`]), once you and they
+    /// have said something to each other: line two the newest message, sent or received,
+    /// with its time, and [`OfficePerson::line`] its detail (the user's choice, 6 Dec 2026).
+    /// `None` before, and for the person themself: then the row is one line, as it was.
+    pub row: Option<super::OfficeRow>,
 }
 
 /// Something a coworker's desk has under way, a row of [`DeskPage::in_flight`]: a branch
@@ -1085,8 +1090,10 @@ pub struct DeskCard {
     /// before anything has.
     pub said: Option<String>,
     /// Its row wherever the office lists it, a coworker and a session alike: how it stands and
-    /// line two ([`super::OfficeRow`]), which for a desk says who sits there, `Codex on m3-mac ·
-    /// working` ([`seat_stands`]), or [`no_session_yet`], never a time.
+    /// line two ([`super::OfficeRow`]), which for a desk is the newest message in your
+    /// conversation with it and its time; before any, who sits there, `Codex on m3-mac ·
+    /// working` ([`seat_stands`]), which is its [`super::OfficeRow::detail`] after; at an
+    /// empty desk, [`no_session_yet`].
     pub row: super::OfficeRow,
 }
 
@@ -2079,25 +2086,40 @@ impl Chat {
             });
             let presence =
                 self.coworker_presence(desk, question.is_some(), holder.as_ref(), active, now);
-            // Line two (the user's choice, 5 Dec 2026, newcomer simplification 1): while it
-            // asked you, that, in amber; else who sits there and how they stand, `Codex on
-            // m3-mac · working`; at an empty desk, `No session yet · Seat one`, in amber too.
+            // Line two: while it asked you, that, in amber; at an empty desk, `No session
+            // yet · Seat one`, in amber too (the user's choice, 5 Dec 2026, newcomer
+            // simplification 1); else the newest message in your conversation with it, sent
+            // or received, with its time, as every other row (the user's choice, 6 Dec 2026).
+            // Who sits there and how they stand, `Codex on m3-mac · working`, is line two
+            // only until there's a message, and the row's detail from then on.
             let seat = self.role_seat(nick);
             let waiting = seat.as_ref().map_or(0, |seat| seat.waiting);
-            match (question.is_some(), seat.and_then(|seat| seat.holder)) {
+            let sitting = seat.and_then(|seat| seat.holder).map(|sitting| {
+                [
+                    self.holder_said(&sitting),
+                    seat_stands(desk, presence).to_owned(),
+                ]
+                .join(super::office_row::SEPARATOR)
+            });
+            let row = match (question.is_some(), &sitting) {
                 (true, _) => super::OfficeRow::new(presence, active, state.clone(), now),
                 (false, Some(sitting)) => {
-                    let words = [
-                        self.holder_said(&sitting),
-                        seat_stands(desk, presence).to_owned(),
-                    ]
-                    .join(super::office_row::SEPARATOR);
-                    super::OfficeRow::new(presence, None, words, now)
+                    let names = self.row_names(nick);
+                    match self.newest_preview(names.iter().map(String::as_str)) {
+                        Some(said) => {
+                            super::OfficeRow::new(presence, Some(said.at), said.text, now)
+                        }
+                        None => super::OfficeRow::new(presence, None, sitting.clone(), now),
+                    }
                 }
                 (false, None) => super::OfficeRow {
                     asked: true,
                     ..super::OfficeRow::new(presence, None, no_session_yet(waiting), now)
                 },
+            };
+            match sitting {
+                Some(sitting) => row.with_detail(sitting),
+                None => row,
             }
         };
         // Bold while its conversation, which Message opens, has anything unread: the
@@ -2736,10 +2758,8 @@ impl Chat {
                     (None, false) => OFFLINE.to_owned(),
                 };
                 let sessions = (at_work > 0).then(|| super::list::sessions(at_work));
-                let line = match &sessions {
-                    None => standing.clone(),
-                    Some(sessions) => format!("{standing} · {sessions}"),
-                };
+                let at_work = sessions.as_deref().unwrap_or_default();
+                let line = super::office_row::line_two(Some(&standing), at_work);
                 let label = [Some(&person.name), Some(&standing), sessions.as_ref()]
                     .into_iter()
                     .flatten()
@@ -2748,7 +2768,9 @@ impl Chat {
                     .join(", ");
                 let here = connected && person.away.is_none();
                 let presence = RowPresence::of_person(connected, person.away.is_some());
+                let (bold, row) = self.person_said(&person, presence, &line);
                 OfficePerson {
+                    row,
                     presence,
                     tone: presence.tone().to_owned(),
                     ring: presence.ring(),
@@ -2762,7 +2784,7 @@ impl Chat {
                         nick: person.nick.clone(),
                     }),
                     here,
-                    bold: !person.me && self.is_unread(&person.nick),
+                    bold,
                     name: person.name,
                     nick: person.nick,
                 }
@@ -2776,6 +2798,28 @@ impl Chat {
             )
         });
         people
+    }
+
+    /// Whether `person`'s name is bold ([`OfficePerson::bold`]), and their row once
+    /// something's said with them ([`OfficePerson::row`]): the newest message in the
+    /// conversation with them, sent or received, `line` its detail. Neither for the person
+    /// themself.
+    fn person_said(
+        &self,
+        person: &super::Person,
+        presence: RowPresence,
+        line: &str,
+    ) -> (bool, Option<super::OfficeRow>) {
+        if person.me {
+            return (false, None);
+        }
+        let bold = self.is_unread(&person.nick);
+        let row = self.preview(&person.nick).map(|said| super::OfficeRow {
+            bold,
+            ..super::OfficeRow::new(presence, Some(said.at), said.text, (self.clock)())
+                .with_detail(line.to_owned())
+        });
+        (bold, row)
     }
 
     /// The person themself, as the server lists them once connected, from `mine`, their own
@@ -2808,6 +2852,7 @@ impl Chat {
             face: self.face(&super::Avatar::Person { nick: me.clone() }),
             here: false,
             bold: false,
+            row: None,
             name,
             nick: me,
         }

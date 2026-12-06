@@ -2,7 +2,10 @@
 //! user's choice, 30 Nov 2026, layout C, "I'd prefer if they were drawn using the same
 //! component"): line one the name, a coworker's job muted beside it; line two the time of the
 //! last message or activity, then what it was, `14m · Closed the Sentry alert`, muted, or the
-//! darker amber `Asked you · …` while it waits on the person; no column at the right, the ⋯
+//! darker amber `Asked you · …` while it waits on the person. The last message is the newest
+//! in the conversation with it, sent or received, for a desk, a session and a person alike
+//! (the user's choice, 6 Dec 2026), and what line two no longer says is the row's
+//! [`OfficeRow::detail`]; no column at the right, the ⋯
 //! floating over the row's end. The face carries one dot for how it stands ([`RowPresence`]).
 //! What a row says and how it stands is decided here once ([`OfficeRow`]), on
 //! [`super::DeskCard::row`] and [`super::SessionRow::row`], for every app to draw alike.
@@ -135,6 +138,13 @@ pub struct OfficeRow {
     /// Line two whole, for a screen reader or a line with no styles: `14m · Closed the
     /// Sentry alert`.
     pub line: String,
+    /// What the row leaves unsaid while line two is a message: for a desk, who sits there
+    /// and how they stand, `Codex on m3-mac · idle`; for a person, how they stand and their
+    /// sessions, `Here · 2 sessions` (the user's choice, 6 Dec 2026: "The preview; seat on
+    /// hover"). An app shows it where it has a hover, as the row's tooltip, and nowhere on
+    /// the row itself; a profile says the same. `None` while line two says it already, or
+    /// there's nothing more to say.
+    pub detail: Option<String>,
     /// Whether its name is bold: anything in its conversation unread, as the sidebar says it
     /// ([`super::Chat::is_unread`], never while muted). Only its name: line two, its colour
     /// and its time stay as they are, and no count (the user's choice, 30 Nov 2026: "bold
@@ -182,7 +192,18 @@ impl OfficeRow {
             when,
             words,
             line,
+            detail: None,
             bold: false,
+        }
+    }
+
+    /// The row with `detail` said of it beside line two ([`OfficeRow::detail`]): nothing
+    /// when line two's words are those already.
+    #[must_use]
+    pub fn with_detail(self, detail: String) -> Self {
+        Self {
+            detail: Some(detail).filter(|detail| !detail.is_empty() && *detail != self.words),
+            ..self
         }
     }
 
@@ -200,6 +221,7 @@ impl OfficeRow {
             words: String::new(),
             asked: false,
             line: String::new(),
+            detail: None,
             bold: false,
         }
     }

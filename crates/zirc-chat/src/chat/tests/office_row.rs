@@ -219,11 +219,8 @@ fn a_rows_name_is_bold_while_its_conversation_has_anything_unread_and_nothing_el
 }
 
 #[test]
-fn a_desks_line_two_says_who_sits_there_never_its_chat() {
+fn a_desks_line_two_is_its_newest_message_and_who_sits_there_its_detail() {
     let mut scene = office();
-    // Its conversation's newest line isn't line two (the user's choice, 5 Dec 2026): who sits
-    // at the desk is, and how they stand, with no time.
-    scene.hears(&["@time=2026-10-30T11:00:00.000Z :john!u@h PRIVMSG me :master is fine again"]);
     let john = |scene: &Scene| {
         scene
             .office(utc())
@@ -233,11 +230,43 @@ fn a_desks_line_two_says_who_sits_there_never_its_chat() {
             .unwrap()
             .row
     };
+    // Before anything's said with it: who sits at the desk and how they stand, with no time,
+    // and no detail, as line two says it.
     let row = john(&scene);
     assert_eq!(
         (row.when.as_deref(), row.line.as_str(), row.asked),
         (None, "Claude Code on henrik's mbp · idle", false)
     );
+    assert_eq!(row.detail, None);
+    // Once something is (the user's choice, 6 Dec 2026): the newest message and its time,
+    // as every other row, and who sits there is the row's detail.
+    scene.hears(&["@time=2026-10-30T11:00:00.000Z :john!u@h PRIVMSG me :master is fine again"]);
+    let row = john(&scene);
+    assert_eq!(
+        (row.when.as_deref(), row.line.as_str(), row.asked),
+        (Some("1h"), "1h · master is fine again", false)
+    );
+    assert_eq!(
+        row.detail.as_deref(),
+        Some("Claude Code on henrik's mbp · idle")
+    );
+    // Sent counts as received does, the text alone.
+    scene.hears(&["@time=2026-10-30T11:30:00.000Z :me!u@h PRIVMSG john :thanks, leave it"]);
+    assert_eq!(john(&scene).line, "30m · thanks, leave it");
+}
+
+#[test]
+fn a_desks_seat_says_how_its_session_stands_and_an_empty_desk_asks_for_one() {
+    let mut scene = office();
+    let john = |scene: &Scene| {
+        scene
+            .office(utc())
+            .coworkers
+            .into_iter()
+            .find(|card| card.nick == "john")
+            .unwrap()
+            .row
+    };
     // On something: working.
     let taking = Message::new(
         "cc-1",
@@ -300,4 +329,36 @@ fn a_rooms_row_has_the_same_line_two_its_sender_named() {
         .unwrap();
     assert_eq!(api.line, "4m · bob: master is red");
     assert_eq!(api.line, line_two(api.when.as_deref(), &api.words));
+}
+
+#[test]
+fn a_persons_row_previews_the_newest_message_sent_or_received() {
+    let mut scene = office();
+    let henrik = |scene: &Scene| {
+        scene
+            .office(utc())
+            .people
+            .into_iter()
+            .find(|person| person.nick == "henrik")
+            .unwrap()
+    };
+    // Nothing said with them yet: one line, as it was.
+    assert_eq!(henrik(&scene).row, None);
+    // Only what we sent them: previewed all the same, the text alone, how they stand the
+    // row's detail.
+    scene
+        .hears(&["@time=2026-10-30T11:00:00.000Z;msgid=p1 :me!u@h PRIVMSG henrik :lunch at noon?"]);
+    let person = henrik(&scene);
+    let row = person.row.clone().unwrap();
+    assert_eq!(row.line, "1h · lunch at noon?");
+    assert_eq!(row.detail.as_deref(), Some(person.line.as_str()));
+    assert_eq!((row.presence, row.bold), (person.presence, person.bold));
+    // What they answer, unnamed too.
+    scene.hears(&["@time=2026-10-30T11:30:00.000Z;msgid=p2 :henrik!u@h PRIVMSG me :see you there"]);
+    assert_eq!(henrik(&scene).row.unwrap().line, "30m · see you there");
+    // The newest deleted: the one before it.
+    scene.hears(&[":henrik!u@h REDACT me p2"]);
+    assert_eq!(henrik(&scene).row.unwrap().line, "1h · lunch at noon?");
+    // The person themself has no such row.
+    assert_eq!(scene.office(utc()).me.unwrap().row, None);
 }
