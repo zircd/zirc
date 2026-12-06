@@ -1513,18 +1513,24 @@ pub struct MessageSpace {
     pub card_pad_x: u16,
     /// The widest a card grows in a wide conversation.
     pub card_max: u16,
+    /// Between a message's words' column and the mark that its session saw it
+    /// (`zirc_chat::chat::LineSeen`), which sits just past the column in the row's margin, on
+    /// the last line's baseline: small, so the mark keeps air at a phone's edge (the design
+    /// review, 6 Dec 2026).
+    pub seen_gap: u16,
 }
 
 impl MessageSpace {
     /// Every value, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 5] {
+    pub fn all(&self) -> [(&'static str, u16); 6] {
         [
             ("gap-desktop", self.gap_desktop),
             ("gap-phone", self.gap_phone),
             ("card-pad-y", self.card_pad_y),
             ("card-pad-x", self.card_pad_x),
             ("card-max", self.card_max),
+            ("seen-gap", self.seen_gap),
         ]
     }
 }

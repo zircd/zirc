@@ -253,6 +253,7 @@
   --zirc-message-card-pad-y: 8px;
   --zirc-message-card-pad-x: 12px;
   --zirc-message-card-max: 640px;
+  --zirc-message-seen-gap: 2px;
   --zirc-card-fill-on-surface-chat: var(--zirc-card-ground);
   --zirc-card-fill-on-ground: var(--zirc-surface-raised);
   --zirc-sidebar-section: 14px;
