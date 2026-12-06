@@ -568,8 +568,6 @@ fn a_coworker_whose_session_asks_us_says_so_on_its_office_card() {
     let question = john.question.as_ref().unwrap();
     assert_eq!(question.item.key, card.items[0].key);
     assert_eq!(question.item.question, card.items[0].question);
-    // His page's pill says so, without the question.
-    assert_eq!(scene.desk_page("john", utc()).unwrap().pill, "Asked you");
 }
 
 /// One conversation per desk (the user's choice, 4 Dec 2026): a seated session's question

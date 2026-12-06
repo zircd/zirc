@@ -818,9 +818,6 @@ fn a_coworkers_page_says_who_it_is_and_what_its_on() {
         (page.office.as_str(), page.badge.as_str()),
         ("Home", "Desk")
     );
-    assert_eq!(page.pill, "At desk, idle");
-    assert_eq!(page.now.as_deref(), Some("the flaky checkout wait"));
-    assert!(page.now_under.unwrap().starts_with("Woke 09:12 · "));
     assert_eq!(page.message, "Message John");
     assert_eq!(
         page.recent
@@ -999,7 +996,6 @@ fn an_empty_desk_says_what_waits_for_it() {
     );
     // Its page says so too.
     let page = scene.desk_page("julien", utc()).unwrap();
-    assert_eq!(page.pill, "Empty · 1 waiting");
     assert_eq!(page.about[1].text, "Empty · 1 waiting");
 }
 

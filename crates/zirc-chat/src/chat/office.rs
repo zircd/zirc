@@ -24,7 +24,6 @@ use zirc_proto::roles::{Look, Standing};
 
 use super::face::Face;
 use super::waiting::{Asked, MORE_ANSWERS, WaitingAction, WaitingItem};
-use super::woke::WOKE;
 use super::words::NONE_YET;
 use super::you_page::CopyLine;
 use super::{Chat, RowPresence, conversation::fold, profile};
@@ -46,7 +45,7 @@ pub const ASKED_YOU: &str = zirc_proto::home::ASKED_YOU;
 /// What opens the asking session's conversation, on an opened question.
 pub const OPEN: &str = "Open";
 
-/// A coworker's pill on its page while it's on something.
+/// What the wide office's health row that names what's being worked on is called (`super::wide`).
 pub const WORKING: &str = "Working";
 
 /// An office with no coworkers yet, in place of their cards (the user's choice, 27 Nov 2026).
@@ -54,9 +53,6 @@ pub const NO_COWORKERS: &str = zirc_proto::home::NO_COWORKERS;
 
 /// The button under [`NO_COWORKERS`], which opens zirc.dev's page that adds one.
 pub const HIRE: &str = zirc_proto::home::ADD_FIRST;
-
-/// What heads what a coworker's on, on its page.
-pub const NOW: &str = "Now";
 
 /// What heads what lately came for a coworker, on its page.
 pub const RECENT: &str = "Recent";
@@ -1377,20 +1373,12 @@ pub struct DeskPage {
     pub face: Face,
     /// How its desk stands.
     pub desk: DeskState,
-    /// Its mark's colour wherever the page says how its desk stands, its line's and the face's
-    /// in its conversation's header, as its row's and its badge's ([`DeskCard::tone`]).
+    /// Its mark's colour on the face in its conversation's header, as its row's and its
+    /// badge's ([`DeskCard::tone`]). The page itself has no status line: no dot, no task and
+    /// no last wake under its buttons (the user's choice, 6 Dec 2026, "Drop both lines").
     pub tone: String,
     /// Whether that mark is a ring, not a dot ([`DeskCard::ring`]).
     pub ring: bool,
-    /// Its state, in a pill with a dot: `Working`, `Asked you`, `At desk, idle`, `Desk
-    /// empty · 1 waiting`.
-    pub pill: String,
-    /// What heads what it's on: [`NOW`].
-    pub now_heading: String,
-    /// What it's on: `Fixing build 431`. `None` with nothing in progress.
-    pub now: Option<String>,
-    /// Under it, muted: what last woke it, `Woke 09:12 · CI woke it: build 431 failed`.
-    pub now_under: Option<String>,
     /// Its Message button, which opens its conversation (the user's choice, 29 Nov 2026): in a
     /// panel beside the profile on a wide screen, across on a phone: `Message John`.
     pub message: String,
@@ -2894,20 +2882,11 @@ impl Chat {
         let card = self.desk_card(nick, &waiting, &|name| self.wakes_shown(name), offset, now);
         let seat = self.role_seat(nick);
         let handover = self.office.handovers.get(&fold(nick));
-        let pill = match card.desk {
-            DeskState::Working => WORKING.to_owned(),
-            DeskState::Asked => ASKED_YOU.to_owned(),
-            _ => card.state.clone(),
-        };
-        let now_words = match card.desk {
-            DeskState::Working => Some(card.state.clone()),
-            DeskState::Empty => handover.and_then(|h| h.doing.clone()),
-            DeskState::Asked | DeskState::Idle => seat
-                .as_ref()
-                .and_then(|seat| self.coworker_doing(seat, now))
-                .or_else(|| handover.and_then(|h| h.doing.clone())),
-        };
-        let (now_under, heard) = self.live_wakes(nick, handover, offset, now);
+        // Its wakes as they're heard, live: the server's count of today is as it was when the
+        // page asked, and its lines since are added to it (the user, 30 Nov 2026: "I've woken
+        // it twice, it still says 1").
+        let heard = self.wakes_heard_since(nick, now, offset).len();
+        let heard = u32::try_from(heard).unwrap_or(u32::MAX);
         let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
         let about = self.coworker_about(nick, desk_line.clone());
         let brief = self.role_brief(nick);
@@ -2961,10 +2940,6 @@ impl Chat {
             desk: card.desk,
             tone: card.tone,
             ring: card.ring,
-            pill,
-            now_heading: NOW.to_owned(),
-            now: now_words,
-            now_under,
             about,
             brief,
             in_flight_heading: IN_FLIGHT.to_owned(),
@@ -2980,31 +2955,6 @@ impl Chat {
             work,
             work_empty,
         })
-    }
-
-    /// Coworker `nick`'s last wake, as its page says it under Now, and how many wakes its lines
-    /// have said since its server's word of its seat: its wakes as they're heard, live. The
-    /// server's word (its count today, its handover's last wake) is as it was when the page
-    /// asked; its lines since are added to it (the user, 30 Nov 2026: "I've woken it twice, it
-    /// still says 1").
-    fn live_wakes(
-        &self,
-        nick: &str,
-        handover: Option<&Handover>,
-        offset: FixedOffset,
-        now: DateTime<Utc>,
-    ) -> (Option<String>, u32) {
-        let heard = self.wakes_heard_since(nick, now, offset);
-        let last = handover
-            .and_then(|h| h.recent.last().cloned())
-            .into_iter()
-            .chain(heard.last().cloned())
-            .max_by_key(|came| came.at);
-        let line = last.map(|came| {
-            let row = self.came_row(&came, offset, now);
-            format!("{WOKE} {} · {}", row.at, row.text)
-        });
-        (line, u32::try_from(heard.len()).unwrap_or(u32::MAX))
     }
 
     /// Coworker `nick`'s wakes its lines have said today, on a clock `offset` from UTC, since
