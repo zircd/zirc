@@ -523,8 +523,8 @@ impl Built {
     }
 
     /// Its body from Landing on: the commit's message folded whole behind `12 more lines`,
-    /// or shown whole when that's too few to fold ([`super::more::FOLD_AT_LEAST`]). A pushed
-    /// branch's is its push's card's ([`branch_cards`]).
+    /// or shown whole when that's too few to fold ([`zirc_proto::fold::FOLD_AT_LEAST`]). A
+    /// pushed branch's is its push's card's ([`branch_cards`]).
     fn body(&self, card: &mut BranchCard, open: bool) {
         use super::more::{drawn_lines, folds, hidden_words, toggle_words};
         let Some(commit) = &self.card else {

@@ -7277,7 +7277,7 @@ fn stepped(state: &str, done: u32, live: bool) -> Message {
 }
 
 /// [`stepped`]'s card, done and passed, with a fourth step: enough to fold
-/// ([`crate::chat::more::FOLD_AT_LEAST`]).
+/// ([`zirc_proto::fold::FOLD_AT_LEAST`]).
 fn stepped_four() -> Message {
     let mut message = stepped("passed", 214, false);
     if let Event::Custom { data, .. } = &mut message.event

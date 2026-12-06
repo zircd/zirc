@@ -141,7 +141,7 @@ impl Chat {
             rest.iter().cloned().partition(|room| room.unread);
         // Too few to fold show (the user's rule, 5 Dec 2026: "never hide fewer than 4 items").
         if !zirc_proto::fold::folds(hidden.len()) {
-            pinned = rest.clone();
+            pinned.clone_from(&rest);
             hidden.clear();
         }
         let unread = tabs.iter().chain(&rest).filter(|room| room.unread).count();

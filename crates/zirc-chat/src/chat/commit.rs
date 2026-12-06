@@ -264,7 +264,7 @@ impl CommitCard {
 
     /// The card folded, or `open`: its body cut to its first [`BULLETS_SHOWN`] bullets and
     /// what's before them, with [`CommitCard::body_more`] to show the rest, when that hides
-    /// enough to fold ([`super::more::FOLD_AT_LEAST`]).
+    /// enough to fold ([`zirc_proto::fold::FOLD_AT_LEAST`]).
     pub(super) fn fold(&mut self, open: bool) {
         use super::more::{drawn_lines, folds, hidden_words, toggle_words};
         // What's before its first list and that list's first bullets; with no list, nothing:

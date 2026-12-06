@@ -1276,7 +1276,7 @@ fn brief_marked(brief: &str) -> String {
 /// line, `Each day, on the default branch:`, so it says what the role is for in a few lines
 /// on a phone as on a computer (the design review, 2 Dec 2026: three source lines were six
 /// on a phone), and how many lines it hides. `None` when that's all of it, or it hides too
-/// few to fold ([`super::more::FOLD_AT_LEAST`]).
+/// few to fold ([`zirc_proto::fold::FOLD_AT_LEAST`]).
 fn brief_folded(blocks: &[super::rich::Block]) -> Option<(Vec<super::rich::Block>, usize)> {
     let short = |block: &super::rich::Block| {
         matches!(block, super::rich::Block::Paragraph(spans)

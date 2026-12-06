@@ -4027,7 +4027,7 @@ pub(in crate::chat) mod tests {
             ],
         );
         // The card: all four of its updates, one more than three being too few to fold
-        // ([`crate::chat::more::FOLD_AT_LEAST`]).
+        // ([`zirc_proto::fold::FOLD_AT_LEAST`]).
         let card = &lines[0];
         assert!(
             rich_text(card).ends_with(

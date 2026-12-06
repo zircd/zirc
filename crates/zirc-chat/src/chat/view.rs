@@ -860,7 +860,7 @@ impl<'a> Landing<'a> {
     #[must_use]
     pub fn folds_steps(&self) -> Option<usize> {
         let card = self.card.as_ref()?;
-        // Too few to fold, they show ([`super::more::FOLD_AT_LEAST`]).
+        // Too few to fold, they show ([`zirc_proto::fold::FOLD_AT_LEAST`]).
         (matches!(card.state, State::Passed | State::Cancelled)
             && super::more::folds(card.steps.len()))
         .then_some(card.steps.len())

@@ -28,7 +28,7 @@ pub struct Shown {
 }
 
 // The words and the rule are zirc-proto's, so the lists it folds there follow it too.
-pub use zirc_proto::fold::{FOLD_AT_LEAST, SHOW_LESS, folds};
+pub use zirc_proto::fold::{SHOW_LESS, folds};
 
 /// What a folded toggle says, `n` of what it hides: `7 more points`, `4 steps`; the app draws
 /// the chevron after it, turned down while open, when its words are [`SHOW_LESS`].
@@ -159,7 +159,7 @@ impl super::Chat {
     /// long message's lines do ([`super::Chat::toggle_more`]).
     #[must_use]
     pub fn trail_more(&self, key: &str, updates: usize, steps: Option<usize>) -> Option<More> {
-        // Too few to fold, all of them show ([`FOLD_AT_LEAST`]).
+        // Too few to fold, all of them show ([`zirc_proto::fold::FOLD_AT_LEAST`]).
         let hidden = Some(updates.saturating_sub(super::UPDATES_SHOWN))
             .filter(|hidden| folds(*hidden))
             .unwrap_or_default();
@@ -192,7 +192,7 @@ pub fn cut_at(blocks: &[Block], prose: usize) -> Option<(Vec<Block>, usize, Opti
         code_lines: None,
     };
     let start = cutter.take(blocks, true);
-    // A cut that hides too few lines is none ([`FOLD_AT_LEAST`]).
+    // A cut that hides too few lines is none ([`zirc_proto::fold::FOLD_AT_LEAST`]).
     (cutter.cut && folds(cutter.hidden)).then_some((start, cutter.hidden, cutter.code_lines))
 }
 
@@ -214,8 +214,8 @@ pub(super) fn lines(block: &Block) -> usize {
     }
 }
 
-/// How many lines a drawn `block` takes, as written, as [`FOLD_AT_LEAST`] counts them: a
-/// paragraph's line breaks, a code block's lines, a table's rows, a list's items, a card's
+/// How many lines a drawn `block` takes, as written, as [`zirc_proto::fold::FOLD_AT_LEAST`]
+/// counts them: a paragraph's line breaks, a code block's lines, a table's rows, a list's items, a card's
 /// updates, and what a quote or an item holds.
 #[must_use]
 pub fn drawn_lines(block: &super::RichBlock) -> usize {
