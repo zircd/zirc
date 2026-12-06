@@ -183,7 +183,7 @@ fn brief_line(brief: &str) -> String {
 
 /// Its line for who added the desk, `{owner}` by nick, and how to tell them something as it.
 pub const TAKE_ADDED_BY: &str =
-    "  ↳ added by {owner}, whom you tell as its agent with zirc desk say --to {owner} \"…\"";
+    "  ↳ added by {owner}, whom you tell as the desk with zirc desk say --to {owner} \"…\"";
 
 /// Its line for what wakes the desk, `{wakes}` each joined by `; `.
 pub const TAKE_WAKES: &str = "  ↳ wakes on: {wakes}";
@@ -873,7 +873,7 @@ mod tests {
             [
                 "you're John, at your desk in web",
                 "  ↳ what it does: Fixes the build.",
-                "  ↳ added by mattias, whom you tell as its agent with zirc desk say --to mattias \"…\"",
+                "  ↳ added by mattias, whom you tell as the desk with zirc desk say --to mattias \"…\"",
                 "  ↳ wakes on: a direct message",
                 "  ↳ main-fix on henrik-mbp sat at fixer's desk last: ask it with zirc ask --to \
                  henrik-mbp/cc-1 \"…\"",
