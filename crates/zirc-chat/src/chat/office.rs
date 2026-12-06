@@ -851,7 +851,9 @@ pub struct OfficePerson {
     /// Their row as a desk's and a session's is ([`super::OfficeRow`]), once you and they
     /// have said something to each other: line two the newest message, sent or received,
     /// with its time, and [`OfficePerson::line`] its detail (the user's choice, 6 Dec 2026).
-    /// `None` before, and for the person themself: then the row is one line, as it was.
+    /// `None` before, and for the person themself: then the row is one line, as it was, its
+    /// name on the same edge as a two-line row's: its smaller face sits centred in the
+    /// list's face column (zirc-theme's `AvatarSizes`).
     pub row: Option<super::OfficeRow>,
 }
 

@@ -1717,6 +1717,12 @@ impl MenuSpace {
 }
 
 /// Avatar sizes by place, in points.
+///
+/// A list's size ([`AvatarSizes::desktop_list`], [`AvatarSizes::phone_list`]) is also the
+/// width of the list's face column: within one section every row's name starts on the same
+/// edge, the one a two-line row's face leaves, and a row with a smaller face, as a person's
+/// one-line row, keeps that face centred in the column (the design review, 6 Dec 2026). No
+/// app types a second inset for the one-line row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct AvatarSizes {
