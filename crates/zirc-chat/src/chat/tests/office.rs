@@ -2459,6 +2459,8 @@ fn an_untitled_sessions_header_and_cards_call_it_as_its_row_does() {
     let agent = scene.agent_card("henrik-mbp", "cc-4", now);
     assert_eq!(agent.title, row);
     assert_eq!(agent.head_line, "henrik-mbp · cc-4");
+    // Never registered and doing nothing said: no `Nothing in progress`, nor where again.
+    assert_eq!((agent.now, agent.place, agent.tool), (None, None, None));
 }
 
 /// A session named by its task says it once on its cards, as its header does: no Now line nor

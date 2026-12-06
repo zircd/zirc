@@ -136,11 +136,14 @@ impl super::Chat {
         let face = self.session_face(nick, session);
         let mark = self.session_mark(nick, session);
         let registered = self.session_titles.get(session).map(|(_, card)| card);
-        if registered.is_none() && !titled {
+        // One that never registered and says nothing it's doing: its title, its id and when it
+        // was heard, nothing more, though its row's name titles it (`Raj's session`, never
+        // `Nothing in progress`).
+        if registered.is_none() && !doing.active {
             return AgentCard {
                 session: session.to_owned(),
                 title,
-                titled: false,
+                titled,
                 handle,
                 whose,
                 after_handle: None,
