@@ -409,9 +409,12 @@ impl Daemon {
             "+draft/react"
         };
         let mut line = Line::new("TAGMSG", [said.target.as_str()]);
+        // Which of the machine's sessions reacted, as its thinking says it: the person's
+        // Activity names the session, never the machine.
         line.tags = vec![
             (tag.to_owned(), Some(emoji.to_owned())),
             ("+draft/reply".to_owned(), Some(said.id.clone())),
+            (SESSION_TAG.to_owned(), Some(session.to_owned())),
         ];
         client
             .send(line)

@@ -17,7 +17,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, params};
 use zirc_proto::push::{ACTIVITY_DAYS, ACTIVITY_MOST, ActivityItem, ActivityKind};
-use zirc_rules::aimed::{aimed, words};
+use zirc_rules::aimed::{aimed, session, words};
 use zirc_rules::push::{Heard, REPLY};
 
 use super::kept::{self, Kept, Place};
@@ -301,6 +301,11 @@ pub fn said(
         match kept::by_msgid(&history, &words_msgid)? {
             Some(said) => {
                 item.text = words(&said.text);
+                // One kept before items kept their session: its own line says it. Never for
+                // a reaction, whose words are the message reacted to, another's.
+                if item.session.is_none() && item.kind != ActivityKind::Reaction {
+                    item.session = session(&said.text);
+                }
                 items.push(item);
             }
             None => forget(store, account, &item.id)?,

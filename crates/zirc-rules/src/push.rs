@@ -32,6 +32,9 @@ pub struct Heard<'a> {
     pub reaction: Option<&'a str>,
     /// Whether what it answers or reacts to (`+draft/reply`) was the person's.
     pub to_theirs: bool,
+    /// The agent session a `TAGMSG` is from, as its machine says it
+    /// ([`zirc_proto::typing::SESSION_TAG`]): which of a machine's sessions reacted.
+    pub session: Option<&'a str>,
 }
 
 impl<'a> Heard<'a> {
@@ -45,6 +48,9 @@ impl<'a> Heard<'a> {
             body: line.params.get(1).map_or("", String::as_str),
             reaction: line.tag(REACT).filter(|emoji| !emoji.is_empty()),
             to_theirs: to_theirs && line.tag(REPLY).is_some_and(|id| !id.is_empty()),
+            session: line
+                .tag(zirc_proto::typing::SESSION_TAG)
+                .filter(|session| !session.is_empty()),
         }
     }
 }
@@ -153,6 +159,7 @@ mod tests {
             command: "PRIVMSG",
             body,
             reaction: None,
+            session: None,
             to_theirs: false,
         }
     }
@@ -190,6 +197,7 @@ mod tests {
             reaction: Some("👍"),
             to_theirs: true,
             conversation: "#api",
+            session: None,
         };
         assert_eq!(why(&none, NOW, "ada", &reaction), Some(Why::Reaction));
         let to_someone_else = Heard {
@@ -244,6 +252,7 @@ mod tests {
             reaction: Some("👍"),
             to_theirs: true,
             conversation: "#web",
+            session: None,
         };
         assert_eq!(why(&quiet, NOW, "ada", &reaction), None);
         let for_an_hour = NotifySettings {

@@ -254,3 +254,23 @@ fn keeps_the_newest_of_a_persons_items() {
     assert_eq!(kept[0].0.id, format!("m{ACTIVITY_MOST}"));
     assert!(kept.iter().all(|(item, _)| item.id != "m0"));
 }
+
+#[test]
+fn an_item_kept_without_its_session_is_served_with_its_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = history(dir.path());
+    let body = zirc(zirc_proto::Event::Text {
+        body: "ada: the login page is yours?".into(),
+    });
+    add(&path, "m1", "#api", 2 * SECOND, "bob-mbp", &body);
+    let store = super::super::store::open(&dir.path().join("zirc_push.db")).unwrap();
+    for mut noted in noted(&path, &["ada"]) {
+        // As a pusher before 5 Dec 2026 kept it: with no session.
+        let session = noted.item.session.take();
+        assert!(session.is_some(), "the line says its session");
+        keep(&store, &noted, 5_000).unwrap();
+    }
+    let (items, _) = said(&store, &path, "ada", 5_000).unwrap();
+    assert_eq!(items.len(), 1);
+    assert!(items[0].session.is_some(), "read from its line when served");
+}

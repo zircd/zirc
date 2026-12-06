@@ -7,6 +7,7 @@ fn said<'a>(conversation: &'a str, body: &'a str) -> Heard<'a> {
         body,
         reaction: None,
         to_theirs: false,
+        session: None,
     }
 }
 
@@ -70,10 +71,21 @@ fn reactions_to_theirs_anywhere() {
         reaction: Some("👍"),
         to_theirs: true,
         conversation: "bob",
+        session: None,
     };
     let got = aimed("ada", &reaction).unwrap();
     assert_eq!(got.kind, ActivityKind::Reaction);
     assert_eq!(got.emoji.as_deref(), Some("👍"));
+    assert_eq!(got.session, None);
+    // A machine's session that reacted is named, as its machine says which.
+    let by_session = Heard {
+        session: Some("cc-1"),
+        ..reaction.clone()
+    };
+    assert_eq!(
+        aimed("ada", &by_session).unwrap().session.as_deref(),
+        Some("cc-1")
+    );
     let elsewhere = Heard {
         to_theirs: false,
         ..reaction
@@ -159,4 +171,14 @@ fn a_question_ends_in_a_question_mark() {
     assert_eq!(words(&"word ".repeat(100)).chars().count(), 280);
     assert!(asks_in_words("ready?"));
     assert!(!asks_in_words("ready."));
+}
+
+#[test]
+fn a_zirc_lines_session_is_read_from_its_body() {
+    let body = zirc(zirc_proto::Event::Text {
+        body: "taking: the login page".into(),
+    });
+    assert_eq!(session(&body).as_deref(), Some("cc-1"));
+    // A person's words say none.
+    assert_eq!(session("ada: look?"), None);
 }

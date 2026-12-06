@@ -57,6 +57,7 @@ pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
         let reacted = heard.reaction.filter(|_| heard.to_theirs)?;
         return Some(Aimed {
             emoji: Some(reacted.to_owned()),
+            session: heard.session.map(str::to_owned),
             ..Aimed::of(ActivityKind::Reaction)
         });
     }
@@ -84,7 +85,7 @@ pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
         let agents =
             message.is_some_and(|message| matches!(message.event, zirc_proto::Event::Text { .. }));
         return (agents && asks_in_words(&words)).then(|| Aimed {
-            session: message.map(|message| message.session.clone()),
+            session: message.and_then(session_of),
             ..Aimed::of(ActivityKind::Question)
         });
     }
@@ -96,11 +97,25 @@ pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
         return None;
     };
     Some(Aimed {
-        session: message
-            .map(|message| message.session.clone())
-            .filter(|session| !session.is_empty()),
+        session: message.and_then(session_of),
         ..Aimed::of(kind)
     })
+}
+
+/// The session `message` is from, when it says one.
+fn session_of(message: &Message) -> Option<String> {
+    Some(message.session.clone()).filter(|session| !session.is_empty())
+}
+
+/// The session the line whose body is `body` is from, when it's a zirc message that says
+/// one: what an Activity item kept before items kept their session is named by (the user's
+/// choice, 6 Dec 2026: never a machine's nick where a session spoke).
+#[must_use]
+pub fn session(body: &str) -> Option<String> {
+    match read(body) {
+        Body::Zirc(message) => session_of(&message),
+        _ => None,
+    }
 }
 
 /// The words an Activity item shows of the line whose body is `body`, at most
