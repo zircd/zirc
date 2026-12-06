@@ -635,18 +635,40 @@ pub fn packed_name(file: &str) -> Option<String> {
 /// stills when they're asked for (zirc-characters' server).
 pub const DRAWN_FOR_TESTS: [&str; 2] = ["char-07", "char-12"];
 
-/// The character of [`DRAWN_FOR_TESTS`] that `id` is drawn as in tests: itself if it's one,
-/// else one by its place in [`CHARACTERS`], so neighbours differ.
+/// The characters a build for screenshots draws besides ([`Drawn::Shots`]): those at the desks
+/// of the office the apps' screenshots show (the phones' core's `FakeNetwork::office`, whose
+/// test holds it to this), so each desk has its own face there (the user, 6 Dec 2026, of the
+/// home page's Mac: "three of the desks have the same avatar").
+pub const DRAWN_FOR_SHOTS: [&str; 2] = ["char-06", "char-10"];
+
+/// Which characters a pack's build draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    /// [`DRAWN_FOR_TESTS`] alone: what tests are given.
+    Tests,
+    /// [`DRAWN_FOR_SHOTS`] too: what a build that takes screenshots for people is given.
+    Shots,
+}
+
+impl Drawn {
+    /// Whether `id` is drawn as itself.
+    fn draws(self, id: &str) -> bool {
+        DRAWN_FOR_TESTS.contains(&id) || (self == Self::Shots && DRAWN_FOR_SHOTS.contains(&id))
+    }
+}
+
+/// The character `id` is drawn as in a `drawn` build: itself if it's one that's drawn, else one
+/// of [`DRAWN_FOR_TESTS`] by its place in [`CHARACTERS`], so neighbours differ.
 #[must_use]
-pub fn stand_in(id: &str) -> &'static str {
+pub fn stand_in(id: &str, drawn: Drawn) -> &'static str {
     let at = CHARACTERS
         .iter()
         .position(|(character, ..)| *character == id)
         .unwrap_or_default();
-    DRAWN_FOR_TESTS
+    CHARACTERS
         .iter()
-        .find(|drawn| **drawn == id)
-        .copied()
+        .map(|(character, ..)| *character)
+        .find(|character| *character == id && drawn.draws(id))
         .unwrap_or(DRAWN_FOR_TESTS[at % DRAWN_FOR_TESTS.len()])
 }
 
@@ -655,14 +677,14 @@ pub fn stand_in(id: &str) -> &'static str {
 /// character in each pose, as a bust and whole, at its widest. Every name is packed, so
 /// what reads the pack finds any character's (`packed_name`, the web tests' server).
 #[must_use]
-pub fn packed_stills() -> Vec<(String, String)> {
+pub fn packed_stills(drawn: Drawn) -> Vec<(String, String)> {
     let mut names = Vec::new();
     for (id, ..) in CHARACTERS {
         for pose in Pose::ALL {
             for kind in Kind::ALL {
                 names.push((
                     still_file(&still(id, pose), kind, kind.sizes()[1]),
-                    still_file(&still(stand_in(id), pose), kind, kind.sizes()[1]),
+                    still_file(&still(stand_in(id, drawn), pose), kind, kind.sizes()[1]),
                 ));
             }
         }
@@ -673,7 +695,10 @@ pub fn packed_stills() -> Vec<(String, String)> {
 /// The names of every still's picture tests are given ([`packed_stills`]).
 #[must_use]
 pub fn packed_names() -> Vec<String> {
-    packed_stills().into_iter().map(|(name, _)| name).collect()
+    packed_stills(Drawn::Tests)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// What a still's file is made from (the user's choice, 3 Dec 2026: one drawn image per still,
@@ -930,7 +955,7 @@ mod tests {
 
     #[test]
     fn tests_draw_two_characters_that_every_other_stands_in_as() {
-        let drawn: std::collections::BTreeSet<String> = packed_stills()
+        let drawn: std::collections::BTreeSet<String> = packed_stills(Drawn::Tests)
             .into_iter()
             .map(|(_, drawn)| drawn)
             .collect();
@@ -943,9 +968,26 @@ mod tests {
                 "{file}"
             );
         }
-        assert_eq!(stand_in("char-07"), "char-07");
-        assert_eq!(stand_in("char-12"), "char-12");
-        assert_ne!(stand_in("char-01"), stand_in("char-02"));
+        assert_eq!(stand_in("char-07", Drawn::Tests), "char-07");
+        assert_eq!(stand_in("char-12", Drawn::Tests), "char-12");
+        assert_ne!(
+            stand_in("char-01", Drawn::Tests),
+            stand_in("char-02", Drawn::Tests)
+        );
+    }
+
+    #[test]
+    fn a_build_for_screenshots_draws_the_shown_desks_own_characters_too() {
+        for id in DRAWN_FOR_SHOTS {
+            assert_ne!(stand_in(id, Drawn::Tests), id);
+            assert_eq!(stand_in(id, Drawn::Shots), id);
+        }
+        assert_eq!(stand_in("char-07", Drawn::Shots), "char-07");
+        // Every name is packed either way: only what's drawn for it differs.
+        assert_eq!(
+            packed_stills(Drawn::Shots).len(),
+            packed_stills(Drawn::Tests).len()
+        );
     }
 
     #[test]
