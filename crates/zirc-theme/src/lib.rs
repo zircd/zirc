@@ -1887,30 +1887,7 @@ struct Tokens {
     character: Character,
     logo: Logo,
     design: Design,
-    brand: Brand,
     site: Site,
-}
-
-/// The logo art's own colours: the warm paper and ink the wordmark, the app icon and the Mac's
-/// disk image were drawn in, kept when the office went colder ("the wordmark and app icon:
-/// unchanged", 5 Dec 2026) and when zirc.dev's pages followed it (6 Dec 2026). Only
-/// `zirc-theme-art` and the disk image read them: no page or app draws its interface in them.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct Brand {
-    /// The colours that differ from `colors`, by role.
-    colors: serde_json::Map<String, serde_json::Value>,
-}
-
-impl Brand {
-    /// The art's colours in `mode`: the theme's, with the brand's own in place of some.
-    #[must_use]
-    pub fn theme(mode: Mode) -> &'static Theme {
-        match mode {
-            Mode::Dark => &BRAND_THEMES.0,
-            Mode::Light => &BRAND_THEMES.1,
-        }
-    }
 }
 
 /// zirc.dev's own pages (its home, blog, docs and the rest, not an office's): the office's
@@ -2001,23 +1978,6 @@ static TOKENS_PARSED: LazyLock<Tokens> = LazyLock::new(|| {
 });
 
 static THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| themes(&TOKENS_PARSED.colors));
-
-/// [`Brand`]'s themes: `colors` with the brand's in place.
-static BRAND_THEMES: LazyLock<(Theme, Theme)> = LazyLock::new(|| {
-    let raw: serde_json::Value =
-        serde_json::from_str(TOKENS).unwrap_or_else(|err| panic!("tokens.json: {err}"));
-    let mut colors = raw["colors"].as_object().cloned().unwrap_or_default();
-    for (role, pair) in &TOKENS_PARSED.brand.colors {
-        assert!(
-            colors.contains_key(role),
-            "tokens.json: brand.colors names no role {role}"
-        );
-        colors.insert(role.clone(), pair.clone());
-    }
-    let colors: Colors = serde_json::from_value(serde_json::Value::Object(colors))
-        .unwrap_or_else(|err| panic!("tokens.json: brand.colors: {err}"));
-    themes(&colors)
-});
 
 /// The dark and light themes from `c`.
 fn themes(c: &Colors) -> (Theme, Theme) {
@@ -2443,15 +2403,9 @@ fn scales(design: &Design) -> String {
 mod tests {
     use super::*;
 
-    /// Both themes, the office's and zirc.dev's alike, and the logo art's ([`Brand`]): each is
-    /// held to the same contrast.
-    fn every_theme() -> [&'static Theme; 4] {
-        [
-            Theme::dark(),
-            Theme::light(),
-            Brand::theme(Mode::Dark),
-            Brand::theme(Mode::Light),
-        ]
+    /// Both themes, which the office, zirc.dev and the logo art all draw in.
+    fn every_theme() -> [&'static Theme; 2] {
+        [Theme::dark(), Theme::light()]
     }
 
     /// zirc.dev's own pages take the office's colours and corners (the user's word, 6 Dec 2026:
@@ -3136,9 +3090,9 @@ mod tests {
         }
         // The light wordmark by day, the dark by night.
         let day = String::from_utf8_lossy(file("drawable/zirc_wordmark.xml"));
-        assert!(day.contains(&Brand::theme(Mode::Light).text.hex()));
+        assert!(day.contains(&Theme::of(Mode::Light).text.hex()));
         let night = String::from_utf8_lossy(file("drawable-night/zirc_wordmark.xml"));
-        assert!(night.contains(&Brand::theme(Mode::Dark).text.hex()));
+        assert!(night.contains(&Theme::of(Mode::Dark).text.hex()));
     }
 
     #[test]
