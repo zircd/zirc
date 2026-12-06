@@ -145,6 +145,16 @@ fn zircs_own_rooms_are_tagged_and_no_other() {
 #[test]
 fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
     let mut scene = in_ops();
+    let older: Vec<String> = ["#old-a", "#old-b", "#old-c"]
+        .iter()
+        .flat_map(|room| {
+            [
+                format!(":me!u@h JOIN {room}"),
+                format!("@time=2026-09-01T11:00:00.000Z :bob!u@h PRIVMSG {room} :long ago"),
+            ]
+        })
+        .collect();
+    scene.hears(&older.iter().map(String::as_str).collect::<Vec<_>>());
     scene.hears(&[
         ":me!u@h JOIN #old",
         "@time=2026-09-29T11:00:00.000Z :bob!u@h PRIVMSG #old :the last word here",
@@ -159,12 +169,13 @@ fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
     let names = |rooms: &[DirectoryRoom]| -> Vec<String> {
         rooms.iter().map(|room| room.name.clone()).collect()
     };
-    assert_eq!(names(&directory.quiet), ["#old"]);
+    let mut quiet = names(&directory.quiet);
+    quiet.sort();
+    assert_eq!(quiet, ["#old", "#old-a", "#old-b", "#old-c"]);
     assert_eq!(
         directory.quiet_heading.as_deref(),
-        Some("Quiet for 30 days · 1")
+        Some("Quiet for 30 days · 4")
     );
-    assert_eq!(directory.quiet_names.as_deref(), Some("old"));
     // It's still the person's to leave, and counted beside the title as any room is.
     assert_eq!(directory.quiet[0].leave.as_deref(), Some("Leave"));
     let yours = names(&directory.rooms);
@@ -174,8 +185,22 @@ fn rooms_nothing_was_said_in_for_thirty_days_fold_under_their_own_heading() {
     }
     assert_eq!(
         directory.line,
-        format!("{0} rooms · you're in {0}", yours.len() + 1)
+        format!("{0} rooms · you're in {0}", yours.len() + 4)
     );
+}
+
+#[test]
+fn too_few_quiet_rooms_to_fold_are_listed_where_they_would_be() {
+    // The user's rule, 5 Dec 2026: "never hide fewer than 4 items".
+    let mut scene = in_ops();
+    scene.hears(&[
+        ":me!u@h JOIN #old",
+        "@time=2026-09-29T11:00:00.000Z :bob!u@h PRIVMSG #old :the last word here",
+    ]);
+    let directory = scene.room_directory();
+    assert!(directory.quiet.is_empty());
+    assert_eq!(directory.quiet_heading, None);
+    assert!(directory.rooms.iter().any(|room| room.name == "#old"));
 }
 
 #[test]

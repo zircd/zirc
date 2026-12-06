@@ -308,7 +308,9 @@ pub fn sessions(facts: &Facts) -> Sessions {
             // one look and the next (the design review, 1 Dec 2026).
             .then_with(|| a.key.cmp(&b.key))
     });
-    let mut room = SHOWN.saturating_sub(seen.iter().filter(|s| s.asking).count());
+    let asking = seen.iter().filter(|s| s.asking).count();
+    // Never fewer than four folded: those would show ([`crate::fold`]).
+    let mut room = crate::fold::shown(SHOWN.saturating_sub(asking), seen.len() - asking);
     let (shown, folded): (Vec<&Seen>, Vec<&Seen>) = seen.into_iter().partition(|s| {
         let shows = s.asking || room > 0;
         if !s.asking && shows {
@@ -360,8 +362,8 @@ mod tests {
             active: Some(active),
             ..seen(name, online, (!online).then_some(now - 60))
         };
-        // Ten timed rows, newest `t9`, and one asking that said nothing for a day.
-        let mut rows: Vec<Seen> = (0..10)
+        // Eleven timed rows, newest `t10`, and one asking that said nothing for a day.
+        let mut rows: Vec<Seen> = (0..11)
             .map(|n| at(&format!("t{n}"), now - 1000 + n, n % 2 == 0))
             .collect();
         rows.push(Seen {
@@ -373,16 +375,28 @@ mod tests {
         assert_eq!(desks.heading, "Sessions");
         assert_eq!(
             names(&desks.shown),
-            ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "asks"]
+            ["t10", "t9", "t8", "t7", "t6", "t5", "t4", "asks"]
         );
-        assert_eq!(names(&desks.folded), ["t2", "t1", "t0"]);
-        assert_eq!(desks.more.as_deref(), Some("3 more"));
+        assert_eq!(names(&desks.folded), ["t3", "t2", "t1", "t0"]);
+        assert_eq!(desks.more.as_deref(), Some("4 more"));
         assert_eq!(more(1), "1 more");
         let one = Facts {
             seen: vec![seen("a", true, None)],
             now,
         };
         assert_eq!(sessions(&one).more, None);
+        // One fewer, and the three past eight show rather than fold (the user's rule, 5 Dec
+        // 2026: "never hide fewer than 4 items").
+        let fewer = Facts {
+            seen: (0..10)
+                .map(|n| at(&format!("t{n}"), now - 1000 + n, true))
+                .collect(),
+            now,
+        };
+        assert_eq!(
+            (sessions(&fewer).shown.len(), sessions(&fewer).more),
+            (10, None)
+        );
     }
 
     #[test]

@@ -308,11 +308,13 @@ impl Chat {
     /// ([`Chat::both_changing_line`]), up to [`BOTH_CHANGING_SHOWN`], then `and 2 more`.
     #[must_use]
     pub fn both_changing_card(&self, items: &[BothChanging], from: &str) -> BothChangingCard {
-        let hidden = items.len().saturating_sub(BOTH_CHANGING_SHOWN);
+        // Never fewer than four under `and 4 more`: those show ([`zirc_proto::fold`]).
+        let shown = zirc_proto::fold::shown(BOTH_CHANGING_SHOWN, items.len());
+        let hidden = items.len() - shown;
         BothChangingCard {
             lines: items
                 .iter()
-                .take(BOTH_CHANGING_SHOWN)
+                .take(shown)
                 .map(|item| self.both_changing_line(item, from))
                 .collect(),
             more: (hidden > 0).then(|| super::more_paths_label(hidden)),

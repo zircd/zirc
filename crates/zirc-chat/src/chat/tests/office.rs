@@ -506,16 +506,17 @@ fn sessions_go_by_the_time_each_row_shows_and_fold_past_eight() {
     scene.hears(&[&dm("henrik-mbp", "cc-4", "Rebased onto master", 0)]);
     let office = scene.office(utc());
     assert_eq!(office.sessions[0].conversation, "henrik-mbp/cc-4");
-    // Past eight, the rest fold under one line, those working among them still counted.
+    // Past eight, the rest fold under one line, those working among them still counted; never
+    // fewer than four of them (the user's rule, 5 Dec 2026).
     let many = [
-        "cc-2", "cc-3", "cc-5", "cc-6", "cc-8", "cc-9", "cc-a", "cc-b",
+        "cc-2", "cc-3", "cc-5", "cc-6", "cc-8", "cc-9", "cc-a", "cc-b", "cc-c", "cc-d", "cc-e",
     ];
     scene.hears(&[&live_away("henrik-mbp", &many, &[("cc-4", -10)])]);
     let office = scene.office(utc());
     assert_eq!(office.sessions.len(), zirc_proto::sessions::SHOWN);
-    assert_eq!(conversations(&office.sessions_folded), ["henrik-mbp/cc-b"]);
-    assert_eq!(office.sessions_fold.as_deref(), Some("1 more"));
-    assert_eq!(office.sessions_count.as_deref(), Some("8 working"));
+    assert_eq!(office.sessions_folded.len(), 4);
+    assert_eq!(office.sessions_fold.as_deref(), Some("4 more"));
+    assert_eq!(office.sessions_count.as_deref(), Some("11 working"));
 }
 
 #[test]

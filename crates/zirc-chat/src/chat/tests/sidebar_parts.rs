@@ -81,20 +81,50 @@ fn a_sidebar_folds_sessions_with_nothing_new_under_one_row() {
 #[test]
 fn a_quiet_row_with_one_away_counts_sessions_not_working_ones() {
     let mut scene = office();
+    scene.hears(&[&live_away(
+        "henrik-mbp",
+        &["cc-2", "cc-3", "cc-4"],
+        &[("cc-8", -2)],
+    )]);
+    let office = scene.office(utc());
+    assert_eq!(office.sessions_hidden.len(), 4);
+    assert_eq!(office.sessions_quiet.unwrap().title, "4 sessions");
+}
+
+#[test]
+fn too_few_to_fold_are_listed_under_nothing_new_and_the_new_past_five_with_the_new() {
+    // The user's rule, 5 Dec 2026: "never hide fewer than 4 items". A lone quiet session is a
+    // row, not a fold of one.
+    let mut scene = office();
     scene.hears(&[&live_away("henrik-mbp", &["cc-2"], &[("cc-8", -2)])]);
     let office = scene.office(utc());
     assert_eq!(
-        conversations(&office.sessions_hidden),
-        ["henrik-mbp/cc-2", "henrik-mbp/cc-8"]
+        grouped(&office),
+        [("quiet", vec!["henrik-mbp/cc-2", "henrik-mbp/cc-8"])]
     );
-    assert_eq!(office.sessions_quiet.unwrap().title, "2 sessions");
+    assert_eq!(office.sessions_groups[0].heading, NOTHING_NEW);
+    assert_eq!(office.sessions_quiet, None);
+    assert!(office.sessions_hidden.is_empty());
+    // Seven new: the two past five are too few to fold, so they're new with the rest.
+    let mut scene = super::office::office();
+    let sessions = ["cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7"];
+    let mut lines = vec![live_away("me-mbp", &sessions, &[])];
+    for (minute, session) in (1..).zip(sessions) {
+        lines.push(dm("me-mbp", session, "Done", minute));
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    scene.hears(&lines);
+    let office = scene.office(utc());
+    assert_eq!(grouped(&office).len(), 1);
+    assert_eq!(office.sessions_groups[0].rows.len(), 7);
+    assert_eq!(office.sessions_quiet, None);
 }
 
 #[test]
 fn a_session_with_something_unread_is_new_since_you_looked_the_rest_quiet_under_it() {
     let mut scene = office();
     scene.hears(&[
-        &live_away("henrik-mbp", &["cc-2", "cc-3", "cc-4"], &[]),
+        &live_away("henrik-mbp", &["cc-2", "cc-3", "cc-4", "cc-5"], &[]),
         &live_away("me-mbp", &["cc-9"], &[]),
         &dm("me-mbp", "cc-9", "Landed playbook-core", 1),
     ]);
@@ -104,7 +134,7 @@ fn a_session_with_something_unread_is_new_since_you_looked_the_rest_quiet_under_
     assert_eq!(group.heading, NEW_SINCE);
     assert_eq!(group.tone, "muted");
     let quiet = office.sessions_quiet.unwrap();
-    assert_eq!(quiet.title, "3 more working quietly");
+    assert_eq!(quiet.title, "4 more working quietly");
     assert_eq!(quiet.line, "Nothing new for you");
 }
 
@@ -114,7 +144,7 @@ fn a_new_session_opened_keeps_its_place_until_the_person_leaves() {
     // person's pointer (the user's choice, 5 Dec 2026).
     let mut scene = office();
     scene.hears(&[
-        &live_away("henrik-mbp", &["cc-2", "cc-3"], &[]),
+        &live_away("henrik-mbp", &["cc-2", "cc-3", "cc-4", "cc-5"], &[]),
         &live_away("me-mbp", &["cc-9"], &[]),
         &dm("me-mbp", "cc-9", "Landed playbook-core", 1),
     ]);
@@ -132,10 +162,13 @@ fn a_new_session_opened_keeps_its_place_until_the_person_leaves() {
 #[test]
 fn sessions_with_something_unread_take_the_new_places_before_those_opened() {
     // Five opened and read, newest first, then one unread: the unread one is shown, the
-    // oldest opened one folds (the design review, 5 Dec 2026).
+    // oldest opened one folds with four quiet ones (the design review, 5 Dec 2026).
     let mut scene = office();
     let sessions = ["cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6"];
-    let mut lines = vec![live_away("me-mbp", &sessions, &[])];
+    let mut lines = vec![
+        live_away("me-mbp", &sessions, &[]),
+        live_away("henrik-mbp", &["cc-a", "cc-b", "cc-c", "cc-d"], &[]),
+    ];
     for (minute, session) in (1..).zip(sessions) {
         lines.push(dm("me-mbp", session, "Done", 60 - minute));
     }
@@ -151,14 +184,21 @@ fn sessions_with_something_unread_take_the_new_places_before_those_opened() {
         new.iter()
             .any(|row| row.conversation == "me-mbp/cc-6" && row.row.bold)
     );
-    assert_eq!(conversations(&office.sessions_hidden).len(), 1);
-    assert!(!office.sessions_hidden[0].row.bold);
+    assert_eq!(office.sessions_hidden.len(), 5);
+    assert!(office.sessions_hidden.iter().all(|row| !row.row.bold));
+    assert!(
+        conversations(&office.sessions_hidden)
+            .iter()
+            .any(|key| key.starts_with("me-mbp/"))
+    );
 }
 
 #[test]
 fn no_more_than_five_new_show_and_the_quiet_row_says_more_are_new() {
     let mut scene = office();
-    let sessions = ["cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7"];
+    let sessions = [
+        "cc-1", "cc-2", "cc-3", "cc-4", "cc-5", "cc-6", "cc-7", "cc-8", "cc-9",
+    ];
     let mut lines = vec![live_away("me-mbp", &sessions, &[])];
     for (minute, session) in (1..).zip(sessions) {
         lines.push(dm("me-mbp", session, "Done", minute));
@@ -168,9 +208,9 @@ fn no_more_than_five_new_show_and_the_quiet_row_says_more_are_new() {
     let office = scene.office(utc());
     assert_eq!(office.sessions_groups.len(), 1);
     assert_eq!(office.sessions_groups[0].rows.len(), NEW_SHOWN);
-    assert_eq!(office.sessions_hidden.len(), 2);
+    assert_eq!(office.sessions_hidden.len(), 4);
     let quiet = office.sessions_quiet.unwrap();
-    assert_eq!(quiet.title, "2 more");
+    assert_eq!(quiet.title, "4 more");
     assert_eq!(quiet.line, MORE_NEW);
     assert!(quiet.bold);
 }
@@ -251,14 +291,16 @@ fn each_heading_says_what_it_opens_and_how_its_read() {
     assert_eq!(asked.hint, None);
 }
 
-/// In #api, #agents, #ops, #web and #zebra.
+/// In #api, #agents, #ops, #web, #yak, #zebra and #zoo.
 fn roomy() -> Scene {
     let mut scene = Scene::in_api();
     scene.hears(&[
         ":me!u@h JOIN #agents",
         ":me!u@h JOIN #ops",
         ":me!u@h JOIN #web",
+        ":me!u@h JOIN #yak",
         ":me!u@h JOIN #zebra",
+        ":me!u@h JOIN #zoo",
     ]);
     let at = scene.position("#agents").unwrap();
     let _ = scene.select(at);
@@ -270,8 +312,11 @@ fn a_sidebar_lists_the_rooms_that_matter_then_how_many_more() {
     let rooms = roomy().room_tabs();
     let names = |tabs: &[RoomTab]| tabs.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&rooms.shown), ["#agents", "#ops"]);
-    assert_eq!(names(&rooms.hidden), ["#api", "#web", "#zebra"]);
-    assert_eq!(rooms.more.as_deref(), Some("3 more rooms"));
+    assert_eq!(
+        names(&rooms.hidden),
+        ["#api", "#web", "#yak", "#zebra", "#zoo"]
+    );
+    assert_eq!(rooms.more.as_deref(), Some("5 more rooms"));
     assert_eq!((rooms.fold.count, rooms.fold.asked), (None, None));
     assert_eq!(rooms.fold.opens, Some(HeadingOpens::Rooms));
     assert_eq!(rooms.fold.label, rooms.heading);
@@ -284,17 +329,21 @@ fn a_room_with_something_unread_is_never_held_back_and_the_folded_rooms_count_it
     let rooms = scene.room_tabs();
     let names = |tabs: &[RoomTab]| tabs.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&rooms.shown), ["#agents", "#ops", "#web"]);
-    assert_eq!(names(&rooms.hidden), ["#api", "#zebra"]);
-    assert_eq!(rooms.more.as_deref(), Some("2 more rooms"));
+    assert_eq!(names(&rooms.hidden), ["#api", "#yak", "#zebra", "#zoo"]);
+    assert_eq!(rooms.more.as_deref(), Some("4 more rooms"));
     assert_eq!(rooms.fold.count.as_deref(), Some("1 unread"));
     assert_eq!(rooms.fold.asked, None);
 }
 
 #[test]
-fn one_room_held_back_is_one_more_room() {
+fn too_few_rooms_to_fold_are_all_shown() {
+    // The user's rule, 5 Dec 2026: "never hide fewer than 4 items".
     let mut scene = Scene::in_api();
     scene.hears(&[":me!u@h JOIN #agents"]);
-    assert_eq!(scene.room_tabs().more.as_deref(), Some("1 more room"));
+    let rooms = scene.room_tabs();
+    assert_eq!(rooms.more, None);
+    assert!(rooms.hidden.is_empty());
+    assert!(rooms.shown.iter().any(|room| room.name == "#api"));
 }
 
 /// The sidebar's parts are the core's: the agents first, then the people and the rooms, and

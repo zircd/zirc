@@ -39,9 +39,10 @@ pub const COLLAPSED: &str = "Collapsed";
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct SessionGroup {
-    /// What it is, for an app's ids: `asking` or `new`.
+    /// What it is, for an app's ids: `asking`, `new` or `quiet`.
     pub key: String,
-    /// What heads it: [`ASKING_YOU`] or [`NEW_SINCE`].
+    /// What heads it: [`ASKING_YOU`], [`NEW_SINCE`], or [`NOTHING_NEW`] over the rest when
+    /// they're too few to fold.
     pub heading: String,
     /// Its heading's colour, by zirc-theme's name: `warning` for those asking, `muted` else.
     pub tone: String,
@@ -73,7 +74,8 @@ pub struct SessionsQuiet {
 /// The sidebar's Sessions: its groups, the row the rest fold under, and the rest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SidebarSessions {
-    /// Those asking, then those new, each group only while it has a row.
+    /// Those asking, then those new, then the rest when too few to fold, each group only while
+    /// it has a row.
     pub groups: Vec<SessionGroup>,
     /// The row the rest fold under; `None` while none are.
     pub quiet: Option<SessionsQuiet>,
@@ -122,9 +124,23 @@ impl SidebarSessions {
                 hidden.push(row.clone());
             }
         }
+        // Too few to fold show, never a row of their own (the user's rule, 5 Dec 2026: "never
+        // hide fewer than 4 items"): the new among the new, the rest under what the quiet row
+        // would have said of them, [`NOTHING_NEW`].
+        let mut quiet_rows = Vec::new();
+        if !zirc_proto::fold::folds(hidden.len()) {
+            for row in hidden.drain(..) {
+                if row.row.bold || opened.contains(&row.conversation) {
+                    new.push(row);
+                } else {
+                    quiet_rows.push(row);
+                }
+            }
+        }
         let groups: Vec<SessionGroup> = [
             ("asking", ASKING_YOU, "warning", asking),
             ("new", NEW_SINCE, "muted", new),
+            ("quiet", NOTHING_NEW, "muted", quiet_rows),
         ]
         .into_iter()
         .filter(|(_, _, _, rows)| !rows.is_empty())

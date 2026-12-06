@@ -195,7 +195,8 @@ fn row(person: &PersonSeen, now: u64) -> Row {
     desks.dedup();
     let chips: Vec<Chip> = own
         .iter()
-        .take(SESSIONS_SHOWN)
+        // Never fewer than four under `+4 more`: those show as chips ([`crate::fold`]).
+        .take(crate::fold::shown(SESSIONS_SHOWN, own.len()))
         .map(|s| Chip {
             key: s.key.clone(),
             name: s.name.clone(),

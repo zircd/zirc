@@ -27,19 +27,8 @@ pub struct Shown {
     pub more: Option<More>,
 }
 
-pub use zirc_proto::fold::SHOW_LESS;
-
-/// A fold hides at least this many lines, or there's none: all of it shows, with no toggle
-/// (the user's rule, 5 Dec 2026: a "Show all" that showed one more line). Counted as written:
-/// a bullet, a step, a file, an update or a line of a paragraph is one each. Wrapping on a
-/// narrow screen only adds lines, so a toggle never hides fewer than these on any screen.
-pub const FOLD_AT_LEAST: usize = 4;
-
-/// Whether what hides `lines` lines, counted as [`FOLD_AT_LEAST`] counts them, folds.
-#[must_use]
-pub fn folds(lines: usize) -> bool {
-    lines >= FOLD_AT_LEAST
-}
+// The words and the rule are zirc-proto's, so the lists it folds there follow it too.
+pub use zirc_proto::fold::{FOLD_AT_LEAST, SHOW_LESS, folds};
 
 /// What a folded toggle says, `n` of what it hides: `7 more points`, `4 steps`; the app draws
 /// the chevron after it, turned down while open, when its words are [`SHOW_LESS`].

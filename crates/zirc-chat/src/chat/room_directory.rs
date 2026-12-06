@@ -242,7 +242,7 @@ impl Chat {
             sessions |= session;
             !session
         };
-        let (rooms, quiet_rooms): (Vec<DirectoryRoom>, Vec<DirectoryRoom>) = self
+        let (mut rooms, mut quiet_rooms): (Vec<DirectoryRoom>, Vec<DirectoryRoom>) = self
             .sidebar_list(&ListOptions {
                 tab: Some(SidebarSection::Channels),
             })
@@ -257,12 +257,18 @@ impl Chat {
                 .chain(&quiet_rooms)
                 .any(|room| fold(&room.name) == fold(name))
         };
-        let (others, quiet_others): (Vec<DirectoryRoom>, Vec<DirectoryRoom>) = self
+        let (mut others, mut quiet_others): (Vec<DirectoryRoom>, Vec<DirectoryRoom>) = self
             .browse()
             .into_iter()
             .filter(|(name, _)| !joined(name) && listed(name))
             .map(|(name, count)| self.directory_other(name, count))
             .partition(|room| !is_quiet(&room.name));
+        // Too few to fold show where they'd be (the user's rule, 5 Dec 2026: "never hide fewer
+        // than 4 items").
+        if !zirc_proto::fold::folds(quiet_rooms.len() + quiet_others.len()) {
+            rooms.append(&mut quiet_rooms);
+            others.append(&mut quiet_others);
+        }
         // The fold hides rooms without taking them away: the line counts them too.
         let quiet_yours = quiet_rooms.len();
         let quiet: Vec<DirectoryRoom> = quiet_rooms.into_iter().chain(quiet_others).collect();
