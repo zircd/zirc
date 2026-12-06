@@ -569,7 +569,8 @@ pub struct LineReaction {
 /// words on hover"). Every app draws it the same:
 ///
 /// - [`LineSeen::glyph`] in the theme role [`LineSeen::tone`], at the right edge of the
-///   message's last line of words, in the caption size;
+///   message's last line of words, in the caption size, after the message's time where a
+///   time shares that edge; never in the `ok` role, which is a landing's that landed;
 /// - it takes no row of its own and moves nothing: the message is as tall with it as without;
 /// - [`LineSeen::words`] show on hover, and on a phone on a tap, and are its accessible
 ///   label, so a screen reader says them where the eye sees the mark.
