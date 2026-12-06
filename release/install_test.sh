@@ -75,7 +75,7 @@ expect 'export PATH="$HOME/.local/bin:$PATH"'
 expect "isn't on your PATH"
 expect "  zirc repo add"
 expect "tell your agent:"
-expect "  Set up Zirc."
+expect "  Set up Zirc"
 if [ "$(uname -s)" != Darwin ]; then
     grep -qF "zirc app" "$out" && fail "offered the Mac app on $(uname -s)"
 fi

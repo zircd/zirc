@@ -398,7 +398,7 @@ pub const REPO_ADD_COMMAND: &str = "zirc repo add";
 /// enough to type, with no command in it. The skill the installer installs says what it
 /// means (`zirc setup-guide`), and `ops/evals`' O2 checks an agent gets from it to a desk
 /// that answers. The installer and zirc.dev's home page show it.
-pub const SETUP_SENTENCE: &str = "Set up Zirc.";
+pub const SETUP_SENTENCE: &str = "Set up Zirc";
 
 /// What leads to [`SETUP_SENTENCE`] wherever it's shown, naming no tool (the user's
 /// choice, 5 Dec 2026).
