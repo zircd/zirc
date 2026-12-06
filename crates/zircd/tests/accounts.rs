@@ -430,7 +430,7 @@ async fn the_owners_app_shows_a_session_thinking_where_they_wrote_to_it() {
         Some("cc-1531f8")
     );
     app.until("cc-1531f8 thinking", |chat| {
-        thinking_shown(chat).as_deref() == Some("cc-1531f8 is thinking…")
+        thinking_shown(chat).as_deref() == Some("Your session is thinking…")
     })
     .await;
 
@@ -464,7 +464,7 @@ async fn the_owners_app_shows_a_session_thinking_where_they_wrote_to_it() {
     let react = app.chat.react("mattias-mbp/cc-1531f8", &id, "👀");
     app.send(react);
     app.until("cc-1531f8 thinking again", |chat| {
-        thinking_shown(chat).as_deref() == Some("cc-1531f8 is thinking…")
+        thinking_shown(chat).as_deref() == Some("Your session is thinking…")
     })
     .await;
 }

@@ -82,15 +82,23 @@ impl Receipt {
         })
     }
 
-    /// What a person reads of the message they sent: `Seen by cc-1a2b3c`, the words of the
-    /// mark on it, or under it `Waiting: cc-1a2b3c isn't running` or `Not delivered:
-    /// cc-1a2b3c has ended`.
+    /// What is read of the message sent, with the session by its id: `Seen by cc-1a2b3c`,
+    /// `Waiting: cc-1a2b3c isn't running` or `Not delivered: cc-1a2b3c has ended`. The
+    /// command line's; an app says [`Self::says_of`] the name it shows the session by.
     #[must_use]
     pub fn says(&self) -> String {
+        self.says_of(&self.session)
+    }
+
+    /// What a person reads of the message they sent to the session they know as `name`:
+    /// `Seen by Fixer`, the words of the mark on it, or under it `Waiting: Fixer isn't
+    /// running` or `Not delivered: Fixer has ended`.
+    #[must_use]
+    pub fn says_of(&self, name: &str) -> String {
         match self.state {
-            State::Seen => format!("Seen by {}", self.session),
-            State::Waiting => format!("Waiting: {} isn't running", self.session),
-            State::Undelivered => format!("{NOT_DELIVERED}: {} has ended", self.session),
+            State::Seen => format!("Seen by {name}"),
+            State::Waiting => format!("Waiting: {name} isn't running"),
+            State::Undelivered => format!("{NOT_DELIVERED}: {name} has ended"),
         }
     }
 
@@ -168,6 +176,7 @@ mod tests {
         receipt.state = State::Seen;
         assert_eq!(receipt.waits("ada-mbp"), None);
         assert_eq!(receipt.says(), "Seen by cc-1a2b3c");
+        assert_eq!(receipt.says_of("Fixer"), "Seen by Fixer");
         receipt.state = State::Undelivered;
         assert_eq!(receipt.waits("ada-mbp"), None);
         assert_eq!(receipt.says(), "Not delivered: cc-1a2b3c has ended");

@@ -67,16 +67,24 @@ impl Chat {
     }
 
     /// Who is typing in the conversation called `name`, in words every app shows above its
-    /// composer: `bob is typing…`, `cc-1531f8 is thinking…`, `bob and carol are typing…`,
-    /// `bob is typing, cc-1531f8 is thinking…`. A machine, with or without a session, thinks:
-    /// it's a program at work, not a person typing; so does a desk, by its shown name, as the
+    /// composer: `bob is typing…`, `Fix the login page is thinking…`, `bob and carol are
+    /// typing…`, `bob is typing, Fixer is thinking…`. A machine, with or without a session,
+    /// thinks: it's a program at work, not a person typing, and a session goes by the name
+    /// its row has ([`Chat::session_label_in`]); so does a desk, by its shown name, as the
     /// session sitting there answers for it (`Lisa is thinking…`). See [`typing_words`].
     #[must_use]
     pub fn typing_text(&self, name: &str) -> Option<String> {
         let (mut people, mut agents) = (Vec::new(), Vec::new());
-        for typist in self.typing(name) {
+        let typing = self.typing(name);
+        if typing.is_empty() {
+            return None;
+        }
+        let called = self.sessions_called();
+        for typist in typing {
             match typist.session {
-                Some(session) => agents.push(session),
+                Some(session) => {
+                    agents.push(self.session_label_in(&called, &session, Some(&typist.nick)));
+                }
                 None if self.is_machine(&typist.nick) => agents.push(typist.nick),
                 None if self.is_role(&typist.nick) => agents.push(self.title(&typist.nick)),
                 None => people.push(self.title(&typist.nick)),

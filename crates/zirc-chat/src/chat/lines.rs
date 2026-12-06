@@ -582,8 +582,8 @@ pub struct LineSeen {
     pub glyph: String,
     /// The theme role it's drawn in, by zirc-theme's name for it: [`SEEN_TONE`].
     pub tone: String,
-    /// Who saw it, as its machine says: `Seen by cc-1a2b3c`
-    /// ([`zirc_proto::receipt::Receipt::says`]).
+    /// Who saw it, as its machine says, by the name its row has: `Seen by Fixer`
+    /// ([`zirc_proto::receipt::Receipt::says_of`]).
     pub words: String,
 }
 
@@ -1359,9 +1359,9 @@ impl<'a> Layout<'a> {
 
     /// Says, of our latest message in a conversation with an agent session, what its machine
     /// says of it. Seen is a mark on the message itself ([`LineSeen`]), which takes no line;
-    /// that it waits or wasn't delivered is one quiet line under it, `Waiting: cc-1a2b3c
-    /// isn't running` ([`zirc_proto::receipt::Receipt::says`]), as that's for the person to
-    /// act on. Nothing for an older message, nor for the latest while the machine has said
+    /// that it waits or wasn't delivered is one quiet line under it, `Waiting: Fixer isn't
+    /// running` ([`zirc_proto::receipt::Receipt::says_of`]), as that's for the person to
+    /// act on. Either names the session as its row does ([`Chat::session_label_in`]). Nothing for an older message, nor for the latest while the machine has said
     /// nothing of it (the user's choices, 22 Nov and 6 Dec 2026).
     fn receipt(&mut self, lines: &mut Vec<Line>) {
         let Some((id, receipt)) = self.chat.receipt(&self.conversation.name) else {
@@ -1376,11 +1376,17 @@ impl<'a> Layout<'a> {
         if lines[at].id.as_deref() != Some(id.as_str()) {
             return;
         }
+        let machine = agent(&self.conversation.name).map(|(machine, _)| machine);
+        let says = receipt.says_of(&self.chat.session_label_in(
+            &self.chat.sessions_called(),
+            &receipt.session,
+            machine,
+        ));
         if receipt.state == zirc_proto::receipt::State::Seen {
             lines[at].seen = Some(LineSeen {
                 glyph: SEEN_MARK.to_owned(),
                 tone: SEEN_TONE.to_owned(),
-                words: receipt.says(),
+                words: says,
             });
             return;
         }
@@ -1389,7 +1395,7 @@ impl<'a> Layout<'a> {
         };
         let key = format!("{}-receipt", lines[at].key);
         let mut line = self.blank(key, None, time, LineKind::Note);
-        line.text = receipt.says();
+        line.text = says;
         line.shape = RowShape::of(&line);
         lines.insert(at + 1, line);
     }
@@ -4564,7 +4570,7 @@ pub(in crate::chat) mod tests {
         assert_eq!(shown(&chat), [("run the tests".to_owned(), None)]);
         feed(&mut chat, &[&receipt("waiting", "e1", MACHINE)]);
         let lines = chat.lines(SESSION, utc(), false);
-        assert_eq!(lines[1].text, "Waiting: cc-1 isn't running");
+        assert_eq!(lines[1].text, "Waiting: Your session isn't running");
         assert_eq!(
             (lines[1].kind, lines[1].shape, lines[1].mine),
             (LineKind::Note, RowShape::Quiet, false)
@@ -4574,7 +4580,7 @@ pub(in crate::chat) mod tests {
 
     #[test]
     fn our_latest_to_an_agent_that_saw_it_carries_a_mark_and_no_line() {
-        let seen = Some("Seen by cc-1".to_owned());
+        let seen = Some("Seen by Your session".to_owned());
         let mut chat = asked_cc1();
         feed(&mut chat, &[&receipt("waiting", "e1", MACHINE)]);
         feed(&mut chat, &[&receipt("seen", "e1", MACHINE)]);

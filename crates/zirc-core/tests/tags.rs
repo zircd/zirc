@@ -139,7 +139,8 @@ async fn an_agent_session_shows_as_thinking() {
     ];
     alice.client.send(line).unwrap();
     bob.until("cc-1 thinking", |chat| {
-        chat.typing_text(CHANNEL).as_deref() == Some("cc-1 is thinking…")
+        // By the name its row has: whose it is, with nothing more known of it.
+        chat.typing_text(CHANNEL).as_deref() == Some("Alice's session is thinking…")
     })
     .await;
 }

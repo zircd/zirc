@@ -4581,7 +4581,7 @@ fn says_who_is_typing_until_they_stop_or_what_they_typed_arrives() {
     );
     assert_eq!(
         chat.typing_text("me-mbp/cc-1531f8").as_deref(),
-        Some("cc-1531f8 is thinking…")
+        Some("Your session is thinking…")
     );
     assert!(chat.typing_text("me-mbp").is_none());
 

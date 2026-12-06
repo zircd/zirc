@@ -476,7 +476,7 @@ fn a_message_that_reached_no_one_says_so_under_it_and_ends_the_session() {
     let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
     assert_eq!(
         texts[texts.len() - 2..],
-        ["main", "Not delivered: cc-2 has ended"]
+        ["main", "Not delivered: Your session 2 has ended"]
     );
     // No conversation of the machine's own for it.
     assert!(scene.position("me-mbp").is_none());
