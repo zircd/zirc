@@ -30,14 +30,9 @@ pub enum Read {
     Ignored,
 }
 
-/// Why a post is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Refused {
-    /// It's signed, or should be, and the signature isn't the tool's.
-    Signature,
-    /// It isn't what its tool sends, or says nothing.
-    Unreadable,
-}
+/// Why a post is refused: signed wrongly, or should be signed and isn't; or not what its tool
+/// sends, or saying nothing.
+pub use zirc_proto::inbound::Refusal as Refused;
 
 /// The secrets posts may be signed with.
 #[derive(Debug, Clone, Copy)]
@@ -89,20 +84,20 @@ pub fn tool_of(header: &dyn Fn(&str) -> Option<String>, body: &Value) -> Tool {
 /// # Errors
 ///
 /// When it's signed wrongly, or unsigned where the server has the tool's secret, or isn't
-/// what its tool sends.
+/// what its tool sends: the tool, and why.
 pub fn read(
     role: &str,
     header: &dyn Fn(&str) -> Option<String>,
     body: &[u8],
     signing: Signing<'_>,
-) -> Result<(Tool, Read), Refused> {
+) -> Result<(Tool, Read), (Tool, Refused)> {
     let json: Value = serde_json::from_slice(body)
         .ok()
         .or_else(|| form_payload(header, body))
         .unwrap_or(Value::Null);
     let tool = tool_of(header, &json);
     if tool != Tool::Other {
-        check_signature(tool, header, body, signing)?;
+        check_signature(tool, header, body, signing).map_err(|refused| (tool, refused))?;
     }
     let read = match tool {
         Tool::Sentry => sentry(role, header, &json),
@@ -111,7 +106,7 @@ pub fn read(
         Tool::Pagerduty => pagerduty(role, &json),
         Tool::Other => alert(role, body),
     }
-    .ok_or(Refused::Unreadable)?;
+    .ok_or((tool, Refused::Unreadable))?;
     Ok((tool, read))
 }
 
@@ -628,6 +623,7 @@ mod tests {
                 tools,
             },
         )
+        .map_err(|(_, refused)| refused)
     }
 
     fn sign(secret: &str, body: &[u8]) -> String {

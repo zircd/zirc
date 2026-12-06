@@ -290,6 +290,50 @@ pub struct HeardTool {
     /// this role's. None from a server older than it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HeardState>,
+    /// Its last post, where the server refused it and has heard none from it since: when and
+    /// why, never a word it sent. None from a server older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<HeardRefused>,
+}
+
+/// A tool's post the server refused, at the role's address with its secret right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(rename = "InboundHeardRefused")]
+pub struct HeardRefused {
+    /// When, in unix seconds.
+    #[ts(type = "number")]
+    pub at: u64,
+    /// Why.
+    pub why: Refusal,
+}
+
+/// Why the server refused a tool's post.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[ts(rename = "InboundRefusal")]
+pub enum Refusal {
+    /// Signed with another secret than the server has for it, or unsigned where it has one.
+    Signature,
+    /// Not what its tool sends.
+    Unreadable,
+}
+
+impl Refusal {
+    /// Why, and what to do about it, after "Refused a post from `tool`" and when: `: its
+    /// secret doesn't match. Clear the webhook's Secret in GitHub.`
+    #[must_use]
+    pub fn words(self, tool: Tool) -> String {
+        let name = tool.name();
+        match (self, tool.signs()) {
+            (Self::Signature, Some(Signs::Address)) => {
+                format!(": its secret doesn't match. Clear the webhook's Secret in {name}.")
+            }
+            (Self::Signature, _) => {
+                format!(": its signing secret doesn't match. Paste {name}'s again.")
+            }
+            (Self::Unreadable, _) => ": your server couldn't read it.".to_owned(),
+        }
+    }
 }
 
 /// What Connect a tool says of a tool heard: `lead`, then when (`at`, as the page says a time),
@@ -403,13 +447,15 @@ impl HeardTool {
             day: 0,
             said: None,
             heard: None,
+            refused: None,
         }
     }
 
     /// It as the server answers at `now` (unix seconds) for role `role`: today's count only
     /// while it's today's, whether it was heard lately ([`HeardState`]), and what Connect a
     /// tool says of it. What it heard last says it: a test, which woke no one, or a post, with
-    /// today's count; "Last heard" once that's past [`HEARD_FOR`].
+    /// today's count; "Last heard" once that's past [`HEARD_FOR`]. A post refused since says
+    /// that instead, and why ([`Refusal::words`]).
     #[must_use]
     pub fn as_of(&self, role: &str, now: u64) -> Self {
         let today = if self.day == now / 86_400 {
@@ -424,13 +470,18 @@ impl HeardTool {
         } else {
             "Last heard"
         };
-        let said = match (self.last, self.last_test) {
-            (last, Some(test)) if last.is_none_or(|last| test >= last) => Some(HeardSaid {
+        let said = match (self.refused, self.last, self.last_test) {
+            (Some(refused), _, _) => Some(HeardSaid {
+                lead: format!("Refused a post from {name}"),
+                at: refused.at,
+                tail: refused.why.words(self.tool),
+            }),
+            (None, last, Some(test)) if last.is_none_or(|last| test >= last) => Some(HeardSaid {
                 lead: format!("{lead} a test from {name}"),
                 at: test,
                 tail: format!(". {role} wasn't woken by it."),
             }),
-            (Some(last), _) => Some(HeardSaid {
+            (None, Some(last), _) => Some(HeardSaid {
                 lead: format!("{lead} from {name}"),
                 at: last,
                 tail: if today > 0 {
@@ -449,8 +500,15 @@ impl HeardTool {
         }
     }
 
-    /// It, having heard a post at `now` (unix seconds), a test or not.
+    /// It, having refused a post at `now` (unix seconds) for `why`.
+    pub const fn refused(&mut self, now: u64, why: Refusal) {
+        self.refused = Some(HeardRefused { at: now, why });
+    }
+
+    /// It, having heard a post at `now` (unix seconds), a test or not: what was refused before
+    /// it is past.
     pub fn heard(&mut self, now: u64, test: bool) {
+        self.refused = None;
         if test {
             self.last_test = Some(now);
             return;
@@ -572,6 +630,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         Signs::decl(config),
         HeardTool::decl(config),
         HeardSaid::decl(config),
+        HeardRefused::decl(config),
+        Refusal::decl(config),
         HeardState::decl(config),
         HeardReporter::decl(config),
         Heard::decl(config),
@@ -745,6 +805,32 @@ mod tests {
         assert_eq!(
             (ci.heard, ci.heard.words()),
             (HeardState::Quiet, "not heard lately")
+        );
+    }
+
+    #[test]
+    fn a_post_refused_is_said_with_what_to_do_until_one_is_heard() {
+        let mut github = HeardTool::new(Tool::Github);
+        github.heard(100, true);
+        github.refused(200, Refusal::Signature);
+        let shown = github.as_of("oncall", 260);
+        let said = shown.said.unwrap();
+        assert_eq!(said.lead, "Refused a post from GitHub");
+        assert_eq!(said.at, 200);
+        assert_eq!(
+            said.tail,
+            ": its secret doesn't match. Clear the webhook's Secret in GitHub."
+        );
+        assert_eq!(shown.heard, Some(HeardState::Heard));
+        github.heard(300, true);
+        assert_eq!(github.refused, None);
+        assert_eq!(
+            github.as_of("oncall", 360).said.unwrap().lead,
+            "✓ Heard a test from GitHub"
+        );
+        assert_eq!(
+            Refusal::Signature.words(Tool::Linear),
+            ": its signing secret doesn't match. Paste Linear's again."
         );
     }
 

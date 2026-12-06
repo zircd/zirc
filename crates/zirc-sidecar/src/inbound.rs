@@ -104,6 +104,24 @@ impl Store {
         }
     }
 
+    /// Notes that `role` refused `tool`'s post at `now` for `why`, and keeps it: when and why
+    /// alone.
+    fn refused(&self, role: &str, tool: Tool, now: u64, why: Refused) {
+        let kept = {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.roles
+                .entry(role.to_owned())
+                .or_default()
+                .entry(tool)
+                .or_insert_with(|| HeardTool::new(tool))
+                .refused(now, why);
+            kept.clone()
+        };
+        if let Err(error) = crate::save_json(&self.path, &kept) {
+            tracing::warn!(%error, "couldn't keep when tools were heard");
+        }
+    }
+
     /// Forgets when `role` heard `tool`, and keeps that: whether it had.
     pub fn forget(&self, role: &str, tool: Tool) -> bool {
         let kept = {
@@ -142,12 +160,16 @@ impl Store {
                 if !tool.org_wide() {
                     return mine;
                 }
-                let last = kept
+                // Heard nowhere: listed only for what this role refused of it.
+                let Some(last) = kept
                     .roles
                     .values()
                     .filter_map(|tools| tools.get(&tool))
                     .filter_map(|heard| heard.last.max(heard.last_test))
-                    .max()?;
+                    .max()
+                else {
+                    return mine;
+                };
                 let mut shown = mine.unwrap_or_else(|| HeardTool::new(tool));
                 shown.heard = Some(HeardState::of(Some(last), now));
                 Some(shown)
@@ -263,11 +285,14 @@ pub fn take(
         address: secret,
         tools: &tools,
     };
-    let (tool, read) =
-        senders::read(role, &header, body, signing).map_err(|refused| match refused {
+    // Refused with its address's secret right: kept, so Connect a tool says it and why.
+    let (tool, read) = senders::read(role, &header, body, signing).map_err(|(tool, refused)| {
+        inbound.store.refused(role, tool, now, refused);
+        match refused {
             Refused::Signature => StatusCode::UNAUTHORIZED,
             Refused::Unreadable => StatusCode::UNPROCESSABLE_ENTITY,
-        })?;
+        }
+    })?;
     // What the office's desks take of what a tool sends: of GitHub's, their own kinds alone
     // ([`zirc_proto::coworkers::takes_from`]).
     let takes = |kind| inbound.roles.takes(role, kind, tool);
@@ -295,7 +320,7 @@ mod tests {
     use super::*;
     use axum::http::HeaderValue;
     use zirc_proto::coworkers::{Given, Staff};
-    use zirc_proto::inbound::HEARD_FOR;
+    use zirc_proto::inbound::{HEARD_FOR, HeardRefused};
     use zirc_proto::roles::Address;
 
     const SECRET: &str = "k7Qp2vXe9LmR0aBcDeFgHiJk";
@@ -754,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_signature_is_refused_and_nothing_is_heard() {
+    fn a_bad_signature_is_refused_and_said_until_a_post_is_heard() {
         let dir = tempfile::tempdir().unwrap();
         let (inbound, _said) = inbound(dir.path());
         let signed = headers(&[
@@ -768,10 +793,36 @@ mod tests {
                 SECRET,
                 &signed,
                 include_bytes!("inbound/testdata/github_issues_opened.json"),
-                0
+                50
             ),
             Err(StatusCode::UNAUTHORIZED)
         );
-        assert!(inbound.store.of("oncall").tools.is_empty());
+        // Not heard, but said: when and why, for Connect a tool.
+        let tools = inbound.store.of("oncall").tools;
+        assert_eq!(tools.len(), 1);
+        assert_eq!((tools[0].last, tools[0].last_test), (None, None));
+        assert_eq!(tools[0].heard, Some(HeardState::Never));
+        assert_eq!(
+            tools[0].refused,
+            Some(HeardRefused {
+                at: 50,
+                why: Refused::Signature
+            })
+        );
+        assert_eq!(
+            tools[0].said.as_ref().map(|said| said.lead.as_str()),
+            Some("Refused a post from GitHub")
+        );
+        // A wrong address is nobody's to keep; a post heard after ends it.
+        assert_eq!(
+            take(&inbound, "oncall", "guess", &signed, b"{}", 51),
+            Err(StatusCode::NOT_FOUND)
+        );
+        let ping = headers(&[("x-github-event", "ping")]);
+        assert_eq!(
+            take(&inbound, "oncall", SECRET, &ping, b"{}", 60),
+            Ok((Tool::Github, Outcome::Test))
+        );
+        assert_eq!(inbound.store.of("oncall").tools[0].refused, None);
     }
 }
