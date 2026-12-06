@@ -187,13 +187,15 @@ impl Chat {
     }
 
     /// Takes in the office's desks as an earlier run kept them ([`Chat::desk_names`]), for
-    /// a reader with no roster: each is a desk, shown by its name. What the office's staff
-    /// says, where it's known, still wins.
+    /// a reader with no roster: each is a desk, shown by its name. A name said already, by
+    /// the server or zirc.dev, stays, and what the office's staff says, where it's known,
+    /// still wins.
     pub fn learn_desk_names(&mut self, desks: &[(String, String)]) {
         for (nick, name) in desks {
             let nick = fold(nick);
             self.roles.insert(nick.clone());
-            self.names.entry(nick).or_default().name = Some(name.clone());
+            let shown = self.names.entry(nick).or_default();
+            shown.name.get_or_insert_with(|| name.clone());
         }
     }
 

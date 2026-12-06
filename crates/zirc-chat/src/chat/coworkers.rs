@@ -1028,6 +1028,9 @@ mod tests {
         chat.learn_desk_names(&[("OnCall".into(), "On-call".into())]);
         assert!(chat.is_role("oncall"));
         assert_eq!(chat.person_speaker("oncall").name, "On-call");
+        // A name said already stays: what was kept is older than what's known now.
+        chat.learn_desk_names(&[("oncall".into(), "Pager".into())]);
+        assert_eq!(chat.person_speaker("oncall").name, "On-call");
     }
 
     /// A session's line says its title (the user's choice, 6 Dec 2026, "zircd stamps each
