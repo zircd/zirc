@@ -968,6 +968,20 @@ pub struct Character {
     /// than the headshot's ground, the floor darker). One picture serves both modes, so
     /// there is one room, from the light ground.
     pub scene: Room,
+    /// How a desk's character is drawn in a round face (a room's "Here now" strip, where
+    /// every face is round: `zirc_chat::chat::RoomContext::here_round`).
+    pub round: Round,
+}
+
+/// A character in a round face ([`Character::round`]). A circle would clip the bust's
+/// shoulders and widest hair, so the circle is filled with the character's ground and the
+/// bust is drawn smaller inside it: centred, its bottom edge on the circle's bottom
+/// (Design's rule, 6 Dec 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Round {
+    /// The bust's side as a share of the circle's diameter, from 0 to 1.
+    pub scale: f32,
 }
 
 /// A desk picture's room ([`Character::scene`]): each part as a difference from the
@@ -1148,6 +1162,14 @@ impl Character {
     /// The stylesheet's rules for a character's ground, on the element's `--zirc-hue` in degrees:
     /// `.zirc-character-ground` lit, and `.zirc-character-mark` a tool's mark's ink on it; the lightness
     /// and chroma are each mode's `--zirc-character-lightness` and `-chroma` ([`hued_css`]).
+    /// [`Self::round`] as `:root`'s variable, a percentage: `--zirc-character-round-scale`.
+    fn root_css(&self) -> String {
+        format!(
+            "  --zirc-character-round-scale: {}%;\n",
+            (self.round.scale * 100.).round()
+        )
+    }
+
     fn css(&self) -> String {
         let light = self.light_source;
         let at = |lift: &str, chroma: &str| {
@@ -2221,7 +2243,7 @@ pub fn css() -> String {
         css,
         "\n:root {{\n  color-scheme: light dark;\n  \
          --zirc-font: \"{}\", {};\n  --zirc-font-mono: var(--zirc-font);\n  \
-         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n{}{}{}}}\n",
+         --zirc-font-ui: {}, {};\n  --zirc-label-tracking: {}em;\n  --zirc-radius: {}px;\n{}{}{}{}}}\n",
         ty.family,
         ty.fallback,
         ty.ui,
@@ -2229,6 +2251,7 @@ pub fn css() -> String {
         ty.label_tracking_em,
         ty.radius_px,
         avatar.css(),
+        Character::get().root_css(),
         scales(design),
         roles(Theme::light(), "  "),
     );
@@ -2594,6 +2617,7 @@ mod tests {
         }
         assert!(css().contains(".zirc-character-mark {"));
         assert!(css().contains("--zirc-character-mark-lightness: 0.42;"));
+        assert!(css().contains("--zirc-character-round-scale: 86%;"));
     }
 
     #[test]
