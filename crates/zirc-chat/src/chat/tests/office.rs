@@ -2440,3 +2440,23 @@ fn office_scene_seated() -> Office {
     scene.hears(&[":s 315 me #api :End of WHO list"]);
     scene.office(utc())
 }
+
+/// An untitled session's header and cards call it as its row does, never by its id, which
+/// goes under it (the design review, 6 Dec 2026: a card titled `cc-5e5510 · bea2`).
+#[test]
+fn an_untitled_sessions_header_and_cards_call_it_as_its_row_does() {
+    let mut scene = office();
+    scene.hears(&[&live("henrik-mbp", &["cc-4"], &[])]);
+    let now = (scene.clock)();
+    let row = scene.office(utc()).sessions.first().unwrap().name.clone();
+    assert_eq!(row, "Henrik's session");
+    assert_eq!(scene.header_title("henrik-mbp/cc-4"), row);
+    let card = scene.session_card("henrik-mbp", "cc-4", now, |at| at.naive_utc());
+    assert_eq!(card.title, row);
+    assert_eq!(card.ids.as_deref(), Some("henrik-mbp · cc-4"));
+    // Nor does a line under it say whose again.
+    assert_eq!(card.agent, None);
+    let agent = scene.agent_card("henrik-mbp", "cc-4", now);
+    assert_eq!(agent.title, row);
+    assert_eq!(agent.head_line, "henrik-mbp · cc-4");
+}

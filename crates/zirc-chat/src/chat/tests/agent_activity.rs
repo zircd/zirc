@@ -222,7 +222,7 @@ fn a_conversation_with_nothing_yet_says_so_and_has_an_intro() {
     let intro = chat.agent_intro("me-mbp/cc-3").unwrap();
     assert_eq!(
         (intro.title.as_str(), intro.session.as_str()),
-        ("cc-3", "cc-3")
+        ("Your session", "cc-3")
     );
     assert_eq!(chat.agent_intro("bob"), None);
     // Where it runs comes from what it said, titled or not: its tool and its machine.

@@ -274,7 +274,7 @@ impl Chat {
     }
 
     /// The conversation called `name` as a composer names it, `Message <short title>`: a
-    /// channel as named, an agent session as it goes by ([`Chat::session_label`]), a group
+    /// channel as named, an agent session as its row calls it ([`Chat::session_called`]), a group
     /// by who's in it, a machine as its owner and
     /// its own name, a coworker by the name it's shown by, `John`, and a person by the name they
     /// show as. Every
@@ -288,7 +288,7 @@ impl Chat {
             return self.coworker_name(name);
         }
         match agent(name) {
-            Some((nick, session)) => self.agent_label(nick, session),
+            Some((nick, session)) => self.session_called(nick, session),
             None if is_group(name) => self.group_title(name),
             None if is_channel(name) => name.to_owned(),
             None if sender_kind(name, None) == SenderKind::Integration => {

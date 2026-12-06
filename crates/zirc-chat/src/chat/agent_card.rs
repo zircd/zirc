@@ -29,10 +29,10 @@ pub const OPEN_SESSION: &str = "Open session";
 pub struct AgentCard {
     /// The session's id, `cc-4e21`, in mono and muted, for copying.
     pub session: String,
-    /// What it's titled, leading ([`super::Chat::agent_title`]), even when it holds a role:
+    /// What it's titled, leading ([`super::Chat::card_title`]), even when it holds a role:
     /// its title as given or as its tool names it, `Fix the coupon field's layout shift on
-    /// phones`, at most two lines, else its task; or its handle when it has neither
-    /// ([`Self::titled`]).
+    /// phones`, at most two lines, else its task; with neither, what its row calls it,
+    /// `Henrik's session`, never its handle.
     pub title: String,
     /// Whether [`Self::title`] is other than its handle. When it isn't, the title is the
     /// handle, set in mono, and the card leaves out where it runs, what it's doing and when
@@ -99,8 +99,9 @@ impl super::Chat {
     pub fn agent_card(&self, nick: &str, session: &str, now: DateTime<Utc>) -> AgentCard {
         // Its title first, its id under it: the short name its watch made up is shown nowhere
         // (the user's choice, 29 Nov 2026: "title only").
-        // Its title even when it holds a role, which its row and header say instead.
-        let title = self.agent_title(nick, session);
+        // Its title even when it holds a role, which its row and header say instead; untitled,
+        // what its row calls it.
+        let title = self.card_title(nick, session);
         let handle = session.to_owned();
         let titled = self.agent_handle(session, &title).is_some();
         let whose_parts = self.whose(nick);
@@ -117,8 +118,11 @@ impl super::Chat {
         // When it was heard and whether it's online, titled or not, as its header says.
         let doing = self.doing_now(nick, session, now);
         let (heard, active) = self.heard_line(nick, session, now);
+        // Whose, unless its title says so already, `Henrik's session` (the design review, 6 Dec
+        // 2026: a line under the title never says it again).
+        let whose_under = whose.clone().filter(|whose| !says_again(&title, whose));
         let head_line = [
-            whose.clone(),
+            whose_under.clone(),
             whose_parts.as_ref().map(|(_, machine)| machine.clone()),
             titled.then(|| session.to_owned()),
         ]
@@ -171,7 +175,7 @@ impl super::Chat {
             title,
             titled,
             handle,
-            after_handle: whose
+            after_handle: whose_under
                 .as_ref()
                 .filter(|_| titled)
                 .map(|whose| format!("{SEPARATOR}{whose}")),
@@ -404,7 +408,7 @@ impl Doing {
 /// capitals: the shorter's words run whole in the longer, and are at least half of them
 /// (the design review, 5 Dec 2026). `Reconnect_resumes_history on main` says `Fix
 /// reconnect_resumes_history on main` again; `Fix the login form` doesn't say `Fix` again.
-fn says_again(title: &str, words: &str) -> bool {
+pub(super) fn says_again(title: &str, words: &str) -> bool {
     let split =
         |text: &str| -> Vec<String> { text.split_whitespace().map(str::to_lowercase).collect() };
     let (title, words) = (split(title), split(words));

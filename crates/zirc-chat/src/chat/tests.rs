@@ -7847,10 +7847,11 @@ fn names_a_conversation_shortly_for_the_composer() {
         ],
     );
     assert_eq!(chat.short_title("#api"), "#api");
-    // An agent session with no title nor task by its id, never its machine nor the short
-    // name its watch made up.
-    assert_eq!(chat.short_title("alice-mbp/cc-598aa1"), "cc-598aa1");
-    assert_eq!(chat.short_title("alice-mbp/cc-ad4f7c"), "cc-ad4f7c");
+    // An agent session with no title nor task as its row calls it, never its id, its machine
+    // nor the short name its watch made up (the design review, 6 Dec 2026).
+    assert_eq!(chat.short_title("alice-mbp/cc-598aa1"), "Alice's session");
+    // One its machine never named has no row to number it by, and reads as whose it is.
+    assert_eq!(chat.short_title("alice-mbp/cc-ad4f7c"), "Alice's session");
     // A person by their name.
     assert_eq!(chat.short_title("ada"), "Ada Lovelace");
     // Under an agent session's name, whose agent it is; nothing under anyone else's.

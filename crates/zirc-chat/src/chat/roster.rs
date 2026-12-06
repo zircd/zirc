@@ -153,6 +153,28 @@ impl Chat {
         Called(called)
     }
 
+    /// What the agent session `session` on the machine `nick` is called, as its row in the
+    /// office's list names it ([`Chat::sessions_called`]): what its header, its cards and
+    /// its composer say too, never its id (the design review, 6 Dec 2026).
+    #[must_use]
+    pub fn session_called(&self, nick: &str, session: &str) -> String {
+        self.sessions_called().of(self, nick, session)
+    }
+
+    /// What the cards of the agent session `session` on the machine `nick` are titled: its
+    /// title even when it holds a role ([`Chat::agent_title`]), else what its row calls it
+    /// ([`Chat::session_called`]), `Henrik's session`, never its id, which goes under it (the
+    /// design review, 6 Dec 2026).
+    #[must_use]
+    pub fn card_title(&self, nick: &str, session: &str) -> String {
+        let title = self.agent_title(nick, session);
+        if title == session {
+            self.session_called(nick, session)
+        } else {
+            title
+        }
+    }
+
     /// What a line says the agent session `session` is, as `called` names it, never its id:
     /// `None` for a session the office knows nothing of. Its machine is the one zircd says
     /// runs it, else `seen`, where it was last heard.
