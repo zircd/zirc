@@ -1318,3 +1318,21 @@ fn a_change_of_desks_is_said_once_and_the_same_staff_again_is_not() {
     roles.set_staff(given()).unwrap();
     assert!(said.try_recv().is_err(), "the same staff again");
 }
+
+#[test]
+fn a_sidecar_started_again_says_no_version_so_its_staff_is_given_again() {
+    // What an older sidecar kept of a staff may lack what this one reads (the handles desks
+    // once had), under the version zirc.dev gave it with: equal versions would end the sweep.
+    let mut brain = brain();
+    assert_eq!(brain.standing(START).listing.version, "1");
+    let kept = brain.take_kept().unwrap();
+    let mut brain = Brain::new(kept, LATER);
+    assert_eq!(brain.standing(LATER).listing.version, "");
+    assert_eq!(brain.staff().coworkers.len(), 1);
+    // Given again, it's kept as given.
+    let mut again = given();
+    again.staff.former = vec!["lisa".into()];
+    brain.set_staff(again, LATER).unwrap();
+    assert_eq!(brain.standing(LATER).listing.version, "1");
+    assert!(brain.staff().was_desk("lisa"));
+}

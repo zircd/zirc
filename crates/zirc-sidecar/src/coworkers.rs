@@ -354,6 +354,11 @@ impl Brain {
     /// A brain that starts at `now` (unix milliseconds) from what was `kept`.
     #[must_use]
     pub fn new(mut kept: Kept, now: u64) -> Self {
+        // The version says what zirc.dev gave, never what this binary kept of it: a sidecar
+        // from before `Staff::former` dropped the handles yet kept their staff's version, and
+        // the one after it was never given them (lisa and tess, 6 Dec 2026). So a start
+        // forgets it, and zirc.dev's next sweep gives the staff again, whole.
+        kept.version.clear();
         for (job, fired) in std::mem::take(&mut kept.fired) {
             let Some(job) = kept.staff.job(&job) else {
                 continue;
