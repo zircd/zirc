@@ -820,6 +820,14 @@ pub struct Message {
     /// It stays the coworker's after the session leaves the desk. Without it, a plain session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desk: Option<String>,
+    /// What its session is titled as it sent this ([`session::SessionCard::title`]: as
+    /// given, else as its tool shows it, else its first task), which zircd fills: the one
+    /// name a session at no desk goes by (the user's choice, 6 Dec 2026, "zircd stamps each
+    /// line"). A reader with no roster, as a phone taking a push, names the sender by it,
+    /// and a session that has ended keeps the last one its lines said. Without it, as a
+    /// line from before, its card says the title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// What a post that starts a task starts with ([`says_taking`]).
@@ -945,6 +953,7 @@ impl Message {
             task: None,
             repo: None,
             desk: None,
+            title: None,
         }
     }
 

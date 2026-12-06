@@ -72,10 +72,23 @@ impl Chat {
         rows
     }
 
-    /// What `message` says of the agent session that sent it: the name it goes by and its
-    /// tool.
-    pub(super) fn learn_session(&mut self, message: &Message) {
+    /// What `message`, said at `at`, says of the agent session that sent it: the name it
+    /// goes by, its tool, and its title as its card would ([`Chat::learn_title`]), so a
+    /// session whose card we never heard, one that ended or one a push is from, has it.
+    pub(super) fn learn_session(&mut self, message: &Message, at: DateTime<Utc>) {
         let session = &message.session;
+        if let Some(title) = &message.title {
+            let known = self.session_titles.get(session).map(|(_, card)| card);
+            let card = zirc_proto::session::SessionCard {
+                session: session.clone(),
+                // Seated, a line's name is its desk's, never the session's own.
+                name: (message.name.clone().filter(|_| message.desk.is_none()))
+                    .or_else(|| known.and_then(|card| card.name.clone())),
+                title: Some(title.clone()),
+                tool: (message.tool.clone()).or_else(|| known.and_then(|card| card.tool.clone())),
+            };
+            self.learn_title(card, at);
+        }
         if let Some(name) = message.name.as_deref().and_then(zirc_proto::session_name) {
             self.session_names.insert(session.clone(), name);
         }

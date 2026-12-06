@@ -1444,6 +1444,13 @@
             "null"
           ],
           "description": "The coworker whose desk its session sits at when it sent this, by nick, such as\n`john` ([`crate::coworkers::Coworker::name`]): apps draw it as that coworker (its\nshown name, picture and colour), not as the session, when the office has that\ncoworker ([`Message::desk_of`]). zircd fills it, with `name` the coworker's nick for\nreaders from before; the session id stays in `session` for the machine's plumbing.\nIt stays the coworker's after the session leaves the desk. Without it, a plain session."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What its session is titled as it sent this ([`session::SessionCard::title`]: as\ngiven, else as its tool shows it, else its first task), which zircd fills: the one\nname a session at no desk goes by (the user's choice, 6 Dec 2026, \"zircd stamps each\nline\"). A reader with no roster, as a phone taking a push, names the sender by it,\nand a session that has ended keeps the last one its lines said. Without it, as a\nline from before, its card says the title."
         }
       },
       "required": [

@@ -150,17 +150,6 @@ pub fn describe(event: &Event) -> Described {
     }
 }
 
-/// Who sent a message: `nick/session`, or the nick alone when the session adds nothing, as
-/// for a person.
-#[must_use]
-pub fn sender(nick: &str, session: &str) -> String {
-    if session.is_empty() || session == nick {
-        nick.to_owned()
-    } else {
-        format!("{nick}/{session}")
-    }
-}
-
 /// What a notification of a zirc message says, and Activity's row of one: a text post's
 /// words, any other event's headline; `None` for an agent saying it's working, which is
 /// never one.

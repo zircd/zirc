@@ -319,7 +319,10 @@ impl Chat {
         };
         // Said at a coworker's desk: the coworker's line, as its own nick's are drawn, and
         // still once the session has left the desk (the user's choices, 27 Nov 2026).
-        if let Some(desk) = message.and_then(|message| message.desk_of(|desk| self.is_role(desk))) {
+        // A reader that knows no desk at all, as a phone taking a push has no roster, takes
+        // the line's own word for it: its machine says a desk only while seated at one.
+        let is_desk = |desk: &str| self.is_role(desk) || self.roles.is_empty();
+        if let Some(desk) = message.and_then(|message| message.desk_of(is_desk)) {
             return self.person_speaker(desk);
         }
         // A machine as its host said when it spoke, though it's gone now.

@@ -436,7 +436,7 @@ impl Chat {
             .or_insert_with(|| from.to_ascii_lowercase())
             .eq_ignore_ascii_case(from);
         if theirs {
-            self.learn_session(message);
+            self.learn_session(message, time);
         }
         // Heard for the first time, anywhere: what we wrote to it before is its.
         if !heard && theirs {

@@ -226,7 +226,7 @@ pub use correcting::{
 };
 pub use coworkers::{CoworkerMember, coworker_hue, vacant_of};
 pub use describe::{
-    Described, EventKind, RUN_MAX, copy_text, describe, entry_text, first_link, notice_text, sender,
+    Described, EventKind, RUN_MAX, copy_text, describe, entry_text, first_link, notice_text,
 };
 pub use details::{DATA, Detail, Details, MESSAGE_DETAILS, details};
 pub use face::{Face, LineSpeaker};

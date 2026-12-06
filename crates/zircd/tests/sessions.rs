@@ -236,6 +236,8 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
         (Some("desktop"), Some("Desktop: 3f review fixes"), "#agents")
     );
     assert_eq!(delivery.message.name.as_deref(), Some("desktop"));
+    // Every line it says carries its title, as this one does: a reader with no card has it.
+    assert_eq!(delivery.message.title, card.title);
     assert!(
         !serde_json::to_string(&delivery)
             .unwrap()

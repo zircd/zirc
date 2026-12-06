@@ -1019,6 +1019,35 @@ mod tests {
         );
     }
 
+    /// A session's line says its title (the user's choice, 6 Dec 2026, "zircd stamps each
+    /// line"), so one whose card we never heard goes by it on its lines and its row, and an
+    /// older line's title never takes a newer one's place.
+    #[test]
+    fn a_session_goes_by_the_title_its_line_says() {
+        let mut chat = chat();
+        let host = zirc_proto::names::machine_host("henrik");
+        let said = |time: &str, title: &str| {
+            let body = "on it".to_owned();
+            let message = Message {
+                title: Some(title.into()),
+                ..Message::new("cc-1", zirc_proto::Event::Text { body })
+            };
+            let line = zirc_proto::encode(&message).unwrap();
+            at(
+                time,
+                Some(&format!("t{time}")),
+                &format!(":henrik-mbp!u@{host} PRIVMSG me :{line}"),
+            )
+        };
+        feed(&mut chat, &[&said("09:10:00", "Fix the flaky test")]);
+        assert_eq!(chat.session_label("cc-1"), "Fix the flaky test");
+        let entry = chat.conversation("henrik-mbp/cc-1").unwrap().entries[0].clone();
+        assert_eq!(chat.speaker(&entry).name, "Fix the flaky test");
+        // History, come later: what it was titled before.
+        feed(&mut chat, &[&said("08:00:00", "Look at CI")]);
+        assert_eq!(chat.session_label("cc-1"), "Fix the flaky test");
+    }
+
     /// A coworker whose desk a session has just taken, with nothing said by either, still
     /// opens on its intro: the seat taken isn't said in its one conversation.
     #[test]

@@ -630,13 +630,14 @@ impl Daemon {
         self.publish_message(channel, self.signed(session, event));
     }
 
-    /// `event` from `session`, with what the session's called ([`Daemon::name_of`]), the
-    /// tool it runs in and the picture it goes by.
+    /// `event` from `session`, with what the session's called ([`Daemon::name_of`]), its
+    /// title, the tool it runs in and the picture it goes by.
     pub(super) fn signed(&self, session: &str, event: Event) -> Message {
         let mut message = Message {
             name: self.name_of(session),
             tool: self.book.get(Field::Tool, session),
             avatar: self.book.get(Field::Avatar, session),
+            title: self.book.title(session),
             ..Message::new(session, event)
         };
         self.as_seated(&mut message);
@@ -717,6 +718,9 @@ impl Daemon {
         }
         if message.tool.is_none() {
             message.tool = self.book.get(Field::Tool, &message.session);
+        }
+        if message.title.is_none() {
+            message.title = self.book.title(&message.session);
         }
         if message.avatar.is_none() {
             message.avatar = self.book.get(Field::Avatar, &message.session);
