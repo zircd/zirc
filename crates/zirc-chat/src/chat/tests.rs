@@ -410,6 +410,22 @@ fn a_message_the_server_does_not_have_shows_the_end_quietly() {
 }
 
 #[test]
+fn a_batch_of_history_is_coming_in_from_its_start_to_its_end() {
+    let mut chat = chat();
+    connected(&mut chat);
+    assert!(!chat.receiving_history());
+    feed(&mut chat, &[":s BATCH +h chathistory #api"]);
+    assert!(chat.receiving_history());
+    feed(
+        &mut chat,
+        &["@batch=h;time=2026-10-30T10:00:00.000Z;msgid=m1 :ada!a@h PRIVMSG #api :hi"],
+    );
+    assert!(chat.receiving_history());
+    feed(&mut chat, &[":s BATCH -h"]);
+    assert!(!chat.receiving_history());
+}
+
+#[test]
 fn opened_at_a_message_it_never_finds_it_stops_at_the_beginning() {
     let mut chat = chat_with(Options {
         history: 3,

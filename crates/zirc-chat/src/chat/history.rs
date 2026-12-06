@@ -296,6 +296,13 @@ impl Chat {
             })
     }
 
+    /// Whether a batch of history is still coming in: its lines are in their conversations as
+    /// they arrive, so an app that draws once the batch is in draws a page as one.
+    #[must_use]
+    pub fn receiving_history(&self) -> bool {
+        !self.history.is_empty()
+    }
+
     /// No conversation's history goes back further than what it holds, so none asks for
     /// older: a showcase's, whose lines are all there are, with no server to answer.
     pub fn all_began(&mut self) {
