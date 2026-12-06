@@ -846,7 +846,7 @@ fn a_coworkers_page_says_its_job_desk_and_who_hired_it() {
     );
     assert_eq!(
         about[1],
-        ("Desk", "Claude Code on henrik's mbp · since 08:02")
+        ("Desk", "Claude Code on henrik's mbp · idle · since 08:02")
     );
     assert_eq!(about[2], ("Added by", "henrik"));
 }
@@ -859,7 +859,10 @@ fn a_coworkers_context_says_its_job_and_desk_in_a_line_each_and_its_buttons() {
     assert_eq!(page.job_heading, "What it does");
     assert!(page.job_line.starts_with("Owns a broken default branch"));
     assert_eq!(page.desk_heading, "Desk");
-    assert_eq!(page.desk_line, "Claude Code on henrik's mbp · since 08:02");
+    assert_eq!(
+        page.desk_line,
+        "Claude Code on henrik's mbp · idle · since 08:02"
+    );
     assert_eq!(page.wakes_on_line, None);
     assert_eq!(
         (page.edit.as_str(), page.remove.as_str()),
@@ -2244,7 +2247,7 @@ fn a_desk_names_its_repository_only_while_the_office_has_several() {
     let page = office().desk_page("john", utc()).unwrap();
     assert_eq!(
         page.about[1].text,
-        "Claude Code on henrik's mbp · since 08:02"
+        "Claude Code on henrik's mbp · idle · since 08:02"
     );
     let mut standing = standing();
     standing.seats[1].repository = "api".into();
@@ -2253,7 +2256,7 @@ fn a_desk_names_its_repository_only_while_the_office_has_several() {
     let john = scene.desk_page("john", utc()).unwrap();
     assert_eq!(
         john.about[1].text,
-        "Claude Code on henrik's mbp, in web · since 08:02"
+        "Claude Code on henrik's mbp · idle, in web · since 08:02"
     );
     let julien = scene.desk_page("julien", utc()).unwrap();
     assert_eq!(julien.about[1].text, "Empty · 1 waiting · in api");

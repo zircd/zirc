@@ -2094,13 +2094,9 @@ impl Chat {
             // only until there's a message, and the row's detail from then on.
             let seat = self.role_seat(nick);
             let waiting = seat.as_ref().map_or(0, |seat| seat.waiting);
-            let sitting = seat.and_then(|seat| seat.holder).map(|sitting| {
-                [
-                    self.holder_said(&sitting),
-                    seat_stands(desk, presence).to_owned(),
-                ]
-                .join(super::office_row::SEPARATOR)
-            });
+            let sitting = seat
+                .and_then(|seat| seat.holder)
+                .map(|sitting| self.seat_said(&sitting, desk, presence));
             let row = match (question.is_some(), &sitting) {
                 (true, _) => super::OfficeRow::new(presence, active, state.clone(), now),
                 (false, Some(sitting)) => {
@@ -2933,7 +2929,8 @@ impl Chat {
         // it twice, it still says 1").
         let heard = self.wakes_heard_since(nick, now, offset).len();
         let heard = u32::try_from(heard).unwrap_or(u32::MAX);
-        let desk_line = self.desk_words(nick, seat.as_ref(), offset, now);
+        let stands = (card.desk, card.row.presence);
+        let desk_line = self.desk_words(nick, seat.as_ref(), stands, offset, now);
         let about = self.coworker_about(nick, desk_line.clone());
         let brief = self.role_brief(nick);
         let recent = handover
@@ -3070,13 +3067,17 @@ impl Chat {
         desks.len() >= named || self.presence.repositories(zirc_proto::AGENTS_CHANNEL) >= named
     }
 
-    /// Coworker `nick`'s desk, on its page: `Claude Code on Henrik's mbp · since 08:02`, or
-    /// `Empty · 1 waiting`; with the repository it's in, `…, in web`, only while the
-    /// office has several ([`Chat::several_repositories`]).
+    /// Coworker `nick`'s desk, on its page: who sits there and how they stand, as its row's
+    /// detail says it ([`Chat::seat_said`], `stands` being the desk's state and its row's
+    /// presence), then since when, `Claude Code on Henrik's mbp · idle · since 08:02`; or
+    /// `Empty · 1 waiting`; with the repository it's in, `…, in web`, only while the office
+    /// has several ([`Chat::several_repositories`]). A phone, with no hover, says the detail
+    /// here (the design review, 6 Dec 2026).
     fn desk_words(
         &self,
         nick: &str,
         seat: Option<&Seat>,
+        (desk, presence): (DeskState, RowPresence),
         offset: FixedOffset,
         now: DateTime<Utc>,
     ) -> String {
@@ -3100,7 +3101,23 @@ impl Chat {
             .filter(|_| holder.since > 0)
             .map(|at| format!(" · since {}", when(at, now, offset)))
             .unwrap_or_default();
-        format!("{}{place}{since}", self.holder_said(holder))
+        format!("{}{place}{since}", self.seat_said(holder, desk, presence))
+    }
+
+    /// Who sits at a desk and how they stand, one phrase wherever it's said: a row's line
+    /// two before any message, its [`super::OfficeRow::detail`] after, and the Desk row of
+    /// the desk's page: `Claude Code on Henrik's mbp · idle` ([`seat_stands`]).
+    fn seat_said(
+        &self,
+        holder: &zirc_proto::desk::Holder,
+        desk: DeskState,
+        presence: RowPresence,
+    ) -> String {
+        [
+            self.holder_said(holder).as_str(),
+            seat_stands(desk, presence),
+        ]
+        .join(super::office_row::SEPARATOR)
     }
 
     /// Who sits at a desk, its tool on its machine: `Claude Code on Henrik's mbp`.
