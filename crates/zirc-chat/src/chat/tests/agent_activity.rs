@@ -142,14 +142,14 @@ fn an_agents_conversation_merges_its_rooms_and_dms_and_leaves_other_sessions_out
         [
             (
                 "#api/agents".into(),
-                "[post] checkout: taking: the login page".into()
+                "[post] cc-1: taking: the login page".into()
             ),
             (
                 "#api".into(),
-                "[commit] checkout: Fix login  (fix aaaaaaa)".into()
+                "[commit] cc-1: Fix login  (fix aaaaaaa)".into()
             ),
             ("#api".into(), "[post] CI: cc-1: landed fix as abc".into()),
-            ("dm".into(), "[post] checkout: which page?".into()),
+            ("dm".into(), "[post] cc-1: which page?".into()),
         ]
     );
     // Not an agent conversation: nothing.
@@ -314,7 +314,7 @@ fn a_line_from_a_machine_itself_is_headed_with_its_name_and_the_agents_glyph() {
     let session = head("me-mbp/cc-1", 0);
     assert_eq!(
         (session.name.as_str(), session.detail.as_deref()),
-        ("checkout", Some("your session"))
+        ("Your session", None)
     );
     // And the thread's preview follows the rule.
     assert_eq!(

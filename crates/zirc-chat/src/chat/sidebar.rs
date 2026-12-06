@@ -247,6 +247,7 @@ impl Chat {
     /// under it; a fold holding the conversation shown is open.
     #[must_use]
     pub fn sidebar_list(&self, options: &ListOptions) -> Vec<ListRow> {
+        let _naming = self.naming();
         let shown = self.selected().name.clone();
         let working = self.working_tasks();
         let groups = self.listed_channel_groups();

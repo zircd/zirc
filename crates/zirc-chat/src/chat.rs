@@ -123,7 +123,7 @@ pub mod push;
 mod rich;
 mod role;
 mod roster;
-pub use roster::Called;
+pub use roster::{Called, Naming};
 mod row_menu;
 mod run;
 mod scroll;
@@ -741,6 +741,8 @@ pub struct Chat {
     /// [`Chat::profiles_to_ask`] last found nobody left to ask: while it's the same, nobody
     /// new is. None when it must look.
     profiles_looked: Option<u64>,
+    /// Every session's name while a view draws ([`Chat::naming`]).
+    naming: roster::Named,
     /// Agent session id → the name it goes by, as its messages say: see
     /// [`Chat::session_label`].
     /// The nick each agent session was first heard from, which alone names and titles it.
@@ -906,6 +908,7 @@ impl Chat {
             names: names::Names::new(),
             asked_profiles: std::collections::HashSet::new(),
             profiles_looked: None,
+            naming: roster::Named::default(),
             session_from: HashMap::new(),
             session_names: HashMap::new(),
             session_tools: HashMap::new(),

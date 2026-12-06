@@ -156,7 +156,7 @@ fn an_open_request_from_our_own_agent_waits_with_what_each_answer_does() {
     let item = revoke_waits().waiting(utc()).remove(0);
     assert_eq!(item.key, "me-mbp/1");
     assert_eq!(item.kind, WaitingKind::Request);
-    assert_eq!(item.agent, "cc-1");
+    assert_eq!(item.agent, "Your session");
     // Its session's tool's mark on its colour, with no owner's small face.
     assert!(
         matches!(&item.face, Face::Agent { owner, character: None, ground: Some(_), .. } if owner.is_empty())
@@ -267,7 +267,10 @@ fn requests_asking_the_same_show_once_and_one_answer_goes_to_each() {
     ]);
     let items = scene.waiting(utc());
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].agent, "cc-1 · also asked by cc-2");
+    assert_eq!(
+        items[0].agent,
+        "Your session · also asked by Your session 2"
+    );
     assert_eq!(
         texts(&scene.answer_waiting("me-mbp/1", WaitingAction::No)),
         [
@@ -329,7 +332,7 @@ fn one_asked_about_still_waits_and_one_withdrawn_is_gone() {
     let item = scene.waiting(utc()).remove(0);
     assert_eq!(
         item.note.as_deref(),
-        Some("You asked for more: cc-1 answers in #decisions.")
+        Some("You asked for more: Your session answers in #decisions.")
     );
     assert_eq!(item.at.as_deref(), Some("r1"));
 

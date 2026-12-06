@@ -907,6 +907,7 @@ impl Chat {
     /// Empty for a conversation there isn't.
     #[must_use]
     pub fn lines(&self, name: &str, offset: FixedOffset, people_only: bool) -> Vec<Line> {
+        let _naming = self.naming();
         // A role's row is there before anything's said with it, its holder's folded in
         // ([`super::coworker_row`]): its lines are too.
         let unsaid = Conversation::new(name, super::Kind::Query);
@@ -1026,6 +1027,7 @@ impl Chat {
     /// is true for its run. Empty for any other conversation.
     #[must_use]
     pub fn agent_lines(&self, name: &str, offset: FixedOffset) -> Vec<Line> {
+        let _naming = self.naming();
         let Some((_, session)) = agent(name) else {
             return Vec::new();
         };
@@ -1866,7 +1868,7 @@ impl<'a> Layout<'a> {
         let me = self.chat.me();
         Line {
             continues,
-            speaker: (!nick.is_empty()).then(|| self.chat.line_speaker(entry)),
+            speaker: (!nick.is_empty()).then(|| self.chat.line_speaker_in(&self.called, entry)),
             presence: (!nick.is_empty()).then(|| self.presence(nick)),
             text: text.to_owned(),
             link: first_link(text).map(str::to_owned),
@@ -1943,7 +1945,7 @@ impl<'a> Layout<'a> {
             let lead = [
                 span("→ ", SpanKind::Text),
                 span(
-                    &self.chat.session_label(&to.id),
+                    &self.chat.session_label_in(&self.called, &to.id, None),
                     SpanKind::Session(to.id.clone()),
                 ),
                 span(" ", SpanKind::Text),
@@ -2089,10 +2091,10 @@ impl<'a> Layout<'a> {
         // The session it's about, dim after it, unless its card's line names it already, as
         // a branch called after its session does: `checkout · build 418 · landed`, then
         // `checkout` again (the user's choice, 19 Nov 2026).
-        let session = landing
-            .session
-            .map(str::to_owned)
-            .filter(|id| card_line.is_none() || !names_word(&text, &self.chat.session_label(id)));
+        let session = landing.session.map(str::to_owned).filter(|id| {
+            card_line.is_none()
+                || !names_word(&text, &self.chat.session_label_in(&self.called, id, None))
+        });
         // In the agents' room, a landing still running is one line, which opens to its card
         // (the user's choice, 28 Nov 2026).
         let running = landing.kind == zirc_proto::ci::LANDING_KIND
@@ -2101,7 +2103,7 @@ impl<'a> Layout<'a> {
         let brief = running.then(|| {
             let what = landing
                 .session
-                .map(|id| self.chat.session_label(id))
+                .map(|id| self.chat.session_label_in(&self.called, id, None))
                 .or_else(|| landing.branch.map(str::to_owned))
                 .unwrap_or_default();
             super::agents_room::landing_brief(&what, landing.build)
@@ -2325,7 +2327,7 @@ impl<'a> Layout<'a> {
             card,
             card.about
                 .as_deref()
-                .map(|about| self.chat.session_label(about)),
+                .map(|about| self.chat.session_label_in(&self.called, about, None)),
         );
         // Its steps while they show; folded, a toggle that opens them, with its earlier
         // updates, as the line's control did.
@@ -3688,7 +3690,7 @@ pub(in crate::chat) mod tests {
         assert!(matches!(cut.rich.as_slice(), [RichBlock::Items { .. }]));
         let more = cut.more.as_ref().expect("a control");
         assert_eq!(more.label, "6 more lines");
-        assert_eq!(more.spoken, "6 more lines of your session's message");
+        assert_eq!(more.spoken, "6 more lines of Your session's message");
         // Addressed to a session, its words follow `→ ` and the session.
         let to = &lines[1];
         assert_eq!(
@@ -4418,7 +4420,7 @@ pub(in crate::chat) mod tests {
         assert!(lines.iter().all(|line| {
             line.speaker
                 .as_ref()
-                .is_some_and(|speaker| speaker.detail.is_none() && speaker.name == "checkout")
+                .is_some_and(|speaker| speaker.detail.is_none() && speaker.name == "the login page")
         }));
         // In a channel the same lines say whose agent it is.
         assert!(api(&chat).iter().any(|line| {

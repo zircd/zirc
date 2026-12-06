@@ -861,7 +861,7 @@ fn reads_zirc_events_and_keeps_working_sets_out() {
     assert_eq!(both.len(), 1);
     assert_eq!(both[0].path, "b.rs");
     let names: Vec<&str> = both[0].who.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["cc-12", "cc-9"]);
+    assert_eq!(names, ["Air's session", "Mbp's session"]);
     assert!(!both[0].same_lines && !both[0].mine);
 }
 
@@ -936,7 +936,7 @@ fn two_sessions_on_one_machine_are_both_changing_a_file() {
     assert_eq!(line.lead(), "! also changing");
     assert_eq!(
         (line.paths.as_slice(), line.details.as_str()),
-        (&["a.rs".to_owned()][..], "with cc-1")
+        (&["a.rs".to_owned()][..], "with Bob's session")
     );
 
     // Changed apart, the stream has no row for it (the user's choice, 5 Dec 2026).
@@ -967,7 +967,7 @@ fn the_same_lines_are_said_once_by_the_one_that_began_changing_them() {
     assert_eq!(rows[0].session.as_deref(), Some("cc-2"));
     assert_eq!(
         rows[0].lead(),
-        "! cc-1 and cc-9 are changing the same lines of"
+        "! Air's session and Your session are changing the same lines of"
     );
     assert_eq!(rows[0].paths, ["a.rs"]);
     let drawn = chat.lines("#api", chrono::FixedOffset::east_opt(0).unwrap(), false);
@@ -1022,7 +1022,7 @@ fn says_the_same_lines_only_when_zircd_does() {
     let line = chat.both_changing_line(&both[0], "cc-1");
     assert_eq!(
         (line.lead().as_str(), line.details.as_str()),
-        ("! changing the same lines of", "as cc-2")
+        ("! changing the same lines of", "as Your session 2")
     );
 }
 
@@ -1103,7 +1103,11 @@ fn a_caption_names_one_file_or_counts_several() {
             one.paths.as_slice(),
             one.details.as_str()
         ),
-        ("! also changing", &["a.rs".to_owned()][..], "with cc-1")
+        (
+            "! also changing",
+            &["a.rs".to_owned()][..],
+            "with Bob's session"
+        )
     );
     let two = chat.both_changing_caption(&both, "cc-2").unwrap();
     assert_eq!(
@@ -1119,7 +1123,7 @@ fn a_caption_names_one_file_or_counts_several() {
             lead: "! also changing".to_owned(),
             verb: "also changing".to_owned(),
             path: "a.rs".to_owned(),
-            details: "with cc-1".to_owned(),
+            details: "with Bob's session".to_owned(),
         }
     );
     assert_eq!(BothChangingLine::from(two).path, "");
@@ -1133,7 +1137,7 @@ fn a_fake_says_a_both_changing_line_as_the_chat_does() {
         &two_worktrees("bob-mbp", &["web/a.rs"], &["web/a.rs"]),
     );
     let both = chat.both_changing_for("cc-2");
-    let said = BothChangingLine::said("web/a.rs".to_owned(), &["cc-1".to_owned()], false);
+    let said = BothChangingLine::said("web/a.rs".to_owned(), &["Bob's session".to_owned()], false);
     assert_eq!(
         BothChangingLine::from(chat.both_changing_line(&both[0], "cc-2")),
         said
@@ -1712,7 +1716,7 @@ fn replies_to_a_message_and_quotes_it() {
             quote.name.as_str(),
             quote.text.as_str()
         ),
-        ("mattias-matt", "analytics", "landed the fix")
+        ("mattias-matt", "Mattias's session", "landed the fix")
     );
     assert_eq!(entry("m2").reply_to, None);
     assert_eq!(chat.quote(api(&chat), &entry("m2")), None);
@@ -3110,9 +3114,9 @@ fn names_agents_first_on_every_kind_of_row() {
     let speaker = chat.speaker(posted);
     assert_eq!(
         (speaker.name.as_str(), speaker.detail.as_deref()),
-        ("analytics", Some("Alice's Claude Code"))
+        ("the login bug", Some("Alice's Claude Code"))
     );
-    assert_eq!(speaker.label, "analytics, Alice's Claude Code");
+    assert_eq!(speaker.label, "the login bug, Alice's Claude Code");
 
     // An activity row says whose agent too, and its plain text never the machine's nick.
     let rows = chat.items(conversation, |time| time.date_naive());
@@ -3127,7 +3131,7 @@ fn names_agents_first_on_every_kind_of_row() {
         .unwrap();
     // Said before the session had a name: the row has the name it's given since, as its
     // speaker does, never its id.
-    assert_eq!(intent.0.actor, "analytics");
+    assert_eq!(intent.0.actor, "the login bug");
     // Its owner is named as the speaker names them, by their name.
     assert_eq!(
         intent.0.actor_detail.as_deref(),
@@ -3137,7 +3141,7 @@ fn names_agents_first_on_every_kind_of_row() {
     let speaker = chat.speaker(intent.2);
     assert_eq!(
         (speaker.name.as_str(), speaker.detail.as_deref()),
-        ("analytics", Some("Alice's Claude Code"))
+        ("the login bug", Some("Alice's Claude Code"))
     );
     // Its face is the tool its name says, though the row's own message names none.
     assert!(
@@ -3367,7 +3371,7 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     // A title card is nothing said: nothing unread, and never the list's preview.
     assert_eq!(chat.conversation("#api").unwrap().unread, unread);
     let preview = chat.preview("#api").unwrap();
-    assert!(!preview.text.contains("login bug on phones"), "{preview:?}");
+    assert!(preview.text.ends_with(": on it"), "{preview:?}");
     // Nor something search finds.
     let hits = chat.search("#api", "bug on phones").hits;
     assert!(hits.is_empty(), "{hits:?}");
@@ -3419,14 +3423,15 @@ fn an_agent_card_has_the_full_title_where_it_runs_and_what_its_doing() {
     assert!(!card.active);
     // Every word on it is the model's, buttons included.
     assert_eq!((MESSAGE, OPEN_SESSION), ("Message", "Open session"));
-    // The title cards themselves are never rows of the conversation.
+    // The title cards themselves are never rows of the conversation: the title is only
+    // what its lines call it.
     let conversation = chat.conversation("#api").unwrap();
     let items = chat.items(conversation, |time| time.date_naive());
     assert!(
         !items
             .iter()
             .map(shown)
-            .any(|row| row.contains("Fix the login bug on phones")
+            .any(|row| row.ends_with("Fix the login bug on phones")
                 || row.contains("Look into login")),
         "{:?}",
         items.iter().map(shown).collect::<Vec<_>>()
@@ -5208,7 +5213,7 @@ fn a_search_view_is_everywhere_or_one_conversation_with_the_history_merged() {
     assert_eq!(
         found,
         [
-            ("me-mbp/cc-1531f8", "12:01", "cc-1531f8"),
+            ("me-mbp/cc-1531f8", "12:01", "Your session"),
             ("#web", "11:10", "ada"),
             ("#api", "11:00", "bob"),
         ]
@@ -5450,13 +5455,13 @@ fn runs_carry_on_past_system_rows_and_events_are_talk_in_their_runs() {
         [
             "--- 2026-10-30",
             "alice: first",
-            "◆ cc-1 pushed main to aaa1111: Fix",
+            "◆ Carol's session pushed main to aaa1111: Fix",
             "· dave joined",
             // An event between ends alice's run: it's carol's agent's talk.
             "alice: still me",
             // Never folded: each event is a message, the second in the first's run.
-            "◆ cc-1 pushed main to bbb2222: Fix",
-            "◆ cc-1 pushed main to ccc3333: Fix",
+            "◆ Carol's session pushed main to bbb2222: Fix",
+            "◆ Carol's session pushed main to ccc3333: Fix",
             "= Landed cc-598aa1: landed decisions as 2ba614c (build 263)",
             // An integration's posts are messages, never folded, and run on.
             "= Other cc-598aa1: deployed zircd 2ba614c",
@@ -5674,8 +5679,8 @@ fn names_sessions_and_says_who_a_post_is_for() {
         &mut chat,
         &[&zirc("mattias-matt", &named), &zirc("mattias-matt", &to)],
     );
-    assert_eq!(chat.session_label("cc-598aa1"), "zirc-chat");
-    assert_eq!(chat.session_label("cc-ad4f7c"), "cc-ad4f7c");
+    assert_eq!(chat.session_label("cc-598aa1"), "Mattias's session");
+    assert_eq!(chat.session_label("cc-ad4f7c"), "Mattias's session 2");
     let shown = chat.items(chat.conversation("#api").unwrap(), |time| time.date_naive());
     let posts: Vec<(Option<String>, String)> = shown
         .iter()
@@ -5695,11 +5700,11 @@ fn names_sessions_and_says_who_a_post_is_for() {
     let mut renamed = named.clone();
     renamed.name = Some("deploy-prod".into());
     feed(&mut chat, &[&zirc("bob-mbp", &renamed)]);
-    assert_eq!(chat.session_label("cc-598aa1"), "zirc-chat");
+    assert_eq!(chat.session_label("cc-598aa1"), "Mattias's session");
 }
 
 #[test]
-fn an_agent_s_later_lines_go_by_the_name_it_gave() {
+fn the_name_an_agents_lines_are_stamped_with_is_never_shown() {
     let mut chat = Scene::in_api();
     let mut named = Message::new(
         "cc-598aa1",
@@ -5709,7 +5714,7 @@ fn an_agent_s_later_lines_go_by_the_name_it_gave() {
     );
     named.name = Some("zirc-chat".into());
     feed(&mut chat, &[&zirc("mattias-matt", &named)]);
-    // Later lines needn't say it again.
+    // Nor on later lines, which needn't say it again.
     let unnamed = Message::new(
         "cc-598aa1",
         Event::Text {
@@ -5723,7 +5728,7 @@ fn an_agent_s_later_lines_go_by_the_name_it_gave() {
     };
     assert_eq!(
         (parts.actor.as_str(), text.as_str()),
-        ("zirc-chat", "zirc-chat: pushed")
+        ("Mattias's session", "Mattias's session: pushed")
     );
 }
 
@@ -5815,9 +5820,9 @@ fn heads_each_row_with_an_avatar_a_name_and_a_label() {
     post.name = Some("zirc-chat".into());
     post.tool = Some(zirc_proto::CLAUDE_CODE.into());
     let agent = chat.speaker(&entry("mattias-matt", EntryKind::Zirc(post)));
-    assert_eq!(agent.name, "zirc-chat");
+    assert_eq!(agent.name, "Mattias's session");
     assert_eq!(agent.detail.as_deref(), Some("mattias's Claude Code"));
-    assert_eq!(agent.label, "zirc-chat, mattias's Claude Code");
+    assert_eq!(agent.label, "Mattias's session, mattias's Claude Code");
     let Avatar::Agent {
         tool,
         owner,
@@ -5921,7 +5926,7 @@ fn each_agent_session_speaks_as_itself() {
         [
             row("zirc-chat", Some("cc-598aa1"), false),
             row("zirc-chat", Some("cc-598aa1"), true),
-            row("cc-ad4f7c", Some("cc-ad4f7c"), false),
+            row("Mattias's session 2", Some("cc-ad4f7c"), false),
             row("mattias's session", None, false),
         ]
     );
@@ -6022,7 +6027,7 @@ fn system_rows_come_in_parts() {
     );
     assert_eq!(
         header(parts),
-        ("push", "cc-1", "pushed main to aaa1111: Fix", "")
+        ("push", "Carol's session", "pushed main to aaa1111: Fix", "")
     );
     let Item::Landing(landing) = &items[7] else {
         panic!("not landed")
@@ -7717,7 +7722,7 @@ fn offers_people_then_agent_sessions_then_apps() {
             agent.detail.as_deref(),
             agent.nick.as_str()
         ),
-        ("zirc-chat", Some("alice's session"), "alice-mbp")
+        ("Alice's session", None, "alice-mbp")
     );
     assert!(matches!(agent.avatar, Avatar::Agent { .. }));
     assert_eq!(all[4].name, "Alerts");
@@ -7728,7 +7733,7 @@ fn offers_people_then_agent_sessions_then_apps() {
         .into_iter()
         .map(|m| m.token)
         .collect();
-    assert_eq!(tokens, ["zed", "bob", "cc-598aa1", "zirc-alerts"]);
+    assert_eq!(tokens, ["zed", "bob", "zirc-alerts"]);
 }
 
 #[test]
@@ -8069,7 +8074,7 @@ fn draws_sessions_by_name_and_bare_links_by_label() {
     // A session by its name, plain, still a session; a bare link short, still its address;
     // a link with words of its own as written.
     assert!(
-        shown.contains(&("zirc-chat", &SpanKind::Session("cc-598aa1".into()))),
+        shown.contains(&("Alice's session", &SpanKind::Session("cc-598aa1".into()))),
         "{shown:?}"
     );
     assert!(
@@ -8109,15 +8114,15 @@ fn draws_a_known_sessions_bare_id_as_its_chip() {
         shown,
         [
             ("CI: ", &SpanKind::Text),
-            ("rate-limits", &session),
+            ("Alice's session", &session),
             (": build 419 failed, (", &SpanKind::Text),
-            ("rate-limits", &session),
+            ("Alice's session", &session),
             (") not codex-7f2b", &SpanKind::Text),
         ]
     );
     assert_eq!(
         chat.shown_text("CI: codex-7f2a: build 419 failed"),
-        "CI: rate-limits: build 419 failed"
+        "CI: Alice's session: build 419 failed"
     );
 }
 

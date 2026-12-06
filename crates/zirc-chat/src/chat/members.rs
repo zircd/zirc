@@ -98,6 +98,7 @@ impl Chat {
     /// order ([`Chat::people_rows`]).
     #[must_use]
     pub fn member_rows(&self, name: &str) -> Vec<MemberRow> {
+        let _naming = self.naming();
         // Every channel's overlaps, once for all the sessions listed.
         let both = self.both_changing_everywhere();
         self.people_rows(name)

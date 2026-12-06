@@ -306,18 +306,21 @@ impl Chat {
     /// channels, and reactions to our messages in every conversation we have, never our own.
     #[must_use]
     pub fn activity(&self) -> Vec<ActivityRow> {
+        let _naming = self.naming();
         self.activity_but(&self.waiting_ids().0)
     }
 
     /// [`Chat::activity`], leaving out the requests `waiting`, by their ids.
     fn activity_but(&self, waiting: &HashSet<String>) -> Vec<ActivityRow> {
+        // Each session's one name, worked out once for every row.
+        let called = self.sessions_called();
         if self.kept_activity.whole {
             return self
                 .kept_activity
                 .items
                 .iter()
                 .filter(|item| shown(item, waiting))
-                .map(|item| self.kept_row(item))
+                .map(|item| self.kept_row(&called, item))
                 .collect();
         }
         let mut rows: Vec<ActivityRow> = self
@@ -327,7 +330,7 @@ impl Chat {
                 let place = self.title(&conversation.name);
                 self.activity_in(conversation)
                     .into_iter()
-                    .map(move |hit| self.activity_row(conversation, &place, hit))
+                    .map(|hit| self.activity_row(&called, conversation, &place, hit))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -384,7 +387,7 @@ impl Chat {
     }
 
     /// `item`, as the office's server kept it, as Activity's row of it.
-    pub(super) fn kept_row(&self, item: &ActivityItem) -> ActivityRow {
+    pub(super) fn kept_row(&self, called: &super::Called, item: &ActivityItem) -> ActivityRow {
         let kind = ActivityKind::of(item.kind);
         let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
         // A session's line is said by it, by its title, never its machine's nick (newcomer
@@ -445,7 +448,7 @@ impl Chat {
             kind,
             conversation,
             key: item.msgid.clone(),
-            speaker: self.line_speaker(&said),
+            speaker: self.line_speaker_in(called, &said),
             headline: if alone {
                 what.clone()
             } else {
@@ -464,7 +467,13 @@ impl Chat {
     }
 
     /// `hit`, in `conversation`, called `place` in the sidebar, as Activity's row of it.
-    fn activity_row(&self, conversation: &Conversation, place: &str, hit: Hit<'_>) -> ActivityRow {
+    fn activity_row(
+        &self,
+        called: &super::Called,
+        conversation: &Conversation,
+        place: &str,
+        hit: Hit<'_>,
+    ) -> ActivityRow {
         let alone = conversation.kind == Kind::Query;
         let what = match (hit.kind, hit.emoji) {
             (ActivityKind::Reaction, Some(emoji)) => format!("{REACTED} {emoji}"),
@@ -480,7 +489,7 @@ impl Chat {
             conversation: conversation.name.clone(),
             place: place.to_owned(),
             key: hit.key,
-            speaker: self.line_speaker(&hit.who),
+            speaker: self.line_speaker_in(called, &hit.who),
             headline: if alone {
                 what.clone()
             } else {

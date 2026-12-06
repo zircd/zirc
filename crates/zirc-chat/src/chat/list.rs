@@ -839,24 +839,11 @@ impl Chat {
     /// thing said anywhere in it.
     #[must_use]
     pub fn channel_groups(&self) -> Vec<ChannelGroup> {
-        self.groups(self.list(SidebarSection::Channels), None)
+        self.groups(self.list(SidebarSection::Channels))
     }
 
-    /// The channel called `channel`'s group as [`Chat::channel_groups`] has it, but with its
-    /// rooms in no order: what one channel's header asks for. Making every channel's group,
-    /// each with its preview, to find one made a list of channels with their headers cost
-    /// the square of how many there are.
-    fn channel_group(&self, channel: &str) -> Option<ChannelGroup> {
-        let listed = self
-            .under(channel)
-            .filter(|&at| self.is_listed(at, SidebarSection::Channels))
-            .collect();
-        self.groups(listed, Some(channel)).into_iter().next()
-    }
-
-    /// The groups of the channels `listed`, in its order, or only `only`'s.
-    fn groups(&self, listed: Vec<usize>, only: Option<&str>) -> Vec<ChannelGroup> {
-        let wanted = |parent: &str| only.is_none_or(|only| only.eq_ignore_ascii_case(parent));
+    /// The groups of the channels `listed`, in its order.
+    fn groups(&self, listed: Vec<usize>) -> Vec<ChannelGroup> {
         let mut groups: Vec<ChannelGroup> = Vec::new();
         let group_of = |groups: &mut Vec<ChannelGroup>, parent: &str| {
             groups
@@ -879,9 +866,6 @@ impl Chat {
         for at in listed {
             let name = &self.conversations[at].name;
             let parent = room_parts(name).map_or(name.as_str(), |(repo, _)| repo);
-            if !wanted(parent) {
-                continue;
-            }
             let at = group_of(&mut groups, parent);
             let (unread, mentions, latest) = self.counts(name);
             let group = &mut groups[at];
@@ -961,15 +945,27 @@ impl Chat {
         !self.is_unread(name) && !recent && !self.selected().name.eq_ignore_ascii_case(name)
     }
 
-    /// The threads of the channel called `channel`, newest first: the rooms under it we know,
-    /// quiet ones too, and those the server lists that we aren't in, which opening joins, for
-    /// its header's "Threads" list. None for a channel without any.
-    #[must_use]
-    pub fn threads(&self, channel: &str) -> Vec<Thread> {
-        let Some(group) = self.channel_group(channel) else {
+    /// The rooms that are threads of the channel called `channel` ([`Chat::threads`]), in no
+    /// order: all its header's count asks, which needs no row of any.
+    pub(super) fn thread_rooms(&self, channel: &str) -> Vec<String> {
+        // As its group has them ([`Chat::channel_groups`]), without the group's preview.
+        let under: Vec<&String> = self
+            .under(channel)
+            .filter(|&at| self.is_listed(at, SidebarSection::Channels))
+            .map(|at| &self.conversations[at].name)
+            .filter(|name| {
+                let parent = room_parts(name).map_or(name.as_str(), |(repo, _)| repo);
+                parent.eq_ignore_ascii_case(channel)
+            })
+            .collect();
+        if under.is_empty() {
             return Vec::new();
-        };
-        let mut rooms = group.rooms;
+        }
+        let mut rooms: Vec<String> = under
+            .into_iter()
+            .filter(|name| !name.eq_ignore_ascii_case(channel))
+            .cloned()
+            .collect();
         for (name, _) in self.listed() {
             let under =
                 room_parts(&name).is_some_and(|(parent, _)| parent.eq_ignore_ascii_case(channel));
@@ -978,6 +974,16 @@ impl Chat {
                 rooms.push(name);
             }
         }
+        rooms
+    }
+
+    /// The threads of the channel called `channel`, newest first: the rooms under it we know,
+    /// quiet ones too, and those the server lists that we aren't in, which opening joins, for
+    /// its header's "Threads" list. None for a channel without any.
+    #[must_use]
+    pub fn threads(&self, channel: &str) -> Vec<Thread> {
+        let _naming = self.naming();
+        let rooms = self.thread_rooms(channel);
         let started = self.started(channel);
         let mut threads: Vec<Thread> = rooms
             .into_iter()
@@ -1018,6 +1024,7 @@ impl Chat {
     /// in its own conversation.
     #[must_use]
     pub fn direct_rows(&self) -> Vec<DirectRow> {
+        let _naming = self.naming();
         // When each session was last heard, once for all the rows.
         let heard = self.heard_all();
         let wakes = std::cell::OnceCell::new();

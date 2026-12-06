@@ -278,7 +278,13 @@ impl Chat {
     /// one sees nothing new.
     #[must_use]
     pub fn line_speaker(&self, entry: &Entry) -> LineSpeaker {
-        let speaker = self.speaker(entry);
+        self.line_speaker_in(&self.sessions_called(), entry)
+    }
+
+    /// [`Chat::line_speaker`], among the sessions' names `called` worked out.
+    #[must_use]
+    pub fn line_speaker_in(&self, called: &super::Called, entry: &Entry) -> LineSpeaker {
+        let speaker = self.speaker_in(called, entry);
         let session = match &speaker.avatar {
             Avatar::Agent { session, .. } => session.clone(),
             _ => None,

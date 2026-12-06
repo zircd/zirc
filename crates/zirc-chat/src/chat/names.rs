@@ -76,6 +76,7 @@ impl Chat {
     /// or name starts with it come first, then by name. At most `limit`.
     #[must_use]
     pub fn mentions(&self, prefix: &str, limit: usize) -> Vec<Mention> {
+        let _naming = self.naming();
         let wanted = fold(prefix);
         let conversation = self.selected();
         let mut offered: Vec<Mention> = Vec::new();

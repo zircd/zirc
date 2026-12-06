@@ -79,7 +79,7 @@ impl Chat {
         }
         let members = self.member_count(name);
         let roles = self.coworker_members(name).len();
-        let threads = self.threads(name).len();
+        let threads = self.thread_rooms(name).len();
         let parts: Vec<String> = [
             (members > 0).then(|| members_label(members)),
             (roles > 0).then(|| roles_label(roles)),

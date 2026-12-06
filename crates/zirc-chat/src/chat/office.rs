@@ -2447,6 +2447,7 @@ impl Chat {
     /// The Office tab, times on a clock `offset` from UTC: see [`Office`].
     #[must_use]
     pub fn office(&self, offset: FixedOffset) -> Office {
+        let _naming = self.naming();
         let now = (self.clock)();
         let asked = self.waiting_asked(offset);
         // Made once, for every card that previews no message.

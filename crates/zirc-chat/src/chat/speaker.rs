@@ -135,12 +135,7 @@ pub fn sender_text(
             let session = message
                 .and_then(|message| agent_session(nick, message))
                 .map(str::to_owned)
-                .map(|session| {
-                    message
-                        .and_then(|message| message.name.as_deref())
-                        .and_then(zirc_proto::session_name)
-                        .unwrap_or_else(|| session_name(&session))
-                });
+                .map(|session| session_name(&session));
             match session {
                 Some(_) => agent_name(session.as_deref(), &owner, None).0,
                 None => nick.to_owned(),
@@ -306,9 +301,17 @@ pub(super) fn app_glyph(label: &str) -> String {
 }
 
 impl Chat {
-    /// Who `entry` is from, as a row's head shows them.
+    /// Who `entry` is from, as a row's head shows them. Where many are asked at once, work
+    /// the sessions' names out once and ask [`Chat::speaker_in`].
     #[must_use]
     pub fn speaker(&self, entry: &Entry) -> Speaker {
+        self.speaker_in(&self.sessions_called(), entry)
+    }
+
+    /// [`Chat::speaker`], among the sessions' names `called` worked out
+    /// ([`Chat::sessions_called`]).
+    #[must_use]
+    pub fn speaker_in(&self, called: &super::Called, entry: &Entry) -> Speaker {
         let nick = entry.from.as_str();
         let message = match &entry.kind {
             EntryKind::Zirc(message) => Some(message),
@@ -344,20 +347,6 @@ impl Chat {
                     .clone()
                     .unwrap_or_else(|| self.owner_of(nick).to_owned());
                 let session = entry.agent_session().map(str::to_owned);
-                // The name it goes by, said or learnt, else its card's title; never its id, as
-                // an untitled one is named by whose it is, as its row names it (the design
-                // review, 1 Dec 2026: `cc-1 asked you: …` beside `Your session · Asked you`).
-                let session_name = session.as_deref().and_then(|session| {
-                    message
-                        .and_then(|message| message.name.as_deref())
-                        .and_then(zirc_proto::session_name)
-                        .or_else(|| self.session_names.get(session).cloned())
-                        .or_else(|| {
-                            self.session_titles
-                                .get(session)
-                                .and_then(|(_, card)| card.title.clone())
-                        })
-                });
                 let shown = self.owner_name(&owner);
                 if session.is_none() {
                     // The machine itself, not one of its agents: its own name, with the
@@ -378,14 +367,23 @@ impl Chat {
                             .as_deref()
                             .and_then(|session| self.presence.tool_of(nick, session))
                     });
+                // Its one name, as its row in the office has it: its desk, its title, its task,
+                // else whose it is; never the short name its line was stamped with, nor its id
+                // (the user's choice, 6 Dec 2026, one name per actor).
+                let session_name = session
+                    .as_deref()
+                    .map(|session| self.session_label_in(called, session, Some(nick)));
                 let (name, detail) = agent_name(session_name.as_deref(), &shown, tool.as_deref());
-                // Untitled, whose it is leads, so it reads as a name does: `Your session`.
-                let name = if session_name.is_none() {
-                    zirc_proto::capitalised(&name)
+                // Named by whose it is, `Your session 2`, it has that once: no detail saying
+                // so again.
+                let said_twice =
+                    |whose: &String| name.to_lowercase().starts_with(&whose.to_lowercase());
+                let (detail, label) = if detail.as_ref().is_some_and(said_twice) {
+                    (None, name.clone())
                 } else {
-                    name
+                    let label = agent_label(session_name.as_deref(), &shown, tool.as_deref());
+                    (detail, label)
                 };
-                let label = agent_label(session_name.as_deref(), &shown, tool.as_deref());
                 // Its face draws the tool its name says, the session's own where a line zircd
                 // posts for it (an overlap) carries none, never another tool's robot.
                 let avatar = match agent_avatar(entry) {

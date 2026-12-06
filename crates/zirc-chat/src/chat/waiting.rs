@@ -339,6 +339,7 @@ impl Chat {
     /// `offset` from UTC.
     #[must_use]
     pub fn waiting(&self, offset: FixedOffset) -> Vec<WaitingItem> {
+        let _naming = self.naming();
         self.waiting_asked(offset)
             .into_iter()
             .map(|asked| asked.item)
@@ -458,14 +459,16 @@ impl Chat {
 
     fn request_item(&self, waiting: &request::Waiting, offset: FixedOffset) -> WaitingItem {
         let asked = &waiting.request;
+        let called = self.sessions_called();
         let machine = self.asker(&waiting.msgid).unwrap_or_default().to_owned();
         let row = self.session_row(&machine, &asked.session, machine.clone());
-        let mut agent = row.label;
+        let from = (!machine.is_empty()).then_some(machine.as_str());
+        let mut agent = self.session_label_in(&called, &asked.session, from);
         if !waiting.also.is_empty() {
             let others: Vec<String> = waiting
                 .also
                 .iter()
-                .map(|(other, _)| self.session_label(&other.session))
+                .map(|(other, _)| self.session_label_in(&called, &other.session, None))
                 .collect();
             agent = format!("{agent} · also asked by {}", others.join(", "));
         }
@@ -489,7 +492,7 @@ impl Chat {
                 let note = match (state, sent) {
                     (State::Answered { .. }, _) => Some(format!(
                         "{ASKED_FOR_MORE}: {} answers in {}.",
-                        self.session_label(&asked.session),
+                        self.session_label_in(&called, &asked.session, from),
                         request::CHANNEL
                     )),
                     (_, Some(answer)) => Some(format!(

@@ -574,21 +574,21 @@ mod tests {
         };
         let ours = |woke: &Woke| chat.woke_callout(woke, "me-mbp", "cc-1", OURS);
         assert_eq!(ours(&failed).tone, "error");
-        assert_eq!(ours(&failed).said(), "checkout woke: build 612 failed");
+        assert_eq!(ours(&failed).said(), "Your session woke: build 612 failed");
         let as_fixer = Woke {
             role: Some("fixer".into()),
             ..failed
         };
         assert_eq!(
             ours(&as_fixer).said(),
-            "checkout woke as fixer: build 612 failed"
+            "Your session woke as fixer: build 612 failed"
         );
         let asked = Woke {
             from: Some("me-mbp".into()),
             session: Some("cc-1".into()),
             ..Woke::new(What::Asked, By::Agent)
         };
-        assert_eq!(chat.woke_words(&asked, OURS), "checkout asked it");
+        assert_eq!(chat.woke_words(&asked, OURS), "Your session asked it");
         assert_eq!(ours(&asked).tone, "agent");
         let wrote = Woke {
             from: Some("me".into()),
@@ -619,8 +619,8 @@ mod tests {
         let callout = chat.settled_callout(&settled(), None);
         assert_eq!(
             callout.said(),
-            "Overlap settled checkout and tls-rotation both change server/src/config.rs. \
-             Agreed: tls-rotation lands first; checkout rebases onto it. Different lines, no \
+            "Overlap settled Your session and tls-rotation both change server/src/config.rs. \
+             Agreed: tls-rotation lands first; Your session rebases onto it. Different lines, no \
              conflict."
         );
         let mono: Vec<&str> = callout
@@ -657,8 +657,9 @@ mod tests {
             .first_wake_note("me-mbp", "cc-1", "Named in a post")
             .expect("the note");
         assert!(
-            note.said()
-                .starts_with("This is a wake. Named in a post, so Zirc woke checkout: no polling"),
+            note.said().starts_with(
+                "This is a wake. Named in a post, so Zirc woke Your\u{a0}session: no polling"
+            ),
             "{}",
             note.said()
         );
@@ -669,7 +670,7 @@ mod tests {
             .filter(|span| span.bold)
             .map(|span| span.text.as_str())
             .collect();
-        assert_eq!(named, ["checkout"]);
+        assert_eq!(named, ["Your\u{a0}session"]);
         assert_eq!(note.button.as_deref(), Some("Got it"));
         assert_eq!(
             chat.see_note(note.action.as_deref().unwrap()),
@@ -719,7 +720,7 @@ mod tests {
         };
         assert!(
             line.text
-                .starts_with("Overlap settled checkout and tls-rotation both change")
+                .starts_with("Overlap settled Your session and tls-rotation both change")
         );
         assert_eq!(line.callout, Some(chat.settled_callout(&settled(), None)));
         for agent in [OURS, "bob-mbp/cc-2"] {

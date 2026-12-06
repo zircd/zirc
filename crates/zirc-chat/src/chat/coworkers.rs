@@ -692,7 +692,7 @@ mod tests {
         };
         from_our_machine(&mut chat, "10:05:00", "a2", &plain);
         let then = chat.line_speaker(&said_in_api(&chat, "back to my own"));
-        assert_eq!((then.name.as_str(), then.tag), ("main-fix", None));
+        assert_eq!((then.name.as_str(), then.tag), ("Your Claude Code", None));
         let before = chat.line_speaker(&said_in_api(&chat, "on it"));
         assert_eq!(before.name, "fixer");
         assert_eq!(chat.desk_of("me-mbp", "cc-1"), None);
@@ -913,11 +913,11 @@ mod tests {
             request: Some("henrik-mbp/1".into()),
             session: Some("cc-1".into()),
         };
-        let row = chat.kept_row(&item);
+        let row = chat.kept_row(&chat.sessions_called(), &item);
         assert_eq!(row.conversation, "henrik-mbp/cc-1");
-        assert_eq!(row.speaker.name, "main-fix");
+        assert_eq!(row.speaker.name, "Henrik's session");
         cc1_takes_the_fixer(&mut chat, "09:00:00");
-        let row = chat.kept_row(&item);
+        let row = chat.kept_row(&chat.sessions_called(), &item);
         assert_eq!(row.conversation, "fixer");
         assert_eq!(row.speaker.name, chat.person_speaker("fixer").name);
         assert_eq!(row.headline, super::super::activity::asked());

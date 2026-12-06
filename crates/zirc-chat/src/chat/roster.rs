@@ -1,6 +1,7 @@
 //! Who is here - people and their machines, agent sessions, and who is away.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{
     BACKGROUND_AWAY, BTreeMap, Chat, DateTime, Entry, EntryKind, IDLE_AFTER_SECS, IDLE_AWAY, Kind,
@@ -90,14 +91,29 @@ impl Chat {
         self.session_names.contains_key(session) || self.session_titles.contains_key(session)
     }
 
-    /// What to call the agent session `session`, such as one a message names (`cc-598aa1`):
-    /// the name it goes by, `zirc-chat`, once one of its messages has said, or else the id.
+    /// What every line, chip and notification calls the agent session `session`, such as one
+    /// a message names by its id (`cc-598aa1`): the one name its row has
+    /// ([`Chat::session_called`]), on the machine that runs it. Never the short name a
+    /// message was stamped with, nor its branch (the user's choice, 6 Dec 2026, one name per
+    /// actor). Where many are named at once, work the names out once and ask
+    /// [`Chat::session_label_in`].
     #[must_use]
     pub fn session_label(&self, session: &str) -> String {
-        self.session_names
-            .get(session)
-            .cloned()
-            .unwrap_or_else(|| session.to_owned())
+        self.session_label_in(&self.sessions_called(), session, None)
+    }
+
+    /// [`Chat::session_label`] among the names `called` worked out, for a session last heard
+    /// from the machine `seen`. One no machine is known to run goes by its card's title, else
+    /// its id, until the office keeps gone sessions' last titles.
+    #[must_use]
+    pub fn session_label_in(&self, called: &Called, session: &str, seen: Option<&str>) -> String {
+        let seen = (self.session_from.get(session).map(String::as_str)).or(seen);
+        self.session_named(called, session, seen)
+            .unwrap_or_else(|| {
+                (self.session_titles.get(session))
+                    .and_then(|(_, card)| card.title.clone())
+                    .unwrap_or_else(|| session.to_owned())
+            })
     }
 
     /// What every row, line and chip calls the agent session `session` on the machine
@@ -124,21 +140,57 @@ impl Chat {
     /// conversation, `henrik-mbp/cc-2` ([`Chat::session_base`]), no two alike: the second and
     /// later of a name by their conversations' order, which a session keeps all its life,
     /// carry a number, `Henrik's session 2` (the user's choice, 5 Dec 2026: no two rows read
-    /// the same). Ids are random, so `2` isn't always the younger.
+    /// the same), on lines as on rows (6 Dec 2026, "Same number everywhere"). Ids are
+    /// random, so `2` isn't always the younger.
+    ///
+    /// Working them out is a pass over every session, so what draws many rows does it once:
+    /// while a [`Naming`] is held ([`Chat::naming`]) the first answer is every later one's.
     #[must_use]
     pub fn sessions_called(&self) -> Called {
-        let mut named: Vec<(String, String)> = self
-            .named_sessions()
-            .into_iter()
-            .map(|(nick, session)| {
-                let base = self.session_base(&nick, &session);
-                (super::agent_channel(&nick, &session), base)
-            })
-            .collect();
+        if let Some(called) = self.naming.held().1.clone() {
+            return called;
+        }
+        // Worked out with nothing held: what it asks may ask for names itself.
+        let called = self.work_out_called();
+        let mut held = self.naming.held();
+        if held.0 > 0 {
+            held.1 = Some(called.clone());
+        }
+        called
+    }
+
+    /// Holds every session's name ([`Chat::sessions_called`]) as first worked out, until
+    /// it's dropped: for a view of many rows, and for an app's whole refresh. It borrows the
+    /// chat, so nothing can change while the names are held, and they're never out of date.
+    #[must_use]
+    pub fn naming(&self) -> Naming<'_> {
+        self.naming.held().0 += 1;
+        Naming(self)
+    }
+
+    fn work_out_called(&self) -> Called {
+        let keyed = |(nick, session): (String, String)| {
+            let base = self.session_base(&nick, &session);
+            (super::agent_channel(&nick, &session), base)
+        };
+        let mut named: Vec<(String, String)> =
+            self.named_sessions().into_iter().map(keyed).collect();
         named.sort();
+        // Then those only heard, which no machine lists now: numbered after the listed, so
+        // a row's number never moves for what history holds.
+        let listed: HashSet<String> = (named.iter())
+            .map(|(key, _)| key.to_ascii_lowercase())
+            .collect();
+        let mut heard: Vec<(String, String)> = (self.session_from.iter())
+            .map(|(session, nick)| keyed((nick.clone(), session.clone())))
+            .filter(|(key, _)| !listed.contains(key))
+            .collect();
+        heard.sort();
         let mut count: HashMap<String, usize> = HashMap::new();
         let called = named
-            .into_iter()
+            .iter()
+            .chain(&heard)
+            .cloned()
             .map(|(key, base)| {
                 let had = count.entry(base.clone()).or_default();
                 *had += 1;
@@ -146,7 +198,7 @@ impl Chat {
                 (key, (base, kept))
             })
             .collect();
-        Called(called)
+        Called(Arc::new(called))
     }
 
     /// What the agent session `session` on the machine `nick` is called, as its row in the
@@ -623,7 +675,31 @@ impl Chat {
 /// Each agent session's name, by its conversation ([`Chat::sessions_called`]), worked out once
 /// for all that read it.
 #[derive(Debug, Clone, Default)]
-pub struct Called(HashMap<String, (String, Option<String>)>);
+pub struct Called(Arc<HashMap<String, (String, Option<String>)>>);
+
+/// The names a [`Naming`] holds, and how many hold them.
+#[derive(Debug, Default)]
+pub(super) struct Named(Mutex<(usize, Option<Called>)>);
+
+impl Named {
+    fn held(&self) -> std::sync::MutexGuard<'_, (usize, Option<Called>)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Every session's name, held as first worked out while this lives ([`Chat::naming`]).
+#[derive(Debug)]
+pub struct Naming<'a>(&'a Chat);
+
+impl Drop for Naming<'_> {
+    fn drop(&mut self) {
+        let mut held = self.0.naming.held();
+        held.0 = held.0.saturating_sub(1);
+        if held.0 == 0 {
+            held.1 = None;
+        }
+    }
+}
 
 impl Called {
     /// What the session `session` on `machine` is called: as worked out, else, for one its

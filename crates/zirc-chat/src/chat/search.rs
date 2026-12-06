@@ -366,6 +366,7 @@ impl Chat {
         older: Option<&Search>,
         wall: impl Fn(DateTime<Utc>) -> NaiveDateTime,
     ) -> SearchView {
+        let _naming = self.naming();
         let names: Vec<String> = match scope {
             Some(name) => vec![name.to_owned()],
             None => self
@@ -422,6 +423,7 @@ impl Chat {
     /// matches at once, newest first; [`Search::server_query`] says how to find older.
     #[must_use]
     pub fn search(&self, name: &str, query: &str) -> Search {
+        let _naming = self.naming();
         let query = query.trim().to_owned();
         let wanted = needle(&query, name);
         let (text_wanted, from) = (&wanted.0, &wanted.1);
@@ -542,6 +544,7 @@ impl Chat {
     /// Jump to is where it's found (the user's choice, 19 Nov 2026), never among the recent.
     #[must_use]
     pub fn switcher(&self, query: &str) -> Vec<String> {
+        let _naming = self.naming();
         let typed = !query.trim().is_empty();
         let names = self
             .conversations()

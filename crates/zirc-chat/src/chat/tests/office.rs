@@ -1636,7 +1636,7 @@ fn the_office_counts_who_is_working_and_a_desk_says_what_an_overlap_agreed() {
     };
     assert_eq!(
         page.meets[0].under,
-        "Agreed: cc-2 lands first; cc-9 rebases onto it."
+        "Agreed: Henrik's session lands first; Your session rebases onto it."
     );
 }
 

@@ -37,7 +37,10 @@ fn sessions_that_started_work_in_turn_are_one_line_that_opens_to_show_each() {
         .iter()
         .find(|line| line.folds)
         .expect("a line for the run");
-    assert_eq!(group.text, "3 sessions started work: cc-1, cc-2, cc-3");
+    assert_eq!(
+        group.text,
+        "3 sessions started work: Rotate the certificates, Fix the flaky e2e, Rename the metrics"
+    );
     assert_eq!(group.shape, RowShape::Brief);
     let folded: Vec<_> = lines
         .iter()
