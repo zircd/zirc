@@ -1,5 +1,5 @@
 //! Opening a conversation at one message, as a conversation's link or a search's result asks
-//! ([`zirc_proto::link`]). Loaded already, it's [`Chat::found`] at once. Older, with
+//! ([`zirc_proto::link`]). Loaded already, it's [`Chat::arrival`] at once. Older, with
 //! [`Options::around`], the messages around it come in one request (`CHATHISTORY AROUND`),
 //! a stretch of their own: what's between them and what's newest is a hole
 //! ([`Chat::hole`]), which the app fills a page at a time as the person scrolls down to it
@@ -67,7 +67,7 @@ pub(super) struct Seek {
 
 impl Chat {
     /// Shows the conversation called `name`, as [`Chat::open`] does, at the message the
-    /// server knows as `id`: once it's loaded, [`Chat::found`] says so. Returns what to send.
+    /// server knows as `id`: once it's loaded, [`Chat::arrival`] says so. Returns what to send.
     pub fn open_at(&mut self, name: &str, id: &str) -> Vec<Line> {
         let mut lines = self.open(name);
         lines.extend(self.look_for(name, id));
@@ -84,12 +84,6 @@ impl Chat {
         self.seek(name)
     }
 
-    /// The message [`Chat::open_at`] looked for, once it's loaded: its id, once. What apps
-    /// read until each draws [`Chat::arrival`], which says the same and stays.
-    pub fn found(&mut self) -> Option<String> {
-        self.found.take()
-    }
-
     /// The message the person arrived at in the conversation called `name`, once it's loaded,
     /// for the app to bring into view and mark ([`Arrival`]). `None` in every other
     /// conversation, and once another is shown.
@@ -99,16 +93,15 @@ impl Chat {
         (*at == fold(super::target(name))).then_some(arrival)
     }
 
-    /// The message `id` of `name`, looked for, is loaded: it's what [`Chat::found`] says
-    /// once, and the conversation's [`Arrival`].
+    /// The message `id` of `name`, looked for, is loaded: it's the conversation's
+    /// [`Arrival`].
     fn arrive(&mut self, name: &str, id: String) {
         self.arrivals += 1;
         let arrival = Arrival {
-            id: id.clone(),
+            id,
             seq: self.arrivals,
         };
         self.arrived = Some((fold(super::target(name)), arrival));
-        self.found = Some(id);
     }
 
     /// Another conversation is shown: the one arrived in is left, and its mark with it.

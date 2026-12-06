@@ -663,8 +663,6 @@ pub struct Chat {
     filling: HashMap<String, Page>,
     /// The message a conversation was opened at, while it's looked for ([`Chat::open_at`]).
     seeking: Option<seek::Seek>,
-    /// That message, once it's loaded, for the app to bring into view ([`Chat::found`]).
-    found: Option<String>,
     /// The conversation the person arrived at a message in, folded, and that message
     /// ([`Chat::arrival`]).
     arrived: Option<(String, seek::Arrival)>,
@@ -876,7 +874,6 @@ impl Chat {
             sought: HashMap::new(),
             filling: HashMap::new(),
             seeking: None,
-            found: None,
             arrived: None,
             arrivals: 0,
             targets: HashSet::new(),

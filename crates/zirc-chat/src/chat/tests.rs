@@ -252,6 +252,11 @@ fn catches_up_though_the_server_lost_the_newest_message_held() {
     assert_eq!(said(api(&chat)), ["<bob> 1", "<bob> 2", "<bob> 5"]);
 }
 
+/// The message arrived at in `#api`, once it's loaded.
+fn arrived(chat: &Chat) -> Option<&str> {
+    chat.arrival("#api").map(|arrival| arrival.id.as_str())
+}
+
 #[test]
 fn opened_at_a_message_it_pages_back_until_the_message_is_there() {
     let mut chat = chat_with(Options {
@@ -263,17 +268,16 @@ fn opened_at_a_message_it_pages_back_until_the_message_is_there() {
     feed_all(&mut chat, &page("a", 7..=9));
     // Loaded already: found at once.
     chat.open_at("#api", "m8");
-    assert_eq!(chat.found().as_deref(), Some("m8"));
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), Some("m8"));
     // Further back: a page at a time, until it's there.
     let sent = texts(&chat.open_at("#api", "m2"));
     assert_eq!(sent.last().unwrap(), "CHATHISTORY BEFORE #api msgid=m7 3");
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), Some("m8"), "not there yet");
     let sent = feed_all(&mut chat, &page("b", 4..=6));
     assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m4 3"]);
     let sent = feed_all(&mut chat, &page("c", 1..=3));
     assert!(sent.is_empty(), "{sent:?}");
-    assert_eq!(chat.found().as_deref(), Some("m2"));
+    assert_eq!(arrived(&chat), Some("m2"));
 }
 
 #[test]
@@ -298,7 +302,7 @@ fn opened_at_a_message_before_joining_it_pages_back_once_joined() {
     let sent = feed_all(&mut chat, &page("b", 4..=6));
     assert_eq!(sent, ["CHATHISTORY BEFORE #api msgid=m4 3"]);
     feed_all(&mut chat, &page("c", 1..=3));
-    assert_eq!(chat.found().as_deref(), Some("m2"));
+    assert_eq!(arrived(&chat), Some("m2"));
 }
 
 #[test]
@@ -351,11 +355,11 @@ fn opened_at_an_older_message_it_asks_for_those_around_it_once_and_leaves_a_hole
     let mut chat = around();
     let sent = texts(&chat.open_at("#api", "m2"));
     assert_eq!(sent.last().unwrap(), "CHATHISTORY AROUND #api msgid=m2 3");
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), None);
     // One page, not one after another back to it.
     let sent = feed_all(&mut chat, &page("b", 1..=3));
     assert!(sent.is_empty(), "{sent:?}");
-    assert_eq!(chat.found().as_deref(), Some("m2"));
+    assert_eq!(arrived(&chat), Some("m2"));
     assert_eq!(
         said(api(&chat)),
         [
@@ -401,7 +405,7 @@ fn a_window_that_meets_what_is_held_leaves_no_hole() {
     let sent = texts(&chat.open_at("#api", "m5"));
     assert_eq!(sent.last().unwrap(), "CHATHISTORY AROUND #api msgid=m5 3");
     feed_all(&mut chat, &page("b", 5..=7));
-    assert_eq!(chat.found().as_deref(), Some("m5"));
+    assert_eq!(arrived(&chat), Some("m5"));
     assert_eq!(chat.hole("#api"), None);
 }
 
@@ -413,7 +417,7 @@ fn a_message_held_already_is_found_without_asking() {
         !sent.iter().any(|line| line.starts_with("CHATHISTORY")),
         "{sent:?}"
     );
-    assert_eq!(chat.found().as_deref(), Some("m8"));
+    assert_eq!(arrived(&chat), Some("m8"));
 }
 
 #[test]
@@ -424,7 +428,7 @@ fn a_message_the_server_does_not_have_shows_the_end_quietly() {
         &mut chat,
         &[":s FAIL CHATHISTORY INVALID_TARGET AROUND #api :Messages could not be retrieved"],
     );
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), None);
     assert_eq!(chat.hole("#api"), None);
     assert!(
         !said(api(&chat))
@@ -434,7 +438,7 @@ fn a_message_the_server_does_not_have_shows_the_end_quietly() {
     // And with an empty page instead.
     chat.open_at("#api", "gone");
     feed(&mut chat, &[":s BATCH +e chathistory #api", ":s BATCH -e"]);
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), None);
     assert_eq!(chat.hole("#api"), None);
     // Nothing's left looked for, or in the way of asking for older history.
     assert!(chat.older("#api").is_some());
@@ -469,7 +473,7 @@ fn opened_at_a_message_it_never_finds_it_stops_at_the_beginning() {
     // A short page: the history begins there, and there's nothing more to ask.
     let sent = feed_all(&mut chat, &page("b", 6..=6));
     assert!(sent.is_empty(), "{sent:?}");
-    assert_eq!(chat.found(), None);
+    assert_eq!(arrived(&chat), None);
 }
 
 #[test]
