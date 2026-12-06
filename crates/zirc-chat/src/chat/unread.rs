@@ -24,6 +24,7 @@ impl Chat {
             return Vec::new();
         }
         self.server_shown = false;
+        self.leave_arrival(&self.conversations[at].name.clone());
         self.divider = self.first_unread(&self.conversations[at].name.clone());
         // Opened again, a closed direct message is back in the sidebar.
         self.closed.remove(&fold(&self.conversations[at].name));

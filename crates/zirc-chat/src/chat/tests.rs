@@ -301,6 +301,37 @@ fn opened_at_a_message_before_joining_it_pages_back_once_joined() {
     assert_eq!(chat.found().as_deref(), Some("m2"));
 }
 
+#[test]
+fn the_message_arrived_at_is_the_conversations_until_another_is_shown() {
+    let mut chat = around();
+    assert_eq!(chat.arrival("#api"), None);
+    // Loaded already, as a reply's quote is: arrived at once.
+    chat.look_for("#api", "m8");
+    let first = chat.arrival("#api").cloned().unwrap();
+    assert_eq!(first.id, "m8");
+    // It stays, however often it's read, and is no other conversation's.
+    assert_eq!(chat.arrival("#API"), Some(&first));
+    assert_eq!(chat.arrival("#web"), None);
+    // The same message again, by its link once more, is a new arrival to mark again.
+    chat.open_at("#api", "m8");
+    let again = chat.arrival("#api").cloned().unwrap();
+    assert_eq!(again.id, "m8");
+    assert_ne!(again.seq, first.seq);
+    // An older one isn't arrived at until the messages around it are in: the last stays.
+    chat.open_at("#api", "m2");
+    assert_eq!(chat.arrival("#api"), Some(&again));
+    feed_all(&mut chat, &page("b", 1..=3));
+    assert_eq!(chat.arrival("#api").map(|a| a.id.as_str()), Some("m2"));
+    // Another conversation shown: nothing is marked on coming back.
+    let server = chat
+        .conversations()
+        .iter()
+        .position(|c| c.kind == Kind::Server)
+        .unwrap();
+    let _ = chat.select(server);
+    assert_eq!(chat.arrival("#api"), None);
+}
+
 /// A chat that opens at a message with one window around it, joined to #api with its
 /// newest page, m7 to m9, in.
 fn around() -> Chat {

@@ -5,13 +5,19 @@
 //! ([`Chat::hole`]), which the app fills a page at a time as the person scrolls down to it
 //! ([`Chat::newer`]), while what's newest stays loaded below it. Without, its history pages
 //! back until the message is there, as far as a conversation keeps
-//! ([`Options::max_entries`]). Either way, once it's loaded the app brings it into view and
-//! marks it; one the server no longer has is never found, and the conversation shows at its
-//! end.
+//! ([`Options::max_entries`]). Either way, once it's loaded it's the conversation's
+//! [`Arrival`], which the app brings into view and marks; one the server no longer has is
+//! never found, and the conversation shows at its end.
+//!
+//! Every way of arriving at a message goes through here, so they all look the same: a
+//! message's link, a search's result, a notification, and the quote over a reply
+//! ([`Chat::open_at`] for one that names its conversation, [`Chat::look_for`] in the one shown).
 //!
 //! [`Options::around`]: super::Options::around
 //! [`Options::max_entries`]: super::Options::max_entries
 
+use serde::Serialize;
+use ts_rs::TS;
 use zirc_line::Line;
 
 use super::{Ask, Chat, Page, fold};
@@ -21,6 +27,31 @@ pub const HOLE_LABEL: &str = "Newer messages";
 
 /// The control that goes back from a stretch opened at a message to what's newest.
 pub const LATEST_LABEL: &str = "Jump to latest";
+
+/// The message the person arrived at in a conversation, by a link, a search's result, a
+/// notification or a reply's quote, for every app to mark the same way (the user's choice,
+/// 6 Dec 2026, "Tint that fades"):
+///
+/// - its row is scrolled to the middle of the view;
+/// - the whole row is filled with zirc-theme's `arrived-ground`, nothing added around it, so
+///   no row moves;
+/// - the fill holds for zirc-theme's `reveal-hold-ms` from when the row is first in view,
+///   then fades over `reveal-fade-ms`; with reduced motion the scroll jumps, and the fill
+///   holds as long and goes at once.
+///
+/// It's the conversation's until the person arrives at another message or shows another
+/// conversation: nothing stays marked after the fade. Every app reads this record, the
+/// phones through `UniFFI` and web as JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct Arrival {
+    /// The message's server id.
+    pub id: String,
+    /// Which arrival this is, counting up: arriving at the same message again, by its link
+    /// once more, is a new one, to mark again.
+    pub seq: u32,
+}
 
 /// The message a conversation is opened at, while it's looked for.
 #[derive(Debug, Clone)]
@@ -50,10 +81,42 @@ impl Chat {
         self.seek(name)
     }
 
-    /// The message [`Chat::open_at`] looked for, once it's loaded: its id, once, for the
-    /// app to scroll to and mark.
+    /// The message [`Chat::open_at`] looked for, once it's loaded: its id, once. What apps
+    /// read until each draws [`Chat::arrival`], which says the same and stays.
     pub fn found(&mut self) -> Option<String> {
         self.found.take()
+    }
+
+    /// The message the person arrived at in the conversation called `name`, once it's loaded,
+    /// for the app to bring into view and mark ([`Arrival`]). `None` in every other
+    /// conversation, and once another is shown.
+    #[must_use]
+    pub fn arrival(&self, name: &str) -> Option<&Arrival> {
+        let (at, arrival) = self.arrived.as_ref()?;
+        (*at == fold(super::target(name))).then_some(arrival)
+    }
+
+    /// The message `id` of `name`, looked for, is loaded: it's what [`Chat::found`] says
+    /// once, and the conversation's [`Arrival`].
+    fn arrive(&mut self, name: &str, id: String) {
+        self.arrivals += 1;
+        let arrival = Arrival {
+            id: id.clone(),
+            seq: self.arrivals,
+        };
+        self.arrived = Some((fold(super::target(name)), arrival));
+        self.found = Some(id);
+    }
+
+    /// Another conversation is shown: the one arrived in is left, and its mark with it.
+    pub(super) fn leave_arrival(&mut self, shown: &str) {
+        if self
+            .arrived
+            .as_ref()
+            .is_some_and(|(at, _)| *at != fold(super::target(shown)))
+        {
+            self.arrived = None;
+        }
     }
 
     /// The id of the message in the conversation called `name` below which newer messages
@@ -89,7 +152,8 @@ impl Chat {
         let (name, id) = (seek.name.clone(), seek.id.clone());
         let conversation = self.conversation(&name);
         if conversation.is_some_and(|c| c.has_entry(&id)) {
-            self.found = self.seeking.take().map(|seek| seek.id);
+            self.seeking = None;
+            self.arrive(&name, id);
             return None;
         }
         // Not joined yet, or its history is still coming: it's looked for again then.
@@ -132,7 +196,7 @@ impl Chat {
         }
         let held = self.any_of(&page.target, |c| c.has_entry(id));
         match self.seeking.take() {
-            Some(seek) if seek.id == id && held => self.found = Some(seek.id),
+            Some(seek) if seek.id == id && held => self.arrive(&seek.name, seek.id),
             // Another looked for since: it's still looked for.
             Some(seek) if seek.id != id => self.seeking = Some(seek),
             _ => {}

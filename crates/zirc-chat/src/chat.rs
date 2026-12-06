@@ -295,7 +295,7 @@ pub use search::{
     Hit, HitPart, JUMP_ROWS, SEARCH_OLDER, SEARCHING_OLDER, Search, SearchHit, SearchView,
     ServerQuery, highlights, switch_rank,
 };
-pub use seek::{HOLE_LABEL, LATEST_LABEL};
+pub use seek::{Arrival, HOLE_LABEL, LATEST_LABEL};
 pub use settings_list::{
     ADD_ORGANISATION, ADD_ORGANISATION_NAME, ADVANCED_GROUP, AWAY, AWAY_ELSEWHERE_NOTE, AWAY_NOTE,
     AWAY_WHY, DELETE_ACCOUNT, EDIT_ON_ZIRC_DEV, IN_THE_OFFICE, OFFICE_SETTINGS,
@@ -665,6 +665,11 @@ pub struct Chat {
     seeking: Option<seek::Seek>,
     /// That message, once it's loaded, for the app to bring into view ([`Chat::found`]).
     found: Option<String>,
+    /// The conversation the person arrived at a message in, folded, and that message
+    /// ([`Chat::arrival`]).
+    arrived: Option<(String, seek::Arrival)>,
+    /// How many messages have been arrived at, for [`seek::Arrival::seq`].
+    arrivals: u32,
     /// A channel to show once joined, because the person asked to join it.
     show_on_join: Option<String>,
     /// Channels asked for while not connected, to join on connecting, the latest first: a
@@ -870,6 +875,8 @@ impl Chat {
             filling: HashMap::new(),
             seeking: None,
             found: None,
+            arrived: None,
+            arrivals: 0,
             targets: HashSet::new(),
             show_on_join: None,
             offline_joins: Vec::new(),

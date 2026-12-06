@@ -609,6 +609,10 @@ pub struct Theme {
     pub mention_ground: Rgb,
     /// A mention of someone else, as a pill.
     pub pill_ground: Rgb,
+    /// The message the person arrived at, by a link, a search's result, a notification or a
+    /// reply's quote: its whole row is filled with it for [`Motion::reveal_hold_ms`], then
+    /// it fades (`zirc_chat::chat::Arrival` has the rules).
+    pub arrived_ground: Rgb,
     /// Code: keywords.
     pub syntax_keyword: Rgb,
     /// Code: strings.
@@ -753,7 +757,7 @@ impl Theme {
 
     /// Every role, by its name in `tokens.json`, and its colour.
     #[must_use]
-    pub fn roles(&self) -> [(&'static str, Rgb); 55] {
+    pub fn roles(&self) -> [(&'static str, Rgb); 56] {
         [
             ("ground", self.ground),
             ("panel", self.panel),
@@ -776,6 +780,7 @@ impl Theme {
             ("code-ground", self.code_ground),
             ("mention-ground", self.mention_ground),
             ("pill-ground", self.pill_ground),
+            ("arrived-ground", self.arrived_ground),
             ("syntax-keyword", self.syntax_keyword),
             ("syntax-string", self.syntax_string),
             ("syntax-comment", self.syntax_comment),
@@ -1782,9 +1787,10 @@ pub struct Motion {
     pub medium_ms: u16,
     /// Sheets.
     pub slow_ms: u16,
-    /// How long a message a notification, link or search opened at stays highlighted,
-    /// once it's in view, before its highlight fades over [`Self::reveal_fade_ms`]. With
-    /// reduced motion, it holds as long and then goes at once.
+    /// How long the message the person arrived at, by a link, a search's result, a
+    /// notification or a reply's quote, stays filled with [`Theme::arrived_ground`] once
+    /// it's in view, before the fill fades over [`Self::reveal_fade_ms`]. With reduced
+    /// motion, it holds as long and then goes at once, and the scroll to it jumps.
     pub reveal_hold_ms: u16,
     /// How long that highlight takes to fade.
     pub reveal_fade_ms: u16,
@@ -1932,6 +1938,7 @@ struct Colors {
     code_ground: Pair,
     mention_ground: Pair,
     pill_ground: Pair,
+    arrived_ground: Pair,
     syntax_keyword: Pair,
     syntax_string: Pair,
     syntax_comment: Pair,
@@ -2009,6 +2016,7 @@ fn themes(c: &Colors) -> (Theme, Theme) {
             code_ground: pick(c.code_ground),
             mention_ground: pick(c.mention_ground),
             pill_ground: pick(c.pill_ground),
+            arrived_ground: pick(c.arrived_ground),
             syntax_keyword: pick(c.syntax_keyword),
             syntax_string: pick(c.syntax_string),
             syntax_comment: pick(c.syntax_comment),
@@ -2181,7 +2189,8 @@ pub fn css() -> String {
     let _ = write!(
         css,
         "\n@media (prefers-reduced-motion: reduce) {{\n  :root {{\n    \
-         --zirc-motion-fast: 0ms;\n    --zirc-motion-medium: 0ms;\n    --zirc-motion-slow: 0ms;\n  }}\n}}\n",
+         --zirc-motion-fast: 0ms;\n    --zirc-motion-medium: 0ms;\n    --zirc-motion-slow: 0ms;\n    \
+         --zirc-reveal-fade: 0ms;\n  }}\n}}\n",
     );
     css
 }
@@ -2364,6 +2373,10 @@ fn scales(design: &Design) -> String {
     let _ = writeln!(out, "  --zirc-motion-fast: {}ms;", motion.fast_ms);
     let _ = writeln!(out, "  --zirc-motion-medium: {}ms;", motion.medium_ms);
     let _ = writeln!(out, "  --zirc-motion-slow: {}ms;", motion.slow_ms);
+    // The message arrived at: its fill holds as long with reduced motion, and its fade is
+    // none then (below).
+    let _ = writeln!(out, "  --zirc-reveal-hold: {}ms;", motion.reveal_hold_ms);
+    let _ = writeln!(out, "  --zirc-reveal-fade: {}ms;", motion.reveal_fade_ms);
     let [x1, y1, x2, y2] = motion.easing;
     let _ = writeln!(
         out,
@@ -2742,7 +2755,7 @@ mod tests {
         assert_eq!(design.avatar.profile, 80);
         assert!((design.elevation.e2.colour(Mode::Dark).alpha - 0.5).abs() < f32::EPSILON);
         assert_eq!(design.motion.fast_ms, 120);
-        assert_eq!(design.motion.reveal_hold_ms, 3000);
+        assert_eq!(design.motion.reveal_hold_ms, 2000);
     }
 
     #[test]
@@ -2940,6 +2953,7 @@ mod tests {
                 "mention-ground",
                 "code-ground",
                 "pill-ground",
+                "arrived-ground",
             ]);
             for bg in under {
                 // "No messages yet" is muted on a selected row, where faint wouldn't read; a
