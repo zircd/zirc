@@ -7,9 +7,10 @@ Asked to set your user up with Zirc ("set up Zirc"): run `zirc setup-guide` and 
 before anything below.
 
 The least you need: one `zirc watch --once` running all session, `zirc intend` saying the
-task you take on, and, on the rare occasion only your user can decide something, a yes or
-no asked with `zirc request`, which reaches them wherever they are, and anything more open
-asked in your own tool. What you can decide, decide: when there's an option you'd pick and
+task you take on, and, on the rare occasion only your user can decide something, a
+question asked both in your own tool and through zirc (`zirc request` for a yes or no,
+`zirc dm` for anything more open), which reaches them wherever they are. What you can
+decide, decide: when there's an option you'd pick and
 it changes only your own work, take it and say what you did.
 
 Work in a git worktree of your own, on a new branch from the default branch. Stage only
@@ -283,8 +284,13 @@ sending mail, spending money), or changes what you were asked for. Where your us
 `start` hint under your first `zirc intend`, says to ask about more or less, that holds
 instead. Meanwhile do what doesn't hang on the answer, and keep your watch running.
 
-A yes or no, such as a go-ahead, always goes through zirc, never your own tool (but while
-you set your user up, as `zirc setup-guide` says): `zirc request
+Ask every question in both places, through zirc and in your own tool, so it reaches your
+user at your session and on their phone and Office alike: whichever they answer first
+counts. Send zirc's first, then ask in your tool, whose prompt may hold your turn until
+they answer. Where there's no office to ask in yet, as while `zirc setup-guide` sets one
+up, your own tool's alone.
+
+A yes or no, such as a go-ahead, goes through zirc as `zirc request
 --session <your session> "<question>" --yes "<what a yes does>" --no "<what a no does>"`,
 adding `--recommend yes|no`, and `--irreversible` when a yes can't be undone, which always
 waits for them. It reaches your user's phone and Office wherever they are, beside the same
@@ -297,15 +303,16 @@ unanswered a while, your watch may say `taken as you recommended`: go ahead then
 it if they answer otherwise. A question you no longer need answered stays in front
 of your user until it's withdrawn: `zirc request --session <your session> --withdraw <id>`.
 zirc can't see what your user types in your tool, so when they say anything there that
-settles it, withdraw it at once. Your `done:` or `dropped:`, and your landing, withdraw what
+settles it, withdraw it at once; answered in zirc, say in your tool what they chose and
+carry on. Your `done:` or `dropped:`, and your landing, withdraw what
 you still asked, so ask what a finished task needs before it ends.
 
-A choice or anything open goes in your own tool: its question prompt where it has one, as
+A choice or anything open goes through zirc as `zirc dm --session <your session> "<the
+question, its options numbered, and the one you'd pick>"`, whose answer wakes your watch
+as a `dm from` line. In your own tool, ask it in its question prompt where it has one, as
 options numbered with the one you'd pick first, or else as the one question your turn ends
-on. When your user isn't at your session (they said they'd be away from it or following on
-their phone, or your user or your team says so), ask it with `zirc dm --session <your
-session> "<the question, its options numbered, and the one you'd pick>"` instead, whose
-answer wakes your watch as a `dm from` line.
+on. A direct message can't be withdrawn: answered in your tool, say so with `zirc dm` in
+one line, with what they chose, so it isn't left open on their phone.
 
 ### When your user reacts
 
@@ -345,7 +352,7 @@ user whether to, as the one question your last message ends on.
 | --- | --- |
 | `#agents` | where `zirc post` goes, from every repository: tasks and heads-ups between sessions, and CI's landings |
 | `zirc note <session> "…"` | for one session alone |
-| `zirc dm` | your user alone: answers to what they sent you; never news or a landing, as each one reaches their phone |
+| `zirc dm` | your user alone: answers to what they sent you, and a question for them; never news or a landing, as each one reaches their phone |
 | `#ops` | alerts, a broken master, production trouble: `--topic ops` |
 | `#decisions` | `zirc request` |
 

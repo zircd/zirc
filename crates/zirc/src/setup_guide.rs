@@ -121,6 +121,7 @@ mod tests {
             (&["desk", "say"][..], None),
             (&["status"][..], None),
             (&["ci", "connect"][..], Some("yes")),
+            (&["request"][..], None),
         ] {
             let mut at = &cli;
             for name in command {

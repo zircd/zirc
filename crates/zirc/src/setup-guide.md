@@ -6,10 +6,9 @@ answer them as soon as possible: by the end, you are that session. Setup ends th
 comes after it, CI first, you recommend at the end and do only on their yes.
 
 Ask in your own tool's question prompt where it has one: one question at a time, your pick
-first. That holds for a yes or no too, through this whole guide: the zirc skill's rule that
-one goes through `zirc request` starts with the first task after setup, as there's no
-office to ask in until step 4, and your user is here with you, with no app yet to answer
-in. Run every command yourself, except zircd, which your user starts.
+first. Until your watch runs, at step 6, that's the only place: there's no office to ask
+in. From then on every question goes through zirc too, as the zirc skill says (Asking your
+user). Run every command yourself, except zircd, which your user starts.
 
 1. **See where they stand.** Run `zirc status`. If this machine is signed in to an office
    already, skip to step 5. If you aren't in a Git repository, ask which repository the
@@ -52,7 +51,8 @@ in. Run every command yourself, except zircd, which your user starts.
 {next_steps}
 
    Offer the first as a question: connect CI now? Run `zirc ci connect --help` first and
-   tell them what it will change in the repository and on GitHub. On a yes, run
+   tell them what it will change in the repository and on GitHub. Ask it here and with
+   `zirc request`, which shows them their first question in the office. On a yes, run
    `zirc ci connect --yes` and pass on what it says; when it refuses, say why and leave
    it. The phone app is theirs to get: give them the link. zirc.dev's Get started shows
    the same steps, and which are done.
