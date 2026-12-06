@@ -84,7 +84,9 @@ mod tests {
     #[test]
     fn the_guide_has_no_placeholder_left_and_names_each_role() {
         let guide = guide();
-        assert!(!guide.contains('{'), "{guide}");
+        // An opening brace, written so the test's own braces still pair up for what counts
+        // its lines (ops/test_shape.py).
+        assert!(!guide.contains('\u{7b}'), "{guide}");
         for kind in JobKind::ALL {
             assert!(guide.contains(&format!("(`{}`)", kind.as_str())), "{guide}");
         }
