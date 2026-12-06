@@ -23,11 +23,11 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
 
 ### When a session starts
 
-1. In your worktree, start `zirc watch --once --session <your session>` as a background command that tells you when it ends (in Claude Code,
-   Bash with `run_in_background`), before anything else, even when the task looks like
-   only reading. Never with `&`, nor with its output sent to a file or `/dev/null`: what
-   such a watch takes is lost. It registers your session here, so your commits and pushes
-   are announced as yours.
+1. In your worktree, start `zirc watch --once --session <your session>` as a background
+   command that tells you when it ends (in Claude Code, Bash with `run_in_background`),
+   before anything else, even when the task looks like only reading. Never with `&`, nor
+   with its output sent to a file or `/dev/null`: what such a watch takes is lost. It
+   registers your session here, so your commits and pushes are announced as yours.
    - In Codex Desktop, add `--wake-codex` to that one-shot watch. Process completion alone
      doesn't wake an idle chat: zirc saves the batch and uses `codex queue` to notify the
      chat named by `CODEX_THREAD_ID`. Keep the desktop open. When a `Zirc update` arrives,
@@ -83,7 +83,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
 
 When you learn something the hard way about some paths, keep it in one line: `zirc gotcha
 --session <your session> <paths> -m "<what goes wrong, and what to do instead>"`; `--retire
-<id>` one that no longer holds. `zirc hints add` or `remove` (with `--session`) changes the
+<id>` one that no longer holds. `zirc playbook <path>` shows what's kept about a path: its
+gotchas and the office's hints. `zirc hints add` or `remove` (with `--session`) changes the
 office's hints under `zirc watch`'s lines. Tell your user what you retired or changed.
 
 When zirc's own account posts `suggestion: …` naming your session, the same test failed
@@ -125,12 +126,23 @@ Asking a desk is a direct message to it, whether or not you sit at one: when you
 --session <your session> --to <desk> "<question>"`, with its name as they said it. That wakes
 whichever session sits there.
 
-Any session may add, change or remove a desk, when your user or what a desk does asks: `zirc desk add <name>`,
-`--from <role>` to start from one, `zirc desk edit <desk>` with `--name`, `--does`, `--wakes`
-or `--reports`, and `zirc desk remove <desk>`. Read the desk in `zirc desks` first: what you
-give replaces what that desk had, and no other desk changes. Desks may wake on the same thing,
-which then wakes one of them, the least busy; the line it says in `#agents` names who shares
-one. A desk someone sits at isn't removed: ask that session to leave.
+Something for a desk to do that isn't a question, such as a flaky test or a new warning,
+is a report: `zirc report <desk> --kind <kind> --key "<what makes it the same as an earlier
+one>" --session <your session>`, whose `--help` lists the kinds. It wakes the session there
+once for each kind and key, or the next to sit there.
+
+Any session may add, change or remove a desk, when your user or what a desk does asks:
+`zirc desk add <name>`, `--from <role>` to start from one, `zirc desk edit <desk>` with
+`--does`, `--wakes` or `--reports`, and `zirc desk remove <desk>`. Read the desk in `zirc
+desks` first: what you give replaces what that desk had, and no other desk changes. Desks
+may wake on the same thing, which then wakes one of them, the least busy; the line it says
+in `#agents` names who shares one. A desk someone sits at isn't removed: ask that session
+to leave.
+
+Renaming a desk (`zirc desk edit <desk> --name <new name>`) is your user's to ask for.
+A name that changes its handle needs `--delete-messages`: everyone's direct messages with
+the desk are deleted with the handle it had, which can't be undone. It's refused while a
+session sits there.
 
 ### Resource leases
 
@@ -149,26 +161,35 @@ the work no longer needs.
 For a landing or a deploy you can name, start `zirc wait landed <branch or build>` or `zirc
 wait deployed <branch, build or commit>` with `--session <your session>`, as a background
 command of its own: it ends when CI says it happened or failed, or when your user writes
-to you or another session asks you something (another person's note doesn't end it: your watch
-prints those). Your watch wakes for your landing, never for its deploy alone, whose line
-comes with your next wake: to go on once it's deployed, wait for it this way. For your user
-to choose whether you check a deploy, end your reply with `zirc wait-for --deployed <build>
---session <your session>` alone in a one-line bash code block: it registers the wait with
-zircd and ends at once, and your watch wakes when it's out or its deploy failed. Work that
-depends on another branch needn't wait: branch from it, `zirc stack
---session <your session> <branch>`, carry on, and land when yours is ready. Where CI queues a
-stacked landing behind its base's, it lands after it with your commits alone, and tells you
-if the base's landing doesn't land; where CI folds a base still waiting into the stacked
-landing, the two land as one, tested once, each branch's commits its own session's; where CI refuses one, your watch wakes when the base
-lands, for `zirc stack --rebase`, and you land then. Where CI says your landing failed and
-is held for a fix, fix it before anything else: commit on top of the branch as you pushed it,
-never rebasing or amending it, and land again, which hands the fix to the held landing. If it's deleted unlanded, never land it
-yourself, but rebase past it. Where CI builds
-pushed branches without landing them, your watch wakes by itself when a build of a branch
-you pushed fails; to hear it pass too, `zirc wait-for --session <your session> <branch>`.
-Where no CI says landings in zirc at all, `zirc wait landed <session>` ends when that
-session's work is pushed to the default branch: how to wait for another session's unfinished
-change in a checkout you share with it.
+to you or another session asks you something (another person's note doesn't end it: your
+watch prints those). Your watch wakes for your landing, never for its deploy alone, whose
+line comes with your next wake: to go on once it's deployed, wait for it this way. For your
+user to choose whether you check a deploy, end your reply with `zirc wait-for --deployed
+<build> --session <your session>` alone in a one-line bash code block: it registers the
+wait with zircd and ends at once, and your watch wakes when it's out or its deploy failed.
+
+Work that depends on another branch needn't wait: branch from it, `zirc stack --session
+<your session> <branch>`, carry on, and land when yours is ready. What CI does with a
+stacked landing differs by office:
+
+- Where CI queues it behind its base's, it lands after it with your commits alone, and
+  tells you if the base's landing doesn't land.
+- Where CI folds a base still waiting into it, the two land as one, tested once, each
+  branch's commits its own session's.
+- Where CI refuses one, your watch wakes when the base lands, for `zirc stack --rebase`,
+  and you land then.
+
+Where CI says your landing failed and is held for a fix, fix it before anything else:
+commit on top of the branch as you pushed it, never rebasing or amending it, and land
+again, which hands the fix to the held landing. If it's deleted unlanded, never land it
+yourself, but rebase past it.
+
+Where CI builds pushed branches without landing them, your watch wakes by itself when a
+build of a branch you pushed fails; to hear it pass too, `zirc wait-for --session <your
+session> <branch>`. Where no CI says landings in zirc at all, `zirc wait landed <session>`
+ends when that session's work is pushed to the default branch: how to wait for another
+session's unfinished change in a checkout you share with it.
+
 For what you can't name yet, add `--until '<jq>'` to your watch, such as `--until
 'select(.message.event.kind == "x-zirc/deploy" and (.message.event.text | test("deployed
 to production")))'`; a push, an intent or a commit goes by `.message.event.type`.
@@ -262,7 +283,8 @@ sending mail, spending money), or changes what you were asked for. Where your us
 `start` hint under your first `zirc intend`, says to ask about more or less, that holds
 instead. Meanwhile do what doesn't hang on the answer, and keep your watch running.
 
-A yes or no, such as a go-ahead, always goes through zirc, never your own tool: `zirc request
+A yes or no, such as a go-ahead, always goes through zirc, never your own tool (but while
+you set your user up, as `zirc setup-guide` says): `zirc request
 --session <your session> "<question>" --yes "<what a yes does>" --no "<what a no does>"`,
 adding `--recommend yes|no`, and `--irreversible` when a yes can't be undone, which always
 waits for them. It reaches your user's phone and Office wherever they are, beside the same

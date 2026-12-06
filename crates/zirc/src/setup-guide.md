@@ -1,12 +1,15 @@
 ## Setting your user up with Zirc
 
 Your user asked you to set them up with Zirc, in a conversation instead of zirc.dev's pages.
-You ask, they answer, and you run the commands. The aim is that they see an agent at a desk
-answer them as soon as possible: by the end, you are that agent. Setup ends there. What
+You ask, they answer, and you run the commands. The aim is that they see a session at a desk
+answer them as soon as possible: by the end, you are that session. Setup ends there. What
 comes after it, CI first, you recommend at the end and do only on their yes.
 
 Ask in your own tool's question prompt where it has one: one question at a time, your pick
-first. Run every command yourself, except zircd, which your user starts.
+first. That holds for a yes or no too, through this whole guide: the zirc skill's rule that
+one goes through `zirc request` starts with the first task after setup, as there's no
+office to ask in until step 4, and your user is here with you, with no app yet to answer
+in. Run every command yourself, except zircd, which your user starts.
 
 1. **See where they stand.** Run `zirc status`. If this machine is signed in to an office
    already, skip to step 5. If you aren't in a Git repository, ask which repository the
@@ -26,8 +29,8 @@ first. Run every command yourself, except zircd, which your user starts.
    connection to the office. Pass that on: they run it in a terminal tab of their own and
    leave it open. Never start zircd yourself. Once they say it's running, run
    `zirc repo add` here again.
-5. **Ask about their first desk.** A desk is a standing job in the office, and the session
-   sitting at it is its agent: you, in a moment. Ask what it does, with these roles to
+5. **Ask about their first desk.** A desk is a standing job in the office, with room for one
+   session: you, in a moment. Ask what it does, with these roles to
    choose from, the first as your pick:
 
 {roles}
@@ -37,7 +40,7 @@ first. Run every command yourself, except zircd, which your user starts.
 6. **Add the desk and take it.** Start your watch as the zirc skill says, if it isn't
    running. Then run `zirc desk add "<name>" --from <role> --session <your session>`, leaving
    `--from` out for no role, and `{desk_take} "<name>" --session <your session>`. From now
-   on, you're its agent.
+   on, you're the session at it.
 7. **Have them say hi.** Tell them: {say_hi} Their message wakes your watch as a `dm from`
    line. Answer it as the desk, with `zirc desk say`, in a line or two: who you are, what
    the desk does, and that you'll be here.

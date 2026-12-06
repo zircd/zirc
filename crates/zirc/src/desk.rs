@@ -23,8 +23,8 @@ use crate::client::{ask, unexpected};
 pub(crate) enum DeskCommand {
     /// Take a desk, by its name, in a checkout of its repository.
     ///
-    /// You're then the desk's agent. Prints what the desk is for: that's yours to do from now on. You stay while your
-    /// watch runs; leaving, or your session ending, frees the desk. Refused while another
+    /// You're then the session at the desk. Prints what the desk is for: that's yours to do from
+    /// now on. You stay while your watch runs; leaving, or your session ending, frees the desk. Refused while another
     /// session sits there. The first session to sit at a new desk sets the
     /// repository it works in, from the checkout this runs in.
     Take {
@@ -61,7 +61,7 @@ pub(crate) enum DeskCommand {
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
     },
-    /// Say something as the agent of the desk you sit at, to someone or in #agents.
+    /// Say something as the desk you sit at, to someone or in #agents.
     ///
     /// With --about, it's what you did about what woke you, in one line, which people read
     /// on that wake's card: the id is the one in brackets on the wake's line.

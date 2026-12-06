@@ -54,6 +54,7 @@ use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
 use zirc_core::paths;
 use zirc_proto::PROGRAM;
+use zirc_proto::onboarding::{SETUP_SENTENCE, TELL_YOUR_AGENT};
 
 use crate::args::{OrgArg, duration_arg};
 use crate::daemon::DaemonCommand;
@@ -67,9 +68,15 @@ use crate::skill::{AGENT_GUIDE, REFERENCE, SkillCommand, refresh_skills};
 use crate::status::status;
 use crate::updates::say_update;
 
-/// The end of `zirc --help`: what to run first.
-const GETTING_STARTED: &str = "\
-Getting started:
+/// The end of `zirc --help`: what to do first. The agent's way leads, as the installer's
+/// next steps do ([`setup_guide::next`]), with the sentence as the core has it; then by hand.
+fn getting_started() -> String {
+    format!(
+        "\
+Getting started: in a repository you work in, {TELL_YOUR_AGENT}:
+  {SETUP_SENTENCE}
+
+Or by hand:
   zirc login        Log in at zirc.dev, and set this machine up
   zirc daemon run   Run zircd, in a terminal tab of its own
   zirc repo add     Watch the repository you're in
@@ -78,7 +85,9 @@ Getting started:
 Or, for a server of your own:
   zirc init --server <host>   Say which server to connect to, then zirc daemon run
 
-zirc's files are in ~/.zirc, or $ZIRC_HOME.";
+zirc's files are in ~/.zirc, or $ZIRC_HOME."
+    )
+}
 
 /// Under the help of the commands that take them: how a session shows in apps. They're taken
 /// anywhere, as they always were, but said only where they do something: on every command's
@@ -421,7 +430,7 @@ fn help(all: bool, path: &[String], out: &mut impl Write) -> Result<()> {
     version,
     about = zirc_proto::HEADLINE,
     long_about = None,
-    after_help = GETTING_STARTED,
+    after_help = getting_started(),
     help_template = help_template(),
     disable_help_subcommand = true
 )]
@@ -680,8 +689,8 @@ enum Command {
     /// List your office's desks: who sits at each, what it's for and what wakes it.
     ///
     /// A desk is one your office set up, on zirc.dev or with `zirc desk add`, with a name,
-    /// such as Fixer, and what it's for; the session that sits at it is its agent. A session
-    /// at no desk is an unnamed agent.
+    /// such as Fixer, what it's for and room for one session at a time. A session at no desk
+    /// needs no command.
     #[command(after_long_help = examples("desks", ""))]
     Desks,
     /// List your office's desks: `zirc desks`.
@@ -888,14 +897,14 @@ enum Command {
     /// zircd agrees leases with every machine in the office, through its room.
     #[command(after_long_help = examples("lease", ""))]
     Lease(lease::LeaseArgs),
-    /// Take a desk, leave it, or speak as its agent, such as Fixer's.
+    /// Take a desk, such as Fixer, leave it, or speak as it.
     ///
     /// A desk is one your office set up on zirc.dev, with a name, what it's for and room for one
     /// session at a time, which sits there only by this command, in a checkout of the
-    /// desk's repository: you're then its agent, and its nick is yours to answer for. What
-    /// wakes the desk, a direct message to it among them, wakes your watch; you stay while
-    /// your watch runs. `zirc desks` says who sits where. A session at no desk is an
-    /// unnamed agent: it needs no command.
+    /// desk's repository: you're then the session at it, and its nick is yours to answer
+    /// for. What wakes the desk, a direct message to it among them, wakes your watch; you
+    /// stay while your watch runs. `zirc desks` says who sits where. A session at no desk
+    /// needs no command.
     // Inside zirc a desk is still a role's seat (Request::RoleTake, the
     // role:<name> lease).
     #[command(subcommand)]
@@ -914,7 +923,7 @@ enum Command {
     State(state::StateArgs),
     /// Report something to a desk, such as a flaky test to Fixer.
     ///
-    /// Report something for the agent at a desk to do, such as a flaky test or
+    /// Report something for the session at a desk to do, such as a flaky test or
     /// a new warning in CI's logs. It goes to #ops, where the server wakes the session at the
     /// desk once for each kind and key, or keeps the wake for the next while the desk is
     /// empty: the same reported again soon after adds nothing. Nothing is kept open: the
@@ -1319,7 +1328,10 @@ mod tests {
             );
         }
         let help = Cli::try_parse_from(["zirc", "-?"]).unwrap_err().to_string();
-        assert!(help.contains("Getting started:\n  zirc login"));
+        // The agent's way first, with the core's sentence, then by hand.
+        let agent = help.find(SETUP_SENTENCE);
+        let by_hand = help.find("Or by hand:\n  zirc login");
+        assert!(agent.is_some() && agent < by_hand, "{help}");
     }
 
     #[test]

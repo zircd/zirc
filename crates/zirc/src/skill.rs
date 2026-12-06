@@ -86,8 +86,7 @@ pub(crate) fn skill() -> String {
          start `zirc watch`, which says whether this machine's zirc watches it, or as its \
          CLAUDE.md or AGENTS.md says the team uses zirc; when `zirc watch` prints a line (an \
          overlap, an intent, a push or conflict to update for, or a message or post that \
-         concerns the session); before editing any file for a task, and again whenever the task \
-         reaches a file its intent doesn't name (`zirc intend`); and when you learn \
+         concerns the session); before the first edit for a task (`zirc intend`); and when you learn \
          something the hard way about some paths that the next session changing them should \
          know (`zirc gotcha`). Also when your user asks you to set them up with Zirc \
          (`zirc setup-guide`).\"\n\
@@ -332,6 +331,10 @@ mod tests {
             "zirc queries",
             "zirc desk say",
             "zirc desk leave --session <your session>",
+            "zirc playbook <path>",
+            "zirc report <desk> --kind <kind> --key",
+            // The flag a rename needs, as the core names it.
+            zirc_proto::desk_edit::RENAME_FLAG,
             sat.as_str(),
             desk.as_str(),
         ] {

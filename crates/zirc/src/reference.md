@@ -349,7 +349,7 @@ decides nothing.
 
 **Desks and reports.** A desk, such as Fixer, is one your office set up, on zirc.dev or
 with `zirc desk add`, with what it's for: what it does and what wakes it (a state changing, words said, a reaction, a
-landing's paths, a schedule). One session at a time sits at it, as its agent, taken from a
+landing's paths, a schedule). One session at a time sits at it, taken from a
 checkout of its repository, and its nick speaks for that session (inside zirc, a desk is a
 role's seat, the `role:<name>` lease):
 
@@ -368,7 +368,7 @@ Each `--wakes` is one trigger, written as a role's file writes it (`said`, `reac
 needs); `--reports error,incident` names the kinds of report it takes; `none` clears either.
 
 Work reaches a desk as a report: its kind (such as `warning`, `flaky` or `error`) and a key
-that makes it the same as an earlier one. The server wakes the agent at the desk once for
+that makes it the same as an earlier one. The server wakes the session at the desk once for
 each kind and key, or the next to sit there while it's empty; the same reported again within
 its kind's time (half an hour for a flaky test, two hours for a warning) wakes no one. Nothing
 is kept open or closed: the session at the desk remembers what it's working on.
