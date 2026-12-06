@@ -2,9 +2,8 @@
 
 Your user asked you to set them up with Zirc, in a conversation instead of zirc.dev's pages.
 You ask, they answer, and you run the commands. The aim is that they see an agent at a desk
-answer them as soon as possible: by the end, you are that agent. Nothing else is part of
-setup. Don't connect CI, a tracker or the phone app. Say in your last line that those wait
-on zirc.dev's Get started when they want them.
+answer them as soon as possible: by the end, you are that agent. Setup ends there. What
+comes after it, CI first, you recommend at the end and do only on their yes.
 
 Ask in your own tool's question prompt where it has one: one question at a time, your pick
 first. Run every command yourself, except zircd, which your user starts.
@@ -43,5 +42,14 @@ first. Run every command yourself, except zircd, which your user starts.
    line. Answer it as the desk, with `zirc desk say`, in a line or two: who you are, what
    the desk does, and that you'll be here.
 8. **Finish.** Say in two lines what they have now: an office, a desk, and you at it,
-   answering wherever they write. Then say that zirc.dev's Get started has the rest when
-   they want it: CI, so the desk wakes by itself when a build fails, and the phone app.
+   answering wherever they write.
+9. **Recommend what comes next.** In this order, and nothing before they've seen the desk
+   answer:
+
+{next_steps}
+
+   Offer the first as a question: connect CI now? Run `zirc ci connect --help` first and
+   tell them what it will change in the repository and on GitHub. On a yes, run
+   `zirc ci connect --yes` and pass on what it says; when it refuses, say why and leave
+   it. The phone app is theirs to get: give them the link. zirc.dev's Get started shows
+   the same steps, and which are done.

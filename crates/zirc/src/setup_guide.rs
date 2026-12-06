@@ -1,7 +1,8 @@
 //! `zirc setup-guide`: setting a person up with Zirc in a conversation with their agent, in
 //! place of zirc.dev's pages (the user's choices of 5 Dec 2026: the installer names it, one
 //! browser page with the office's name filled in, the agent that asked takes the first desk,
-//! and setup ends once the person has said hi: CI and the phone wait on Get started).
+//! and setup ends once the person has said hi; of 6 Dec: the agent asks before the repository
+//! is watched, and recommends Get started's later steps at the end, CI first, on a yes).
 //!
 //! The guide's words are `setup-guide.md`'s; what the core declares (the roles, what seats a
 //! session, the say-hi step) is filled in from it, never copied.
@@ -38,8 +39,23 @@ pub(crate) fn guide() -> String {
                 Some("<the desk's name>"),
             ))
         });
+    // What Get started has after the hi, but for its last step, which only says it's over.
+    let next_steps = STEPS
+        .iter()
+        .skip_while(|step| step.id != onboarding::id::SAY_HI)
+        .skip(1)
+        .filter(|step| step.id != onboarding::id::DONE)
+        .map(|step| {
+            format!(
+                "   - {}",
+                capitalised(&onboarding::words(step.next_line, None))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     include_str!("setup-guide.md")
         .replace("{roles}", &roles)
+        .replace("{next_steps}", &next_steps)
         .replace("{say_hi}", &say_hi)
         .replace("{desk_take}", DESK_COMMAND)
         .replace("{office_max}", &NEW_OFFICE_MAX.to_string())
@@ -102,6 +118,7 @@ mod tests {
             (&["desk", "take"][..], None),
             (&["desk", "say"][..], None),
             (&["status"][..], None),
+            (&["ci", "connect"][..], Some("yes")),
         ] {
             let mut at = &cli;
             for name in command {
