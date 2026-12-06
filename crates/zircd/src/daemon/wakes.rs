@@ -118,6 +118,7 @@ impl Line {
                         activity::Wrote::Member
                     }
                 }),
+                own: false,
             },
             other => Self {
                 kind: serde_json::to_value(other)
