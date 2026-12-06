@@ -59,6 +59,10 @@ pub(crate) fn guide() -> String {
         .replace("{say_hi}", &say_hi)
         .replace("{desk_take}", DESK_COMMAND)
         .replace("{office_max}", &NEW_OFFICE_MAX.to_string())
+        .replace(
+            "{office}",
+            &crate::setup::office_address(zirc_core::login::WEB),
+        )
 }
 
 /// What the installer says comes next: the sentence to tell an agent first, then
@@ -95,6 +99,14 @@ mod tests {
             "{guide}"
         );
         assert!(guide.contains("zirc desk take \"<name>\""), "{guide}");
+    }
+
+    #[test]
+    fn the_guide_gives_the_office_its_address() {
+        let guide = guide();
+        // To say hi from, and again to end on.
+        assert!(guide.contains("https://zirc.dev/office unless"), "{guide}");
+        assert!(guide.contains("End on the office's address"), "{guide}");
     }
 
     #[test]

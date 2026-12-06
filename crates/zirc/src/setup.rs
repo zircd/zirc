@@ -241,6 +241,13 @@ async fn logged_in_then(
             shown(&path)
         )?;
     }
+    // Where the office is from now on, for someone who closes the page they signed up on:
+    // the web app's own address for "your office", which needs no app.
+    writeln!(
+        out,
+        "Your office, in a browser: {}",
+        office_address(&args.web)
+    )?;
     for (tool, path) in install_skills(crate::skill::AskedDirs {
         claude: args.skills,
         ..Default::default()
@@ -361,6 +368,16 @@ async fn confirmed_in_browser(
     )?;
     out.flush()?;
     Ok(client.wait(&started).await?)
+}
+
+/// The address of the person's office at the web app `web`, which sends each person on to
+/// their own: `https://zirc.dev/office`.
+pub(crate) fn office_address(web: &str) -> String {
+    format!(
+        "{}{}",
+        web.trim_end_matches('/'),
+        zirc_proto::profile::OFFICE_PAGE_PATH
+    )
 }
 
 /// The organisations a login's `credentials` from `web` sign this machine in to, the first
@@ -684,6 +701,10 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("It shows the code WDJB-MJHT;"), "{out}");
+        assert!(
+            out.contains("/office\n") && out.contains("Your office, in a browser: http"),
+            "{out}"
+        );
         assert!(out.contains("The link works for 1 minute."), "{out}");
         assert!(
             out.contains("this machine connects to zirc.irc.zirc.dev"),
