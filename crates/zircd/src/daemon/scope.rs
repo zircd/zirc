@@ -119,46 +119,16 @@ impl Daemon {
             .collect()
     }
 
-    /// The session working on this machine that `name` names, by its id or the name it goes
-    /// by, if one does: of two by one name, the one working here now.
-    pub(super) fn local_session(&self, name: &str) -> Option<String> {
-        if let Some(session) = self.session_here(name) {
-            return Some(session);
-        }
-        let here = self.sessions_here();
-        let named = self.book.named();
-        let named: Vec<&str> = named
-            .iter()
-            .filter(|(_, it)| it.eq_ignore_ascii_case(name))
-            .map(|(session, _)| session.as_str())
-            .collect();
-        let working: Vec<&str> = named
-            .iter()
-            .copied()
-            .filter(|session| here.contains(session))
-            .collect();
-        match (working.as_slice(), named.as_slice()) {
-            ([only], _) | ([], [only]) => Some((*only).to_owned()),
-            _ => None,
-        }
-    }
-
     /// Who a post can be for: people (this machine's owner, and people's accounts and nicks
-    /// heard), and agents (this machine's sessions and their names, machines, and the
+    /// heard), and agents (this machine's sessions, machines, and the
     /// sessions heard in its channels).
     pub(super) fn known_names(&self) -> (BTreeSet<String>, BTreeSet<String>) {
         let mut people: BTreeSet<String> = self.owner.iter().cloned().collect();
         let mut agents: BTreeSet<String> = self
-            .book
-            .named()
-            .into_iter()
-            .flat_map(|(session, name)| [session, name])
+            .repos
+            .values()
+            .flat_map(|watched| watched.sessions.names().map(str::to_owned))
             .collect();
-        agents.extend(
-            self.repos
-                .values()
-                .flat_map(|watched| watched.sessions.names().map(str::to_owned)),
-        );
         if let Some(client) = &self.client {
             agents.insert(client.nick().to_owned());
         }

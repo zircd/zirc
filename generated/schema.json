@@ -5614,13 +5614,6 @@
               "type": "string",
               "description": "The session."
             },
-            "name": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "Its name, made plain by [`zirc_proto::session_name`]."
-            },
             "tool": {
               "type": [
                 "string",
@@ -5684,7 +5677,7 @@
             "op",
             "session"
           ],
-          "description": "Name `session`, as apps show it in place of its id, say which agent tool it runs in,\nor pick its picture: zircd puts them on what the session sends from now on\n([`zirc_proto::Message::name`], [`zirc_proto::Message::tool`],\n[`zirc_proto::Message::avatar`]), and keeps them\nacross restarts. Without a name, a session goes by the branch it named first, if\nit did. What's left out stays as it was.",
+          "description": "Say which agent tool `session` runs in, its titles, or pick its picture: zircd puts\nthem on what the session sends from now on ([`zirc_proto::Message::tool`],\n[`zirc_proto::Message::title`], [`zirc_proto::Message::avatar`]), and keeps them\nacross restarts. What's left out stays as it was. It gives no name: a session goes\nby its title, and the short name `--name` once set is gone (the user's choice, 6 Dec\n2026); one an older `zirc` still sends is ignored.",
           "title": "NameRequest"
         },
         {

@@ -22,8 +22,8 @@ use super::book::{Field, SEEN_EVERY, Shared};
 /// The longest link kept, in bytes.
 const MAX_LINK: usize = 2048;
 
-/// What a session's card said of it: its name, if it was given one, its title and its tool.
-pub(super) type Carded = (Option<String>, Option<String>, Option<String>);
+/// What a session's card said of it: its title and its tool.
+pub(super) type Carded = (Option<String>, Option<String>);
 
 /// What `book` says each session's card says, as a daemon starts: the cards it sent before
 /// said so, and aren't sent again.
@@ -39,11 +39,7 @@ pub(super) fn carded(book: &Shared) -> BTreeMap<String, Carded> {
 
 /// What `book` would have `session`'s card say, as [`Carded`].
 fn carded_of(book: &Shared, session: &str) -> Carded {
-    (
-        book.get(Field::Name, session),
-        book.title(session),
-        book.get(Field::Tool, session),
-    )
+    (book.title(session), book.get(Field::Tool, session))
 }
 
 impl Daemon {
@@ -101,7 +97,7 @@ impl Daemon {
     /// Sends `session`'s card when what it says isn't what its card last said here.
     fn send_card_if_changed(&mut self, session: &str) {
         let says = carded_of(&self.book, session);
-        if self.carded.get(session) != Some(&says) && says != (None, None, None) {
+        if self.carded.get(session) != Some(&says) && says != (None, None) {
             self.carded.insert(session.to_owned(), says);
             self.send_card(session);
         }

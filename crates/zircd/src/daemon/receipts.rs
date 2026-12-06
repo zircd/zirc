@@ -128,7 +128,7 @@ impl Daemon {
         if receipt
             .sender
             .as_deref()
-            .and_then(|sender| self.local_session(sender))
+            .and_then(|sender| self.session_here(sender))
             .is_none()
         {
             return;

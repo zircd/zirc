@@ -1108,29 +1108,16 @@ async fn a_note_reaches_the_one_session_it_names_on_its_machine() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    // By the name a session goes by, here on its own machine; and a post addressed to it
-    // goes to it as a note, in no room.
-    let name = Request::Name {
-        session: "cc-z".into(),
-        name: Some("coordinator".into()),
-        tool: None,
-        avatar: None,
-        title: None,
-        tool_title: None,
-        tool_session: None,
-        pid: None,
-        surface: None,
-        link: None,
-    };
-    ask(&mbp, name).await.unwrap();
+    // By its bare id, here on its own machine; and a post addressed to it goes to it as a
+    // note, in no room.
     assert_eq!(
-        notes(&mbp, "cc-a", "coordinator", "the docs are done").await,
+        notes(&mbp, "cc-a", "cc-z", "the docs are done").await,
         Ok("mattias-mbp/cc-z".into())
     );
     let post = Request::Post {
         repo: mbp.clone(),
         session: "cc-a".into(),
-        text: "coordinator: the review is done".into(),
+        text: "cc-z: the review is done".into(),
         to: ipc::Target::Agents,
         app: None,
         everyone: false,

@@ -540,7 +540,6 @@ mod tests {
             &mut router,
             Request::Name {
                 session: "cc-1".into(),
-                name: Some("held".into()),
                 tool: None,
                 avatar: None,
                 link: None,

@@ -390,18 +390,15 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<String>,
     },
-    /// Name `session`, as apps show it in place of its id, say which agent tool it runs in,
-    /// or pick its picture: zircd puts them on what the session sends from now on
-    /// ([`zirc_proto::Message::name`], [`zirc_proto::Message::tool`],
-    /// [`zirc_proto::Message::avatar`]), and keeps them
-    /// across restarts. Without a name, a session goes by the branch it named first, if
-    /// it did. What's left out stays as it was.
+    /// Say which agent tool `session` runs in, its titles, or pick its picture: zircd puts
+    /// them on what the session sends from now on ([`zirc_proto::Message::tool`],
+    /// [`zirc_proto::Message::title`], [`zirc_proto::Message::avatar`]), and keeps them
+    /// across restarts. What's left out stays as it was. It gives no name: a session goes
+    /// by its title, and the short name `--name` once set is gone (the user's choice, 6 Dec
+    /// 2026); one an older `zirc` still sends is ignored.
     Name {
         /// The session.
         session: String,
-        /// Its name, made plain by [`zirc_proto::session_name`].
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
         /// The agent tool it runs in, made plain by [`zirc_proto::session_tool`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool: Option<String>,

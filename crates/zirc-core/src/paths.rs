@@ -135,13 +135,6 @@ pub fn secrets(home: &Path) -> PathBuf {
     home.join("secrets.toml")
 }
 
-/// What sessions on this machine are called ([`crate::ipc::Request::Name`]), kept across
-/// restarts.
-#[must_use]
-pub fn session_names(home: &Path) -> PathBuf {
-    home.join("session-names.json")
-}
-
 /// The task each session on this machine is on ([`crate::ipc::Request::Task`]), kept across
 /// restarts.
 #[must_use]

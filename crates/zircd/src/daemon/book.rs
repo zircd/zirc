@@ -29,8 +29,6 @@ pub(super) const SEEN_EVERY: u64 = 3600;
 /// One thing the book says of a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Field {
-    /// Its short name, which apps show in place of its id.
-    Name,
     /// The agent tool it runs in.
     Tool,
     /// The picture it goes by.
@@ -52,8 +50,7 @@ pub(super) enum Field {
 }
 
 impl Field {
-    const ALL: [Self; 10] = [
-        Self::Name,
+    const ALL: [Self; 9] = [
         Self::Tool,
         Self::Avatar,
         Self::Title,
@@ -68,7 +65,6 @@ impl Field {
     /// Where it's saved, in zirc's directory `home`.
     fn path(self, home: &Path) -> PathBuf {
         match self {
-            Self::Name => paths::session_names(home),
             Self::Tool => paths::session_tools(home),
             Self::Avatar => paths::session_avatars(home),
             Self::Title => paths::session_titles(home),
@@ -93,6 +89,8 @@ struct Book {
 
 impl Book {
     fn load(home: &Path, now: u64) -> Self {
+        // The names `--name` gave, which nothing reads since it went: the file goes too.
+        let _ = std::fs::remove_file(home.join("session-names.json"));
         let said: BTreeMap<Field, BTreeMap<String, String>> = Field::ALL
             .into_iter()
             .map(|field| {
@@ -188,17 +186,6 @@ impl Shared {
         book.save(field)
     }
 
-    /// Every session given a name, with that name.
-    pub(super) fn named(&self) -> Vec<(String, String)> {
-        let book = self.book();
-        book.said
-            .get(&Field::Name)
-            .into_iter()
-            .flatten()
-            .map(|(session, name)| (session.clone(), name.clone()))
-            .collect()
-    }
-
     /// The title `session`'s card shows: the one it was given, else the one its agent tool
     /// shows, else its first task (the user's choice, 25 Nov 2026).
     pub(super) fn title(&self, session: &str) -> Option<String> {
@@ -211,7 +198,6 @@ impl Shared {
     pub(super) fn sessions(&self) -> BTreeSet<String> {
         let book = self.book();
         [
-            Field::Name,
             Field::Tool,
             Field::Title,
             Field::ToolTitle,
@@ -271,18 +257,18 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let book = Shared::load(home.path(), 100);
         let other = book.clone();
-        book.set(Field::Name, "cc-1", "login".into()).unwrap();
+        book.set(Field::Tool, "cc-1", "codex".into()).unwrap();
         other.set(Field::Avatar, "cc-1", "rocket".into()).unwrap();
         other.set(Field::Title, "cc-2", "The API".into()).unwrap();
-        assert_eq!(other.get(Field::Name, "cc-1").as_deref(), Some("login"));
+        assert_eq!(other.get(Field::Tool, "cc-1").as_deref(), Some("codex"));
         assert_eq!(book.get(Field::Avatar, "cc-1").as_deref(), Some("rocket"));
-        assert_eq!(book.get(Field::Tool, "cc-1"), None);
+        assert_eq!(book.get(Field::Link, "cc-1"), None);
         assert_eq!(
             book.sessions(),
             BTreeSet::from(["cc-1".to_owned(), "cc-2".to_owned()])
         );
         let again = Shared::load(home.path(), 200);
-        assert_eq!(again.get(Field::Name, "cc-1").as_deref(), Some("login"));
+        assert_eq!(again.get(Field::Tool, "cc-1").as_deref(), Some("codex"));
         assert_eq!(again.get(Field::Title, "cc-2").as_deref(), Some("The API"));
     }
 
@@ -292,7 +278,7 @@ mod tests {
         let start = 1_000_000;
         let book = Shared::load(home.path(), start);
         for session in ["cc-old", "cc-new"] {
-            book.set(Field::Name, session, "x".into()).unwrap();
+            book.set(Field::Tool, session, "x".into()).unwrap();
             book.set(Field::Link, session, "claude://x".into()).unwrap();
             book.seen(session, start);
         }
@@ -302,12 +288,12 @@ mod tests {
         assert!(book.knows("cc-old"), "not yet a week");
         book.forget_old(later + SEEN_EVERY);
         assert!(!book.knows("cc-old"));
-        assert_eq!(book.get(Field::Name, "cc-old"), None);
+        assert_eq!(book.get(Field::Tool, "cc-old"), None);
         assert_eq!(book.get(Field::Link, "cc-old"), None);
-        assert_eq!(book.get(Field::Name, "cc-new").as_deref(), Some("x"));
+        assert_eq!(book.get(Field::Tool, "cc-new").as_deref(), Some("x"));
         // Forgotten on disk too, and what's kept is still there.
         let again = Shared::load(home.path(), later + SEEN_EVERY);
-        assert_eq!(again.get(Field::Name, "cc-old"), None);
+        assert_eq!(again.get(Field::Tool, "cc-old"), None);
         assert!(again.knows("cc-new"));
     }
 
@@ -315,13 +301,13 @@ mod tests {
     fn a_session_named_before_the_book_kept_when_has_its_whole_time() {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(
-            paths::session_names(home.path()),
-            r#"{"cc-before": "login"}"#,
+            paths::session_tools(home.path()),
+            r#"{"cc-before": "codex"}"#,
         )
         .unwrap();
         let book = Shared::load(home.path(), 5_000_000);
         assert!(book.knows("cc-before"));
         book.forget_old(5_000_000 + KEPT_FOR - 1);
-        assert_eq!(book.get(Field::Name, "cc-before").as_deref(), Some("login"));
+        assert_eq!(book.get(Field::Tool, "cc-before").as_deref(), Some("codex"));
     }
 }

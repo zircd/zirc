@@ -439,7 +439,6 @@ async fn waiting_command_and_watch(tool: Option<&str>, wakes: bool) {
     beta.request(Request::Name {
         session: "cc-b".into(),
         tool: tool.map(str::to_owned),
-        name: None,
         avatar: None,
         title: None,
         tool_title: None,

@@ -655,24 +655,22 @@ impl Daemon {
         }
     }
 
-    /// What `session` is called: the name it was given ([`Request::Name`]), or else the
-    /// branch it works on in a watched worktree, its last part (`notify-one-rule` for
-    /// `mattias/notify-one-rule`), so that no session goes by its bare id. Never the default
-    /// branch, which says nothing of its work; a worktree it was added to last comes first.
+    /// What `session` is called where it has no title: the branch it works on in a watched
+    /// worktree, its last part (`notify-one-rule` for `mattias/notify-one-rule`). Never the
+    /// default branch, which says nothing of its work; a worktree it was added to last comes
+    /// first. Nobody gives a session a name: `--name` is gone.
     pub(super) fn name_of(&self, session: &str) -> Option<String> {
-        self.book.get(Field::Name, session).or_else(|| {
-            let latest = self
-                .repos
-                .values()
-                .filter(|watched| watched.sessions.latest() == Some(session));
-            let any = self.repos.values().filter(|watched| watched.is_of(session));
-            latest.chain(any).find_map(|watched| {
-                let branch = watched.snapshot.branch.as_deref()?;
-                if branch == watched.default_branch {
-                    return None;
-                }
-                zirc_proto::session_name(branch.rsplit('/').next().unwrap_or(branch))
-            })
+        let latest = self
+            .repos
+            .values()
+            .filter(|watched| watched.sessions.latest() == Some(session));
+        let any = self.repos.values().filter(|watched| watched.is_of(session));
+        latest.chain(any).find_map(|watched| {
+            let branch = watched.snapshot.branch.as_deref()?;
+            if branch == watched.default_branch {
+                return None;
+            }
+            zirc_proto::session_name(branch.rsplit('/').next().unwrap_or(branch))
         })
     }
 

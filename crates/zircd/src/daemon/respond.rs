@@ -165,7 +165,6 @@ impl Daemon {
             }
             Request::Name {
                 session,
-                name,
                 tool,
                 avatar,
                 title,
@@ -178,7 +177,7 @@ impl Daemon {
                 let titles = (title.as_deref(), tool_title.as_deref());
                 let (tool, link) = (tool.as_deref(), link.as_deref());
                 self.keep_ran(&session, tool_session, pid, surface.as_deref())?;
-                self.name_session(&session, name, tool, avatar, titles, link)?
+                self.name_session(&session, tool, avatar, titles, link)?
             }
             Request::Queries { set } => self.queries(set)?,
             Request::Dm { session, text, to } => {
@@ -498,11 +497,10 @@ impl Daemon {
         Ok(())
     }
 
-    /// Names `session`, and keeps its tool, avatar, titles and link ([`Request::Name`]).
+    /// Keeps `session`'s tool, avatar, titles and link ([`Request::Name`]).
     fn name_session(
         &mut self,
         session: &str,
-        name: Option<String>,
         tool: Option<&str>,
         avatar: Option<String>,
         titles: (Option<&str>, Option<&str>),
@@ -520,14 +518,6 @@ impl Daemon {
             self.book
                 .set(Field::Avatar, session, avatar.to_owned())
                 .context("couldn't save the session's avatar")?;
-        }
-        if let Some(name) = name {
-            let name = zirc_proto::session_name(&name).with_context(|| {
-                format!("{name:?} has nothing a name can have: letters, digits, - _ or .")
-            })?;
-            self.book
-                .set(Field::Name, session, name)
-                .context("couldn't save the session's name")?;
         }
         if let Some(tool) = tool.and_then(zirc_proto::session_tool) {
             self.book

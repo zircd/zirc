@@ -272,7 +272,7 @@ impl Daemon {
                     return None;
                 }
                 // Only for the session it names: never every session's.
-                let Some(session) = self.local_session(&to) else {
+                let Some(session) = self.session_here(&to) else {
                     tracing::info!("dropped a note from {from} for {to}: no such session here");
                     return None;
                 };
@@ -468,7 +468,7 @@ impl Daemon {
             .is_some_and(|client| client.nick().eq_ignore_ascii_case(machine));
         if here {
             let to = self
-                .local_session(&address.session)
+                .session_here(&address.session)
                 .with_context(|| format!("no session called {} works here", address.session))?;
             self.note_here(session, &to, text)?;
             return Ok(format!("{machine}/{to}"));

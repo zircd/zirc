@@ -207,7 +207,6 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
     let named = alpha
         .request(Request::Name {
             session: "cc-1".into(),
-            name: Some("desktop".into()),
             tool: None,
             avatar: None,
             title: Some("Desktop:  3f review\nfixes".into()),
@@ -219,7 +218,7 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
         })
         .await;
     assert_eq!(named, Response::Done);
-    // The other machine hears the card, signed with the name, and nothing of the link.
+    // The other machine hears the card, and nothing of the link.
     let delivery = loop {
         let delivery = next(&mut beta_hears).await;
         if zirc_proto::session::SessionCard::of(&delivery.message.event).is_some() {
@@ -233,9 +232,8 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
             card.title.as_deref(),
             delivery.channel.as_str()
         ),
-        (Some("desktop"), Some("Desktop: 3f review fixes"), "#agents")
+        (None, Some("Desktop: 3f review fixes"), "#agents")
     );
-    assert_eq!(delivery.message.name.as_deref(), Some("desktop"));
     // Every line it says carries its title, as this one does: a reader with no card has it.
     assert_eq!(delivery.message.title, card.title);
     assert!(
@@ -251,7 +249,7 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
         sessions,
         [zirc_core::ipc::LocalSession {
             session: "cc-1".into(),
-            name: Some("desktop".into()),
+            name: None,
             title: Some("Desktop: 3f review fixes".into()),
             link: Some(link.into()),
         }]
@@ -266,7 +264,6 @@ async fn a_sessions_title_goes_on_its_card_and_its_link_stays_here() {
 fn named_cc1(tool: Option<&str>, title: Option<&str>, tool_title: Option<&str>) -> Request {
     Request::Name {
         session: "cc-1".into(),
-        name: None,
         tool: tool.map(str::to_owned),
         avatar: None,
         title: title.map(str::to_owned),
@@ -334,7 +331,7 @@ async fn a_sessions_card_says_its_tool_then_titles_it_by_task_its_tools_title_or
 }
 
 #[tokio::test]
-async fn a_session_with_no_name_goes_by_its_branch_until_it_names_itself() {
+async fn a_sessions_lines_say_its_branchs_last_part_as_its_name() {
     let ergo = require_ergo!();
     let [(alpha, alpha_clone), (beta, _beta_clone)] = two_machines(&ergo).await;
     let switched = std::process::Command::new("git")
@@ -369,29 +366,10 @@ async fn a_session_with_no_name_goes_by_its_branch_until_it_names_itself() {
         ),
         ("cc-b", Some("login-page"))
     );
-    // A name it gives itself wins.
-    let named = alpha
-        .request(Request::Name {
-            session: "cc-b".into(),
-            name: Some("login".into()),
-            tool: None,
-            avatar: None,
-            title: None,
-            tool_title: None,
-            tool_session: None,
-            pid: None,
-            surface: None,
-            link: None,
-        })
-        .await;
-    assert_eq!(named, Response::Done);
-    post(&alpha, alpha_clone.path(), "cc-b", "halfway").await;
-    let delivery = next_post(&mut beta_hears).await;
-    assert_eq!(delivery.message.name.as_deref(), Some("login"));
 }
 
 #[tokio::test]
-async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
+async fn a_session_says_its_tool_and_avatar() {
     let ergo = require_ergo!();
     let [(alpha, alpha_clone), (beta, _beta_clone)] = two_machines(&ergo).await;
     for session in ["cc-1", "cc-2"] {
@@ -405,7 +383,6 @@ async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
     let named = alpha
         .request(Request::Name {
             session: "cc-1".into(),
-            name: Some("Signup Web".into()),
             tool: Some("Claude Code".into()),
             avatar: Some("Rocket".into()),
             title: None,
@@ -419,7 +396,6 @@ async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
     assert_eq!(named, Response::Done);
     let unknown = Request::Name {
         session: "cc-2".into(),
-        name: None,
         tool: None,
         avatar: Some("unicorn".into()),
         title: None,
@@ -461,7 +437,7 @@ async fn a_session_goes_by_its_name_and_says_its_tool_and_avatar() {
         [
             (
                 "cc-1".to_owned(),
-                Some("signup-web".to_owned()),
+                None,
                 Some("claude-code".to_owned()),
                 Some("rocket".to_owned())
             ),

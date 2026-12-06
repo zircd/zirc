@@ -366,7 +366,6 @@ pub(crate) async fn name_session(
     };
     let request = Request::Name {
         session: session.to_owned(),
-        name: None,
         tool: tool.map(str::to_owned),
         avatar: None,
         title: None,
@@ -669,8 +668,8 @@ pub(crate) async fn name(
         link,
         session,
     } = args;
-    // Nothing to set: what it goes by, its name or its branch's ([`zirc_proto::address`]),
-    // as the landing queue asks, else nothing.
+    // Nothing to set: its branch's last part ([`zirc_proto::address`]), as the landing queue
+    // asks, else nothing.
     if tool.is_none() && title.is_none() && link.is_none() {
         let Response::LocalSessions { sessions } = ask(socket, Request::LocalSessions).await?
         else {
@@ -687,7 +686,6 @@ pub(crate) async fn name(
     }
     let request = Request::Name {
         session: session.clone(),
-        name: None,
         tool: tool.map(str::to_owned),
         avatar: None,
         title,
