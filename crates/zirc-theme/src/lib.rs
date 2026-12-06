@@ -873,7 +873,10 @@ pub struct Avatar {
     pub lightness: f32,
     /// The corner of an avatar that isn't a person's, an agent's or an app's rounded square,
     /// as a share of its side: only people are round (the user's choice, 26 Nov 2026). The
-    /// logo's [`Tile`] is rounded by it too.
+    /// logo's [`Tile`] is rounded by it too, and so is the office's own tile, the letter
+    /// beside its name: it's the office's face, not a control, so it keeps this corner where
+    /// cards, controls and pills went square (the user's choice, 5 Dec 2026: agents, desk
+    /// badges and the office tile keep it).
     pub corner: f32,
     /// How opaque a face is drawn while its owner isn't there (a person away, an empty desk,
     /// a desk left), from 0 to 1: every app dims it by this much.
