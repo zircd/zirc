@@ -55,7 +55,12 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
 
     A file named in alone_tests runs alone (exclusive), as one timed against a budget: beside
     a landing's other tests, zircd's wakes took 357 ms at the 95th percentile against 250,
-    where a Mac's took 29 (zircd's perf, build 11916)."""
+    where a Mac's took 29 (zircd's perf, build 11916).
+
+    Both are tagged nightly: master's nightly full check runs them, and no landing, try or
+    publish does (ops/land.sh's drop_nightly). Alone, they still missed their budgets on busy
+    CI nodes, failing landings that couldn't reach them (the user's choice, 6 Dec 2026,
+    "Nightly, all perf"; zirc-core's history_speed in build 15528)."""
     whole = "kind:end-to-end" if ergo or "e2e" in test_tags else "kind:integration"
     rust_test(
         name = name + "_test",
@@ -78,7 +83,7 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
             data = [":" + name + "_test"],
             args = ["$(rootpath :%s_test)" % name] + timed_tests,
             size = test_size,
-            tags = ["surface:" + surface, "kind:unit", "exclusive"],
+            tags = ["surface:" + surface, "kind:unit", "exclusive", "nightly"],
         )
     for src in native.glob(["tests/*.rs"], allow_empty = True):
         test = src[len("tests/"):-len(".rs")]
@@ -96,7 +101,7 @@ def _tests(name, surface, crate, deps, test_deps, ergo, test_data, test_env, tes
             env = (ERGO_ENV if ergo else {}) | test_env,
             size = "medium" if ergo else test_size,
             timeout = "short" if test in short_tests else None,
-            tags = test_tags + ["surface:" + surface, whole] + (["exclusive"] if test in alone_tests else []),
+            tags = test_tags + ["surface:" + surface, whole] + (["exclusive", "nightly"] if test in alone_tests else []),
         )
 
 def zirc_rust_library(name, surface, ergo = False, wasm = False, wasm_bindgen = False, test_data = [], test_env = {}, test_size = None, test_tags = [], compile_data = [], short_tests = [], timed_tests = [], alone_tests = [], **kwargs):
