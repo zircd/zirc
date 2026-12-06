@@ -962,6 +962,36 @@ pub struct Character {
     /// soft as desks'): darker than the ground in light mode, lighter in dark, so the mark
     /// reads on it on every hue.
     pub mark: Mark,
+    /// The room a character's desk picture is drawn in: its wall, skirting and floor, each
+    /// by how its OKLCH lightness and chroma differ from the light mode's ground on the
+    /// character's own hue (the user's choice, 6 Dec 2026, "Tint and shade": the wall lighter
+    /// than the headshot's ground, the floor darker). One picture serves both modes, so
+    /// there is one room, from the light ground.
+    pub scene: Room,
+}
+
+/// A desk picture's room ([`Character::scene`]): each part as a difference from the
+/// character's light ground.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    /// The wall behind the desk: lighter and paler than the ground.
+    pub wall: Ground,
+    /// The skirting board where the wall meets the floor.
+    pub skirting: Ground,
+    /// The floor: darker than the ground, so it tells from the wall.
+    pub floor: Ground,
+}
+
+/// The colours of a desk picture's room on one hue ([`Character::room`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoomColours {
+    /// The wall.
+    pub wall: Rgb,
+    /// The skirting board.
+    pub skirting: Rgb,
+    /// The floor.
+    pub floor: Rgb,
 }
 
 /// The OKLCH lightness and chroma a mark on a character's ground is drawn in, in each mode.
@@ -1066,6 +1096,42 @@ impl Character {
             y: light.y,
             reach: light.reach,
         }
+    }
+
+    /// The room the desk picture of a character whose hue is `hue` degrees is drawn in
+    /// ([`Self::scene`]): the engine is given these, and lights them as it does everything.
+    #[must_use]
+    pub fn room(&self, hue: f32) -> RoomColours {
+        let (ground, h) = (self.light, Self::oklch_hue(hue));
+        let part = |by: Ground| {
+            Rgb::oklch(
+                ground.lightness + by.lightness,
+                ground.chroma + by.chroma,
+                h,
+            )
+        };
+        RoomColours {
+            wall: part(self.scene.wall),
+            skirting: part(self.scene.skirting),
+            floor: part(self.scene.floor),
+        }
+    }
+
+    /// Every hue's room as a script for the characters' engine, which the renderer's page and
+    /// the maker load before it: `window.ROOMS`, by whole degrees of hue from 0 to 359, each
+    /// `[wall, skirting, floor]` as `0xRRGGBB`.
+    #[must_use]
+    pub fn rooms_js(&self) -> String {
+        let rooms = (0..360_u16)
+            .map(|hue| {
+                let room = self.room(f32::from(hue));
+                let [wall, skirting, floor] =
+                    [room.wall, room.skirting, room.floor].map(|c| c.hex().replace('#', "0x"));
+                format!("[{wall}, {skirting}, {floor}]")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("window.ROOMS = [{rooms}];\n")
     }
 
     /// The ink of the tool's mark on the ground of a session whose hue is `hue` degrees, in
@@ -2485,6 +2551,28 @@ mod tests {
         assert_eq!(ty.family, "JetBrains Mono");
         assert_eq!(ty.label("channels"), "CHANNELS");
         assert!(Rgb::try_from("#12345".to_owned()).is_err());
+    }
+
+    #[test]
+    fn a_desk_pictures_room_is_its_characters_ground_lighter_on_the_wall_and_darker_on_the_floor() {
+        let character = Character::get();
+        for hue in (0..360_u16).map(f32::from) {
+            let (ground, room) = (character.colour(Mode::Light, hue), character.room(hue));
+            let light = |c: Rgb| c.luminance();
+            assert!(light(room.wall) > light(ground), "the wall at {hue}");
+            assert!(
+                light(room.skirting) < light(ground),
+                "the skirting at {hue}"
+            );
+            assert!(
+                light(room.floor) < light(room.skirting),
+                "the floor at {hue}"
+            );
+        }
+        // The engine reads them by whole degrees, each wall, skirting and floor.
+        let js = character.rooms_js();
+        assert!(js.starts_with("window.ROOMS = [[0x") && js.ends_with("]];\n"));
+        assert_eq!(js.matches("], [").count(), 359);
     }
 
     #[test]

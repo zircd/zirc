@@ -398,12 +398,13 @@ pub fn of_coworkers<'a>(
 pub const STILLS_PATH: &str = "/characters";
 
 /// The cast's version: the first ten hex digits of the SHA-256 of the characters' engine and
-/// then their records (zirc-theme-art's `characters/render/engine.js` and `cast.js`), which
+/// then their records (zirc-theme-art's `characters/render/engine.js` and `cast.js`) and then
+/// their desk pictures' rooms (zirc-theme's `Character::rooms_js`), which
 /// zirc-characters serves its pictures under, `/characters/v<version>/<name>`, so a picture's
 /// address changes whenever how it's drawn does and every one may be kept for ever (the
 /// user's choice, 1 Dec 2026: "let's include versions in the addresses"). zirc-characters'
 /// tests/version.rs fails, saying the value, until it's the files'.
-pub const CAST_VERSION: &str = "aef6a59d3d";
+pub const CAST_VERSION: &str = "4d061ddccf";
 
 /// Which of a character's three pictures (the user's choice, 5 Dec 2026: "separate the bust
 /// picture from the desk picture"): its bust, the figure alone on nothing, which every app draws
