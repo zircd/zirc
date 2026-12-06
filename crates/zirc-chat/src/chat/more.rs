@@ -160,9 +160,7 @@ impl super::Chat {
     #[must_use]
     pub fn trail_more(&self, key: &str, updates: usize, steps: Option<usize>) -> Option<More> {
         // Too few to fold, all of them show ([`zirc_proto::fold::FOLD_AT_LEAST`]).
-        let hidden = Some(updates.saturating_sub(super::UPDATES_SHOWN))
-            .filter(|hidden| folds(*hidden))
-            .unwrap_or_default();
+        let hidden = updates - zirc_proto::fold::shown(super::UPDATES_SHOWN, updates);
         (hidden > 0 || steps.is_some()).then(|| More {
             hidden,
             open: self.opened.0.get(key).copied().unwrap_or(false),

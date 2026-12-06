@@ -280,6 +280,13 @@ pub const NOTIFICATION_CHANNEL: &str = "Messages";
 /// both.
 pub const SHOWN_PATHS: usize = 8;
 
+/// How many of an event's `total` paths show before the rest fold: [`SHOWN_PATHS`], or all of
+/// them when the rest would be too few to fold (`zirc_proto::fold`: never fewer than four).
+#[must_use]
+pub fn shown_paths(total: usize) -> usize {
+    zirc_proto::fold::shown(SHOWN_PATHS, total)
+}
+
 /// Where a search looks, on its scope's chip: `In #web`.
 #[must_use]
 pub fn scope_label(place: &str) -> String {
@@ -477,6 +484,14 @@ pub mod menu_bar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_events_paths_never_fold_fewer_than_four() {
+        // The user's rule, 5 Dec 2026: "never hide fewer than 4 items".
+        assert_eq!(shown_paths(3), 3);
+        assert_eq!(shown_paths(11), 11);
+        assert_eq!(shown_paths(12), SHOWN_PATHS);
+    }
 
     #[test]
     fn says_each_phrase_as_every_app_does() {
