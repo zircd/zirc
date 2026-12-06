@@ -197,7 +197,11 @@ impl Chat {
             face: Some(self.face(&agent.avatar)),
             conversation: agent.name,
             short: agent.short,
-            task: agent.task,
+            // Under its name, unless that says it already, as a task-named session's does (the
+            // design review, 6 Dec 2026).
+            task: agent
+                .task
+                .filter(|task| !super::agent_card::says_again(&label, task)),
             label,
             machine: agent.machine,
         }
