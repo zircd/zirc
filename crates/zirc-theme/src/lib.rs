@@ -1765,6 +1765,14 @@ pub struct AvatarSizes {
     /// In the head of a profile sheet, a person's, a coworker's or an agent's alike (the
     /// profile sheet, 3 Dec 2026).
     pub sheet: u16,
+    /// How far each face in a row of overlapping faces, as a room's Here now strip, sits over
+    /// the one before it. Not a size, though it's listed with them so every app has it as it
+    /// has those: CSS `--zirc-avatar-stack-overlap`, Swift `Design.avatar["stack-overlap"]`,
+    /// Android `R.dimen.zirc_avatar_stack_overlap`.
+    pub stack_overlap: u16,
+    /// The ring of the ground around each of those faces, so one that overlaps the next
+    /// stands off it (the design review, 6 Dec 2026).
+    pub stack_ring: u16,
 }
 
 impl AvatarSizes {
@@ -1799,7 +1807,7 @@ impl AvatarSizes {
 
     /// Every size, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 11] {
+    pub fn all(&self) -> [(&'static str, u16); 13] {
         [
             ("quote", self.quote),
             ("active-now", self.active_now),
@@ -1812,6 +1820,8 @@ impl AvatarSizes {
             ("phone-message", self.phone_message),
             ("profile", self.profile),
             ("sheet", self.sheet),
+            ("stack-overlap", self.stack_overlap),
+            ("stack-ring", self.stack_ring),
         ]
     }
 }

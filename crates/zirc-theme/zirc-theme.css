@@ -245,6 +245,8 @@
   --zirc-avatar-phone-message: 40px;
   --zirc-avatar-profile: 80px;
   --zirc-avatar-sheet: 72px;
+  --zirc-avatar-stack-overlap: 6px;
+  --zirc-avatar-stack-ring: 2px;
   --zirc-avatar-desktop-header-display: none;
   --zirc-header-line-dot-desktop-header: inline-block;
   --zirc-header-line-dot-phone-header: none;
