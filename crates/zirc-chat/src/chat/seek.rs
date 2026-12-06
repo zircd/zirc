@@ -35,6 +35,9 @@ pub const LATEST_LABEL: &str = "Jump to latest";
 /// - its row is scrolled to the middle of the view;
 /// - the whole row is filled with zirc-theme's `arrived-ground`, nothing added around it, so
 ///   no row moves;
+/// - on a row that also mentions the person, the fill goes over `mention-ground` for the
+///   hold and the mention's edge stays; a pill in the row keeps its own `pill-ground`,
+///   which `arrived-ground` is a step apart from so it still shows;
 /// - the fill holds for zirc-theme's `reveal-hold-ms` from when the row is first in view,
 ///   then fades over `reveal-fade-ms`; with reduced motion the scroll jumps, and the fill
 ///   holds as long and goes at once.

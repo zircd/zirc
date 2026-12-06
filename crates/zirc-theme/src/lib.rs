@@ -611,7 +611,8 @@ pub struct Theme {
     pub pill_ground: Rgb,
     /// The message the person arrived at, by a link, a search's result, a notification or a
     /// reply's quote: its whole row is filled with it for [`Motion::reveal_hold_ms`], then
-    /// it fades (`zirc_chat::chat::Arrival` has the rules).
+    /// it fades (`zirc_chat::chat::Arrival` has the rules). A step apart from
+    /// [`Theme::pill_ground`], so a mention's pill still shows in the row.
     pub arrived_ground: Rgb,
     /// Code: keywords.
     pub syntax_keyword: Rgb,
