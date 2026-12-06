@@ -249,8 +249,8 @@ pub use incident::{IncidentCard, IncidentLink, IncidentOutcome};
 pub use layout::{ClockAt, Heading, row_heading};
 pub use lines::{
     ANIMATION_PLAYS, CardAction, CardButtons, FileShape, Gutter, LineActions, LineFile, LineKind,
-    LineLevel, LineMore, LineQuote, LineReaction, MEDIA_HEIGHT, MEDIA_WIDTH, MenuEntry, MenuItem,
-    ReplyBar, RowShape, SessionName, SystemBody, SystemLine, VIDEO_MAKING, VIDEO_PLAN,
+    LineLevel, LineMore, LineQuote, LineReaction, LineSeen, MEDIA_HEIGHT, MEDIA_WIDTH, MenuEntry,
+    MenuItem, ReplyBar, RowShape, SessionName, SystemBody, SystemLine, VIDEO_MAKING, VIDEO_PLAN,
     VIDEO_UNREACHABLE, VideoPlan, WordStyle, copy_code_label,
 };
 pub use list::{

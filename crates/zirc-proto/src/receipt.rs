@@ -82,8 +82,9 @@ impl Receipt {
         })
     }
 
-    /// What a person reads under the message they sent: `Seen by cc-1a2b3c`,
-    /// `Waiting: cc-1a2b3c isn't running`, or `Not delivered: cc-1a2b3c has ended`.
+    /// What a person reads of the message they sent: `Seen by cc-1a2b3c`, the words of the
+    /// mark on it, or under it `Waiting: cc-1a2b3c isn't running` or `Not delivered:
+    /// cc-1a2b3c has ended`.
     #[must_use]
     pub fn says(&self) -> String {
         match self.state {

@@ -311,6 +311,9 @@ pub struct Line {
     /// Whether its author corrected it, which apps say after its words as
     /// [`super::EDITED`] does.
     pub edited: bool,
+    /// On our latest message to an agent session, once its machine says the session saw it:
+    /// the mark that says so ([`LineSeen`]). `None` on every other line.
+    pub seen: Option<LineSeen>,
     /// Its reactions, in the order given.
     pub reactions: Vec<LineReaction>,
     /// For a reply, what it answers, to show above it.
@@ -560,6 +563,34 @@ pub struct LineReaction {
     /// ([`super::reacted_by_label`]): `👍 2, by bob, ann`.
     pub label: String,
 }
+
+/// That a message of ours was seen, as a small mark and never a line of words under it,
+/// which read as something the person wrote (the user's choice, 6 Dec 2026, "A small mark,
+/// words on hover"). Every app draws it the same:
+///
+/// - [`LineSeen::glyph`] in the theme role [`LineSeen::tone`], at the right edge of the
+///   message's last line of words, in the caption size;
+/// - it takes no row of its own and moves nothing: the message is as tall with it as without;
+/// - [`LineSeen::words`] show on hover, and on a phone on a tap, and are its accessible
+///   label, so a screen reader says them where the eye sees the mark.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct LineSeen {
+    /// What to draw, one character wide: [`SEEN_MARK`].
+    pub glyph: String,
+    /// The theme role it's drawn in, by zirc-theme's name for it: [`SEEN_TONE`].
+    pub tone: String,
+    /// Who saw it, as its machine says: `Seen by cc-1a2b3c`
+    /// ([`zirc_proto::receipt::Receipt::says`]).
+    pub words: String,
+}
+
+/// The mark on a message its session has seen ([`LineSeen`]).
+pub const SEEN_MARK: &str = "✓";
+
+/// The theme role [`SEEN_MARK`] is drawn in: quiet, as a message's time is.
+pub const SEEN_TONE: &str = "faint";
 
 /// What a reply answers, shown above it as `↪ bob: first line…` and jumped to by its id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -1323,11 +1354,12 @@ impl<'a> Layout<'a> {
         }
     }
 
-    /// Puts, under our latest message in a conversation with an agent session, what its
-    /// machine says of it: one quiet line, `Seen by cc-1a2b3c` or `Waiting: cc-1a2b3c isn't
-    /// running` ([`zirc_proto::receipt::Receipt::says`]). Nothing under an older message,
-    /// nor under the latest while the machine has said nothing of it (the user's choices,
-    /// 22 Nov 2026). A note, so every app draws it as it draws any.
+    /// Says, of our latest message in a conversation with an agent session, what its machine
+    /// says of it. Seen is a mark on the message itself ([`LineSeen`]), which takes no line;
+    /// that it waits or wasn't delivered is one quiet line under it, `Waiting: cc-1a2b3c
+    /// isn't running` ([`zirc_proto::receipt::Receipt::says`]), as that's for the person to
+    /// act on. Nothing for an older message, nor for the latest while the machine has said
+    /// nothing of it (the user's choices, 22 Nov and 6 Dec 2026).
     fn receipt(&mut self, lines: &mut Vec<Line>) {
         let Some((id, receipt)) = self.chat.receipt(&self.conversation.name) else {
             return;
@@ -1339,6 +1371,14 @@ impl<'a> Layout<'a> {
             return;
         };
         if lines[at].id.as_deref() != Some(id.as_str()) {
+            return;
+        }
+        if receipt.state == zirc_proto::receipt::State::Seen {
+            lines[at].seen = Some(LineSeen {
+                glyph: SEEN_MARK.to_owned(),
+                tone: SEEN_TONE.to_owned(),
+                words: receipt.says(),
+            });
             return;
         }
         let Some(time) = DateTime::from_timestamp_millis(lines[at].time_ms) else {
@@ -1796,6 +1836,7 @@ impl<'a> Layout<'a> {
             mention: false,
             mine: false,
             edited: false,
+            seen: None,
             reactions: Vec::new(),
             quote: None,
             more: None,
@@ -4482,64 +4523,76 @@ pub(in crate::chat) mod tests {
 
     /// Under our latest message to an agent, what its machine says of it; nothing under an
     /// older one, nor on anyone else's word.
-    #[test]
-    fn our_latest_to_an_agent_says_whether_its_seen_or_waits() {
-        fn texts(lines: &[Line]) -> Vec<String> {
-            lines.iter().map(|line| line.text.clone()).collect()
-        }
-        let name = "me-mbp/cc-1";
-        let shown = |chat: &Chat| -> Vec<String> {
-            let lines = chat.lines(name, utc(), false);
-            assert_eq!(texts(&chat.agent_lines(name, utc())), texts(&lines));
-            texts(&lines)
-        };
-        // From the machine as its host says whose it is, as every line of its does.
-        let receipt = |state: &str, id: &str, from: &str| {
-            format!("@+zirc/receipt={state},cc-1;+draft/reply={id} :{from} TAGMSG me")
-        };
-        let (machine, bob) = ("me-mbp!u@machine/me", "bob!u@h");
+    /// A receipt for the message `id` we sent cc-1, as `from` says it.
+    fn receipt(state: &str, id: &str, from: &str) -> String {
+        format!("@+zirc/receipt={state},cc-1;+draft/reply={id} :{from} TAGMSG me")
+    }
+
+    /// cc-1's machine, as its host says whose it is, as every line of its does.
+    const MACHINE: &str = "me-mbp!u@machine/me";
+    /// cc-1's conversation.
+    const SESSION: &str = "me-mbp/cc-1";
+
+    /// A chat showing cc-1's conversation, where we said `run the tests` (e1).
+    fn asked_cc1() -> Chat {
         let mut chat = chat();
         feed(&mut chat, &[":me-mbp!u@machine/me JOIN #api"]);
-        let _ = chat.open(name);
-        feed(
-            &mut chat,
-            &[
-                &at(
-                    "09:00:00",
-                    Some("e1"),
-                    ":me!u@h PRIVMSG me-mbp :cc-1 run the tests",
-                ),
-                &receipt("waiting", "e1", machine),
-            ],
+        let _ = chat.open(SESSION);
+        let said = at(
+            "09:00:00",
+            Some("e1"),
+            ":me!u@h PRIVMSG me-mbp :cc-1 run the tests",
         );
-        assert_eq!(
-            shown(&chat),
-            ["run the tests", "Waiting: cc-1 isn't running"]
-        );
-        let lines = chat.lines(name, utc(), false);
+        feed(&mut chat, &[&said]);
+        chat
+    }
+
+    /// Each line's words and its seen mark's, the same in the session's own lines.
+    fn shown(chat: &Chat) -> Vec<(String, Option<String>)> {
+        let lines = chat.lines(SESSION, utc(), false);
+        assert_eq!(lines, chat.agent_lines(SESSION, utc()));
+        let seen = |line: &Line| line.seen.as_ref().map(|seen| seen.words.clone());
+        lines.iter().map(|l| (l.text.clone(), seen(l))).collect()
+    }
+
+    #[test]
+    fn our_latest_to_an_agent_that_waits_says_so_under_it() {
+        let mut chat = asked_cc1();
+        assert_eq!(shown(&chat), [("run the tests".to_owned(), None)]);
+        feed(&mut chat, &[&receipt("waiting", "e1", MACHINE)]);
+        let lines = chat.lines(SESSION, utc(), false);
+        assert_eq!(lines[1].text, "Waiting: cc-1 isn't running");
         assert_eq!(
             (lines[1].kind, lines[1].shape, lines[1].mine),
             (LineKind::Note, RowShape::Quiet, false)
         );
+        assert_eq!(lines[0].seen, None);
+    }
 
-        feed(&mut chat, &[&receipt("seen", "e1", machine)]);
-        assert_eq!(shown(&chat), ["run the tests", "Seen by cc-1"]);
-
-        // A newer message its machine has said nothing of shows nothing, under either; and
-        // only its machine's word counts.
-        feed(
-            &mut chat,
-            &[
-                &at(
-                    "09:01:00",
-                    Some("e2"),
-                    ":me!u@h PRIVMSG me-mbp :cc-1 and push",
-                ),
-                &receipt("seen", "e2", bob),
-            ],
+    #[test]
+    fn our_latest_to_an_agent_that_saw_it_carries_a_mark_and_no_line() {
+        let seen = Some("Seen by cc-1".to_owned());
+        let mut chat = asked_cc1();
+        feed(&mut chat, &[&receipt("waiting", "e1", MACHINE)]);
+        feed(&mut chat, &[&receipt("seen", "e1", MACHINE)]);
+        assert_eq!(shown(&chat), [("run the tests".to_owned(), seen.clone())]);
+        let mark = chat.lines(SESSION, utc(), false)[0].seen.clone().unwrap();
+        assert_eq!((mark.glyph.as_str(), mark.tone.as_str()), ("✓", "faint"));
+        // A newer message its machine has said nothing of carries none, nor does the one
+        // before it; and only its machine's word counts.
+        let newer = at(
+            "09:01:00",
+            Some("e2"),
+            ":me!u@h PRIVMSG me-mbp :cc-1 and push",
         );
-        assert_eq!(shown(&chat), ["run the tests", "and push"]);
-        feed(&mut chat, &[&receipt("seen", "e2", machine)]);
-        assert_eq!(shown(&chat), ["run the tests", "and push", "Seen by cc-1"]);
+        feed(&mut chat, &[&newer, &receipt("seen", "e2", "bob!u@h")]);
+        let unseen = [
+            ("run the tests".to_owned(), None),
+            ("and push".to_owned(), None),
+        ];
+        assert_eq!(shown(&chat), unseen);
+        feed(&mut chat, &[&receipt("seen", "e2", MACHINE)]);
+        assert_eq!(shown(&chat)[1], ("and push".to_owned(), seen));
+        assert_eq!(shown(&chat)[0].1, None);
     }
 }
