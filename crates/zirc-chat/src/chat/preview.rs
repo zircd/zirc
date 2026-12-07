@@ -110,7 +110,9 @@ impl Chat {
                         // The agents' room says a start in its own words, which its row
                         // quotes: `replay-index: Started Rotate the certificates`.
                         let started = super::agents_room::STARTED;
-                        named(format!("{started} {}", line(&parts.details)))
+                        let task = line(&parts.details);
+                        let task = super::agents_room::task_said(&who, &task);
+                        named(format!("{started} {task}").trim_end().to_owned())
                     } else {
                         acted(format!("{} {}", parts.verb, line(&parts.details)))
                     }

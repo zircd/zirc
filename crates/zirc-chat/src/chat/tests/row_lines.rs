@@ -36,7 +36,9 @@ fn conversation_says(scene: &Scene, channel: &str) -> String {
     let lines = scene.lines(channel, chrono::FixedOffset::east_opt(0).unwrap(), false);
     let line = lines.last().expect("a line");
     match &line.system {
-        Some(system) if !system.verb.is_empty() => format!("{} {}", system.verb, system.details),
+        Some(system) if !system.verb.is_empty() => format!("{} {}", system.verb, system.details)
+            .trim_end()
+            .to_owned(),
         Some(system) => system.details.clone(),
         None => line.text.clone(),
     }
@@ -74,7 +76,7 @@ fn a_status_line_reads_on_its_row_as_its_conversation_says_it() {
     let mut scene = in_agents();
     said(&mut scene, "#agents", "taking: Rotate the certificates");
     let row = row_says(&scene, "#agents");
-    assert!(row.ends_with(": Started Rotate the certificates"), "{row}");
+    assert!(row.ends_with("Rotate the certificates: Started"), "{row}");
     assert!(!row.contains("taking:"), "{row}");
 }
 
@@ -137,16 +139,34 @@ fn a_request_that_waits_on_you_reads_on_its_row_as_asked_you_and_its_question() 
 }
 
 #[test]
-fn a_start_in_the_agents_room_is_quoted_by_its_row() {
+fn a_start_in_the_agents_room_is_quoted_by_its_row_and_says_its_task_once() {
     let mut scene = in_agents();
     said(&mut scene, "#agents", "taking: Rotate the certificates");
     // The room's line and its row's line two say it in the same words (the design review, 1
-    // Dec 2026), the room's own for a start (the user's word, 7 Dec 2026).
+    // Dec 2026), the room's own for a start (the user's word, 7 Dec 2026). A session with no
+    // title of its own is named by its task, which its head and the row's name have said:
+    // `Started` alone, never the task twice (the user's choice, 7 Dec 2026).
     let row = row_says(&scene, "#agents");
-    assert!(row.ends_with(": Started Rotate the certificates"), "{row}");
+    assert!(row.ends_with("Rotate the certificates: Started"), "{row}");
+    assert_eq!(conversation_says(&scene, "#agents"), "Started");
+    // Named by anything else, as once it takes the next task on, the first start says its own.
+    said(&mut scene, "#agents", "taking: Fix the flaky e2e");
+    let lines = scene.lines("#agents", chrono::FixedOffset::east_opt(0).unwrap(), false);
+    let said: Vec<(&str, &str)> = lines
+        .iter()
+        .filter_map(|line| {
+            Some((
+                line.speaker.as_ref()?.name.as_str(),
+                line.system.as_ref()?.details.as_str(),
+            ))
+        })
+        .collect();
     assert_eq!(
-        conversation_says(&scene, "#agents"),
-        "Started Rotate the certificates"
+        said,
+        [
+            ("Fix the flaky e2e", "Rotate the certificates"),
+            ("Fix the flaky e2e", "")
+        ]
     );
 }
 

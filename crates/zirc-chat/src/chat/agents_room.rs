@@ -17,6 +17,17 @@ use super::{Chat, Icon, fold};
 /// Elsewhere it reads on from the session's name, `is taking` ([`super::view::event_parts`]).
 pub(super) const STARTED: &str = "Started";
 
+/// `task` as a start says it after [`STARTED`] under a head that reads `title`: nothing when
+/// the session is titled by the task's own words, which the head has said (the user's
+/// choice, 7 Dec 2026: `→ Started` alone, never the task twice).
+pub(super) fn task_said<'t>(title: &str, task: &'t str) -> &'t str {
+    if fold(title.trim()) == fold(task.trim()) {
+        ""
+    } else {
+        task
+    }
+}
+
 /// What the room's layout heard that [`settle`] goes by, each by its line's key.
 #[derive(Default)]
 pub(super) struct Heard {
@@ -119,12 +130,18 @@ pub(super) fn settle(mut lines: Vec<Line>, heard: &Heard) -> Vec<Line> {
     for here in 0..lines.len() {
         // A start is a row under its session's own head, `→ Started Rotate the
         // certificates`, never the one quiet line it is elsewhere.
-        if let Some(system) = lines[here].system.as_mut()
+        let line = &mut lines[here];
+        let title = line.speaker.as_ref().map_or("", |it| it.name.as_str());
+        if let Some(system) = line.system.as_mut()
             && system.icon == Icon::Taking
             && system.brief.take().is_some()
         {
             STARTED.clone_into(&mut system.verb);
             system.lead = format!("{} {STARTED}", system.glyph);
+            if task_said(title, &system.details).is_empty() {
+                system.details.clear();
+                system.details_links.clear();
+            }
             lines[here].shape = RowShape::of(&lines[here]);
         }
         // A landed line is CI's, in CI's run.
