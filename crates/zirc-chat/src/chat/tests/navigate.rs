@@ -65,6 +65,9 @@ fn jump_to_finds_an_agent_session_by_what_it_is_taking_on() {
         ],
     );
     assert_eq!(chat.switcher("coupon"), ["me-mbp/cc-1"]);
+    // By its id too, which its title doesn't show.
+    assert_ne!(chat.title("me-mbp/cc-1"), "me-mbp/cc-1");
+    assert_eq!(chat.switcher("cc-1"), ["me-mbp/cc-1"]);
 }
 
 #[test]

@@ -538,8 +538,9 @@ pub const JUMP_ROWS: usize = 20;
 impl Chat {
     /// The conversations Jump to offers for `query`, by name, at most [`JUMP_ROWS`]. With
     /// nothing typed, the most recent first ([`Chat::last_said`]), those with nothing said by
-    /// what they show; else best first, as [`switch_rank`] ranks their titles and an agent
-    /// session's task, then what's unread ([`Chat::is_unread`]), then in the order of the
+    /// what they show; else best first, as [`switch_rank`] ranks their titles, with an agent
+    /// session's task and the name a title doesn't show (a session's id, a person's nick)
+    /// as its note, then what's unread ([`Chat::is_unread`]), then in the order of the
     /// conversations. The server's only for what's typed: it has no row in the sidebar, so
     /// Jump to is where it's found (the user's choice, 19 Nov 2026), never among the recent.
     #[must_use]
@@ -575,7 +576,16 @@ impl Chat {
                     .and_then(|(nick, session)| {
                         tasks.get(&(nick.to_ascii_lowercase(), session.to_owned()))
                     });
-                let rank = switch_rank(query, &self.title(name), task.map(String::as_str))?;
+                // Beside its task, the name itself where the title shows another: a
+                // session's `<machine>/<id>`, a person's nick. Titles show no ids (the
+                // user's choice, 6 Dec 2026), yet what's typed still finds one by its id.
+                let title = self.title(name);
+                let note = [(*name != title).then_some(name), task.map(String::as_str)]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let rank = switch_rank(query, &title, Some(&note))?;
                 Some((rank, !self.is_unread(name), at, name))
             })
             .collect();
