@@ -37,6 +37,11 @@ pub const WOKE_START: &str = "Woke";
 /// What a settled overlap's line is headed by.
 pub const SETTLED_LABEL: &str = "Overlap settled";
 
+/// What follows [`SETTLED_LABEL`] on a settled overlap's card, before the other session's
+/// name: `Overlap settled with ios-office` (the user's choice, 5 Dec 2026, mock "Room rhythm",
+/// A).
+pub const SETTLED_WITH: &str = "with";
+
 /// How many wake lines a conversation has, as its row says when they're all it has (the
 /// user's choice, 26 Nov 2026): `1 wake`, `3 wakes`.
 #[must_use]
@@ -885,6 +890,26 @@ impl Settled {
         ]
     }
 
+    /// What was agreed, as its card says it in one line under its head (the user's choice,
+    /// 5 Dec 2026, mock "Room rhythm", A), `first` and `second` as people read them:
+    /// `dry-review lands first; states rebases onto it. Different lines, no conflict.`,
+    /// `ios-office lands first; states builds on its branch.`
+    #[must_use]
+    pub fn agreed(&self, first: &str, second: &str) -> String {
+        match self.agreed {
+            Agreed::Order => format!(
+                "{first} lands first; {second} rebases onto it. {}",
+                if self.same_lines {
+                    format!("Same lines: {second} resolves the conflict.")
+                } else {
+                    NO_CONFLICT.to_owned()
+                }
+            ),
+            Agreed::Leaves => format!("{second} leaves them to {first}."),
+            Agreed::BuildsOn => format!("{first} lands first; {second} builds on its branch."),
+        }
+    }
+
     /// Its files as one phrase: `a.rs`, `a.rs and b.rs`, `a.rs, b.rs, c.rs and 2 more`.
     #[must_use]
     pub fn files(&self) -> String {
@@ -958,6 +983,33 @@ pub fn note_words(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_settled_cards_line_says_what_was_agreed() {
+        let settled = |agreed, same_lines| Settled {
+            first: side("a", "a"),
+            second: side("b", "b"),
+            paths: vec!["x.rs".into()],
+            same_lines,
+            agreed,
+        };
+        assert_eq!(
+            settled(Agreed::Order, false).agreed("dry-review", "states"),
+            "dry-review lands first; states rebases onto it. Different lines, no conflict."
+        );
+        assert_eq!(
+            settled(Agreed::Order, true).agreed("dry-review", "states"),
+            "dry-review lands first; states rebases onto it. Same lines: states resolves the conflict."
+        );
+        assert_eq!(
+            settled(Agreed::BuildsOn, false).agreed("ios-office", "states"),
+            "ios-office lands first; states builds on its branch."
+        );
+        assert_eq!(
+            settled(Agreed::Leaves, false).agreed("ios-office", "states"),
+            "states leaves them to ios-office."
+        );
+    }
 
     #[test]
     fn a_wakes_files_are_named_two_then_how_many_more() {

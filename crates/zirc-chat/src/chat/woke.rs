@@ -1,10 +1,10 @@
 //! What agents do, as every app draws it ([`zirc_proto::woke`]; the user's decisions, 23
 //! and 24 Nov 2026): a wake as one line in the agent's own conversation, `main-fix woke: build 612
-//! failed on main`, with an edge in its tone's colour; an overlap two agents settled as one
-//! line in the agents' room; and, once for each person, a note under their first of each
-//! that says what it is, put away with Got it in any of their apps
-//! ([`zirc_proto::onboarding::Note`]). Each is a [`Callout`] on its line: apps draw its
-//! shape ([`super::RowShape`]) and decide nothing about it.
+//! failed on main`, with an edge in its tone's colour; an overlap two agents settled as its
+//! sender's card in the agents' room ([`Chat::settled_card`]); and, once for each person, a
+//! note under their first of each that says what it is, put away with Got it in any of their
+//! apps ([`zirc_proto::onboarding::Note`]). A wake and a note are a [`Callout`] on their
+//! line: apps draw its shape ([`super::RowShape`]) and decide nothing about it.
 //!
 //! A wake's line names whoever did it as this reader knows them, and adds what they said
 //! only when this reader has the line that woke it: nothing reaches anyone here that they
@@ -20,14 +20,18 @@ use zirc_proto::{Event, ci};
 
 use super::conversation::{Entry, EntryKind};
 use super::flat::RichSpan;
-use super::rich::{Span, SpanKind};
+use super::rich::Span;
 use super::{Chat, strip_formatting};
+
+/// A settled overlap's card's mark, first on its head in the agents' tone: two arrows
+/// passing, as zirc-theme's `settled` glyph draws them.
+pub const SETTLED_MARK: &str = "⇆";
 
 /// The most of what someone said that a wake's line quotes, in characters.
 pub const EXCERPT: usize = 80;
 
-/// What a wake's line, a settled overlap's or a one-time note draws, as its row's shape
-/// says ([`super::RowShape::Woke`], [`super::RowShape::Settled`], [`super::RowShape::Once`]).
+/// What a wake's line or a one-time note draws, as its row's shape says
+/// ([`super::RowShape::Woke`], [`super::RowShape::Once`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -117,15 +121,6 @@ fn bold(words: impl Into<String>) -> RichSpan {
     .into()
 }
 
-pub(super) fn code(words: impl Into<String>) -> RichSpan {
-    Span {
-        text: words.into(),
-        kind: SpanKind::Code,
-        ..Span::default()
-    }
-    .into()
-}
-
 /// What `entry` says, when it's a wake's line.
 #[must_use]
 pub fn woke_of(entry: &Entry) -> Option<Woke> {
@@ -175,9 +170,9 @@ impl Chat {
         }
     }
 
-    /// The agent `session` on the machine `nick` as a line names it: what it's called, and
-    /// whose it is first when it isn't ours, `Henrik Sandberg's checkout`; the machine's agents
-    /// as a whole, `Henrik Sandberg's agent`, with no session.
+    /// The agent `session` on the machine `nick` as a line names it: what its row calls it,
+    /// `drop the old replay path`, `Andre Williams's Claude Code`; the machine's agents as a
+    /// whole, `Henrik Sandberg's agent`, with no session.
     fn side_name(&self, nick: &str, session: Option<&str>) -> String {
         let owner = self.whose(nick).map(|(owner, _)| owner);
         let theirs = owner
@@ -185,14 +180,10 @@ impl Chat {
             .filter(|owner| !owner.eq_ignore_ascii_case(self.me()))
             .map(|owner| self.owner_name(owner));
         match (session, theirs) {
-            (Some(session), Some(owner)) => {
-                format!(
-                    "{} {}",
-                    super::possessive(&owner),
-                    self.session_label(session)
-                )
-            }
-            (Some(session), None) => self.session_label(session),
+            // One name per actor, its row's (the user's choice, 6 Dec 2026): a session at no
+            // desk with no title already says whose it is, `Andre Williams's Claude Code`, so
+            // whose it is goes before no session's name.
+            (Some(session), _) => self.session_label(session),
             (None, Some(owner)) => super::agent_name(None, &owner, None).0,
             (None, None) => super::agent_name(None, super::YOU, None).0,
         }
@@ -343,67 +334,87 @@ impl Chat {
         (head, opens)
     }
 
-    /// A settled overlap's side as its line names it ([`Chat::side_name`]).
-    fn settled_side(&self, side: &Side) -> String {
-        // What its machine said it's called, until we've heard the session ourselves.
-        if !self.session_names.contains_key(&side.session)
-            && let Some(name) = &side.name
-        {
-            let owner = self
-                .whose(&side.machine)
-                .map(|(owner, _)| owner)
-                .filter(|owner| !owner.eq_ignore_ascii_case(self.me()));
-            return match owner {
-                Some(owner) => format!("{} {name}", super::possessive(&self.owner_name(&owner))),
-                None => name.clone(),
-            };
+    /// A settled overlap's side as its card names it: its row's name, as every line's
+    /// ([`Chat::session_label_in`]); what its machine said it's called while we've heard
+    /// nothing of the session ourselves, never its machine.
+    fn settled_side(&self, called: &super::Called, side: &Side) -> String {
+        match &side.name {
+            Some(said) if !self.session_names.contains_key(&side.session) => said.clone(),
+            _ => self.session_label_in(called, &side.session, Some(&side.machine)),
         }
-        self.side_name(&side.machine, Some(&side.session))
     }
 
-    /// What a settled overlap's line draws, said in the repository `repo`: both agents in
-    /// bold, the files in monospace, who lands first and whether it conflicts; the
-    /// repository after it once the agents' room has heard more than one (the user's
-    /// choice, 20 Nov 2026).
-    #[must_use]
-    pub fn settled_callout(&self, settled: &Settled, repo: Option<&str>) -> Callout {
-        let first = self.settled_side(&settled.first);
-        let second = self.settled_side(&settled.second);
-        let [_, _, agreed, conflict] = settled.sentences(&first, &second);
-        let mut spans = vec![
-            bold(second.clone()),
-            text(" and "),
-            bold(first.clone()),
-            text(" both change "),
-        ];
-        let (shown, more) = settled.listed();
-        if shown.is_empty() {
-            spans.push(text(settled.files()));
-        }
-        let last = shown.len() + usize::from(more.is_some());
-        for (at, path) in shown.into_iter().enumerate() {
-            if at > 0 {
-                spans.push(text(zirc_proto::joiner(at, last)));
-            }
-            spans.push(code(path));
-        }
-        if let Some(more) = more {
-            spans.push(text(format!(" and {more}")));
-        }
-        spans.push(text(format!("{agreed}{conflict}")));
+    /// A settled overlap as its sender's card, in the sender's run (the user's choices, 5
+    /// Dec 2026, mock "Room rhythm", A, and 7 Dec 2026): `⇆ Overlap settled` in the agents'
+    /// tone and `with` the other session, on the soft card ground; one line of what was
+    /// agreed, the repository after it once the agents' room has heard more than one; then
+    /// its files, listed while too few to fold ([`zirc_proto::fold::FOLD_AT_LEAST`]), else
+    /// behind `6 files`, open as `opened` says of its key. `said_by` is who said it, `(machine,
+    /// session)`; `called` names each side as every line does.
+    pub(super) fn settled_card(
+        &self,
+        settled: &Settled,
+        said_by: (&str, &str),
+        key: &str,
+        repo: Option<&str>,
+        called: &super::Called,
+        opened: &dyn Fn(&str) -> bool,
+    ) -> super::EventCard {
+        use super::event_card::{CardFold, CardLine, CardLook, CardPart, CardState, CardStyle};
+        let other = if settled.first.is(said_by.0, said_by.1) {
+            &settled.second
+        } else {
+            &settled.first
+        };
+        let name = |side: &Side| self.settled_side(called, side);
+        let with = name(other);
+        let mut agreed = settled.agreed(&name(&settled.first), &name(&settled.second));
         let several = self.presence.repositories(zirc_proto::AGENTS_CHANNEL) > 1;
         if let Some(repo) = repo.filter(|_| several) {
-            spans.push(text(format!(" In {repo}.")));
+            agreed = format!("{agreed} In {repo}.");
         }
-        Callout {
-            label: woke::SETTLED_LABEL.to_owned(),
-            spans,
-            tone: woke::Tone::Person.role().to_owned(),
-            button: None,
-            action: None,
-            command: None,
-            footer: None,
-            heads: true,
+        let mut lines = vec![CardLine::of(vec![CardPart::new(
+            agreed.clone(),
+            CardStyle::Body,
+        )])];
+        let folds = zirc_proto::fold::folds(settled.paths.len());
+        let fold = folds.then(|| {
+            let key = format!("{key}:files");
+            CardFold {
+                lead: String::new(),
+                label: super::more::hidden_words(settled.paths.len(), "file", "files"),
+                open: opened(&key),
+                key,
+                items: settled.paths.clone(),
+            }
+        });
+        if !folds {
+            lines.extend(
+                (settled.paths.iter())
+                    .map(|path| CardLine::of(vec![CardPart::new(path.clone(), CardStyle::Mono)])),
+            );
+        }
+        let label = format!(
+            "{} {} {with}. {agreed} {}",
+            woke::SETTLED_LABEL,
+            woke::SETTLED_WITH,
+            settled.files()
+        );
+        super::EventCard {
+            key: key.to_owned(),
+            look: CardLook::soft(),
+            state: Some(CardState {
+                mark: Some(SETTLED_MARK.to_owned()),
+                words: woke::SETTLED_LABEL.to_owned(),
+                tone: woke::Tone::Agent.role().to_owned(),
+                aside: None,
+            }),
+            state_apart: false,
+            lead: Some(format!("{} {with}", woke::SETTLED_WITH)),
+            lines,
+            fold,
+            label,
+            ..super::EventCard::default()
         }
     }
 
@@ -616,21 +627,6 @@ mod tests {
     fn a_settled_overlap_names_both_agents_and_is_in_each_ones_conversation() {
         let mut chat = woken();
         settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
-        let callout = chat.settled_callout(&settled(), None);
-        assert_eq!(
-            callout.said(),
-            "Overlap settled Your session and tls-rotation both change server/src/config.rs. \
-             Agreed: tls-rotation lands first; Your session rebases onto it. Different lines, no \
-             conflict."
-        );
-        let mono: Vec<&str> = callout
-            .spans
-            .iter()
-            .filter(|span| span.kind == crate::chat::RichSpanKind::Code)
-            .map(|span| span.text.as_str())
-            .collect();
-        assert_eq!(mono, ["server/src/config.rs"]);
-        assert_eq!(callout.spans.iter().filter(|span| span.bold).count(), 2);
         for agent in [OURS, "bob-mbp/cc-2"] {
             let activity = chat.agent_activity(agent);
             let said = activity
@@ -706,26 +702,115 @@ mod tests {
         assert_eq!(chat.first_overlap_note(&settled()), None);
     }
 
-    fn shaped(lines: &[Line], shape: RowShape) -> Vec<&Line> {
-        lines.iter().filter(|line| line.shape == shape).collect()
+    /// The lines of `lines` that carry a settled overlap's card.
+    fn settled_cards(lines: &[Line]) -> Vec<&Line> {
+        lines
+            .iter()
+            .filter(|line| {
+                line.card.as_ref().is_some_and(|card| {
+                    card.state
+                        .as_ref()
+                        .is_some_and(|state| state.mark.as_deref() == Some(SETTLED_MARK))
+                })
+            })
+            .collect()
+    }
+
+    /// A card's lines, each as its words.
+    fn card_words(card: &crate::chat::EventCard) -> Vec<String> {
+        card.lines
+            .iter()
+            .map(|line| line.parts.iter().map(|part| part.text.as_str()).collect())
+            .collect()
     }
 
     #[test]
-    fn a_settled_overlap_is_a_row_in_the_room_and_in_each_agents_conversation() {
+    fn a_settled_overlap_is_its_senders_card_in_the_room_and_each_agents_conversation() {
         let mut chat = woken();
         settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
         let room = chat.lines(AGENTS, utc(), false);
-        let [line] = shaped(&room, RowShape::Settled)[..] else {
+        let [line] = settled_cards(&room)[..] else {
             panic!("one settled overlap: {room:#?}");
         };
-        assert!(
-            line.text
-                .starts_with("Overlap settled Your session and tls-rotation both change")
+        // In its sender's run, under its face, as any card is (the user's choice, 5 Dec 2026).
+        assert_eq!(line.shape, RowShape::System);
+        assert!(line.speaker.is_some());
+        assert_eq!(line.callout, None);
+        let card = line.card.as_ref().unwrap();
+        let state = card.state.as_ref().unwrap();
+        assert_eq!(
+            (
+                state.words.as_str(),
+                state.tone.as_str(),
+                card.lead.as_deref()
+            ),
+            ("Overlap settled", "agent", Some("with tls-rotation"))
         );
-        assert_eq!(line.callout, Some(chat.settled_callout(&settled(), None)));
+        assert_eq!(card.look, crate::chat::event_card::CardLook::soft());
+        // What was agreed, then its one file, listed: too few to fold.
+        assert_eq!(
+            card_words(card),
+            [
+                "tls-rotation lands first; Your session rebases onto it. Different lines, no conflict.",
+                "server/src/config.rs",
+            ]
+        );
+        assert_eq!(card.fold, None);
         for agent in [OURS, "bob-mbp/cc-2"] {
             let lines = chat.agent_lines(agent, utc());
-            assert_eq!(shaped(&lines, RowShape::Settled).len(), 1, "{agent}");
+            assert_eq!(settled_cards(&lines).len(), 1, "{agent}");
         }
+    }
+
+    #[test]
+    fn a_settled_overlaps_many_files_fold_and_a_pairs_newer_card_stands_for_its_older() {
+        let mut chat = woken();
+        settle(&mut chat, "10:05:00", ("me-mbp", "cc-1"), &settled());
+        let more = Settled {
+            paths: (1..=6).map(|n| format!("src/f{n}.rs")).collect(),
+            ..settled()
+        };
+        // The other side says it this time: the same pair.
+        settle(&mut chat, "10:09:00", ("bob-mbp", "cc-2"), &more);
+        let room = chat.lines(AGENTS, utc(), false);
+        let [line] = settled_cards(&room)[..] else {
+            panic!("one card for the pair: {room:#?}");
+        };
+        assert_eq!(line.id.as_deref(), Some("s10:09:00"), "the newest");
+        let card = line.card.as_ref().unwrap();
+        // Said by tls-rotation's side, so it's with ours.
+        assert_eq!(card.lead.as_deref(), Some("with Your session"));
+        assert_eq!(card_words(card).len(), 1, "the files fold: {card:#?}");
+        let fold = card.fold.as_ref().expect("6 files fold");
+        assert_eq!((fold.label.as_str(), fold.open), ("6 files", false));
+        assert_eq!(fold.items.len(), 6);
+        chat.toggle_more(&fold.key, false);
+        let room = chat.lines(AGENTS, utc(), false);
+        let card = settled_cards(&room)[0].card.as_ref().unwrap();
+        assert!(card.fold.as_ref().unwrap().open);
+    }
+
+    #[test]
+    fn another_persons_untitled_session_is_named_once() {
+        let mut chat = woken();
+        let post = Message::new(
+            "cc-a",
+            Event::Text {
+                body: "on it".into(),
+            },
+        );
+        // Alice's machine, as its host says.
+        let mut line = crate::presence::line_from("alice-mbp", AGENTS, &post).unwrap();
+        line.source = Some(format!(
+            "alice-mbp!u@{}",
+            zirc_proto::names::machine_host("alice")
+        ));
+        feed(&mut chat, &[&line.to_string()]);
+        let profiles: zirc_proto::profile::Profiles =
+            serde_json::from_str(r#"{"alice": {"name": "Alice", "avatar": null}}"#).unwrap();
+        chat.take_profiles(&profiles, "https://zirc.dev/");
+        let named = chat.side_name("alice-mbp", Some("cc-a"));
+        assert_eq!(named, chat.session_label("cc-a"));
+        assert_eq!(named.matches("Alice's").count(), 1, "{named}");
     }
 }

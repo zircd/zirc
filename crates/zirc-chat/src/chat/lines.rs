@@ -109,9 +109,6 @@ pub enum RowShape {
     /// [`Callout::tone`], its [`Callout::label`] in bold, its words and its time. No face,
     /// no name, no menu.
     Woke,
-    /// An overlap two agents settled: a tinted box with an icon in [`Callout::tone`], its
-    /// [`Callout::label`] in bold with its time, and its words under it.
-    Settled,
     /// A one-time note under the line before it: a dashed box, its [`Callout::label`] in
     /// bold, its words, and [`Callout::button`], which puts it away ([`Chat::see_note`]).
     Once,
@@ -185,8 +182,8 @@ pub enum Gutter {
     /// right. A quiet line's mark ([`SystemLine::glyph`], a branch's
     /// [`super::BranchCard::state_mark`]) leads its words in its tone, not in this column.
     Time,
-    /// Nothing: a row in a box of its own ([`RowShape::Settled`], [`RowShape::Once`],
-    /// [`RowShape::Vacant`]), whose time is in it, and a note, which has none.
+    /// Nothing: a row in a box of its own ([`RowShape::Once`], [`RowShape::Vacant`]), whose
+    /// time is in it, and a note, which has none.
     Empty,
 }
 
@@ -199,7 +196,7 @@ impl Gutter {
             .as_ref()
             .is_some_and(|card| card.quiet.is_some());
         match line.shape {
-            RowShape::Settled | RowShape::Once | RowShape::Vacant => Self::Empty,
+            RowShape::Once | RowShape::Vacant => Self::Empty,
             RowShape::Quiet if line.system.is_none() => Self::Empty,
             RowShape::Quiet | RowShape::Brief | RowShape::Pointer | RowShape::Woke => Self::Time,
             RowShape::Message | RowShape::System | RowShape::Incident
@@ -328,8 +325,8 @@ pub struct Line {
     /// For a message, the files attached to it, to draw under its words as [`Line::file`]
     /// is drawn ([`zirc_proto::attached`]): none on any other line.
     pub files: Vec<LineFile>,
-    /// For a wake's line, a settled overlap's or a one-time note ([`RowShape::Woke`],
-    /// [`RowShape::Settled`], [`RowShape::Once`]): what it draws.
+    /// For a wake's line, a one-time note or a vacant role's answer ([`RowShape::Woke`],
+    /// [`RowShape::Once`], [`RowShape::Vacant`]): what it draws.
     pub callout: Option<Callout>,
     /// For an incident's card ([`RowShape::Incident`]): what it draws.
     pub incident: Option<IncidentCard>,
@@ -1081,6 +1078,17 @@ impl Chat {
     }
 }
 
+/// The two sessions a settled overlap is between, `(machine, session)`, each machine's nick
+/// folded, in order: the same either way round.
+fn settled_pair(settled: &zirc_proto::woke::Settled) -> Vec<(String, String)> {
+    let mut pair: Vec<(String, String)> = [&settled.first, &settled.second]
+        .into_iter()
+        .map(|side| (fold(&side.machine), side.session.clone()))
+        .collect();
+    pair.sort();
+    pair
+}
+
 /// Drops the commits a desk's or a session's conversation gathered from the rooms that no push
 /// carried, as a room drops its own ([`super::view`]'s `room_commits_dropped`, the user's
 /// choice, 5 Dec 2026): what's drawn as a commit but isn't a push, by its key among the
@@ -1201,6 +1209,9 @@ struct Layout<'a> {
     /// The newest settled overlap's line that names one of our agents, by its key, which
     /// the first-overlap note goes under.
     settled: Option<(String, zirc_proto::woke::Settled)>,
+    /// Each settled overlap's line laid out, in order: its pair, as
+    /// [`settled_pair`] has it, and its key, so a pair's newer card stands for its older.
+    settles: Vec<(Vec<(String, String)>, String)>,
     /// Each wake's line laid out, in order, for its incident ([`Layout::incidents`]).
     wakes: Vec<Woken>,
     /// Each coworker's line on an incident, by its line's key ([`zirc_proto::incident::Outcome`]).
@@ -1226,6 +1237,7 @@ impl<'a> Layout<'a> {
             rooms,
             keys: Keys::default(),
             settled: None,
+            settles: Vec::new(),
             wakes: Vec::new(),
             outcomes: Vec::new(),
             branches: Vec::new(),
@@ -1282,6 +1294,7 @@ impl<'a> Layout<'a> {
         drop_wakes(&mut lines, &quiet);
         self.receipt(&mut lines);
         self.role_waiting(&mut lines);
+        self.resettled(&mut lines);
         self.once(&mut lines);
         sources(&mut lines);
         card_runs(&mut lines);
@@ -1498,9 +1511,7 @@ impl<'a> Layout<'a> {
                 line
             }
             Item::Event { entry, .. }
-                if woke_of(entry).is_some()
-                    || settled_of(entry).is_some()
-                    || super::vacant_of(entry).is_some() =>
+                if woke_of(entry).is_some() || super::vacant_of(entry).is_some() =>
             {
                 self.callout(entry)
             }
@@ -1555,51 +1566,40 @@ impl<'a> Layout<'a> {
         words
     }
 
-    /// A wake's line or a settled overlap's, `entry`: its callout, and its words whole for
+    /// A wake's line or a vacant role's answer, `entry`: its callout, and its words whole for
     /// copying. Headed by no one, and nothing to do with it but read it.
     fn callout(&mut self, entry: &Entry) -> Line {
         let key = self.keys.of(entry);
         let mut line = self.blank(key, Some(entry), entry.time, LineKind::Event);
-        let (shape, callout) = match (woke_of(entry), settled_of(entry)) {
-            (Some(woke), _) => {
-                let session = match &entry.kind {
-                    super::EntryKind::Zirc(message) => message.session.as_str(),
-                    _ => "",
-                };
-                // One a role's nick said for its holder, to whoever wrote to the role, is the
-                // holder's.
-                let nick = self
-                    .chat
-                    .role_seat(&entry.from)
-                    .and_then(|seat| seat.holder)
-                    .filter(|holder| holder.session.session == session)
-                    .map_or_else(|| entry.from.clone(), |holder| holder.machine);
-                let here = &self.conversation.name;
-                let callout = self.chat.woke_callout(&woke, &nick, session, here);
-                let woken = Woken {
-                    key: line.key.clone(),
-                    nick,
-                    session: session.to_owned(),
-                    time_ms: line.time_ms,
-                    words: self.chat.woke_words(&woke, here),
-                    woke,
-                };
-                self.wakes.push(woken);
-                (RowShape::Woke, callout)
-            }
-            (_, Some(settled)) => {
-                let callout = self.chat.settled_callout(&settled, entry.repo());
-                if self.chat.settled_ours(&settled) {
-                    self.settled = Some((line.key.clone(), settled));
-                }
-                (RowShape::Settled, callout)
-            }
-            (None, None) => {
-                let vacant = super::vacant_of(entry).expect(
-                    "only a wake's, a settled overlap's or a vacant role's line is a callout",
-                );
-                (RowShape::Vacant, self.chat.vacant_callout(&vacant))
-            }
+        let (shape, callout) = if let Some(woke) = woke_of(entry) {
+            let session = match &entry.kind {
+                super::EntryKind::Zirc(message) => message.session.as_str(),
+                _ => "",
+            };
+            // One a role's nick said for its holder, to whoever wrote to the role, is the
+            // holder's.
+            let nick = self
+                .chat
+                .role_seat(&entry.from)
+                .and_then(|seat| seat.holder)
+                .filter(|holder| holder.session.session == session)
+                .map_or_else(|| entry.from.clone(), |holder| holder.machine);
+            let here = &self.conversation.name;
+            let callout = self.chat.woke_callout(&woke, &nick, session, here);
+            let woken = Woken {
+                key: line.key.clone(),
+                nick,
+                session: session.to_owned(),
+                time_ms: line.time_ms,
+                words: self.chat.woke_words(&woke, here),
+                woke,
+            };
+            self.wakes.push(woken);
+            (RowShape::Woke, callout)
+        } else {
+            let vacant = super::vacant_of(entry)
+                .expect("only a wake's or a vacant role's line is a callout");
+            (RowShape::Vacant, self.chat.vacant_callout(&vacant))
         };
         line.id = None;
         line.text = callout.said();
@@ -1827,12 +1827,58 @@ impl<'a> Layout<'a> {
         if let Some(commit) = &line.commit {
             line.card = Some(commit.card(&line.key, &line.text));
         }
+        if let Some(settled) = settled_of(entry) {
+            self.settled_line(entry, &mut line, settled);
+        }
         line.question = self.question(entry);
         // A question's card, where it is one; a commit's above stays where it isn't.
         if let Some(question) = &line.question {
             line.card = Some(question.card());
         }
         line
+    }
+
+    /// A settled overlap's line, `entry`: its sender's card ([`Chat::settled_card`]), kept for the first-overlap note when it
+    /// names one of our agents and for its pair's newer card.
+    fn settled_line(&mut self, entry: &Entry, line: &mut Line, settled: zirc_proto::woke::Settled) {
+        let session = match &entry.kind {
+            super::EntryKind::Zirc(message) => message.session.as_str(),
+            _ => "",
+        };
+        let chat = self.chat;
+        let opened = |key: &str| chat.opened(key);
+        line.card = Some(chat.settled_card(
+            &settled,
+            (&entry.from, session),
+            &line.key,
+            entry.repo(),
+            &self.called,
+            &opened,
+        ));
+        self.settles
+            .push((settled_pair(&settled), line.key.clone()));
+        if self.chat.settled_ours(&settled) {
+            self.settled = Some((line.key.clone(), settled));
+        }
+    }
+
+    /// Each pair's settled overlaps as one card, at its newest (the user's choice, 7 Dec
+    /// 2026): the older lines go.
+    fn resettled(&self, lines: &mut Vec<Line>) {
+        let newest: HashMap<&[(String, String)], &str> = self
+            .settles
+            .iter()
+            .map(|(pair, key)| (pair.as_slice(), key.as_str()))
+            .collect();
+        let older: HashSet<&str> = self
+            .settles
+            .iter()
+            .filter(|(pair, key)| newest.get(pair.as_slice()) != Some(&key.as_str()))
+            .map(|(_, key)| key.as_str())
+            .collect();
+        if !older.is_empty() {
+            lines.retain(|line| !older.contains(line.key.as_str()));
+        }
     }
 
     /// A line with only its key, id, room, time and kind.
