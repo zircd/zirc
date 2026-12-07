@@ -105,7 +105,8 @@ impl Daemon {
         // --session` and an agent's page list them.
         let thinking = self.thinking_for(&woken, response);
         for (session, why) in woken {
-            self.woke(&session, why, automatic, line.clone());
+            let line = self.line_said(line.clone(), &session, why, response);
+            self.woke(&session, why, automatic, line);
             self.heard_now(&session, response);
         }
         self.awaits_heard(response);

@@ -58,7 +58,7 @@ impl Daemon {
     }
 
     /// What `response`, which woke `session` for `why`, was, as its wake's line says it.
-    fn woke_by(&self, session: &str, why: Why, response: &Response) -> Woke {
+    pub(super) fn woke_by(&self, session: &str, why: Why, response: &Response) -> Woke {
         match response {
             Response::Delivery(delivery) => self.delivery_woke(why, delivery),
             Response::Direct(direct) => direct_woke(direct),

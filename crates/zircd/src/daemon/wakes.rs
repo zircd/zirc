@@ -25,6 +25,7 @@ use zirc_core::paths;
 use zirc_proto::Event;
 use zirc_proto::activity::{self, Acted, Noticed, Record};
 use zirc_proto::telemetry::OverlapKind;
+use zirc_proto::woke::By;
 
 use super::{Daemon, now, read_saved};
 
@@ -72,6 +73,12 @@ pub(super) struct Line {
     /// zircd's own line, never on the server, such as the one a watch starts with that tells
     /// what concerned the session while none of its watches ran.
     pub own: bool,
+    /// Whose it was ([`activity::Wake::by`]).
+    pub by: Option<By>,
+    /// The session that said it, when another did ([`activity::Wake::from`]).
+    pub from: Option<String>,
+    /// Whether it was said on this machine ([`activity::Wake::local`]).
+    pub local: bool,
 }
 
 impl Line {
@@ -119,6 +126,7 @@ impl Line {
                     }
                 }),
                 own: false,
+                ..Self::default()
             },
             other => Self {
                 kind: serde_json::to_value(other)
@@ -308,6 +316,27 @@ impl Daemon {
         }
     }
 
+    /// `line`, which woke `session` for `why`, with whose `response` was: who said it, which
+    /// session if one did, and whether on this machine.
+    pub(super) fn line_said(
+        &self,
+        mut line: Line,
+        session: &str,
+        why: Why,
+        response: &Response,
+    ) -> Line {
+        let woke = self.woke_by(session, why, response);
+        let me = self.client.as_ref().map(|client| client.nick());
+        line.local = woke
+            .from
+            .as_deref()
+            .zip(me)
+            .is_some_and(|(from, me)| from.eq_ignore_ascii_case(me));
+        line.by = Some(woke.by);
+        line.from = woke.session.filter(|_| woke.by == By::Agent);
+        line
+    }
+
     /// Counts `why` waking `session`'s watch on `line`, and tells the recorder. Returns the
     /// wake's id when it was one of its own, not part of the wake just before, for its line
     /// where people see it ([`Daemon::say_woke`]).
@@ -336,6 +365,9 @@ impl Daemon {
             automatic,
             desk: line.desk,
             wrote: line.wrote,
+            by: line.by,
+            from: line.from,
+            local: line.local,
         };
         self.record(session, record.event());
         Some(id)

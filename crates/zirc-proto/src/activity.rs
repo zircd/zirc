@@ -17,6 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::telemetry::OverlapKind;
+use crate::woke::By;
 use crate::{Event, Level};
 
 /// A session's watch woke on a line ([`Wake`]).
@@ -96,6 +97,18 @@ pub struct Wake {
     /// coworker's desk woken by its own person's message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrote: Option<Wrote>,
+    /// Whose line it was: CI's, another session's, a person's or zircd's own. None from a
+    /// zircd that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<By>,
+    /// The session that said it, when another session did: its id, never its words. With
+    /// the wake's time it finds the line where `line` can't, as for one that's `local`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Whether it was said on the woken session's own machine: the server doesn't echo a
+    /// machine's own lines back to it, so such a wake has no `line`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local: bool,
 }
 
 /// Who wrote the direct message that woke a session at a coworker's desk ([`Wake::wrote`]).
@@ -352,6 +365,9 @@ mod tests {
             automatic: false,
             desk: None,
             wrote: None,
+            by: Some(By::Agent),
+            from: Some("cc-2".into()),
+            local: true,
         };
         let message = Message::new("cc-1", wake.event());
         assert!(message.is_live(), "a record never enters history");

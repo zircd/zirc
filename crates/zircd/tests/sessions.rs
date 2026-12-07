@@ -620,6 +620,11 @@ async fn a_wake_and_what_the_session_did_go_to_the_recorder_alone() {
     let wake = Wake::of(&sent.event).expect("a wake");
     assert_eq!((wake.why.as_str(), wake.kind.as_str()), ("mention", "text"));
     assert!(wake.line.is_some(), "the line's id, not its words");
+    assert_eq!(
+        (wake.by, wake.from.as_deref(), wake.local),
+        (Some(zirc_proto::woke::By::Person), None, false),
+        "whose it was: a person's, from another connection"
+    );
 
     post(&machine, &login_root, "cc-login", "on it").await;
     let outcome = WakeOutcome::of(&next_record_of(&mut recorded, "cc-login").await.event)

@@ -1346,6 +1346,9 @@ mod tests {
                 automatic: false,
                 desk: None,
                 wrote: None,
+                by: None,
+                from: None,
+                local: false,
             }
             .event(),
         );
@@ -1570,6 +1573,9 @@ mod tests {
                 automatic: false,
                 desk: None,
                 wrote: None,
+                by: None,
+                from: None,
+                local: false,
             }
             .event(),
         );
@@ -1834,6 +1840,9 @@ mod tests {
             automatic: false,
             desk: None,
             wrote: None,
+            by: None,
+            from: None,
+            local: false,
         };
         for (at, session, id) in [(1, "cc-1", "w1"), (2, "cc-2", "w2"), (3, "cc-1", "w3")] {
             let message = Message::new(session, wake(id, &format!("m{at}")).event());
