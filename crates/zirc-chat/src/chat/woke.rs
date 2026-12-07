@@ -24,7 +24,7 @@ use super::rich::Span;
 use super::{Chat, strip_formatting};
 
 /// A settled overlap's card's mark, first on its head in the agents' tone: two arrows
-/// passing, as zirc-theme's `settled` glyph draws them.
+/// passing.
 pub const SETTLED_MARK: &str = "⇆";
 
 /// The most of what someone said that a wake's line quotes, in characters.
