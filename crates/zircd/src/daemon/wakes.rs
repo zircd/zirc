@@ -326,12 +326,11 @@ impl Daemon {
         response: &Response,
     ) -> Line {
         let woke = self.woke_by(session, why, response);
-        let me = self.client.as_ref().map(|client| client.nick());
         line.local = woke
             .from
             .as_deref()
-            .zip(me)
-            .is_some_and(|(from, me)| from.eq_ignore_ascii_case(me));
+            .zip(self.client.as_ref())
+            .is_some_and(|(from, me)| from.eq_ignore_ascii_case(me.nick()));
         line.by = Some(woke.by);
         line.from = woke.session.filter(|_| woke.by == By::Agent);
         line
