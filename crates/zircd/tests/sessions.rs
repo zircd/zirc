@@ -621,7 +621,12 @@ async fn a_wake_and_what_the_session_did_go_to_the_recorder_alone() {
     assert_eq!((wake.why.as_str(), wake.kind.as_str()), ("mention", "text"));
     // The line's id, not its words, and whose it was: a person's, from another connection.
     assert_eq!(
-        (wake.line.is_some(), wake.by, wake.from.as_deref(), wake.local),
+        (
+            wake.line.is_some(),
+            wake.by,
+            wake.from.as_deref(),
+            wake.local
+        ),
         (true, Some(zirc_proto::woke::By::Person), None, false),
     );
 
