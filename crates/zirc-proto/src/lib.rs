@@ -2015,6 +2015,7 @@ pub fn frame_typescript(config: &ts_rs::Config) -> Vec<String> {
             "const SESSION_AWAY_FOLD_SECS = {};",
             session::AWAY_FOLD_SECS
         ),
+        example_typescript(),
         format!("const DECISION_REQUEST_KIND = {:?};", request::KIND),
         format!("const DECISION_REQUEST_CHANNEL = {:?};", request::CHANNEL),
         <serde_json::Value as TS>::decl(config),
@@ -2035,6 +2036,43 @@ pub fn frame_typescript(config: &ts_rs::Config) -> Vec<String> {
         card::Who::decl(config),
         card::State::decl(config),
     ]
+}
+
+/// One message as it is three ways, for pages that show what a message carries (zirc.dev's
+/// home page): the session's own `zirc intend` of the made-up team's morning
+/// (`fixtures/home/terminals.json`), as [`encode`] frames it. `wire` is the PRIVMSG's
+/// body, with its `payload` and the `text` any IRC client shows in it, and `json` what the
+/// payload holds, set out to read. Made here so no page types a field or the framing.
+fn example_typescript() -> String {
+    let mut message = Message::new(
+        "cc-7d3a",
+        Event::Intent {
+            summary: "reconnect test: bind port 0".to_owned(),
+            paths: vec![
+                "tests/e2e/reconnect.rs".to_owned(),
+                "tests/e2e/harness.rs".to_owned(),
+            ],
+            expires: None,
+            lasts: Some(30 * 60),
+            auto: false,
+        },
+    );
+    message.tool = Some("claude-code".to_owned());
+    let quoted = |text: &str| serde_json::to_string(text).unwrap_or_default();
+    let wire = encode(&message).unwrap_or_default();
+    let payload = wire
+        .strip_prefix(ACTION_PREFIX)
+        .and_then(|rest| rest.strip_prefix(TAG))
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_default();
+    format!(
+        "const MESSAGE_EXAMPLE = {{ room: {}, wire: {}, payload: {}, text: {}, json: {} }} as const;",
+        quoted(AGENTS_CHANNEL),
+        quoted(&wire),
+        quoted(payload),
+        quoted(&message.event.human_text()),
+        quoted(&serde_json::to_string_pretty(&message).unwrap_or_default()),
+    )
 }
 
 /// A zirc message's framing as a regular expression, for languages that look for one that
