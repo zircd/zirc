@@ -654,6 +654,43 @@ async fn a_wake_and_what_the_session_did_go_to_the_recorder_alone() {
     }
 }
 
+/// One session's post that names another on its own machine, not opening with its name, which
+/// would make it a note: the server echoes no line of a
+/// machine's back to it, so the wake's record has no id for it and says who said it.
+#[tokio::test]
+async fn a_wake_by_a_session_on_the_same_machine_says_which() {
+    use zirc_proto::activity::{Record, Wake};
+    let ergo = require_ergo!();
+    let (machine, _main, main_root, _login_root) = machine_with_a_session_worktree(&ergo).await;
+    let mut agent = machine.watch(Some("cc-login")).await;
+    let (_recorder, mut recorded) =
+        zirc_test_irc::person(&ergo, zirc_proto::activity::RECORDER).await;
+
+    post(
+        &machine,
+        &main_root,
+        "cc-main",
+        "which lines are yours, cc-login?",
+    )
+    .await;
+    assert_eq!(next_post(&mut agent).await.why, Some(Why::Mention));
+    let wake = loop {
+        let record = next_record_of(&mut recorded, "cc-login").await;
+        if let Some(wake) = Wake::of(&record.event) {
+            break wake;
+        }
+    };
+    assert_eq!(
+        (wake.line, wake.by, wake.from.as_deref(), wake.local),
+        (
+            None,
+            Some(zirc_proto::woke::By::Agent),
+            Some("cc-main"),
+            true
+        ),
+    );
+}
+
 #[tokio::test]
 async fn an_overlap_zircd_tells_of_goes_to_the_recorder_without_its_paths() {
     use zirc_proto::activity::{Notice, Noticed, Record};
