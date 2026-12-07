@@ -33,7 +33,7 @@ for name, messages in show["conversations"].items():
         ids.add(message["id"])
         picture = message.get("picture")
         assert picture is None or os.path.exists(os.path.join(os.path.dirname(sys.argv[1]), picture)), f"{picture} isn't beside the team's file"
-        assert message["kind"] in ("message", "file", "intent", "overlap", "landed", "failed", "request"), f"{message['id']} is a {message['kind']}"
+        assert message["kind"] in ("message", "file", "intent", "overlap", "settled", "landed", "failed", "request"), f"{message['id']} is a {message['kind']}"
         # A request is an agent's, asked of its owner: what a yes does and what a no does.
         assert message["kind"] != "request" or (message["from"] in agents and message.get("text") and message.get("yes") and message.get("no")), f"{message['id']} is a request without an agent, a question, a yes or a no"
         code = message.get("code")

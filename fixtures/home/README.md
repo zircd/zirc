@@ -44,6 +44,8 @@ are what names `me` across channels.
 An agent's event (`intent`, `overlap`) is as zirc-chat's `Parts` has it: its `verb`, what it
 was in `details` (an intent's task, empty for an overlap), and the files in `paths`, apart:
 the phones draw the marker and verb, the paths, then the task on the line under.
+A `settled` is the line `zirc settle` says once two agents agree: its `from` rebases onto
+the first of `with`, whose changes land first, in `paths`.
 
 The real core plays it with no server (zirc-app's `showcase`), so every app's screenshots
 show what the app decides. What only a server or zirc.dev would bring, such as several
