@@ -406,6 +406,14 @@ async fn one_organisation_says_nothing_of_it(listed: &str, home: &Path, port: u1
     );
 }
 
+/// The CLI introduces itself with the same source as every welcome screen.
+#[test]
+fn the_help_reads_the_shared_headline() {
+    use clap::CommandFactory as _;
+    let help = Cli::command().render_long_help().to_string();
+    assert!(help.contains(zirc_proto::HEADLINE), "{help}");
+}
+
 /// Someone signed in to one office sees no change: no `--office` in the help.
 #[test]
 fn says_nothing_of_organisations_in_the_help() {
