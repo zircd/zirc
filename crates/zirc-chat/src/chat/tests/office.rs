@@ -2171,6 +2171,9 @@ fn a_coworkers_wakes_today_count_what_its_recent_wakes_list() {
             automatic: false,
             desk: None,
             wrote: None,
+            by: None,
+            from: None,
+            local: false,
         },
     };
     let said = Said::Wakes {

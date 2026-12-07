@@ -372,6 +372,9 @@ fn a_sessions_page_lists_what_woke_it_with_the_message() {
         automatic: false,
         desk: None,
         wrote: None,
+        by: None,
+        from: None,
+        local: false,
     };
     feed(
         &mut chat,
@@ -422,6 +425,9 @@ fn a_wake_by_a_message_says_who_wrote_it() {
             automatic: false,
             desk: None,
             wrote: None,
+            by: None,
+            from: None,
+            local: false,
         },
     };
     feed(
@@ -474,6 +480,9 @@ fn our_agents_page_says_what_a_wake_is_over_its_first_wake_once() {
         automatic: false,
         desk: None,
         wrote: None,
+        by: None,
+        from: None,
+        local: false,
     };
     feed(
         &mut chat,
