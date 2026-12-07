@@ -21,7 +21,7 @@ fn commit(sha: &str, subject: &str, body: Option<&str>) -> (&'static str, Messag
 }
 
 /// `cc-1`'s push of `subjects` to `fix-login`, at `head`.
-fn push(subjects: &[&str], head: &str) -> (&'static str, Message) {
+pub(super) fn push(subjects: &[&str], head: &str) -> (&'static str, Message) {
     let event = Event::Push {
         branch: "fix-login".into(),
         head: head.into(),
@@ -37,12 +37,16 @@ fn push(subjects: &[&str], head: &str) -> (&'static str, Message) {
 }
 
 /// CI's event for build `build` of `fix-login`, `state`, with `more` data, its card in it.
-fn landing(build: &str, state: &str, more: serde_json::Value) -> (&'static str, Message) {
+pub(super) fn landing(
+    build: &str,
+    state: &str,
+    more: serde_json::Value,
+) -> (&'static str, Message) {
     landing_of("fix-login", build, state, more)
 }
 
 /// [`landing`], of `branch`.
-fn landing_of(
+pub(super) fn landing_of(
     branch: &str,
     build: &str,
     state: &str,
@@ -69,21 +73,29 @@ fn room(said: &[(&str, Message)]) -> Vec<lines::Line> {
 
 /// [`room`], with the folded parts `opened` open.
 fn room_opened(said: &[(&str, Message)], opened: &[&str]) -> Vec<lines::Line> {
+    room_in("#api", said, opened)
+}
+
+/// The room `name`'s lines after `said`, each from its nick, the folded parts `opened` open.
+pub(super) fn room_in(name: &str, said: &[(&str, Message)], opened: &[&str]) -> Vec<lines::Line> {
     let mut chat = chat();
     for key in opened {
         chat.open_more(key);
     }
-    chat.set_threshold("#api", crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
-    feed(&mut chat, &[":me!u@h JOIN #api"]);
-    for (nick, message) in said {
+    chat.set_threshold(name, crate::chat::COMMITS_AND_PUSHES_SHOW_AT);
+    feed(&mut chat, &[&format!(":me!u@h JOIN {name}")]);
+    for (at, (nick, message)) in said.iter().enumerate() {
         // A landing's card is longer than a line: it comes as a multiline message's body.
         let body = zirc_proto::encode_up_to(message, 8192).unwrap();
+        // Each with an id, as a server gives one: a card's update points at its card's.
         feed(
             &mut chat,
-            &[&format!(":{nick}!u@{nick}.zirc PRIVMSG #api :{body}")],
+            &[&format!(
+                "@msgid=m{at} :{nick}!u@{nick}.zirc PRIVMSG {name} :{body}"
+            )],
         );
     }
-    chat.lines("#api", utc(), false)
+    chat.lines(name, utc(), false)
 }
 
 /// The branch cards among `lines`, each with its line's sender.
@@ -266,9 +278,10 @@ fn a_commit_says_nothing_in_a_room_its_push_is_the_sessions_line() {
     assert_eq!(card.link, None);
     assert!(card.quiet.is_some(), "{card:#?}");
     assert!(pushed.iter().all(|line| line.card.is_none()), "{pushed:#?}");
-    // One quiet line: its time in the picture column, its mark leading its words.
+    // One quiet line, its mark leading its words, under its session's head as it starts
+    // their run (the user's choice, 7 Dec 2026: one row rule).
     let line = pushed.iter().find(|line| line.branch.is_some()).unwrap();
-    assert_eq!(line.gutter, crate::chat::Gutter::Time);
+    assert_eq!(line.gutter, crate::chat::Gutter::Face);
 }
 
 #[test]
@@ -364,10 +377,7 @@ fn a_failed_landing_names_its_targets_until_a_push_and_a_landed_one_is_a_line() 
         .iter()
         .flat_map(|line| line.parts.iter().map(|part| part.text.as_str()))
         .collect();
-    assert_eq!(
-        words,
-        "Me-mbp's session · fix-login landed · build\u{a0}772 · Log"
-    );
+    assert_eq!(words, "Landed Three · Me-mbp's session · build\u{a0}772");
     assert_eq!(cards[1].1.state, BranchState::Pushed);
 }
 
@@ -413,10 +423,11 @@ fn a_landed_release_is_its_branchs_line() {
 }
 
 /// CI's failure with no branch after a branch's landed line, as the Mac's Apple step says one
-/// (build 14991, 5 Dec 2026): headed again, as the landed line names no one, and its `✕`
-/// leading its words, its first error under them (the user's choice, 5 Dec 2026).
+/// (build 14991, 5 Dec 2026): in CI's run, under the head its landed line starts (the user's
+/// choice, 7 Dec 2026: a landed line is CI's as any line is), its `✕` leading its words, its
+/// first error under them (the user's choice, 5 Dec 2026).
 #[test]
-fn a_failure_after_a_landed_line_is_headed_and_its_mark_leads_its_words() {
+fn a_failure_after_a_landed_line_carries_on_cis_run_and_its_mark_leads_its_words() {
     let landed = serde_json::json!({
         "build": "771", "branch": "fix-login", "session": "cc-1", "repo": REPO,
         "url": "https://ci/771", "state": "passed", "landing": "monorepo/771",
@@ -443,7 +454,8 @@ fn a_failure_after_a_landed_line_is_headed_and_its_mark_leads_its_words() {
             .is_some_and(|card| card.quiet.is_some()),
         "{quiet:#?}"
     );
-    assert!(!failure.continues, "{failure:#?}");
+    assert_eq!(quiet.gutter, crate::chat::Gutter::Face, "{quiet:#?}");
+    assert!(failure.continues, "{failure:#?}");
     let system = failure.system.as_ref().unwrap();
     assert!(system.mark_leads, "{system:#?}");
     // Its first error plain under its words, not a list of one (the design review, 5 Dec 2026).

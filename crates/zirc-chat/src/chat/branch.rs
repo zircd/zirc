@@ -390,7 +390,7 @@ fn gone(kept: &mut [Option<Line>], at: usize) {
 
 /// The lines kept, the ones taken out gone: each one's day and run's head passed to the
 /// line after it.
-fn settle(kept: Vec<Option<Line>>) -> Vec<Line> {
+pub(super) fn settle(kept: Vec<Option<Line>>) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::with_capacity(kept.len());
     let mut day = None;
     let mut heads = false;
@@ -547,8 +547,10 @@ impl Built {
         }
     }
 
-    /// Its muted line, after its mark, pushed or landed ([`BranchCard::quiet`]): who, its
-    /// branch in mono, what happened, then the commit or the build linked.
+    /// Its muted line, after its mark, pushed or landed ([`BranchCard::quiet`]). Pushed: who,
+    /// its branch in mono, `pushed`, then the commit linked. Landed, what changed first (the
+    /// user's choice, 7 Dec 2026): `Landed <its newest commit's subject>` in the body's ink,
+    /// its branch in mono when nothing said a subject, then who and the build, linked.
     fn quiet(&self, state: BranchState, branch: &str) -> Option<super::CardLine> {
         use super::event_card::{CardLine, CardPart, CardStyle};
         let linked = |text: &str, style, url: Option<&String>| match url {
@@ -568,38 +570,81 @@ impl Built {
         // A session named as its branch is said once, as the branch (the design review, 5 Dec
         // 2026: never `main-fix · main-fix landed`).
         let who = who.filter(|who| !who.eq_ignore_ascii_case(branch));
+        if state == BranchState::Landed {
+            return Some(CardLine::of(self.landed(branch, who, did)));
+        }
         let mut parts: Vec<CardPart> = who
             .iter()
             .flat_map(|who| [CardPart::new(who.as_str(), CardStyle::Muted), apart()])
             .collect();
         parts.push(CardPart::new(branch, CardStyle::Mono));
         parts.push(CardPart::new(format!(" {did}"), CardStyle::Muted));
-        if state == BranchState::Pushed {
-            if let Some(commit) = &self.card {
-                parts.push(apart());
-                parts.push(linked(
-                    &commit.sha,
-                    CardStyle::Mono,
-                    commit.sha_link.as_ref(),
-                ));
-            }
-        } else {
-            let page = ci.and_then(|ci| ci.page.as_ref());
-            if let Some(build) = ci.and_then(|ci| ci.build.as_ref()) {
-                parts.push(apart());
-                // One link that never breaks between its word and its number.
-                parts.push(linked(
-                    &format!("build\u{a0}{build}"),
-                    CardStyle::Muted,
-                    page,
-                ));
-            }
-            if let Some(page) = page {
-                parts.push(apart());
-                parts.push(CardPart::link(LOG, CardStyle::Muted, page));
-            }
+        if let Some(commit) = &self.card {
+            parts.push(apart());
+            parts.push(linked(
+                &commit.sha,
+                CardStyle::Mono,
+                commit.sha_link.as_ref(),
+            ));
         }
         Some(CardLine::of(parts))
+    }
+
+    /// A landed branch's muted line's parts ([`Built::quiet`]): `Landed Fix the login form ·
+    /// checkout · build 772`, the build to its page.
+    fn landed(&self, branch: &str, who: Option<&String>, did: &str) -> Vec<super::CardPart> {
+        use super::event_card::{CardPart, CardStyle};
+        let apart = || CardPart::new(QUIET_APART, CardStyle::Muted);
+        let ci = self.ci.as_ref();
+        let subject = self
+            .card
+            .as_ref()
+            .and_then(|card| card.subject.clone())
+            .or_else(|| ci.and_then(|ci| ci.subject.clone()));
+        let mut parts = vec![CardPart::new(
+            format!("{} ", zirc_proto::capitalised(did)),
+            CardStyle::Body,
+        )];
+        // A session titled by its task isn't named after the same words: `Landed Fix the
+        // login form · build 772`.
+        let who = who.filter(|who| subject.as_deref().map(super::fold) != Some(super::fold(who)));
+        parts.push(match subject {
+            Some(subject) => CardPart::new(subject, CardStyle::Body),
+            None => CardPart::new(branch, CardStyle::Mono),
+        });
+        if let Some(who) = who {
+            parts.push(apart());
+            parts.push(CardPart::new(who.as_str(), CardStyle::Muted));
+        }
+        if let Some(build) = ci.and_then(|ci| ci.build.as_ref()) {
+            parts.push(apart());
+            // One link that never breaks between its word and its number.
+            let build = format!("build\u{a0}{build}");
+            parts.push(match ci.and_then(|ci| ci.page.as_ref()) {
+                Some(page) => CardPart::link(&build, CardStyle::Muted, page),
+                None => CardPart::new(build, CardStyle::Muted),
+            });
+        }
+        parts
+    }
+}
+
+impl BranchCard {
+    /// Says on a landed branch's muted line that its landing put `apps` in production, `·
+    /// deployed web`, once for each (the user's choice, 7 Dec 2026: a deploy is no line of
+    /// its own in the agents' room).
+    pub(super) fn deployed(&mut self, apps: &str) {
+        use super::event_card::{CardPart, CardStyle};
+        let said = format!("{} {apps}", super::view::DEPLOYED.to_lowercase());
+        let Some(quiet) = self.quiet.as_mut() else {
+            return;
+        };
+        if quiet.parts.iter().all(|part| part.text != said) {
+            quiet
+                .parts
+                .push(CardPart::new(QUIET_APART, CardStyle::Muted));
+            quiet.parts.push(CardPart::new(said, CardStyle::Muted));
+        }
     }
 }
 

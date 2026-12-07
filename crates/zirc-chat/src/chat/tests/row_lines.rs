@@ -74,7 +74,7 @@ fn a_status_line_reads_on_its_row_as_its_conversation_says_it() {
     let mut scene = in_agents();
     said(&mut scene, "#agents", "taking: Rotate the certificates");
     let row = row_says(&scene, "#agents");
-    assert!(row.ends_with("is taking Rotate the certificates"), "{row}");
+    assert!(row.ends_with(": Started Rotate the certificates"), "{row}");
     assert!(!row.contains("taking:"), "{row}");
 }
 
@@ -137,19 +137,16 @@ fn a_request_that_waits_on_you_reads_on_its_row_as_asked_you_and_its_question() 
 }
 
 #[test]
-fn a_taking_lines_brief_reads_on_from_its_verb_without_a_colon() {
+fn a_start_in_the_agents_room_is_quoted_by_its_row() {
     let mut scene = in_agents();
     said(&mut scene, "#agents", "taking: Rotate the certificates");
-    let lines = scene.lines("#agents", chrono::FixedOffset::east_opt(0).unwrap(), false);
-    let brief = lines
-        .last()
-        .and_then(|line| line.system.as_ref())
-        .and_then(|system| system.brief.clone())
-        .expect("a taking line is brief");
-    // As its opened line and a row's line two say it (the design review, 1 Dec 2026).
-    assert!(
-        brief.ends_with("is taking Rotate the certificates"),
-        "{brief}"
+    // The room's line and its row's line two say it in the same words (the design review, 1
+    // Dec 2026), the room's own for a start (the user's word, 7 Dec 2026).
+    let row = row_says(&scene, "#agents");
+    assert!(row.ends_with(": Started Rotate the certificates"), "{row}");
+    assert_eq!(
+        conversation_says(&scene, "#agents"),
+        "Started Rotate the certificates"
     );
 }
 

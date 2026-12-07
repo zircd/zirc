@@ -1,92 +1,142 @@
-//! The agents' room as every app draws it (the user's choices, 28 Nov 2026, #agents: CI
-//! folded; no overlap pinned atop it since 3 Dec 2026): a landing still running as one line, which opens to its card
-//! ([`landing_brief`]); and sessions that started work one after another as one line,
-//! `3 sessions started work: tls-rotation, flaky-e2e, replay-metrics`, which opens to show
-//! each ([`fold_started_work`]). What's said there is drawn as it was.
+//! The agents' room as every app draws it (the user's choices, 7 Dec 2026, "#agents rows"):
+//! two rows for each piece of work, that it started and how it ended, in the row rule every
+//! conversation has. The steps in between never make a row here: a push, what a session is
+//! about to change, a landing still running, a try, and a branch's card's update said
+//! further down, which the card says already. A deploy is said on its landing's line,
+//! `· deployed web`. zircd still hears every one of them, for overlaps and wakes, and a
+//! desk's or a session's own conversation still shows its own ([`Chat::agent_lines`]).
 
-use super::lines::Line;
+use std::collections::{HashMap, HashSet};
+
+use super::branch::BranchState;
+use super::lines::{Line, RowShape};
 use super::{Chat, Icon, fold};
 
-/// What a landing still running says, as one line: `replay-index landing · build 1419`.
-#[must_use]
-pub fn landing_brief(what: &str, build: Option<&str>) -> String {
-    match build {
-        Some(build) => format!("{what} landing · build {build}"),
-        None => format!("{what} landing"),
+/// What a session taking a task on did, as the room says it under the session's head and as
+/// the room's row quotes it: `Started Rotate the certificates` (the user's word, 7 Dec 2026).
+/// Elsewhere it reads on from the session's name, `is taking` ([`super::view::event_parts`]).
+pub(super) const STARTED: &str = "Started";
+
+/// What the room's layout heard that [`settle`] goes by, each by its line's key.
+#[derive(Default)]
+pub(super) struct Heard {
+    /// The landings on their way, which end in a row of their own or in none: one still
+    /// running, and a try, which is its session's alone.
+    pub passing: HashSet<String>,
+    /// The apps each deploy's line says it put in production: `web`.
+    pub deploys: HashMap<String, String>,
+}
+
+/// Whether `line` is a step on the way, which the room doesn't draw.
+fn passes(line: &Line, heard: &Heard) -> bool {
+    if heard.passing.contains(&line.key) {
+        return true;
     }
-}
-
-/// What sessions that started work one after another say as one line: `3 sessions started
-/// work: tls-rotation, flaky-e2e, replay-metrics`.
-#[must_use]
-pub fn started_work(names: &[String]) -> String {
-    format!(
-        "{} sessions started work: {}",
-        names.len(),
-        names.join(", ")
-    )
-}
-
-/// The key of the line a run of started work folds under, from its first line's.
-fn group_key(first: &str) -> String {
-    format!("started:{first}")
-}
-
-/// Whether `line` says a session took something on (`taking:`), as one brief line.
-fn started(line: &Line) -> bool {
+    if let Some(card) = &line.branch {
+        return matches!(card.state, BranchState::Pushed | BranchState::Landing);
+    }
     line.system
         .as_ref()
-        .is_some_and(|system| system.icon == Icon::Taking && system.brief.is_some())
+        .is_some_and(|system| matches!(system.icon, Icon::Intent | Icon::Push))
 }
 
-/// Folds each run of two or more lines saying a session took something on under one line
-/// that names them ([`started_work`]): that line goes first, a brief one, and each of the
-/// run says it's folded under it ([`Line::folded_in`]), which apps hide until it's opened.
-pub(super) fn fold_started_work(lines: &mut Vec<Line>) {
-    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
-    let mut at = 0;
-    while at < lines.len() {
-        let end = (at..lines.len())
-            .find(|&i| !started(&lines[i]))
-            .unwrap_or(lines.len());
-        if end - at < 2 {
-            out.push(lines[at].clone());
-            at += 1;
-            continue;
-        }
-        let mut names: Vec<String> = Vec::new();
-        for line in &lines[at..end] {
-            let actor = line
-                .system
-                .as_ref()
-                .map(|system| system.actor.clone())
-                .unwrap_or_default();
-            if !actor.is_empty() && !names.contains(&actor) {
-                names.push(actor);
-            }
-        }
-        let key = group_key(&lines[at].key);
-        let mut group = lines[end - 1].clone();
-        group.key.clone_from(&key);
-        group.id = None;
-        group.day.clone_from(&lines[at].day);
-        group.text = started_work(&names);
-        group.reactions = Vec::new();
-        group.folds = true;
-        if let Some(system) = group.system.as_mut() {
-            system.brief = Some(group.text.clone());
-        }
-        out.push(group);
-        for line in &lines[at..end] {
-            let mut line = line.clone();
-            line.folded_in = Some(key.clone());
-            // Its day stays with the line atop the run.
-            line.day = None;
-            out.push(line);
-        }
-        at = end;
+/// Whether `line` carries on `before`'s run once the lines between them are gone: the same
+/// sender's, the same day, neither a card, which heads a row of its own.
+fn joins(before: &Line, line: &Line) -> bool {
+    let session = |line: &Line| {
+        line.speaker
+            .as_ref()
+            .and_then(|speaker| speaker.session.clone())
+    };
+    line.day.is_none()
+        && before.speaker.is_some()
+        && line.speaker.is_some()
+        && before.callout.is_none()
+        && line.callout.is_none()
+        && line.card.is_none()
+        && fold(&before.from) == fold(&line.from)
+        && session(before) == session(line)
+}
+
+/// What becomes of a card's update said at `here`, which points at the line keyed `card`:
+/// whether it goes. A deploy goes onto its landing's line; a branch's card's other updates
+/// are the card's to say; one whose card went goes with it. One whose card isn't a
+/// branch's, an alert's say, stays as it is.
+fn update_goes(
+    kept: &mut [Line],
+    at: &HashMap<String, usize>,
+    here: usize,
+    card: &str,
+    heard: &Heard,
+) -> bool {
+    let Some(target) = at.get(card).copied().filter(|target| *target != here) else {
+        return false;
+    };
+    let apps = heard.deploys.get(&kept[here].key).cloned();
+    let landing = &mut kept[target];
+    if landing.key.is_empty() {
+        return true;
     }
-    *lines = out;
+    let Some(branch) = landing.branch.as_mut() else {
+        return false;
+    };
+    if let Some(apps) = apps {
+        branch.deployed(&apps);
+    }
+    true
+}
+
+/// `lines` as the agents' room draws them: the steps on the way gone ([`passes`]), each
+/// deploy said on the line of the landing it's of, a session's start under its own head,
+/// and each sender's lines one run again where only such steps stood between them.
+pub(super) fn settle(mut lines: Vec<Line>, heard: &Heard) -> Vec<Line> {
+    let at: HashMap<String, usize> = lines
+        .iter()
+        .enumerate()
+        .map(|(at, line)| (line.key.clone(), at))
+        .collect();
+    // What followed a step follows what stood before it.
+    let mut moved: HashSet<String> = HashSet::new();
+    let mut after_gone = false;
+    for here in 0..lines.len() {
+        let card = lines[here]
+            .system
+            .as_ref()
+            .and_then(|system| system.points_to.clone());
+        let gone = match card {
+            Some(card) => update_goes(&mut lines, &at, here, &card, heard),
+            None => passes(&lines[here], heard),
+        };
+        if gone {
+            // Its key emptied marks it gone, for [`super::branch::settle`].
+            lines[here].key = String::new();
+        } else if after_gone {
+            moved.insert(lines[here].key.clone());
+        }
+        after_gone = gone;
+    }
+    let mut lines = super::branch::settle(lines.into_iter().map(Some).collect());
+    for here in 0..lines.len() {
+        // A start is a row under its session's own head, `→ Started Rotate the
+        // certificates`, never the one quiet line it is elsewhere.
+        if let Some(system) = lines[here].system.as_mut()
+            && system.icon == Icon::Taking
+            && system.brief.take().is_some()
+        {
+            STARTED.clone_into(&mut system.verb);
+            system.lead = format!("{} {STARTED}", system.glyph);
+            lines[here].shape = RowShape::of(&lines[here]);
+        }
+        // A landed line is CI's, in CI's run.
+        let landed = lines[here]
+            .branch
+            .as_ref()
+            .is_some_and(|card| card.quiet.is_some());
+        if here > 0 && (landed || moved.contains(&lines[here].key)) {
+            lines[here].continues = joins(&lines[here - 1], &lines[here]);
+        }
+    }
+    lines
 }
 
 impl Chat {

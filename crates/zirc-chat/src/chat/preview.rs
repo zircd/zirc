@@ -106,6 +106,11 @@ impl Chat {
                     });
                     if parts.verb.is_empty() {
                         named(line(body))
+                    } else if parts.icon == super::Icon::Taking && Self::is_agents_room(name) {
+                        // The agents' room says a start in its own words, which its row
+                        // quotes: `replay-index: Started Rotate the certificates`.
+                        let started = super::agents_room::STARTED;
+                        named(format!("{started} {}", line(&parts.details)))
                     } else {
                         acted(format!("{} {}", parts.verb, line(&parts.details)))
                     }

@@ -155,7 +155,7 @@ impl WordStyle {
 
 impl RowShape {
     /// The shape of `line`'s row, from what it is.
-    fn of(line: &Line) -> Self {
+    pub(super) fn of(line: &Line) -> Self {
         match (&line.system, &line.speaker) {
             _ if line.callout.is_some() => line.shape,
             (Some(system), _) if system.points_to.is_some() => Self::Pointer,
@@ -181,6 +181,8 @@ pub enum Gutter {
     /// Every other line: its time, right-aligned in the column, and nothing at the row's
     /// right. A quiet line's mark ([`SystemLine::glyph`], a branch's
     /// [`super::BranchCard::state_mark`]) leads its words in its tone, not in this column.
+    /// A branch's muted line is its sender's as any line is: under their head where it
+    /// starts their run, here where it carries one on (the user's choice, 7 Dec 2026).
     Time,
     /// Nothing: a row in a box of its own ([`RowShape::Once`], [`RowShape::Vacant`]), whose
     /// time is in it, and a note, which has none.
@@ -196,12 +198,12 @@ impl Gutter {
             .as_ref()
             .is_some_and(|card| card.quiet.is_some());
         match line.shape {
+            _ if quiet_branch && line.speaker.is_some() && !line.continues => Self::Face,
+            _ if quiet_branch => Self::Time,
             RowShape::Once | RowShape::Vacant => Self::Empty,
             RowShape::Quiet if line.system.is_none() => Self::Empty,
             RowShape::Quiet | RowShape::Brief | RowShape::Pointer | RowShape::Woke => Self::Time,
-            RowShape::Message | RowShape::System | RowShape::Incident
-                if line.continues || quiet_branch =>
-            {
+            RowShape::Message | RowShape::System | RowShape::Incident if line.continues => {
                 Self::Time
             }
             RowShape::Message | RowShape::System | RowShape::Incident => Self::Face,
@@ -347,13 +349,9 @@ pub struct Line {
     pub card: Option<super::EventCard>,
     /// What can be done with it, which its hover bar, menu and long-press sheet offer.
     pub actions: LineActions,
-    /// The key of the line it's folded under, in the agents' room: one of a run of sessions
-    /// starting work, which apps hide until that line is opened
-    /// ([`super::agents_room::fold_started_work`]).
+    /// The key of the line it's folded under, which apps hide until that line is opened: a
+    /// wake under its run's line, what a desk did elsewhere.
     pub folded_in: Option<String>,
-    /// Whether it's such a line, one brief line for the run under it, which a tap opens and
-    /// closes, rather than opening itself in full.
-    pub folds: bool,
 }
 
 /// What can be done with a line, which every app's hover bar, right-click menu and
@@ -936,9 +934,6 @@ impl Chat {
             (conversation, HashMap::new())
         };
         let mut lines = Layout::new(self, conversation, offset, rooms).lines(people_only);
-        if Self::is_agents_room(name) {
-            super::agents_room::fold_started_work(&mut lines);
-        }
         settle_briefs(&mut lines);
         cap_runs(&mut lines);
         gutters(&mut lines);
@@ -1133,9 +1128,9 @@ fn cap_runs(lines: &mut [Line]) {
 }
 
 /// Heads again a line carrying on a run from a quiet one with no head of its own: a brief
-/// ([`Conversation::brief`]), a card's pointer, a branch's line. It has no avatar or name for
-/// it to carry on from, so no app decides it (the design review, 5 Dec 2026: CI's lines
-/// after its landed line named no one).
+/// ([`Conversation::brief`]), a card's pointer. It has no avatar or name for it to carry on
+/// from, so no app decides it. A branch's muted line has its sender's head where it starts
+/// their run ([`Gutter::Face`]), so what follows it carries on.
 fn settle_briefs(lines: &mut [Line]) {
     let mut after_quiet = false;
     for line in lines {
@@ -1143,10 +1138,7 @@ fn settle_briefs(lines: &mut [Line]) {
             .system
             .as_ref()
             .is_some_and(|system| system.brief.is_some() || system.points_to.is_some())
-            || line
-                .branch
-                .as_ref()
-                .is_some_and(|card| card.quiet.is_some());
+            && line.branch.is_none();
         if after_quiet && !quiet {
             line.continues = false;
         }
@@ -1219,6 +1211,9 @@ struct Layout<'a> {
     /// What each commit's, push's and landing's line in a room says of its branch
     /// ([`super::branch::branch_cards`]).
     branches: Vec<super::branch::Fact>,
+    /// In the agents' room, the steps on the way that make no row there
+    /// ([`super::agents_room::settle`]).
+    heard: super::agents_room::Heard,
     /// Each session's name, worked out once for every line that names one.
     called: super::Called,
 }
@@ -1241,6 +1236,7 @@ impl<'a> Layout<'a> {
             wakes: Vec::new(),
             outcomes: Vec::new(),
             branches: Vec::new(),
+            heard: super::agents_room::Heard::default(),
             called: chat.sessions_called(),
         }
     }
@@ -1290,6 +1286,9 @@ impl<'a> Layout<'a> {
         drop_room_commits(&mut lines, &pushes);
         let opened = |key: &str| self.chat.opened(key);
         let mut lines = super::branch::branch_cards(lines, &self.branches, &opened);
+        if Chat::is_agents_room(&self.conversation.name) {
+            lines = super::agents_room::settle(lines, &self.heard);
+        }
         let quiet = self.incidents(&mut lines);
         drop_wakes(&mut lines, &quiet);
         self.receipt(&mut lines);
@@ -1530,6 +1529,11 @@ impl<'a> Layout<'a> {
                     points_to: pointer.card.id.clone(),
                     ..self.system(&parts, None, line.id.as_deref())
                 });
+                if let Some(deployed) = &pointer.update.deployed {
+                    self.heard
+                        .deploys
+                        .insert(line.key.clone(), deployed.apps.clone());
+                }
                 line
             }
             Item::File {
@@ -1925,7 +1929,6 @@ impl<'a> Layout<'a> {
             card: None,
             actions: LineActions::default(),
             folded_in: None,
-            folds: false,
             source: None,
             gutter: Gutter::Face,
         }
@@ -2166,25 +2169,21 @@ impl<'a> Layout<'a> {
             card_line.is_none()
                 || !names_word(&text, &self.chat.session_label_in(&self.called, id, None))
         });
-        // In the agents' room, a landing still running is one line, which opens to its card
-        // (the user's choice, 28 Nov 2026).
-        let running = landing.kind == zirc_proto::ci::LANDING_KIND
-            && landing.outcome == super::Outcome::Other
-            && Chat::is_agents_room(&self.conversation.name);
-        let brief = running.then(|| {
-            let what = landing
-                .session
-                .map(|id| self.chat.session_label_in(&self.called, id, None))
-                .or_else(|| landing.branch.map(str::to_owned))
-                .unwrap_or_default();
-            super::agents_room::landing_brief(&what, landing.build)
-        });
+        let buttons = self.buttons(landing, &version);
+        // A landing on its way makes no row in the agents' room: one still running, unless
+        // it waits on a press, and a try, which is its session's alone
+        // ([`super::agents_room::settle`]).
+        if landing.kind == zirc_proto::ci::LANDING_KIND
+            && ((landing.outcome == super::Outcome::Other && buttons.is_none())
+                || Self::tried(landing))
+        {
+            self.heard.passing.insert(line.key.clone());
+        }
         line.system = Some(SystemLine {
             outcome,
             body,
-            brief,
             card: card_line.is_some(),
-            buttons: self.buttons(landing, &version),
+            buttons,
             card_version: landing.card.as_ref().map(|_| version.clone()),
             ..self.system(&parts, session, line.id.as_deref())
         });
@@ -2196,6 +2195,14 @@ impl<'a> Layout<'a> {
         report_card(landing, &mut line);
         self.landing_fact(landing, &line);
         line
+    }
+
+    /// Whether `landing` is a try, which tests a branch as its landing would and lands nothing.
+    fn tried(landing: &Landing<'_>) -> bool {
+        let super::EntryKind::Zirc(message) = &landing.entry.kind else {
+            return false;
+        };
+        matches!(&message.event, zirc_proto::Event::Custom { data, .. } if zirc_proto::ci::Data::of(data).tried)
     }
 
     /// Whether `entry` was said in a room: this is one, or it's a room's line gathered into
@@ -2779,7 +2786,8 @@ pub(in crate::chat) fn card_runs(lines: &mut [Line]) {
 }
 
 /// Each card's source link, at its head's end ([`Line::source`]): its incident's, its branch's
-/// build page or a posted card's first link; a commit's or a push's is in its card's own head.
+/// build page or a posted card's first link; a commit's or a push's is in its card's own head,
+/// and a branch's muted line links its own build, as its head may stand over a run of them.
 /// A card with one heads a row of its own, as only a head shows it (the web's e2e, 3 Dec 2026: a report card under its desk's seat line
 /// lost its link); runs of one incident's cards are made after ([`card_runs`]).
 fn sources(lines: &mut [Line]) {
@@ -2789,7 +2797,12 @@ fn sources(lines: &mut [Line]) {
             .incident
             .as_ref()
             .and_then(|card| card.link.clone())
-            .or_else(|| line.branch.as_ref().and_then(|card| card.link.clone()))
+            .or_else(|| {
+                line.branch
+                    .as_ref()
+                    .filter(|card| card.quiet.is_none())
+                    .and_then(|card| card.link.clone())
+            })
             .or(posted);
         if line.card.is_some() && line.source.is_some() {
             line.continues = false;
