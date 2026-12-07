@@ -568,9 +568,15 @@ pub struct LineReaction {
 /// which read as something the person wrote (the user's choice, 6 Dec 2026, "A small mark,
 /// words on hover"). Every app draws it the same:
 ///
-/// - [`LineSeen::glyph`] in the theme role [`LineSeen::tone`], at the right edge of the
-///   message's last line of words, in the caption size, after the message's time where a
-///   time shares that edge; never in the `ok` role, which is a landing's that landed;
+/// - [`LineSeen::glyph`] in the theme role [`LineSeen::tone`], in the caption size, on the
+///   baseline of the message's last line of words; never in the `ok` role, which is a
+///   landing's that landed;
+/// - where it stands is said here alone: on a wide layout (the web at a desktop's width,
+///   the Mac) right after the last word (the user's choice, 6 Dec 2026, "After the last
+///   word"); on a phone just past the words' column, in the row's right margin, where it
+///   keeps air at the screen's edge, as it does on a wide layout too where the words
+///   don't end in a paragraph (a list, code, a table, a quote), never on a line of its
+///   own. Either way zirc-theme's `message.seen-gap` from what it follows;
 /// - it takes no row of its own and moves nothing: the message is as tall with it as without;
 /// - [`LineSeen::words`] show on hover, and on a phone on a tap, and are its accessible
 ///   label, so a screen reader says them where the eye sees the mark.

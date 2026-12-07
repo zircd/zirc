@@ -1516,10 +1516,10 @@ pub struct MessageSpace {
     pub card_pad_x: u16,
     /// The widest a card grows in a wide conversation.
     pub card_max: u16,
-    /// Between a message's words' column and the mark that its session saw it
-    /// (`zirc_chat::chat::LineSeen`), which sits just past the column in the row's margin, on
-    /// the last line's baseline: small, so the mark keeps air at a phone's edge (the design
-    /// review, 6 Dec 2026).
+    /// Between a message's words and the mark that its session saw it, wherever
+    /// `zirc_chat::chat::LineSeen` says the mark stands (after the last word, or past the
+    /// words' column on a phone): small, so the mark keeps air at a phone's edge (the
+    /// design review, 6 Dec 2026).
     pub seen_gap: u16,
 }
 
