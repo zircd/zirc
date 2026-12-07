@@ -161,8 +161,6 @@ pub mod glyphs {
     pub const LOCK: &str = "lock";
     /// Notifications: a bell.
     pub const BELL: &str = "bell";
-    /// An overlap two agents settled: two arrows passing.
-    pub const SETTLED: &str = "settled";
     /// A commit: a ring on a line, as a commit card's mark (zirc-chat's `CommitCard::glyph`).
     /// Android copies it by hand as `res/drawable/ic_glyph_commit.xml`, having no import of
     /// these SVGs: change both together.
@@ -172,7 +170,6 @@ pub mod glyphs {
     pub const ALL: &[(&str, &[u8])] = &[
         (LOCK, include_bytes!("../glyphs/lock.svg")),
         (BELL, include_bytes!("../glyphs/bell.svg")),
-        (SETTLED, include_bytes!("../glyphs/settled.svg")),
         (COMMIT, include_bytes!("../glyphs/commit.svg")),
     ];
 
@@ -1320,9 +1317,8 @@ pub struct Design {
     pub menu: MenuSpace,
     /// The selected row of a wide sidebar: its outline, and the bar beside it ([`SelectedRow`]).
     pub selected_row: SelectedRow,
-    /// A wake's line, a settled overlap's box and a one-time note (zirc-chat's `Callout`),
-    /// their corners the card's radius: how strongly its tone tints a box and edges it, and
-    /// how wide a wake's edge is.
+    /// A callout card's ground and edge in its tone (an incident's), and how wide a wake's
+    /// edge is.
     pub callout: CalloutLook,
     /// A tone's share of a chip's, tag's or banner's ground (the health chip, an error
     /// line, a warning card), from 0 to 1: every app washes it by this much.
@@ -1883,7 +1879,7 @@ impl Elevations {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct CalloutLook {
-    /// The tone's share of a settled overlap's ground.
+    /// The tone's share of a callout card's ground.
     pub tint: f32,
     /// The tone's share of its border.
     pub border: f32,
@@ -2480,8 +2476,6 @@ fn scales(design: &Design) -> String {
         let _ = writeln!(out, "  --zirc-selected-row-{name}: {value}{unit};");
     }
     let callout = design.callout;
-    let _ = writeln!(out, "  --zirc-callout-tint: {};", callout.tint);
-    let _ = writeln!(out, "  --zirc-callout-border: {};", callout.border);
     let _ = writeln!(out, "  --zirc-callout-edge: {}px;", callout.edge);
     let _ = writeln!(out, "  --zirc-wash: {};", design.wash);
     let motion = design.motion;
