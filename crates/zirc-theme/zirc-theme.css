@@ -193,6 +193,9 @@
   --zirc-text-header-size: 20px;
   --zirc-text-header-line: 26px;
   --zirc-text-header-weight: 700;
+  --zirc-text-conversation-title-size: 16px;
+  --zirc-text-conversation-title-line: 24px;
+  --zirc-text-conversation-title-weight: 600;
   --zirc-text-list-title-size: 17px;
   --zirc-text-list-title-line: 22px;
   --zirc-text-list-title-weight: 600;

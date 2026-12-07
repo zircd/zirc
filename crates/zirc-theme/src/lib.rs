@@ -1401,6 +1401,9 @@ pub struct TextScale {
     pub title: TextStyle,
     /// A conversation's header.
     pub header: TextStyle,
+    /// A conversation's name in a wide layout's header, the web chat's and the Mac's: a
+    /// phone's is its list title's, beside a picture.
+    pub conversation_title: TextStyle,
     /// A row's title in a phone's list.
     pub list_title: TextStyle,
     /// Messages on a phone.
@@ -1420,10 +1423,11 @@ pub struct TextScale {
 impl TextScale {
     /// Every step, by its name in `tokens.json`.
     #[must_use]
-    pub fn styles(&self) -> [(&'static str, TextStyle); 9] {
+    pub fn styles(&self) -> [(&'static str, TextStyle); 10] {
         [
             ("title", self.title),
             ("header", self.header),
+            ("conversation-title", self.conversation_title),
             ("list-title", self.list_title),
             ("body-phone", self.body_phone),
             ("body-desktop", self.body_desktop),
