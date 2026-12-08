@@ -407,12 +407,12 @@ pub const ZIRCD_COMMAND: &str = "zirc daemon run";
 
 /// What runs zircd at login instead, out of sight, and keeps it running: launchd on macOS,
 /// systemd on Linux. Offered only once a computer is known to work (the user's choice, 30 Nov
-/// 2026): `zirc login`'s own advice, and the setup page once the computer is signed in and its
-/// repository watched; agents never prompt for it. zirc's setup.rs says it in a literal, a copy
-/// web's setup-terminals.test.ts holds to what the setup page's terminals show.
+/// 2026): `zirc login`'s own advice, and Get started's install step once it's done, its
+/// session listening; agents never prompt for it. zirc's setup.rs says it in a literal, a copy
+/// web's setup-terminals.test.ts holds to what the setup terminals show.
 pub const ZIRCD_BACKGROUND_COMMAND: &str = "zirc daemon install";
 
-/// What the setup page says over [`ZIRCD_BACKGROUND_COMMAND`], once both its checks pass.
+/// What Get started's install step says over [`ZIRCD_BACKGROUND_COMMAND`], once it's done.
 pub const ZIRCD_BACKGROUND_ABOUT: &str =
     "It works. When you'd rather zircd ran out of sight, at login, instead of in its tab:";
 
