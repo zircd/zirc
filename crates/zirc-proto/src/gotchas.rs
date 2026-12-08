@@ -21,7 +21,8 @@ pub const UNHELPFUL: &str = "x-zirc/gotcha-unhelpful";
 
 /// How many sessions saying a gotcha didn't help retire it: the one that makes it this many
 /// retires it as it says so. A count alone, with no share of those told (the user's choice,
-/// 8 Dec 2026: as simple as possible).
+/// 8 Dec 2026: as simple as possible). `zirc gotcha --unhelpful`'s help and the agent guide
+/// type the number again, as neither can read a constant: change them with it.
 pub const UNHELPFUL_VOTES: usize = 3;
 
 /// The organisation's room that holds every repository's gotchas, each event saying which

@@ -34,6 +34,8 @@ pub(crate) struct GotchaArgs {
     /// longer holds: nobody is told it again. Keeping it again later brings it back.
     #[arg(long, value_name = "ID", conflicts_with_all = ["message", "json", "paths"])]
     pub(crate) retire: Option<String>,
+    // Three is `zirc_proto::gotchas::UNHELPFUL_VOTES`, typed again here and in
+    // agent-guide.md: --help and a Markdown file can't read a constant.
     /// Say the lesson with this id didn't help you. Once three sessions have said so of
     /// one, it's retired.
     #[arg(long, value_name = "ID", conflicts_with_all = ["message", "json", "paths", "retire"])]
@@ -226,11 +228,11 @@ async fn unhelpful_one(
         return Ok(());
     }
     let retiring = emit(gotchas::RETIRED, gotchas::retired_text(gotcha));
-    print_channel(
-        ask(socket, retiring).await?,
-        "retired, as the third session to find it unhelpful, in",
-        out,
-    )
+    let how = format!(
+        "retired, as {} sessions found it unhelpful, in",
+        gotchas::UNHELPFUL_VOTES
+    );
+    print_channel(ask(socket, retiring).await?, &how, out)
 }
 
 /// `zirc gotchas`.
