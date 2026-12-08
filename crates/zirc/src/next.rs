@@ -41,8 +41,6 @@ pub(crate) async fn step(
 
 /// `Next: <what to do>`, bold where a terminal reads it.
 pub(crate) fn line(step: &Step) -> String {
-    // The command line doesn't know which coworker setup is about: the step says "your
-    // coworker".
     let line = format!(
         "{} {}",
         zirc_proto::onboarding::NEXT_PREFIX,
@@ -105,7 +103,7 @@ pub(crate) async fn repo(
             home,
             socket,
             None,
-            Some(zirc_proto::onboarding::id::SEAT),
+            Some(zirc_proto::onboarding::id::INSTALL),
             out,
         )
         .await?;
@@ -145,14 +143,9 @@ mod tests {
     #[tokio::test]
     async fn says_the_step_zirc_dev_says_is_next_and_that_it_was_shown() {
         let (out, _, requests) = said_after(None).await;
-        let seat = zirc_proto::onboarding::step(3).unwrap();
-        let said = zirc_proto::onboarding::words(seat.next_line, None);
+        let task = zirc_proto::onboarding::step(3).unwrap();
+        let said = zirc_proto::onboarding::words(task.next_line, None);
         assert_eq!(out, format!("\nNext: {said}\n"));
-        assert!(
-            said.contains(zirc_proto::onboarding::SOME_COWORKER)
-                && !said.contains(zirc_proto::onboarding::SENTENCE),
-            "{said}"
-        );
         assert!(
             requests[0].to_lowercase().starts_with("get /api/me/steps "),
             "{}",
@@ -166,7 +159,7 @@ mod tests {
             requests[1]
         );
         assert!(
-            requests[1].contains(r#""prompt":"seat","surface":"terminal","outcome":"shown""#),
+            requests[1].contains(r#""prompt":"task","surface":"terminal","outcome":"shown""#),
             "{}",
             requests[1]
         );

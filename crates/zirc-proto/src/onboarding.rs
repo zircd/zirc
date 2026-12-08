@@ -1,7 +1,9 @@
-//! Getting started with zirc, declared once: the seven steps a person or an office takes
-//! ([`STEPS`]: hire, sign up, install and seat, say hi, connect tools, phone, done, the user's
-//! order of 27 Nov 2026), what each waits for, and the signals that prove each was done
-//! ([`Signal`]). zirc.dev records each step the first time it's reached (its `step_reached`
+//! Getting started with zirc, declared once: the five steps a person or an office takes, and
+//! their end ([`STEPS`]: sign up, install and start a session, hand it a small task, connect
+//! CI, phone, then done; the user's choice of 8 Dec 2026, "five steps, no desk", which
+//! replaced the seven that began with a desk), what each waits for, and the signals that
+//! prove each was done ([`Signal`]). A step can be skipped ([`SKIPPED_LABEL`]): zirc.dev
+//! keeps which, and counts it as reached. zirc.dev records each step the first time it's reached (its `step_reached`
 //! event), from what it sees itself and from what the tenant's recorder saw
 //! ([`First`], at [`FIRSTS_PATH`]); the apps and the dashboard show the next step from the
 //! same list, through the web app's generated types (`bazel run //web:zirc_proto_types`).
@@ -63,14 +65,16 @@ pub enum Signal {
     Overlap,
     /// zirc.dev: a second member joined the organisation. No step reads it since 27 Nov 2026.
     Teammate,
-    /// zirc.dev: the office hired a coworker ([`crate::coworkers::Coworker`]).
+    /// zirc.dev: the office hired a coworker ([`crate::coworkers::Coworker`]). No step
+    /// reads it since 8 Dec 2026, nor [`Signal::Seated`] or [`Signal::Tools`].
     Hired,
     /// The recorder: a session on a member's machine sat at a coworker's desk
     /// ([`crate::activity::Seated`]), or the server says one of the member's machines holds
     /// a desk now or held one last ([`Firsts::with_desks`]).
     Seated,
-    /// The recorder: a session at a coworker's desk was woken by a direct message from the
-    /// person whose machine it runs on ([`crate::activity::Wake::wrote`]), which it answers.
+    /// The recorder: a session was woken by a direct message from the person whose machine
+    /// it runs on ([`crate::activity::Wake::wrote`]), which it answers: at a desk or not,
+    /// since 8 Dec 2026.
     Answered,
     /// zirc.dev: the tools the office's jobs need were each heard, a test or a post
     /// ([`missing`] had nothing left but CI).
@@ -140,7 +144,7 @@ impl Signal {
     /// The signal a row of the tenant's activity store gives, if any: its `kind`, whether its
     /// `account` is a machine's (`agent`), whether it's a `direct` message's, and its kept
     /// `data`. What the recorder keeps the first of ([`First`]), and what a backfill reads
-    /// history with. A row gives one signal: a wake at a desk its person's message caused is
+    /// history with. A row gives one signal: a wake its person's message caused is
     /// [`Signal::Answered`], not [`Signal::Wake`] as well, which the recorder keeps from the
     /// first wake of another kind.
     #[must_use]
@@ -181,13 +185,10 @@ impl Signal {
     }
 }
 
-/// Whether a wake's record says a session at a coworker's desk was woken by its own person's
-/// direct message.
+/// Whether a wake's record says a session was woken by its own person's direct message.
 fn answered(data: Option<&serde_json::Value>) -> bool {
     data.and_then(|data| serde_json::from_value::<crate::activity::Wake>(data.clone()).ok())
-        .is_some_and(|wake| {
-            wake.desk.is_some() && wake.wrote == Some(crate::activity::Wrote::Owner)
-        })
+        .is_some_and(|wake| wake.wrote == Some(crate::activity::Wrote::Owner))
 }
 
 /// One step.
@@ -258,39 +259,23 @@ pub fn words(text: &str, coworker: Option<&str>) -> String {
 /// Each step's id ([`Step::id`]), for whoever tells one step from another.
 pub mod id {
     /// Step 1.
-    pub const HIRE: &str = "hire";
-    /// Step 2.
     pub const SIGN_UP: &str = "sign_up";
+    /// Step 2.
+    pub const INSTALL: &str = "install";
     /// Step 3.
-    pub const SEAT: &str = "seat";
+    pub const TASK: &str = "task";
     /// Step 4.
-    pub const SAY_HI: &str = "say_hi";
-    /// Step 5.
     pub const TOOLS: &str = "tools";
-    /// Step 6.
+    /// Step 5.
     pub const PHONE: &str = "phone";
-    /// Step 7.
+    /// Their end.
     pub const DONE: &str = "done";
 }
 
-/// The steps, in number order.
-pub const STEPS: [Step; 7] = [
+/// The steps, in number order: five to take, then their end, which nothing lists.
+pub const STEPS: [Step; 6] = [
     Step {
         number: 1,
-        id: id::HIRE,
-        scope: Scope::Organisation,
-        needs: &[],
-        signals: &[Signal::Hired],
-        get_started: true,
-        early: false,
-        title: "Add your first desk",
-        short: "Add",
-        about: "One is enough to start; add more once they're at work.",
-        next_line: "add your first desk at zirc.dev.",
-        agent_hint: None,
-    },
-    Step {
-        number: 2,
         id: id::SIGN_UP,
         scope: Scope::Organisation,
         needs: &[],
@@ -299,73 +284,75 @@ pub const STEPS: [Step; 7] = [
         early: false,
         title: "Sign up your office",
         short: "Sign up",
-        about: "Keeps your desk and starts your office's server.",
+        about: "Starts your office's server.",
         next_line: "your office's server is starting: zirc.dev says when it's ready.",
         agent_hint: None,
     },
     Step {
-        number: 3,
-        id: id::SEAT,
+        number: 2,
+        id: id::INSTALL,
         scope: Scope::Person,
-        needs: &[1, 2],
-        signals: &[Signal::Machine, Signal::Seated],
+        needs: &[1],
+        signals: &[Signal::Machine, Signal::Agent],
         get_started: true,
         early: false,
-        title: "Install Zirc and seat {coworker}",
-        short: "Seat them",
-        about: "In the repository {coworker} works in, install Zirc, then start a new Claude Code or Codex session for {coworker} alone.",
-        next_line: "start a new Claude Code or Codex session here for {coworker}, and tell it: {sentence}",
+        title: "Install Zirc and start a session",
+        short: "Install",
+        about: "In a repository you work in, install Zirc, then start a Claude Code or Codex session there.",
+        // [`SETUP_SENTENCE`], typed again as a constant can't be built from another: the
+        // test below holds the two alike.
+        next_line: "start a Claude Code or Codex session in a repository you work in, and tell it: Set up Zirc",
+        agent_hint: None,
+    },
+    Step {
+        number: 3,
+        id: id::TASK,
+        scope: Scope::Person,
+        needs: &[2],
+        signals: &[Signal::Answered],
+        get_started: true,
+        early: false,
+        title: "Hand it a small task",
+        short: "A task",
+        about: "Write to your session from zirc.dev or the Zirc app: it wakes and does it.",
+        next_line: "write to your session from zirc.dev or the Zirc app: it wakes and answers.",
         agent_hint: None,
     },
     Step {
         number: 4,
-        id: id::SAY_HI,
-        scope: Scope::Person,
-        needs: &[3],
-        signals: &[Signal::Answered],
-        get_started: true,
-        early: false,
-        title: "Say hi to {coworker}",
-        short: "Say hi",
-        about: "Say hello, or give {coworker} something real to do: the session at the desk wakes and answers.",
-        next_line: "say hi to {coworker} from zirc.dev or the Zirc app: the session at the desk wakes and answers.",
-        agent_hint: None,
-    },
-    Step {
-        number: 5,
         id: id::TOOLS,
         scope: Scope::Organisation,
-        needs: &[3],
-        signals: &[Signal::Ci, Signal::Tools],
+        needs: &[2],
+        signals: &[Signal::Ci],
         get_started: true,
         early: false,
-        title: "Connect their tools",
-        short: "Tools",
-        about: "So {coworker} wakes by itself when something needs them, not only when you write: CI first, for the whole office.",
+        title: "Connect CI",
+        short: "CI",
+        about: "So your sessions wake by themselves when a build fails, not only when you write.",
         next_line: "connect CI, so your agents wake when a build fails: `zirc ci connect`",
         agent_hint: Some(crate::hints::kind::NEXT_CI),
     },
     Step {
-        number: 6,
+        number: 5,
         id: id::PHONE,
         scope: Scope::Person,
-        needs: &[3],
+        needs: &[2],
         signals: &[Signal::Phone],
         get_started: true,
         early: true,
         title: "Get the phone app",
         short: "Phone",
-        about: "Hear from {coworker} wherever you are. Skip it if you like.",
+        about: "Hear from your sessions wherever you are.",
         next_line: "get the Zirc app on your phone: zirc.dev/app",
         agent_hint: Some(crate::hints::kind::NEXT_PHONE),
     },
     Step {
-        number: 7,
+        number: 6,
         id: id::DONE,
         scope: Scope::Person,
-        needs: &[1, 2, 3, 4, 5],
+        needs: &[1, 2, 3, 4],
         signals: &[],
-        get_started: true,
+        get_started: false,
         early: false,
         title: "Done",
         short: "Done",
@@ -432,10 +419,11 @@ pub const ZIRCD_BACKGROUND_ABOUT: &str =
 /// What step 3 says over [`ZIRCD_COMMAND`], under its first commands.
 pub const ZIRCD_ABOUT: &str = "It signs this computer in, then waits for zircd, its connection to your office. Run it in a terminal tab of its own, and leave it open to watch what it does for your agents:";
 
-/// From when zirc.dev records the seven steps as they're reached, in RFC 3339: one reached
+/// From when zirc.dev records the steps as they're reached, in RFC 3339: one reached
 /// before then is history, which zirc.dev's sweep and the backfill record as filled in, so the
-/// funnel counts only those who went through getting started.
-pub const RECORDED_FROM: &str = "2026-11-27T00:00:00Z";
+/// funnel counts only those who went through getting started. The day the steps became
+/// these five: the seven before them were recorded by number too, and were moved aside.
+pub const RECORDED_FROM: &str = "2026-12-08T00:00:00Z";
 
 /// The step numbered `number`, if there's one.
 #[must_use]
@@ -467,6 +455,15 @@ pub enum State {
 
 /// What a surface says of a step that's done.
 pub const DONE_LABEL: &str = "Done";
+/// What a surface says of a step its person skipped, and its button's word before that
+/// (the user's choice, 8 Dec 2026: "make it possible to dismiss onboarding steps"). A
+/// skipped step counts as reached for what waits on it; zirc.dev keeps which were.
+pub const SKIPPED_LABEL: &str = "Skipped";
+/// The button that skips a step.
+pub const SKIP: &str = "Skip";
+/// What zirc.dev keeps a skipped step as, among a person's notes seen ([`NOTES_PATH`]):
+/// this before the step's id.
+pub const SKIPPED_NOTE: &str = "step:";
 /// What a surface says of the next step, while it waits for the person to do it.
 pub const NEXT_LABEL: &str = "Waiting for it";
 /// What a surface says of a step that can be done now and isn't the next.
@@ -574,11 +571,7 @@ impl Progress {
                 .map(|stands| stands.number)
         })?;
         let step = step(number)?;
-        let (button, opens) = if step.id == id::HIRE {
-            (crate::home::ADD_FIRST, StepOpens::Add)
-        } else {
-            (SHOW_ME, StepOpens::GetStarted)
-        };
+        let (button, opens) = (SHOW_ME, StepOpens::GetStarted);
         Some(NextStep {
             label: GET_STARTED.to_owned(),
             count,
@@ -602,8 +595,6 @@ pub const SHOW_ME: &str = "Show me how";
 #[serde(rename_all = "snake_case")]
 #[ts(rename = "StepOpens")]
 pub enum StepOpens {
-    /// The page that adds a coworker.
-    Add,
     /// The Get started page.
     GetStarted,
 }
@@ -1037,6 +1028,9 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const ZIRCD_BACKGROUND_ABOUT = {ZIRCD_BACKGROUND_ABOUT:?};"),
         format!("const NEXT_PREFIX = {NEXT_PREFIX:?};"),
         format!("const DONE_LABEL = {DONE_LABEL:?};"),
+        format!("const SKIPPED_LABEL = {SKIPPED_LABEL:?};"),
+        format!("const STEP_SKIP = {SKIP:?};"),
+        format!("const SKIPPED_NOTE = {SKIPPED_NOTE:?};"),
         format!("const NEXT_LABEL = {NEXT_LABEL:?};"),
         format!("const AVAILABLE_LABEL = {AVAILABLE_LABEL:?};"),
         format!("const ONBOARDING_APP_PAGE = {APP_PAGE:?};"),
@@ -1059,10 +1053,9 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!(
             "const STEP_ID = {{ {} }} as const;",
             [
-                ("HIRE", id::HIRE),
                 ("SIGN_UP", id::SIGN_UP),
-                ("SEAT", id::SEAT),
-                ("SAY_HI", id::SAY_HI),
+                ("INSTALL", id::INSTALL),
+                ("TASK", id::TASK),
                 ("TOOLS", id::TOOLS),
                 ("PHONE", id::PHONE),
                 ("DONE", id::DONE),
@@ -1130,26 +1123,21 @@ mod tests {
                 card.done,
                 card.listed
             ),
-            ("Get started", "0 of 7", 0, 7)
+            ("Get started", "0 of 5", 0, 5)
         );
         assert_eq!(card.title, STEPS[0].title);
         assert_eq!(card.line, STEPS[0].about);
-        assert_eq!(
-            (card.button.as_str(), card.opens),
-            (crate::home::ADD_FIRST, StepOpens::Add)
-        );
-        // Added and signed up: seating it, named, and a button that shows how.
-        let card = progress(&[1, 2]).next_step(Some("John")).unwrap();
-        assert_eq!(card.id, id::SEAT);
-        assert_eq!(card.title, "Install Zirc and seat John");
-        assert!(card.line.contains("John"), "{}", card.line);
+        // Signed up: installing, and a button that shows how.
+        let card = progress(&[1]).next_step(None).unwrap();
+        assert_eq!(card.id, id::INSTALL);
+        assert_eq!(card.title, "Install Zirc and start a session");
         assert_eq!(
             (card.button.as_str(), card.opens),
             (SHOW_ME, StepOpens::GetStarted)
         );
-        assert_eq!((card.count.as_str(), card.done), ("2 of 7", 2));
+        assert_eq!((card.count.as_str(), card.done), ("1 of 5", 1));
         // Every step done: no card.
-        assert_eq!(progress(&[1, 2, 3, 4, 5, 6]).next_step(None), None);
+        assert_eq!(progress(&[1, 2, 3, 4, 5]).next_step(None), None);
     }
 
     #[test]
@@ -1202,9 +1190,7 @@ mod tests {
         let ids: Vec<&str> = STEPS.iter().map(|step| step.id).collect();
         assert_eq!(
             ids,
-            [
-                "hire", "sign_up", "seat", "say_hi", "tools", "phone", "done"
-            ]
+            ["sign_up", "install", "task", "tools", "phone", "done"]
         );
     }
 
@@ -1219,6 +1205,7 @@ mod tests {
         }
         let by = |id| STEPS.iter().find(|step| step.id == id).unwrap();
         assert!(by(id::TOOLS).next_line.contains(crate::ci::CONNECT_COMMAND));
+        assert!(by(id::INSTALL).next_line.ends_with(SETUP_SENTENCE));
         assert!(by(id::PHONE).next_line.contains(APP_PAGE));
         // An agent has something to say of CI and the phone, by kinds that are.
         let hinted: Vec<&str> = STEPS.iter().filter_map(|step| step.agent_hint).collect();
@@ -1229,21 +1216,10 @@ mod tests {
     }
 
     #[test]
-    fn a_steps_words_name_the_coworker_and_the_sentence_that_seats_it() {
-        let seat = step(3).unwrap();
-        assert_eq!(
-            words(seat.title, Some("John")),
-            "Install Zirc and seat John"
-        );
-        assert_eq!(
-            words(seat.next_line, Some("John")),
-            "start a new Claude Code or Codex session here for John, and tell it: You're John. \
-             Take your desk."
-        );
-        assert_eq!(words(step(4).unwrap().title, None), "Say hi to your agent");
+    fn a_steps_words_say_the_sentence_that_sets_zirc_up_and_leave_no_braces() {
         for step in &STEPS {
             for text in [step.title, step.about, step.next_line] {
-                let said = words(text, Some("John"));
+                let said = words(text, None);
                 assert!(!said.contains('{') && !said.contains('}'), "{said}");
             }
         }
@@ -1251,15 +1227,14 @@ mod tests {
 
     #[test]
     fn next_is_the_lowest_whose_needs_are_met() {
-        assert_eq!(next(&[]).map(|s| s.id), Some("hire"));
-        assert_eq!(next(&[1]).map(|s| s.id), Some("sign_up"));
-        assert_eq!(next(&[1, 2]).map(|s| s.id), Some("seat"));
-        // CI connected before the hello: it just ticks, and saying hi is still next.
-        assert_eq!(next(&[1, 2, 3, 5]).map(|s| s.id), Some("say_hi"));
-        assert_eq!(next(&[1, 2, 3, 4]).map(|s| s.id), Some("tools"));
-        // The phone is suggested last, and can be skipped: done doesn't wait for it.
-        assert_eq!(next(&[1, 2, 3, 4, 5]).map(|s| s.id), Some("phone"));
-        assert_eq!(next(&[1, 2, 3, 4, 5, 6]), None);
+        assert_eq!(next(&[]).map(|s| s.id), Some("sign_up"));
+        assert_eq!(next(&[1]).map(|s| s.id), Some("install"));
+        // CI connected before the task: it just ticks, and the task is still next.
+        assert_eq!(next(&[1, 2, 4]).map(|s| s.id), Some("task"));
+        assert_eq!(next(&[1, 2, 3]).map(|s| s.id), Some("tools"));
+        // The phone is suggested last: done doesn't wait for it.
+        assert_eq!(next(&[1, 2, 3, 4]).map(|s| s.id), Some("phone"));
+        assert_eq!(next(&[1, 2, 3, 4, 5]), None);
     }
 
     fn labels(reached: &[u8]) -> Vec<String> {
@@ -1272,42 +1247,33 @@ mod tests {
 
     #[test]
     fn each_steps_state_in_words() {
-        // Hired and signed up: seating is next, the phone's app can go on now.
+        // Signed up: installing is next, the phone's app can go on now.
         assert_eq!(
-            labels(&[1, 2]),
+            labels(&[1]),
             [
                 "Done",
-                "Done",
                 "Waiting for it",
-                "After step 3",
-                "After step 3",
+                "After step 2",
+                "After step 2",
                 "Any time",
-                "After steps 3, 4 and 5"
+                "After steps 2, 3 and 4"
             ]
         );
         // Everything but the phone: done is done, and the phone still offered.
         assert_eq!(
-            labels(&[1, 2, 3, 4, 5]),
-            [
-                "Done",
-                "Done",
-                "Done",
-                "Done",
-                "Done",
-                "Waiting for it",
-                "Done"
-            ]
+            labels(&[1, 2, 3, 4]),
+            ["Done", "Done", "Done", "Done", "Waiting for it", "Done"]
         );
-        let all = progress(&[1, 2, 3, 4, 5, 6]);
+        let all = progress(&[1, 2, 3, 4, 5]);
         assert_eq!(all.next, None);
         assert!(all.steps.iter().all(|step| step.state == State::Done));
     }
 
     #[test]
     fn the_next_is_never_one_begun_early() {
-        let signed_up = progress(&[1, 2]);
-        assert_eq!(signed_up.next, Some(3));
-        let phone = &signed_up.steps[5];
+        let signed_up = progress(&[1]);
+        assert_eq!(signed_up.next, Some(2));
+        let phone = &signed_up.steps[4];
         assert_eq!((phone.state, phone.next), (State::Available, false));
         assert!(phone.after.is_empty());
     }
@@ -1315,7 +1281,7 @@ mod tests {
     #[test]
     fn the_web_apps_table_says_what_progress_says() {
         let (rows, by_reached) = progress_table();
-        assert_eq!(by_reached.len(), 128);
+        assert_eq!(by_reached.len(), 64);
         // Steps 1, 2 and 5 reached: bits 0, 1 and 4.
         let steps: Vec<StepProgress> = by_reached[0b1_0011]
             .iter()
@@ -1326,11 +1292,11 @@ mod tests {
 
     #[test]
     fn a_step_is_reached_when_the_last_of_its_signals_was() {
-        let seat = step(3).unwrap();
-        let seen = |machine_at, seated_at| {
+        let seat = step(2).unwrap();
+        let seen = |machine_at, agent_at| {
             move |signal| match signal {
                 Signal::Machine => machine_at,
-                Signal::Seated => seated_at,
+                Signal::Agent => agent_at,
                 _ => None,
             }
         };
@@ -1338,7 +1304,7 @@ mod tests {
         assert_eq!(seat.reached_at(seen(Some(7), Some(5))), Some(7));
         assert_eq!(seat.reached_at(seen(Some(7), None)), None);
         // Done is never reached by a signal: progress says it, from what it needs.
-        assert_eq!(step(7).unwrap().reached_at(|_| Some(1)), None);
+        assert_eq!(step(6).unwrap().reached_at(|_| Some(1)), None);
         assert!(chrono_like(RECORDED_FROM));
     }
 

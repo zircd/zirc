@@ -777,7 +777,7 @@ mod tests {
         // A later watch of the session says the phone's no more, but the next step's once.
         let mut again = Watch::load(home.path(), Some("cc-1"), &[]).0;
         assert_eq!(again.at_next(id::PHONE), None);
-        assert_eq!(again.at_next(id::SAY_HI), None, "nothing to say of it");
+        assert_eq!(again.at_next(id::TASK), None, "nothing to say of it");
         assert!(again.nexts_left(), "the tools' is still to come");
         assert_eq!(
             again.at_next(id::TOOLS).map(|it| it.kind),

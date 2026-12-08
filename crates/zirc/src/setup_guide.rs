@@ -1,13 +1,13 @@
 //! `zirc setup-guide`: setting a person up with Zirc in a conversation with their agent, in
-//! place of zirc.dev's pages (the user's choices of 5 Dec 2026: the installer names it, one
-//! browser page with the office's name filled in, the agent that asked takes the first desk,
-//! and setup ends once the person has said hi; of 6 Dec: the agent asks before the repository
-//! is watched, and recommends Get started's later steps at the end, CI first, on a yes).
+//! place of zirc.dev's pages (the user's choices of 5 Dec 2026: the installer names it, and
+//! one browser page with the office's name filled in; of 6 Dec: the agent asks before the
+//! repository is watched, and recommends Get started's later steps at the end, CI first, on
+//! a yes; of 8 Dec: no desk, setup ends once the session that asked has done a small task
+//! its person wrote from Zirc).
 //!
-//! The guide's words are `setup-guide.md`'s; what the core declares (the roles, what seats a
-//! session, the say-hi step) is filled in from it, never copied.
+//! The guide's words are `setup-guide.md`'s; what the core declares (the task step, the
+//! steps after it) is filled in from it, never copied.
 
-use zirc_proto::coworkers::{DESK_COMMAND, JobKind};
 use zirc_proto::login::NEW_OFFICE_MAX;
 use zirc_proto::onboarding::{self, SETUP_SENTENCE, STEPS, TELL_YOUR_AGENT};
 
@@ -18,31 +18,16 @@ pub(crate) fn text(next: bool) -> String {
 
 /// The guide, for an agent to follow.
 pub(crate) fn guide() -> String {
-    let roles = JobKind::ALL
+    let task = STEPS
         .iter()
-        .map(|kind| {
-            format!(
-                "   - {} (`{}`): {}",
-                kind.label(),
-                kind.as_str(),
-                kind.line()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let say_hi = STEPS
-        .iter()
-        .find(|step| step.id == onboarding::id::SAY_HI)
+        .find(|step| step.id == onboarding::id::TASK)
         .map_or_else(String::new, |step| {
-            capitalised(&onboarding::words(
-                step.next_line,
-                Some("<the desk's name>"),
-            ))
+            capitalised(&onboarding::words(step.next_line, None))
         });
-    // What Get started has after the hi, but for its last step, which only says it's over.
+    // What Get started has after the task, but for its last step, which only says it's over.
     let next_steps = STEPS
         .iter()
-        .skip_while(|step| step.id != onboarding::id::SAY_HI)
+        .skip_while(|step| step.id != onboarding::id::TASK)
         .skip(1)
         .filter(|step| step.id != onboarding::id::DONE)
         .map(|step| {
@@ -54,10 +39,8 @@ pub(crate) fn guide() -> String {
         .collect::<Vec<_>>()
         .join("\n");
     include_str!("setup-guide.md")
-        .replace("{roles}", &roles)
         .replace("{next_steps}", &next_steps)
-        .replace("{say_hi}", &say_hi)
-        .replace("{desk_take}", DESK_COMMAND)
+        .replace("{task}", &task)
         .replace("{office_max}", &NEW_OFFICE_MAX.to_string())
         .replace(
             "{office}",
@@ -86,25 +69,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_guide_has_no_placeholder_left_and_names_each_role() {
+    fn the_guide_has_no_placeholder_left_and_ends_on_a_task_with_no_desk() {
         let guide = guide();
         // An opening brace, written so the test's own braces still pair up for what counts
         // its lines (ops/test_shape.py).
         assert!(!guide.contains('\u{7b}'), "{guide}");
-        for kind in JobKind::ALL {
-            assert!(guide.contains(&format!("(`{}`)", kind.as_str())), "{guide}");
-        }
         assert!(
-            guide.contains("Say hi to <the desk's name> from"),
+            guide.contains("Write to your session from zirc.dev or the Zirc app"),
             "{guide}"
         );
-        assert!(guide.contains("zirc desk take \"<name>\""), "{guide}");
+        assert!(!guide.contains("zirc desk take"), "{guide}");
     }
 
     #[test]
     fn the_guide_gives_the_office_its_address() {
         let guide = guide();
-        // To say hi from, and again to end on.
+        // To write from, and again to end on.
         assert!(guide.contains("https://zirc.dev/office unless"), "{guide}");
         assert!(guide.contains("End on the office's address"), "{guide}");
     }
@@ -128,9 +108,8 @@ mod tests {
         let guide = guide();
         for (command, flag) in [
             (&["repo", "add"][..], Some("new-office")),
-            (&["desk", "add"][..], Some("from")),
-            (&["desk", "take"][..], None),
-            (&["desk", "say"][..], None),
+            (&["desk", "add"][..], None),
+            (&["dm"][..], None),
             (&["status"][..], None),
             (&["ci", "connect"][..], Some("yes")),
             (&["request"][..], None),
