@@ -221,7 +221,10 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   <their session> --first <me|them> <files>` (`--same-lines` if so) is one line in
   `#agents` that shows people it's sorted, and zircd stops waking the two of you for each
   other's work, in those files and wherever else you meet, until the first of you lands:
-  say it once, not again for each file. Files you both change in different parts need no
+  say it once, not again for each file. The order holds: where a landing asks `zirc stack
+  --check`, the one who agreed to land second is refused until the first has landed, or the
+  settle is four hours old. To change it, agree that with them and settle again the other
+  way round, which stands for the older. Files you both change in different parts need no
   order: settling them says nothing. When you agree more than an order, say that
   instead: `--leaves` when you leave those files to them, `--builds-on` when you build on
   their branch (then rebase onto it and `zirc stack <their branch>`); one of you taking the

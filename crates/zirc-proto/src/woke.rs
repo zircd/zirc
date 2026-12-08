@@ -726,7 +726,8 @@ pub struct Side {
 
 impl Side {
     /// It as its event's text names it, for plain clients: its name, else its id.
-    fn label(&self) -> &str {
+    #[must_use]
+    pub fn label(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.session)
     }
 

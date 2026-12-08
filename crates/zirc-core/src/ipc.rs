@@ -745,6 +745,12 @@ pub enum Response {
     Stacks {
         /// The branches it's stacked on, oldest first.
         stacks: Vec<Stack>,
+        /// The sessions it agreed land before it (`zirc settle`, an order still standing:
+        /// the first hasn't landed, nor the settle been forgotten), each as it's labelled.
+        /// `zirc stack --check` holds its landing for them (the user's choice, 7 Dec 2026:
+        /// the agreed order is the queue's).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        after: Vec<String>,
     },
     /// What a session waits on: the answer to [`Request::WaitFor`].
     Awaits {

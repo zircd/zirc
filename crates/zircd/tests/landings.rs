@@ -1075,7 +1075,7 @@ async fn a_session_stacked_on_a_branch_dropped_unlanded_is_told_what_to_do() {
         "{line}"
     );
     assert!(line.contains("don't land it yourself"), "{line}");
-    let Response::Stacks { stacks } = machine.request(stack(None, None)).await else {
+    let Response::Stacks { stacks, .. } = machine.request(stack(None, None)).await else {
         panic!("its stacks");
     };
     assert!(
@@ -1165,7 +1165,7 @@ async fn a_session_that_says_its_stack_once_its_base_is_gone_is_told_too() {
         "{line}"
     );
     assert!(line.contains("don't land it yourself"), "{line}");
-    let Response::Stacks { stacks } = machine.request(stack(None, None)).await else {
+    let Response::Stacks { stacks, .. } = machine.request(stack(None, None)).await else {
         panic!("its stacks");
     };
     assert!(
@@ -1236,7 +1236,7 @@ async fn a_session_that_pushed_on_a_base_and_never_said_so_is_told_its_dropped()
     git(root, &["push", "--quiet", "origin", "receipt"]);
     let mut noted = false;
     for _ in 0..50 {
-        let Response::Stacks { stacks } = machine.request(stack(None, None)).await else {
+        let Response::Stacks { stacks, .. } = machine.request(stack(None, None)).await else {
             panic!("its stacks");
         };
         if stacks
@@ -1272,7 +1272,7 @@ async fn a_session_that_pushed_on_a_base_and_never_said_so_is_told_its_dropped()
         "{line}"
     );
     assert!(line.contains("don't land it yourself"), "{line}");
-    let Response::Stacks { stacks } = machine.request(stack(None, None)).await else {
+    let Response::Stacks { stacks, .. } = machine.request(stack(None, None)).await else {
         panic!("its stacks");
     };
     assert!(
@@ -1427,7 +1427,7 @@ async fn a_branch_dropped_on_its_owners_machine_is_said_to_a_colleague_stacked_o
     };
     let mut noted = false;
     for _ in 0..50 {
-        let Response::Stacks { stacks } = beta.request(stacks.clone()).await else {
+        let Response::Stacks { stacks, .. } = beta.request(stacks.clone()).await else {
             panic!("its stacks");
         };
         noted = stacks.iter().any(|s| s.branch == "money");

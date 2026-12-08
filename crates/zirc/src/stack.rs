@@ -107,7 +107,26 @@ pub(crate) async fn stack(
     if rebase {
         return rebase_one(&zircd, here, &stacks, &default, out).await;
     }
-    say_stacks(&zircd, &stacks, &default, check, out).await
+    say_stacks(&zircd, &stacks, &default, check, out).await?;
+    if check {
+        let first = zircd.lands_after().await;
+        if !first.is_empty() {
+            bail!("{}", agreed_order(&session, &first));
+        }
+    }
+    Ok(())
+}
+
+/// What `--check` refuses with while `session` agreed that `first` land before it. Its
+/// opening words are what ops/land.sh's `stacked_on_unlanded` looks for, typed again there
+/// as bash can't read them from here: change the two together.
+fn agreed_order(session: &str, first: &[String]) -> String {
+    let first = first.join(", ");
+    format!(
+        "not landing: you agreed {first} lands first (`zirc settle`). Land once it has: your \
+         watch wakes when it does. To land first instead, agree it with them, then say so: \
+         zirc settle --session {session} --with <their session> --first me <files>"
+    )
 }
 
 /// The session's zircd, for its stacks.
@@ -118,6 +137,22 @@ struct Zircd<'a> {
 }
 
 impl Zircd<'_> {
+    /// The sessions this one agreed land before it, as zircd remembers ([`Response::Stacks`]):
+    /// none when zircd doesn't say, as one from before 8 Dec 2026 doesn't.
+    async fn lands_after(&self) -> Vec<String> {
+        let request = Request::Stack {
+            session: self.session.to_owned(),
+            branch: None,
+            tip: None,
+            drop: false,
+            gone: false,
+        };
+        match ask_in(self.socket, self.org, request).await {
+            Ok(Response::Stacks { after, .. }) => after,
+            _ => Vec::new(),
+        }
+    }
+
     /// Notes, forgets or (with neither) says the session's stacks; each way, all of them now.
     async fn ask(&self, branch: Option<&str>, tip: Option<&str>, drop: bool) -> Result<Vec<Stack>> {
         self.say(branch, tip, drop, false).await
@@ -138,7 +173,7 @@ impl Zircd<'_> {
             drop,
             gone,
         };
-        let Response::Stacks { stacks } = ask_in(self.socket, self.org, request).await? else {
+        let Response::Stacks { stacks, .. } = ask_in(self.socket, self.org, request).await? else {
             return Err(crate::client::unexpected());
         };
         Ok(stacks)
@@ -592,6 +627,20 @@ fn git(dir: &Path, args: &[&str]) -> Result<std::process::Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_that_agreed_to_land_second_is_told_who_is_first_and_how_to_change_it() {
+        let said = agreed_order("cc-2", &["tls-rotation".to_owned()]);
+        // What ops/land.sh's stacked_on_unlanded refuses on.
+        assert!(
+            said.starts_with("not landing: you agreed tls-rotation lands first"),
+            "{said}"
+        );
+        assert!(
+            said.contains("zirc settle --session cc-2 --with <their session> --first me"),
+            "{said}"
+        );
+    }
 
     fn stack(landed: bool, moved: Option<&str>) -> Stack {
         Stack {

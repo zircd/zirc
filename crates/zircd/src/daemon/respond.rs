@@ -683,8 +683,13 @@ impl Daemon {
             }
             _ => {}
         }
+        let after = self.client.as_ref().map_or_else(Vec::new, |client| {
+            self.settled_lately
+                .lands_after(client.nick(), session, super::now())
+        });
         Response::Stacks {
             stacks: self.awaits.stacks(session),
+            after,
         }
     }
 

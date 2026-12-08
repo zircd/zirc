@@ -37,9 +37,16 @@ const KEPT: usize = 64;
 pub(super) struct SettledLately(VecDeque<(u64, String, Settled)>);
 
 impl SettledLately {
+    /// Remembers `settled`, said in `scope` at `at`. An older one between the same two that
+    /// put the other first goes: they agreed again, the other way round.
     fn keep(&mut self, scope: &str, settled: Settled, at: u64) {
-        self.0
-            .retain(|(then, _, _)| at.saturating_sub(*then) < REMEMBERED);
+        let (first, second) = (&settled.first, &settled.second);
+        self.0.retain(|(then, said_in, older)| {
+            let reversed = said_in == scope
+                && older.first.is(&second.machine, &second.session)
+                && older.second.is(&first.machine, &first.session);
+            at.saturating_sub(*then) < REMEMBERED && !reversed
+        });
         if self.0.len() == KEPT {
             self.0.pop_front();
         }
@@ -78,6 +85,24 @@ impl SettledLately {
             .filter(|(then, said_in, _)| at.saturating_sub(*then) < REMEMBERED && said_in == scope)
             .map(|(_, _, settled)| settled)
             .find(|settled| settled.between(a, b))
+    }
+
+    /// Those `session` on `machine` agreed land before it, as each is labelled: an order
+    /// still remembered at `at`, whose first hasn't landed ([`Self::landed`]).
+    pub(super) fn lands_after(&self, machine: &str, session: &str, at: u64) -> Vec<String> {
+        let mut first: Vec<String> = self
+            .0
+            .iter()
+            .filter(|(then, _, settled)| {
+                at.saturating_sub(*then) < REMEMBERED
+                    && settled.agreed == zirc_proto::woke::Agreed::Order
+                    && settled.second.is(machine, session)
+            })
+            .map(|(_, _, settled)| settled.first.label().to_owned())
+            .collect();
+        first.sort();
+        first.dedup();
+        first
     }
 
     /// Forgets what `session` on `machine` settled to land first in `scope`: it has landed,
@@ -162,7 +187,13 @@ impl Daemon {
             (first.machine.as_str(), first.session.as_str()),
             (second.machine.as_str(), second.session.as_str()),
         );
-        if let Some(said) = self.settled_lately.covering(&scope, sides, &paths, now()) {
+        // Said already, the same way round: one that puts the other first is said again,
+        // and stands for it.
+        if let Some(said) = self
+            .settled_lately
+            .covering(&scope, sides, &paths, now())
+            .filter(|said| said.first.is(sides.0.0, sides.0.1) && said.agreed == agreed)
+        {
             return Ok(Response::Settled {
                 text: said.event().human_text(),
                 said: false,
@@ -311,6 +342,14 @@ mod tests {
         assert!(lately.standing("#web", other, 200).is_none());
         assert!(lately.standing("#api", pair, 200).is_none());
         assert!(lately.standing("#web", pair, 100 + REMEMBERED).is_none());
+        // The second is held for the first, and no one else for anyone.
+        assert_eq!(lately.lands_after("ada-mbp", "cc-2", 200), ["cc-1"]);
+        assert!(lately.lands_after("ada-mbp", "cc-1", 200).is_empty());
+        assert!(
+            lately
+                .lands_after("ada-mbp", "cc-2", 100 + REMEMBERED)
+                .is_empty()
+        );
         // The second landing changes nothing; the first landing ends it.
         lately.landed("#web", "ada-mbp", "cc-2");
         assert!(lately.standing("#web", pair, 200).is_some());
@@ -318,5 +357,21 @@ mod tests {
         assert!(lately.standing("#web", pair, 200).is_some());
         lately.landed("#web", "ada-mbp", "cc-1");
         assert!(lately.standing("#web", pair, 200).is_none());
+    }
+
+    #[test]
+    fn settled_again_the_other_way_round_stands_for_the_older() {
+        let mut lately = SettledLately::default();
+        let order = |first: &str, second: &str| Settled {
+            first: side(first),
+            second: side(second),
+            paths: vec!["web/src/a.rs".into()],
+            same_lines: true,
+            agreed: zirc_proto::woke::Agreed::Order,
+        };
+        lately.keep("#web", order("cc-1", "cc-2"), 100);
+        lately.keep("#web", order("cc-2", "cc-1"), 150);
+        assert!(lately.lands_after("ada-mbp", "cc-2", 200).is_empty());
+        assert_eq!(lately.lands_after("ada-mbp", "cc-1", 200), ["cc-2"]);
     }
 }
