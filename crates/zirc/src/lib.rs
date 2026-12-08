@@ -213,6 +213,7 @@ const EXAMPLES: &[(&str, &[&str])] = &[
             "zirc gotcha src/login --session cc-1 -m \"the form tests need the fake clock\"",
             "zirc gotcha src/login",
             "zirc gotcha --retire 01jbx7ab --session cc-1",
+            "zirc gotcha --unhelpful 01jbx7ab --session cc-1",
         ],
     ),
     ("playbook", &["zirc playbook src/login", "zirc playbook"]),

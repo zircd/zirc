@@ -1,6 +1,7 @@
 //! `zirc gotcha`: one-line lessons tied to paths, kept in the repository's gotchas room
 //! rather than in the repository ([`zirc_core::gotchas`]). With `-m` it keeps one; without,
-//! it lists them, as `zirc gotchas` did and still does; with --retire, it retires one.
+//! it lists them, as `zirc gotchas` did and still does; with --retire, it retires one; with
+//! --unhelpful, a session says one it was told didn't help, and enough saying so retire it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,10 @@ pub(crate) struct GotchaArgs {
     /// longer holds: nobody is told it again. Keeping it again later brings it back.
     #[arg(long, value_name = "ID", conflicts_with_all = ["message", "json", "paths"])]
     pub(crate) retire: Option<String>,
+    /// Say the lesson with this id didn't help you. Once three sessions have said so of
+    /// one, it's retired.
+    #[arg(long, value_name = "ID", conflicts_with_all = ["message", "json", "paths", "retire"])]
+    pub(crate) unhelpful: Option<String>,
     /// Who learnt it: a session's id. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
     #[arg(long, env = "ZIRC_SESSION")]
     pub(crate) session: Option<String>,
@@ -84,6 +89,12 @@ fn room() -> Target {
 /// The gotchas about `repo` kept in the gotchas room and not retired, oldest first; none when
 /// its history can't be read.
 pub(crate) async fn read(socket: &Path, repo: &Repo) -> Vec<Gotcha> {
+    gotchas::kept(&said(socket, repo).await)
+}
+
+/// What the gotchas room says about `repo`, oldest first; nothing when its history can't be
+/// read.
+async fn said(socket: &Path, repo: &Repo) -> Vec<zirc_core::ipc::Delivery> {
     let read = Request::Read {
         target: gotchas::CHANNEL.to_owned(),
         limit: gotchas::READ,
@@ -96,7 +107,7 @@ pub(crate) async fn read(socket: &Path, repo: &Repo) -> Vec<Gotcha> {
                 delivery.message.repo.is_some()
                     && delivery.scope().eq_ignore_ascii_case(&repo.scope)
             });
-            gotchas::kept(&messages)
+            messages
         }
         _ => Vec::new(),
     }
@@ -109,10 +120,14 @@ pub(crate) async fn gotcha(socket: &Path, args: GotchaArgs, out: &mut impl Write
         message,
         json,
         retire,
+        unhelpful,
         session,
     } = args;
     if let Some(id) = retire {
         return retire_one(socket, &id, session, out).await;
+    }
+    if let Some(id) = unhelpful {
+        return unhelpful_one(socket, &id, session, out).await;
     }
     // Nothing to keep: the lessons kept, about the path if one's given.
     if message.is_empty() {
@@ -161,6 +176,61 @@ async fn retire_one(
         app: None,
     };
     print_channel(ask(socket, request).await?, "retired in", out)
+}
+
+/// `zirc gotcha --unhelpful <id>`: the event saying the gotcha kept here with that id didn't
+/// help this session, once for each session, and its retiring when that makes
+/// [`gotchas::UNHELPFUL_VOTES`] of them.
+async fn unhelpful_one(
+    socket: &Path,
+    id: &str,
+    session: Option<String>,
+    out: &mut impl Write,
+) -> Result<()> {
+    let (repo, _) = here(socket, &[]).await?;
+    let said = said(socket, &repo).await;
+    let all = gotchas::kept(&said);
+    let gotcha = gotchas::by_id(&all, id).map_err(anyhow::Error::msg)?;
+    let session = session_or_user(session);
+    let mut voters = gotchas::unhelpful_to(&said, gotcha);
+    if !voters.insert(session.clone()) {
+        writeln!(
+            out,
+            "you've said so already: {} of {} sessions have",
+            voters.len(),
+            gotchas::UNHELPFUL_VOTES
+        )?;
+        return Ok(());
+    }
+    let emit = |kind: &str, text: String| Request::Emit {
+        repo: repo.path.clone(),
+        session: session.clone(),
+        kind: kind.to_owned(),
+        data: serde_json::to_value(gotchas::Retired::of(gotcha)).unwrap_or_default(),
+        text,
+        to: room(),
+        app: None,
+    };
+    ask(
+        socket,
+        emit(gotchas::UNHELPFUL, gotchas::unhelpful_text(gotcha)),
+    )
+    .await?;
+    if voters.len() < gotchas::UNHELPFUL_VOTES {
+        writeln!(
+            out,
+            "noted: {} of {} sessions found it unhelpful",
+            voters.len(),
+            gotchas::UNHELPFUL_VOTES
+        )?;
+        return Ok(());
+    }
+    let retiring = emit(gotchas::RETIRED, gotchas::retired_text(gotcha));
+    print_channel(
+        ask(socket, retiring).await?,
+        "retired, as the third session to find it unhelpful, in",
+        out,
+    )
 }
 
 /// `zirc gotchas`.

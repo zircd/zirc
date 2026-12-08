@@ -84,7 +84,8 @@ squash onto it: another session's fetch may have moved `origin/<default>`, and `
 
 When you learn something the hard way about some paths, keep it in one line: `zirc gotcha
 --session <your session> <paths> -m "<what goes wrong, and what to do instead>"`; `--retire
-<id>` one that no longer holds. `zirc playbook <path>` shows what's kept about a path: its
+<id>` one that no longer holds, and `--unhelpful <id>` says one you were told didn't help you
+(three sessions saying so retire it). `zirc playbook <path>` shows what's kept about a path: its
 gotchas and the office's hints. `zirc hints add` or `remove` (with `--session`) changes the
 office's hints under `zirc watch`'s lines. Tell your user what you retired or changed.
 

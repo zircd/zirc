@@ -15,6 +15,15 @@ pub const KIND: &str = "x-zirc/gotcha";
 /// The kind of the event that retires a gotcha.
 pub const RETIRED: &str = "x-zirc/gotcha-retired";
 
+/// The kind of the event by which a session says a gotcha it was told didn't help it
+/// ([`UNHELPFUL_VOTES`]). It carries what a retiring does ([`Retired`]).
+pub const UNHELPFUL: &str = "x-zirc/gotcha-unhelpful";
+
+/// How many sessions saying a gotcha didn't help retire it: the one that makes it this many
+/// retires it as it says so. A count alone, with no share of those told (the user's choice,
+/// 8 Dec 2026: as simple as possible).
+pub const UNHELPFUL_VOTES: usize = 3;
+
 /// The organisation's room that holds every repository's gotchas, each event saying which
 /// repository it's about. The rooms each repository had before, `#<repo>/gotchas`, are left
 /// as they were on 20 Nov 2026, and nothing reads them.
@@ -116,10 +125,21 @@ pub fn retired_text(gotcha: &Gotcha) -> String {
     )
 }
 
-/// Whether `kind` is one of a gotchas room's: a gotcha or its retiring, which wake no one.
+/// The text of the event saying `gotcha` didn't help, for apps and plain IRC clients.
+#[must_use]
+pub fn unhelpful_text(gotcha: &Gotcha) -> String {
+    format!(
+        "found a gotcha about {} unhelpful: {}",
+        gotcha.paths.join(", "),
+        gotcha.text
+    )
+}
+
+/// Whether `kind` is one of a gotchas room's: a gotcha, its retiring or a session finding it
+/// unhelpful, which wake no one.
 #[must_use]
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND || kind == RETIRED
+    kind == KIND || kind == RETIRED || kind == UNHELPFUL
 }
 
 /// Whether `channel` is the gotchas room ([`CHANNEL`]).
@@ -148,6 +168,17 @@ pub fn retiring(event: &Event) -> Option<Retired> {
         return None;
     };
     (kind == RETIRED)
+        .then(|| serde_json::from_value(data.clone()).ok())
+        .flatten()
+}
+
+/// The gotcha `event` says didn't help its session, if it says so.
+#[must_use]
+pub fn unhelpful(event: &Event) -> Option<Retired> {
+    let Event::Custom { kind, data, .. } = event else {
+        return None;
+    };
+    (kind == UNHELPFUL)
         .then(|| serde_json::from_value(data.clone()).ok())
         .flatten()
 }

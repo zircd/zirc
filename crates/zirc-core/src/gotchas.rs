@@ -12,8 +12,8 @@
 //! once more.
 
 pub use zirc_proto::gotchas::{
-    CHANNEL, Data, Gotcha, KIND, READ, RETIRED, Retired, SHOWN, Said, is_kind, is_room,
-    retired_text,
+    CHANNEL, Data, Gotcha, KIND, READ, RETIRED, Retired, SHOWN, Said, UNHELPFUL, UNHELPFUL_VOTES,
+    is_kind, is_room, retired_text, unhelpful_text,
 };
 
 use crate::ipc::Delivery;
@@ -34,6 +34,26 @@ pub fn kept(deliveries: &[Delivery]) -> Vec<Gotcha> {
             .map(Said::Kept)
             .or_else(|| retired(delivery).map(Said::Retired))
     }))
+}
+
+/// Who found `gotcha` unhelpful since it was last said, in `deliveries`, a room's history
+/// oldest first: each session once, by its id (`zirc gotcha --unhelpful`).
+#[must_use]
+pub fn unhelpful_to(
+    deliveries: &[Delivery],
+    gotcha: &Gotcha,
+) -> std::collections::BTreeSet<String> {
+    let mut voters = std::collections::BTreeSet::new();
+    for delivery in deliveries {
+        if of(delivery).is_some_and(|said| said.paths == gotcha.paths && said.text == gotcha.text) {
+            voters.clear();
+        } else if zirc_proto::gotchas::unhelpful(&delivery.message.event)
+            .is_some_and(|vote| vote.retires(gotcha))
+        {
+            voters.insert(delivery.message.session.clone());
+        }
+    }
+    voters
 }
 
 /// The one of `gotchas` whose message's id starts with `id`, as `[id …]` shows it.
@@ -178,6 +198,10 @@ pub fn text(gotchas: &[&Gotcha]) -> String {
             gotchas.len() - SHOWN
         );
     }
+    let _ = writeln!(
+        text,
+        "  one that didn't help you: `zirc gotcha --unhelpful <id>` ({UNHELPFUL_VOTES} sessions saying so retire it)"
+    );
     text
 }
 
@@ -240,6 +264,43 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("use pnpm"), "{line}");
+    }
+
+    #[test]
+    fn each_session_finding_a_gotcha_unhelpful_counts_once_since_it_was_last_said() {
+        let vote = |session: &str, gotcha: &Gotcha| {
+            Delivery::new(
+                "#gotchas",
+                "mbp",
+                Message::new(
+                    session,
+                    Event::Custom {
+                        kind: UNHELPFUL.into(),
+                        data: serde_json::to_value(Retired::of(gotcha)).unwrap(),
+                        text: unhelpful_text(gotcha),
+                    },
+                ),
+            )
+        };
+        let first = said("cc-1", &["web"], "use pnpm", "2026-11-01T10:00:00Z");
+        let other = said("cc-1", &["ops"], "curl hangs", "2026-11-01T11:00:00Z");
+        let gotcha = of(&first).unwrap();
+        let elsewhere = of(&other).unwrap();
+        let mut history = vec![
+            first.clone(),
+            other,
+            vote("cc-2", &gotcha),
+            vote("cc-2", &gotcha),
+            vote("cc-3", &elsewhere),
+            vote("cc-4", &gotcha),
+        ];
+        let voters: Vec<String> = unhelpful_to(&history, &gotcha).into_iter().collect();
+        assert_eq!(voters, ["cc-2", "cc-4"]);
+        // Said again, as after its retiring, it starts over.
+        history.push(first);
+        assert!(unhelpful_to(&history, &gotcha).is_empty());
+        assert!(is_kind(UNHELPFUL));
+        assert!(text(&[&gotcha]).contains("`zirc gotcha --unhelpful <id>` (3 sessions"));
     }
 
     #[test]
