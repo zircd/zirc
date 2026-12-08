@@ -220,7 +220,11 @@ impl Daemon {
     /// Tells watching clients each of `alerts`, an overlap in `channel` and whether it turns
     /// changes told as apart into a clash.
     fn tell_overlaps(&mut self, channel: &str, alerts: Vec<(Response, bool)>) {
-        for (alert, escalated) in alerts {
+        for (mut alert, escalated) in alerts {
+            // The same lines in both: who's proposed to land first goes with it.
+            if meets(&alert) == Some(Meets::SameLines) {
+                self.propose(channel, &mut alert);
+            }
             tracing::info!("overlap in {channel}: {alert:?}");
             self.tell_watchers(&alert);
             let kind = overlap_kind(&alert);

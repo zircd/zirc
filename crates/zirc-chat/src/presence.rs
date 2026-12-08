@@ -51,9 +51,50 @@ pub struct Overlap {
     /// 2026 that was an alert of its own, "conflict ahead".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pushed: Option<String>,
+    /// Who zircd proposes lands first, where the two change the same lines and it can tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<LandsFirst>,
     /// Why it concerns the watching session, if it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Why>,
+}
+
+/// The session zircd proposes lands first of two changing the same lines (the user's
+/// choice, 8 Dec 2026: "Pushed first, else older task"), worked out alike on both machines:
+/// a proposal, which the two take with `zirc settle` or don't.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LandsFirst {
+    /// Its machine's nick.
+    pub machine: String,
+    /// The session.
+    pub session: String,
+    /// Why it's the one.
+    pub why: FirstWhy,
+}
+
+/// Why a session is proposed to land first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstWhy {
+    /// Its branch is pushed and the other's isn't: the other can build on it.
+    Pushed,
+    /// Neither's or both's is pushed, and its task started earlier.
+    OlderTask,
+}
+
+impl LandsFirst {
+    /// What an overlap's line says of it, after its paths.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let why = match self.why {
+            FirstWhy::Pushed => "its branch is pushed",
+            FirstWhy::OlderTask => "its task is older",
+        };
+        format!(
+            "zircd proposes {}/{} lands first, as {why}",
+            self.machine, self.session
+        )
+    }
 }
 
 /// A working tree on this machine, and the branch checked out in it.
@@ -87,6 +128,9 @@ pub struct LocalOverlap {
     /// don't share: what landed between the two isn't allowed for, so they may be off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_common_base: bool,
+    /// Who zircd proposes lands first, where the two change the same lines and it can tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<LandsFirst>,
     /// Why it concerns the watching session, if it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Why>,

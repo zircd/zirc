@@ -365,6 +365,7 @@ impl Daemon {
     /// [`Input::PushChecked`]. Only a push whose commits are in the repository already can be
     /// compared, as another worktree's on this machine are; zircd doesn't fetch.
     pub(super) fn check_push(&mut self, channel: &str, by: (&str, &str), event: &Event) {
+        self.pushed_by(channel, by, event);
         let Event::Push {
             branch,
             head,
@@ -491,6 +492,7 @@ impl Daemon {
                 same_lines,
                 apart: Vec::new(),
                 no_common_base: false,
+                first: None,
                 pushed: Some(branch.clone()),
                 why: None,
             });

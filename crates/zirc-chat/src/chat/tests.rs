@@ -1019,6 +1019,7 @@ fn says_the_same_lines_only_when_zircd_does() {
         same_lines: [("a.rs".to_owned(), vec![[3, 9]])].into(),
         apart: Vec::new(),
         no_common_base: false,
+        first: None,
         why: None,
     });
     let both = chat.both_changing("#api");
@@ -1064,6 +1065,7 @@ fn api_worktrees_meeting() -> crate::presence::LocalOverlap {
         same_lines: [("a.rs".to_owned(), vec![[3, 9]])].into(),
         apart: Vec::new(),
         no_common_base: false,
+        first: None,
         why: None,
     }
 }

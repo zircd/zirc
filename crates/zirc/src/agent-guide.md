@@ -217,6 +217,9 @@ would this guide. When a line doesn't affect your task, say nothing and carry on
   session, naming each file and the lines you change in it, and tell your user the answer.
   One that came with another wake, as different files or other parts of yours, or as a
   plan with nothing changed yet, needs nothing: don't ask about it.
+  Where its line ends `zircd proposes <machine>/<session> lands first`, the other session
+  was told the same (the one whose branch is pushed, else whose task is older): take that
+  order unless one of you has a reason not to.
   Once you've agreed who lands first, say so: `zirc settle --session <your session> --with
   <their session> --first <me|them> <files>` (`--same-lines` if so) is one line in
   `#agents` that shows people it's sorted, and zircd stops waking the two of you for each

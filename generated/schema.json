@@ -3794,6 +3794,44 @@
       ],
       "description": "What zircd answers."
     },
+    "LandsFirst": {
+      "type": "object",
+      "properties": {
+        "machine": {
+          "type": "string",
+          "description": "Its machine's nick."
+        },
+        "session": {
+          "type": "string",
+          "description": "The session."
+        },
+        "why": {
+          "$ref": "#/$defs/FirstWhy",
+          "description": "Why it's the one."
+        }
+      },
+      "required": [
+        "machine",
+        "session",
+        "why"
+      ],
+      "description": "The session zircd proposes lands first of two changing the same lines (the user's\nchoice, 8 Dec 2026: \"Pushed first, else older task\"), worked out alike on both machines:\na proposal, which the two take with `zirc settle` or don't."
+    },
+    "FirstWhy": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "pushed",
+          "description": "Its branch is pushed and the other's isn't: the other can build on it."
+        },
+        {
+          "type": "string",
+          "const": "older_task",
+          "description": "Neither's or both's is pushed, and its task started earlier."
+        }
+      ],
+      "description": "Why a session is proposed to land first."
+    },
     "Overlap": {
       "type": "object",
       "properties": {
@@ -3872,6 +3910,17 @@
           ],
           "description": "The branch whose push changes them, when it's a push that was compared with the\nworktree: whichever of the two merges second has a conflict to resolve. Until 25 Nov\n2026 that was an alert of its own, \"conflict ahead\"."
         },
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LandsFirst"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who zircd proposes lands first, where the two change the same lines and it can tell."
+        },
         "why": {
           "anyOf": [
             {
@@ -3941,6 +3990,17 @@
         "no_common_base": {
           "type": "boolean",
           "description": "Whether their lines were compared as each side counts them, from commits the two\ndon't share: what landed between the two isn't allowed for, so they may be off."
+        },
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LandsFirst"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who zircd proposes lands first, where the two change the same lines and it can tell."
         },
         "why": {
           "anyOf": [

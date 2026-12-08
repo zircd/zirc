@@ -48,6 +48,7 @@ mod live;
 mod meetings;
 mod moved;
 mod ops_kept;
+mod proposed;
 mod queries;
 mod receipts;
 mod recent_wakes;
@@ -554,6 +555,8 @@ pub struct Daemon {
     /// The tasks sessions here and elsewhere took on and haven't finished, to tell a session
     /// taking on the same work ([`Daemon::same_work_taken`]).
     open_tasks: same_work::OpenTasks,
+    /// Each session's last push of a branch of its own, for who's proposed to land first.
+    pushes: proposed::Pushes,
     /// The pairs of this machine's sessions that keep meeting ([`meetings`]).
     meetings: meetings::Meetings,
     /// What the organisation last said its members' agents may do, from `#ops` as kept
@@ -777,6 +780,7 @@ impl Daemon {
             said_lately: VecDeque::new(),
             built_on: BTreeSet::new(),
             open_tasks: same_work::OpenTasks::default(),
+            pushes: proposed::Pushes::default(),
             meetings: meetings::Meetings::default(),
             colleagues_said: None,
             repos: BTreeMap::new(),
@@ -2277,6 +2281,7 @@ mod tests {
             same_lines: same.iter().map(|&p| (p.to_owned(), vec![[1, 1]])).collect(),
             apart: Vec::new(),
             no_common_base: false,
+            first: None,
             why: None,
         };
         let mut told = Told::default();
@@ -2319,6 +2324,7 @@ mod tests {
             same_lines: same.iter().map(|&p| (p.to_owned(), vec![[1, 1]])).collect(),
             apart: apart.iter().map(|&p| p.to_owned()).collect(),
             no_common_base: false,
+            first: None,
             why: None,
         };
         let mut told = Told::default();
@@ -2424,6 +2430,7 @@ mod tests {
             same_lines: BTreeMap::new(),
             apart: Vec::new(),
             no_common_base: false,
+            first: None,
             why: None,
         };
         predict(&mut overlap).await;

@@ -81,7 +81,16 @@ pub(crate) fn overlap_line(overlap: &Overlap) -> String {
         (None, _) => "is also changing".to_owned(),
     };
     let warned = no_common_base(overlap.no_common_base);
-    format!("{} overlap: {who} {doing} {paths}{warned}", overlap.channel)
+    let first = proposed(overlap.first.as_ref());
+    format!(
+        "{} overlap: {who} {doing} {paths}{warned}{first}",
+        overlap.channel
+    )
+}
+
+/// What an overlap's line ends with when zircd proposes who lands first.
+fn proposed(first: Option<&zirc_core::presence::LandsFirst>) -> String {
+    first.map_or_else(String::new, |first| format!(". {}", first.words()))
 }
 
 /// What an overlap's line ends with when its lines were compared without a commit the two
@@ -129,12 +138,13 @@ pub(crate) fn local_overlap_line(overlap: &LocalOverlap) -> String {
     let [a, b] = &overlap.worktrees;
     let paths = marked(&overlap.paths, &overlap.same_lines, &overlap.apart);
     format!(
-        "{} overlap: worktrees {} and {} are both changing {}{}",
+        "{} overlap: worktrees {} and {} are both changing {}{}{}",
         overlap.channel,
         describe(a),
         describe(b),
         some_of(&paths),
-        no_common_base(overlap.no_common_base)
+        no_common_base(overlap.no_common_base),
+        proposed(overlap.first.as_ref())
     )
 }
 
@@ -318,6 +328,26 @@ pub(crate) mod tests {
     use zirc_proto::{Event, Message};
 
     #[test]
+    fn an_overlap_ends_with_who_zircd_proposes_lands_first() {
+        let first = zirc_core::presence::LandsFirst {
+            machine: "ada-mbp".into(),
+            session: "cc-2".into(),
+            why: zirc_core::presence::FirstWhy::Pushed,
+        };
+        let overlap = Overlap {
+            channel: "#api".into(),
+            nick: "ada-mbp".into(),
+            paths: vec!["src/auth.rs".into()],
+            first: Some(first),
+            ..Overlap::default()
+        };
+        assert!(
+            overlap_line(&overlap)
+                .ends_with(". zircd proposes ada-mbp/cc-2 lands first, as its branch is pushed")
+        );
+    }
+
+    #[test]
     fn shows_sealed_parts_by_what_unseal_takes() {
         use zirc_proto::sealed::{Part, Sealed};
         let part = || Part {
@@ -439,6 +469,7 @@ pub(crate) mod tests {
             same_lines: [("src/auth.rs".to_owned(), vec![[40, 58]])].into(),
             apart: vec!["src/login.rs".into()],
             no_common_base: false,
+            first: None,
             why: None,
         };
         assert_eq!(
@@ -458,6 +489,7 @@ pub(crate) mod tests {
         };
         let rough = Overlap {
             no_common_base: true,
+            first: None,
             pushed: None,
             ..pushed.clone()
         };
@@ -495,6 +527,7 @@ pub(crate) mod tests {
             same_lines: std::collections::BTreeMap::new(),
             apart: Vec::new(),
             no_common_base: false,
+            first: None,
             why: None,
         };
         for path in &local.paths {

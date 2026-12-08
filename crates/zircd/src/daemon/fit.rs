@@ -379,6 +379,7 @@ impl Daemon {
                         same_lines: BTreeMap::new(),
                         apart: Vec::new(),
                         no_common_base: false,
+                        first: None,
                         why: None,
                     },
                 ));

@@ -76,6 +76,16 @@ impl OpenTasks {
         self.open.insert(key, Open { text, at, task });
     }
 
+    /// When `machine`'s `session` took on the task it has open in `channel`, if one was heard.
+    pub(super) fn started(&self, channel: &str, machine: &str, session: &str) -> Option<u64> {
+        let key = (
+            channel.to_owned(),
+            machine.to_ascii_lowercase(),
+            session.to_owned(),
+        );
+        self.open.get(&key).map(|open| open.at)
+    }
+
     /// `machine`'s `session` finished its task.
     fn finished(&mut self, machine: &str, session: &str) {
         let machine = machine.to_ascii_lowercase();
