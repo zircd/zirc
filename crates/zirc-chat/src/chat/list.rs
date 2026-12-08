@@ -827,7 +827,7 @@ pub struct Badges {
     pub channels: u32,
     /// The direct messages tab's: with people, groups and agent sessions.
     pub direct: u32,
-    /// All of them: the app's icon, as [`Chat::badge_total`].
+    /// All of them, as [`Chat::badge_total`].
     pub total: u32,
     /// Activity's rows unread ([`Chat::activity_unread`]): its tab's, or the header inbox's.
     pub activity: u32,

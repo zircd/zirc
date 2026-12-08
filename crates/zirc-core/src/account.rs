@@ -422,8 +422,8 @@ impl<T: AsRef<Chat> + AsMut<Chat>> OrgSession<T> {
     /// What's unread here, as its badge counts it ([`Chat::org_badge`]): from the chat while
     /// connected, else the pushes not yet read. Nothing once the person is no longer in it.
     /// Muted, it still counts, its tile drawing it in grey: muting silences its notifications
-    /// alone, and leaves it off the app's icon ([`Account::icon_badge`]), as decided ("let's
-    /// show grey count, just mute notifications").
+    /// alone, and leaves its bell off the app's icon ([`Account::icon_badge`]), as decided
+    /// ("let's show grey count, just mute notifications").
     #[must_use]
     pub fn unread(&self) -> Unread {
         if self.state == OrgState::AccessEnded {
@@ -436,6 +436,22 @@ impl<T: AsRef<Chat> + AsMut<Chat>> OrgSession<T> {
         Unread {
             unread: pushed,
             mentions: pushed,
+        }
+    }
+
+    /// What its bell counts ([`Chat::activity_unread`]), for the app's icon
+    /// ([`Account::icon_badge`]): from `shown`, the chat the app shows of it, or its own
+    /// while connected, else the pushes not yet read, which is as near as a phone knows
+    /// until it's opened. Nothing once the person is no longer in it.
+    #[must_use]
+    pub fn bell(&self, shown: Option<&Chat>) -> usize {
+        if self.state == OrgState::AccessEnded {
+            return 0;
+        }
+        match shown {
+            Some(chat) => chat.activity_unread(),
+            None if self.state == OrgState::Connected => self.chat().activity_unread(),
+            None => self.pushed as usize,
         }
     }
 
@@ -489,7 +505,7 @@ pub struct OrgSummary {
 pub struct Badges {
     /// Per organisation, in the order signed in to.
     pub orgs: Vec<(String, Unread)>,
-    /// The sum, without muted organisations: the app icon's.
+    /// The sum.
     pub total: Unread,
 }
 
@@ -804,46 +820,34 @@ impl<T: AsRef<Chat> + AsMut<Chat>> Account<T> {
             .collect()
     }
 
-    /// What's unread in each organisation and in total (muted ones count for nothing).
+    /// What's unread in each organisation and in total, as their tiles count it.
     #[must_use]
     pub fn badges(&self) -> Badges {
-        self.badges_showing(None)
-    }
-
-    /// The count on the app's icon, as every app with one counts it: each organisation's
-    /// badge ([`OrgSession::unread`]), the selected one's from `shown`, the chat the app shows,
-    /// when its own entry here is parked and has none.
-    #[must_use]
-    pub fn icon_badge(&self, shown: Option<&Chat>) -> usize {
-        // A muted organisation's count stays on its tile, not on the icon.
-        self.badges_showing(shown)
-            .orgs
-            .iter()
-            .filter(|(org, _)| self.get(org).is_none_or(|session| !session.muted))
-            .map(|(_, unread)| unread.mentions)
-            .sum()
-    }
-
-    /// [`Self::badges`], the selected organisation's counted from `shown` when given.
-    fn badges_showing(&self, shown: Option<&Chat>) -> Badges {
-        let selected = self.selected().map(|(org, _)| org.to_owned());
         let orgs: Vec<_> = self
             .orgs
             .iter()
-            .map(|(org, session)| {
-                let here = shown.filter(|_| Some(org) == selected.as_deref());
-                let unread = match here {
-                    Some(chat) => chat.org_badge_as(session.state),
-                    None => session.unread(),
-                };
-                (org.to_owned(), unread)
-            })
+            .map(|(org, session)| (org.to_owned(), session.unread()))
             .collect();
         let total = orgs
             .iter()
             .map(|(_, unread)| *unread)
             .fold(Unread::default(), std::ops::Add::add);
         Badges { orgs, total }
+    }
+
+    /// The count on the app's icon, as every app with one counts it: each organisation's
+    /// bell ([`OrgSession::bell`]), the selected one's from `shown`, the chat the app shows,
+    /// when its own entry here is parked and has none (the user's choice, 8 Dec 2026: the
+    /// icon says what the bell does, so an unread direct message isn't on it).
+    #[must_use]
+    pub fn icon_badge(&self, shown: Option<&Chat>) -> usize {
+        let selected = self.selected().map(|(org, _)| org);
+        self.orgs
+            .iter()
+            // A muted organisation's count stays on its tile, not on the icon.
+            .filter(|(_, session)| !session.muted)
+            .map(|(org, session)| session.bell(shown.filter(|_| Some(org) == selected)))
+            .sum()
     }
 
     /// Adds the organisation `session` is for, never replacing another; the same organisation
