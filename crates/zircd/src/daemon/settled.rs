@@ -342,14 +342,6 @@ mod tests {
         assert!(lately.standing("#web", other, 200).is_none());
         assert!(lately.standing("#api", pair, 200).is_none());
         assert!(lately.standing("#web", pair, 100 + REMEMBERED).is_none());
-        // The second is held for the first, and no one else for anyone.
-        assert_eq!(lately.lands_after("ada-mbp", "cc-2", 200), ["cc-1"]);
-        assert!(lately.lands_after("ada-mbp", "cc-1", 200).is_empty());
-        assert!(
-            lately
-                .lands_after("ada-mbp", "cc-2", 100 + REMEMBERED)
-                .is_empty()
-        );
         // The second landing changes nothing; the first landing ends it.
         lately.landed("#web", "ada-mbp", "cc-2");
         assert!(lately.standing("#web", pair, 200).is_some());
@@ -357,6 +349,26 @@ mod tests {
         assert!(lately.standing("#web", pair, 200).is_some());
         lately.landed("#web", "ada-mbp", "cc-1");
         assert!(lately.standing("#web", pair, 200).is_none());
+    }
+
+    #[test]
+    fn the_second_is_held_for_the_first_while_the_order_is_remembered() {
+        let mut lately = SettledLately::default();
+        let settled = Settled {
+            first: side("cc-1"),
+            second: side("cc-2"),
+            paths: vec!["web/src/a.rs".into()],
+            same_lines: true,
+            agreed: zirc_proto::woke::Agreed::Order,
+        };
+        lately.keep("#web", settled, 100);
+        assert_eq!(lately.lands_after("ada-mbp", "cc-2", 200), ["cc-1"]);
+        // No one else is held for anyone, nor the second once it's forgotten or the first landed.
+        assert!(lately.lands_after("ada-mbp", "cc-1", 200).is_empty());
+        let forgotten = 100 + REMEMBERED;
+        assert!(lately.lands_after("ada-mbp", "cc-2", forgotten).is_empty());
+        lately.landed("#web", "ada-mbp", "cc-1");
+        assert!(lately.lands_after("ada-mbp", "cc-2", 200).is_empty());
     }
 
     #[test]
