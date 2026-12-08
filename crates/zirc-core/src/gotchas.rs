@@ -474,6 +474,15 @@ mod tests {
         let retire = retiring(&gotcha);
         assert_eq!(retired(&retire), Some(Retired::of(&gotcha)));
         assert!(is_kind(RETIRED) && is_kind(KIND) && !is_kind("x-zirc/intent"));
+        // A gotcha just kept, said for people in the agents' room, wakes no one and is no
+        // gotcha to keep again.
+        let learnt = zirc_proto::gotchas::learnt_event(&["web/".to_owned()], "a lesson");
+        assert_eq!(
+            zirc_proto::gotchas::learnt(&learnt),
+            Some((vec!["web/".to_owned()], "a lesson".to_owned()))
+        );
+        assert!(is_kind(zirc_proto::gotchas::LEARNT_KIND));
+        assert_eq!(zirc_proto::gotchas::lesson(&learnt), None);
         let texts = |kept: Vec<Gotcha>| kept.into_iter().map(|g| g.text).collect::<Vec<_>>();
         assert_eq!(
             texts(kept(&[pnpm.clone(), clippy.clone(), retire.clone()])),

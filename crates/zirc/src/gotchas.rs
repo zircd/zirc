@@ -146,16 +146,37 @@ pub(crate) async fn gotcha(socket: &Path, args: GotchaArgs, out: &mut impl Write
         bail!("a gotcha is one line: say what goes wrong and what to do instead");
     }
     let (repo, paths) = here(socket, &paths).await?;
+    let session = session_or_user(session);
     let request = Request::Emit {
         repo: repo.path.clone(),
-        session: session_or_user(session),
+        session: session.clone(),
         kind: gotchas::KIND.to_owned(),
-        data: serde_json::to_value(Data { paths })?,
-        text,
+        data: serde_json::to_value(Data {
+            paths: paths.clone(),
+        })?,
+        text: text.clone(),
         to: room(),
         app: None,
     };
-    print_channel(ask(socket, request).await?, "kept in", out)
+    print_channel(ask(socket, request).await?, "kept in", out)?;
+    // Once in the agents' room too, for people to see as a card: kept either way, so a
+    // failure here is nobody's to fix.
+    let zirc_proto::Event::Custom { kind, data, text } =
+        zirc_proto::gotchas::learnt_event(&paths, &text)
+    else {
+        return Ok(());
+    };
+    let said = Request::Emit {
+        repo: repo.path,
+        session,
+        kind,
+        data,
+        text,
+        to: Target::Agents,
+        app: None,
+    };
+    let _ = ask(socket, said).await;
+    Ok(())
 }
 
 /// `zirc gotcha --retire <id>`: the event retiring the gotcha kept here with that id.

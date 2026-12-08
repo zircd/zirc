@@ -19,6 +19,15 @@ pub const RETIRED: &str = "x-zirc/gotcha-retired";
 /// ([`UNHELPFUL_VOTES`]). It carries what a retiring does ([`Retired`]).
 pub const UNHELPFUL: &str = "x-zirc/gotcha-unhelpful";
 
+/// The kind of the event that says a gotcha was just kept, once, in the agents' room
+/// ([`crate::AGENTS_CHANNEL`]), where people see it as a card ([`LEARNT_LABEL`]; the user's
+/// choice, 8 Dec 2026: "a soft card"). It carries what the gotcha does ([`Data`], its words
+/// as the event's text), and nothing keeps or tells it: the gotcha is the one in [`CHANNEL`].
+pub const LEARNT_KIND: &str = "x-zirc/gotcha-learnt";
+
+/// What heads the card of a gotcha just kept.
+pub const LEARNT_LABEL: &str = "Learnt";
+
 /// How many sessions saying a gotcha didn't help retire it: the one that makes it this many
 /// retires it as it says so. A count alone, with no share of those told (the user's choice,
 /// 8 Dec 2026: as simple as possible). `zirc gotcha --unhelpful`'s help and the agent guide
@@ -140,7 +149,36 @@ pub fn unhelpful_text(gotcha: &Gotcha) -> String {
 /// unhelpful, which wake no one.
 #[must_use]
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND || kind == RETIRED || kind == UNHELPFUL
+    kind == KIND || kind == RETIRED || kind == UNHELPFUL || kind == LEARNT_KIND
+}
+
+/// The event that says the gotcha about `paths`, `text`, was just kept ([`LEARNT_KIND`]).
+///
+/// # Panics
+/// Never: its paths always serialise.
+#[must_use]
+pub fn learnt_event(paths: &[String], text: &str) -> Event {
+    Event::Custom {
+        kind: LEARNT_KIND.to_owned(),
+        data: serde_json::to_value(Data {
+            paths: paths.to_vec(),
+        })
+        .expect("a gotcha's paths serialise"),
+        text: text.to_owned(),
+    }
+}
+
+/// The paths and words of the gotcha `event` says was just kept, if it says one.
+#[must_use]
+pub fn learnt(event: &Event) -> Option<(Vec<String>, String)> {
+    let Event::Custom { kind, data, text } = event else {
+        return None;
+    };
+    if kind != LEARNT_KIND {
+        return None;
+    }
+    let Data { paths } = serde_json::from_value(data.clone()).ok()?;
+    Some((paths, text.clone()))
 }
 
 /// Whether `channel` is the gotchas room ([`CHANNEL`]).

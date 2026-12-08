@@ -315,7 +315,7 @@ pub const STEPS: [Step; 6] = [
         title: "Hand it a small task",
         short: "A task",
         about: "Write to your session from zirc.dev or the Zirc app: it wakes and does it.",
-        next_line: "write to your session from zirc.dev or the Zirc app: it wakes and answers.",
+        next_line: "write to your session from zirc.dev or the Zirc app: it wakes and does it.",
         agent_hint: None,
     },
     Step {

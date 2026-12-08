@@ -27,6 +27,10 @@ use super::{Chat, strip_formatting};
 /// passing.
 pub const SETTLED_MARK: &str = "⇆";
 
+/// A just-kept gotcha's card's mark, first on its head in the agents' tone: a pencil, as
+/// something noted.
+pub const LEARNT_MARK: &str = "✎";
+
 /// The most of what someone said that a wake's line quotes, in characters.
 pub const EXCERPT: usize = 80;
 
@@ -136,6 +140,15 @@ pub fn woke_of(entry: &Entry) -> Option<Woke> {
 pub fn outcome_of(entry: &Entry) -> Option<(zirc_proto::incident::Outcome, String)> {
     match &entry.kind {
         EntryKind::Zirc(message) => zirc_proto::incident::Outcome::of(&message.event),
+        _ => None,
+    }
+}
+
+/// The paths and words of the gotcha `entry` says was just kept, when it's such a line.
+#[must_use]
+pub fn learnt_of(entry: &Entry) -> Option<(Vec<String>, String)> {
+    match &entry.kind {
+        EntryKind::Zirc(message) => zirc_proto::gotchas::learnt(&message.event),
         _ => None,
     }
 }
@@ -411,6 +424,61 @@ impl Chat {
             }),
             state_apart: false,
             lead: Some(format!("{} {with}", woke::SETTLED_WITH)),
+            lines,
+            fold,
+            label,
+            ..super::EventCard::default()
+        }
+    }
+
+    /// A gotcha just kept as its sender's card, in the sender's run (the user's choice, 8
+    /// Dec 2026: "a soft card"): `✎ Learnt` in the agents' tone on the soft card ground, the
+    /// lesson, then its paths, listed while too few to fold
+    /// ([`zirc_proto::fold::FOLD_AT_LEAST`]), else behind `6 paths`, open as `opened` says
+    /// of its key.
+    pub(super) fn learnt_card(
+        paths: &[String],
+        text: &str,
+        key: &str,
+        opened: &dyn Fn(&str) -> bool,
+    ) -> super::EventCard {
+        use super::event_card::{CardFold, CardLine, CardLook, CardPart, CardState, CardStyle};
+        let mut lines = vec![CardLine::of(vec![CardPart::new(
+            text.to_owned(),
+            CardStyle::Body,
+        )])];
+        let folds = zirc_proto::fold::folds(paths.len());
+        let fold = folds.then(|| {
+            let key = format!("{key}:paths");
+            CardFold {
+                lead: String::new(),
+                label: super::more::hidden_words(paths.len(), "path", "paths"),
+                open: opened(&key),
+                key,
+                items: paths.to_vec(),
+            }
+        });
+        if !folds {
+            lines.extend(
+                (paths.iter())
+                    .map(|path| CardLine::of(vec![CardPart::new(path.clone(), CardStyle::Mono)])),
+            );
+        }
+        let label = format!(
+            "{}. {text} {}",
+            zirc_proto::gotchas::LEARNT_LABEL,
+            paths.join(", ")
+        );
+        super::EventCard {
+            key: key.to_owned(),
+            look: CardLook::soft(),
+            state: Some(CardState {
+                mark: Some(LEARNT_MARK.to_owned()),
+                words: zirc_proto::gotchas::LEARNT_LABEL.to_owned(),
+                tone: woke::Tone::Agent.role().to_owned(),
+                aside: None,
+            }),
+            state_apart: false,
             lines,
             fold,
             label,
@@ -714,6 +782,41 @@ mod tests {
                 })
             })
             .collect()
+    }
+
+    #[test]
+    fn a_gotcha_just_kept_is_its_senders_soft_card_and_no_unread() {
+        let mut chat = woken();
+        let paths = vec!["web/src/".to_owned(), "ops/land.sh".to_owned()];
+        let lesson = "A landing waits on the lease: take it first.";
+        feed(
+            &mut chat,
+            &[&ours(
+                AGENTS,
+                &zirc_proto::gotchas::learnt_event(&paths, lesson),
+            )],
+        );
+        let room = chat.lines(AGENTS, utc(), false);
+        let card = room
+            .iter()
+            .filter_map(|line| line.card.as_ref())
+            .find(|card| {
+                (card.state.as_ref())
+                    .is_some_and(|state| state.mark.as_deref() == Some(LEARNT_MARK))
+            })
+            .expect("the card");
+        let state = card.state.as_ref().unwrap();
+        assert_eq!(
+            (state.words.as_str(), state.tone.as_str()),
+            ("Learnt", "agent")
+        );
+        assert_eq!(card.look, crate::chat::event_card::CardLook::soft());
+        // The lesson, then its two paths, listed: too few to fold.
+        assert_eq!(card_words(card), [lesson, "web/src/", "ops/land.sh"]);
+        assert_eq!(card.fold, None);
+        let at = chat.position(AGENTS).unwrap();
+        let said = chat.conversations[at].entries.last().unwrap();
+        assert!(learnt_of(said).is_some() && !said.counts("someone-else"));
     }
 
     /// A card's lines, each as its words.

@@ -16,7 +16,7 @@ use super::flat::{RichBlock, RichSpan, is_plain};
 use super::incident::IncidentCard;
 use super::rich::{Block, Span, SpanKind};
 use super::view::{Item, Landing, Parts};
-use super::woke::{Callout, outcome_of, settled_of, woke_of};
+use super::woke::{Callout, learnt_of, outcome_of, settled_of, woke_of};
 use super::{Chat, Icon, Presence, Standing, activity_conversation, file, first_link, link_blocks};
 
 /// The largest an image or a video's poster is drawn, in points: wider ones are fitted.
@@ -1833,6 +1833,12 @@ impl<'a> Layout<'a> {
         }
         if let Some(settled) = settled_of(entry) {
             self.settled_line(entry, &mut line, settled);
+        }
+        if let Some((paths, text)) = learnt_of(entry) {
+            let chat = self.chat;
+            line.card = Some(Chat::learnt_card(&paths, &text, &line.key, &|key| {
+                chat.opened(key)
+            }));
         }
         line.question = self.question(entry);
         // A question's card, where it is one; a commit's above stays where it isn't.

@@ -225,15 +225,23 @@ impl Entry {
     }
 
     /// Whether it counts towards what's unread when `me` hasn't read it: someone else
-    /// saying something, but never a wake's line nor a settled overlap's, wherever it's shown
+    /// saying something, but never a wake's line, a settled overlap's nor a gotcha just
+    /// kept's, wherever it's shown
     /// (the user's choices, 23 and 24 Nov 2026): a room they're said in isn't bold for them.
     #[must_use]
     pub fn counts(&self, me: &str) -> bool {
         self.is_said()
             && !self.is_woke()
             && !self.is_settled()
+            && !self.is_learnt()
             && !self.from.is_empty()
             && !self.from.eq_ignore_ascii_case(me)
+    }
+
+    /// Whether it's the line of a gotcha just kept ([`zirc_proto::gotchas::LEARNT_KIND`]).
+    fn is_learnt(&self) -> bool {
+        matches!(&self.kind, EntryKind::Zirc(message)
+            if zirc_proto::gotchas::learnt(&message.event).is_some())
     }
 
     /// Whether it's a settled overlap's line ([`zirc_proto::woke::Settled`]).
