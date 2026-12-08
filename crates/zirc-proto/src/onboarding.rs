@@ -461,6 +461,8 @@ pub const DONE_LABEL: &str = "Done";
 pub const SKIPPED_LABEL: &str = "Skipped";
 /// The button that skips a step.
 pub const SKIP: &str = "Skip";
+/// The button on a skipped step that takes the skip back.
+pub const UNSKIP: &str = "Undo";
 /// What zirc.dev keeps a skipped step as, among a person's notes seen ([`NOTES_PATH`]):
 /// this before the step's id.
 pub const SKIPPED_NOTE: &str = "step:";
@@ -1030,6 +1032,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         format!("const DONE_LABEL = {DONE_LABEL:?};"),
         format!("const SKIPPED_LABEL = {SKIPPED_LABEL:?};"),
         format!("const STEP_SKIP = {SKIP:?};"),
+        format!("const STEP_UNSKIP = {UNSKIP:?};"),
         format!("const SKIPPED_NOTE = {SKIPPED_NOTE:?};"),
         format!("const NEXT_LABEL = {NEXT_LABEL:?};"),
         format!("const AVAILABLE_LABEL = {AVAILABLE_LABEL:?};"),
