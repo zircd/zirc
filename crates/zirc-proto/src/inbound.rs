@@ -294,6 +294,12 @@ pub struct HeardTool {
     /// why, never a word it sent. None from a server older than it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<HeardRefused>,
+    /// When it last reported something no desk takes, in unix seconds, where nothing it
+    /// reported since woke one (the user's choice, 8 Dec 2026: a tool with no desk says so on
+    /// its own row). None from a server older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number")]
+    pub no_desk: Option<u64>,
 }
 
 /// A tool's post the server refused, at the role's address with its secret right.
@@ -448,7 +454,14 @@ impl HeardTool {
             said: None,
             heard: None,
             refused: None,
+            no_desk: None,
         }
+    }
+
+    /// It, whose post just heard, at `now` (unix seconds), was a report: one a desk took, or
+    /// one no desk takes.
+    pub const fn reported(&mut self, now: u64, taken: bool) {
+        self.no_desk = if taken { None } else { Some(now) };
     }
 
     /// It as the server answers at `now` (unix seconds) for role `role`: today's count only

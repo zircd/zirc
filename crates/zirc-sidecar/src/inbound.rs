@@ -104,6 +104,24 @@ impl Store {
         }
     }
 
+    /// Notes that what `role` just heard from `tool` at `now` was a report, taken by a desk
+    /// or by none, and keeps it.
+    fn reported(&self, role: &str, tool: Tool, now: u64, taken: bool) {
+        let kept = {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.roles
+                .entry(role.to_owned())
+                .or_default()
+                .entry(tool)
+                .or_insert_with(|| HeardTool::new(tool))
+                .reported(now, taken);
+            kept.clone()
+        };
+        if let Err(error) = crate::save_json(&self.path, &kept) {
+            tracing::warn!(%error, "couldn't keep when tools were heard");
+        }
+    }
+
     /// Notes that `role` refused `tool`'s post at `now` for `why`, and keeps it: when and why
     /// alone.
     fn refused(&self, role: &str, tool: Tool, now: u64, why: Refused) {
@@ -210,6 +228,8 @@ pub enum Outcome {
     Test,
     /// Nothing to wake anyone for.
     Ignored,
+    /// A report no desk takes: heard, and said on the tool's row, waking no one.
+    NoDesk,
 }
 
 impl Outcome {
@@ -218,6 +238,7 @@ impl Outcome {
             Self::Reported => "reported",
             Self::Test => "test",
             Self::Ignored => "ignored",
+            Self::NoDesk => "no-desk",
         }
     }
 }
@@ -298,6 +319,7 @@ pub fn take(
     let takes = |kind| inbound.roles.takes(role, kind, tool);
     let outcome = match read {
         Read::Report(report) if !takes(report.kind) => Outcome::Ignored,
+        Read::Report(report) if !inbound.roles.has_desk_for(&report) => Outcome::NoDesk,
         Read::Report(report) => {
             // Said in `#ops` by a coworker's nick; with no coworker to say it, or for a kind
             // never said there, straight to the job's holder.
@@ -312,6 +334,11 @@ pub fn take(
     inbound
         .store
         .heard(role, tool, now, outcome == Outcome::Test);
+    if matches!(outcome, Outcome::Reported | Outcome::NoDesk) {
+        inbound
+            .store
+            .reported(role, tool, now, outcome == Outcome::Reported);
+    }
     Ok((tool, outcome))
 }
 
@@ -392,6 +419,48 @@ mod tests {
             );
         }
         assert!(inbound.store.of("oncall").tools.is_empty());
+    }
+
+    /// The office's own address, with `staff` as its desks.
+    fn office(dir: &Path, staff: serde_json::Value) -> Inbound {
+        let history = dir.join("history.db");
+        let (roles, _said) = Coworkers::beside(&history);
+        let given = Given {
+            staff: serde_json::from_value(staff).unwrap(),
+            addresses: vec![Address {
+                role: zirc_proto::roles::OFFICE_ROLE.into(),
+                digest: Address::digest_of(SECRET),
+                signing: BTreeMap::new(),
+            }],
+            version: "1".into(),
+        };
+        roles.set_staff(given).unwrap();
+        let store = Store::beside(&history);
+        Inbound { roles, store }
+    }
+
+    #[test]
+    fn a_report_to_the_office_with_no_desk_to_take_it_is_heard_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let inbound = office(dir.path(), serde_json::json!({}));
+        let role = zirc_proto::roles::OFFICE_ROLE;
+        let taken = take(&inbound, role, SECRET, &HeaderMap::new(), b"disk full", 50);
+        assert_eq!(taken, Ok((Tool::Other, Outcome::NoDesk)));
+        let heard = inbound.store.of(role).tools;
+        assert_eq!((heard[0].last, heard[0].no_desk), (Some(50), Some(50)));
+    }
+
+    #[test]
+    fn a_report_to_the_office_goes_to_a_desk_that_takes_its_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let staff = serde_json::json!({
+            "coworkers": [{"name": "oncall", "reports": ["alert"], "repository": "server"}],
+        });
+        let inbound = office(dir.path(), staff);
+        let role = zirc_proto::roles::OFFICE_ROLE;
+        let taken = take(&inbound, role, SECRET, &HeaderMap::new(), b"disk full", 50);
+        assert_eq!(taken, Ok((Tool::Other, Outcome::Reported)));
+        assert_eq!(inbound.store.of(role).tools[0].no_desk, None);
     }
 
     #[test]

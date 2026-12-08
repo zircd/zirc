@@ -1975,6 +1975,18 @@ impl Coworkers {
         })
     }
 
+    /// Whether any desk takes `report`, a tool's ([`zirc_proto::coworkers::Staff::on_report`]):
+    /// with none, it wakes no one now or later, and its tool's row says so.
+    #[must_use]
+    pub fn has_desk_for(&self, report: &zirc_proto::job_report::JobReport) -> bool {
+        self.with(|brain| {
+            let desks = brain
+                .staff()
+                .on_report(&report.role, report.kind, report.tool);
+            (!desks.is_empty(), Vec::new())
+        })
+    }
+
     /// The signing secrets of job `job`'s address, by tool, when `secret` opens it
     /// ([`Brain::opened`]); `None` when it doesn't.
     #[must_use]
@@ -2000,37 +2012,35 @@ impl Coworkers {
         })
     }
 
-    /// Says `message` in `#ops` for `job` about `repository`, from a coworker's nick
-    /// ([`Brain::speaker`]): whether there was one to say it.
-    fn say_in_ops(
-        &self,
-        job: &str,
-        repository: Option<&str>,
-        message: impl FnOnce(&str) -> Message,
-    ) -> bool {
+    /// Has a coworker's nick say `report` in `#ops`, where the sidecar hears it
+    /// ([`crate::reports`]): whether there was one to say it ([`Brain::speaker`]). The desk
+    /// or job it names says it; what names neither, as the office's own address does
+    /// ([`zirc_proto::roles::OFFICE_ROLE`]), is said by one of the desks that take it.
+    #[must_use]
+    pub fn report(&self, report: &zirc_proto::job_report::JobReport) -> bool {
+        let repository = report.repository.as_deref();
         let Some(nick) = self.with(|brain| {
-            let desks = names_of(&brain.staff().named_by(job));
+            let staff = brain.staff();
+            let named = names_of(&staff.named_by(&report.role));
+            let desks = if named.is_empty() {
+                names_of(&staff.on_report(&report.role, report.kind, report.tool))
+            } else {
+                named
+            };
             (brain.speaker(&desks, repository), Vec::new())
         }) else {
             return false;
         };
         let out = Out {
             to: zirc_proto::state::CHANNEL.to_owned(),
-            message: message(&nick),
+            message: Message {
+                // Its kind's level, said by the sender (the user's choice, 25 Nov 2026).
+                level: Some(report.kind.level()),
+                ..Message::new(&nick, report.event())
+            },
             role: nick,
         };
         self.outs.send(Said::Outs(vec![out])).is_ok()
-    }
-
-    /// Has a coworker's nick say `report` in `#ops`, where the sidecar hears it
-    /// ([`crate::reports`]): whether there was one to say it.
-    #[must_use]
-    pub fn report(&self, report: &zirc_proto::job_report::JobReport) -> bool {
-        self.say_in_ops(&report.role, report.repository.as_deref(), |nick| Message {
-            // Its kind's level, said by the sender (the user's choice, 25 Nov 2026).
-            level: Some(report.kind.level()),
-            ..Message::new(nick, report.event())
-        })
     }
 
     /// Wakes one desk on `report`'s signal, once a kind's time, saying which where its line

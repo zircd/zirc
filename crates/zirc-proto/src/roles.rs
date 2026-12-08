@@ -36,6 +36,12 @@ pub const ACCOUNTS_PATH: &str = "/v1/roles";
 /// the server only its digest ([`Address`]).
 pub const INBOUND_PATH: &str = "/in/{role}/{secret}";
 
+/// The role an office's own address is for ([`INBOUND_PATH`],
+/// `https://<slug>.irc.zirc.dev/in/_office/<secret>`): a tool is connected to the office
+/// once, there, and what it reports wakes whichever desk takes that kind (the user's choice,
+/// 8 Dec 2026). No desk or job can be named so: a name starts with a letter.
+pub const OFFICE_ROLE: &str = "_office";
+
 /// The most triggers a role has.
 pub const MAX_TRIGGERS: usize = 16;
 
@@ -496,6 +502,7 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
             format!("const TAKE_COMMAND = {:?};", crate::desk::TAKE_COMMAND),
             format!("const ROLES_ACCOUNTS_PATH = {ACCOUNTS_PATH:?};"),
             format!("const INBOUND_PATH = {INBOUND_PATH:?};"),
+            format!("const OFFICE_ROLE = {OFFICE_ROLE:?};"),
             format!(
                 "const SIGNED_BY_OWN: readonly InboundTool[] = [{}];",
                 SIGNED_BY_OWN
