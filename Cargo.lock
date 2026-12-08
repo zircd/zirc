@@ -4291,6 +4291,7 @@ dependencies = [
  "zirc-core",
  "zirc-proto",
  "zirc-test-ergo",
+ "zirc-test-irc",
  "zircd",
 ]
 

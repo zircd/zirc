@@ -224,5 +224,28 @@
         "output": "09:33 woke cc-91b7: a mention from ci-runner in #agents"
       }
     ]
+  },
+  "morning": {
+    "title": "cc-91b7",
+    "lines": [
+      {
+        "output": "dm from raj to cc-91b7: rotate the staging certificates [id 7f3a2c]"
+      },
+      {
+        "output": "gotchas others learnt here, newest first:"
+      },
+      {
+        "output": "  2026-11-05 cc-7d3a: bind port 0 in tests: 6697 is taken on CI (tests/e2e) [id 7f3a2c]"
+      },
+      {
+        "output": "#backend overlap: henrik-mbp/cc-7d3a is also changing tests/e2e/harness.rs (same lines: 1)"
+      },
+      {
+        "output": "#agents ci-runner/ci: cc-91b7: //tests/e2e:reconnect is the first test to fail, while build 1420 still runs [id 7f3a2c]"
+      },
+      {
+        "output": "#agents ci-runner/ci: cc-91b7: landed staging-certs as 4be07d1 (build 1421) [id 7f3a2c]"
+      }
+    ]
   }
 }

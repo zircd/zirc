@@ -23,6 +23,9 @@ const WAIT: Duration = Duration::from_secs(15);
 /// the scan and the server add a little, which a loaded CI machine makes seconds.
 const SETS: Duration = zircd::UPDATE_EVERY.saturating_add(WAIT);
 
+/// The passphrase of an account a machine signs in to here.
+const PASSPHRASE: &str = "a-passphrase";
+
 /// How long a watch is given to say nothing more after what it was waited for.
 const QUIET: Duration = Duration::from_millis(800);
 
@@ -80,6 +83,23 @@ impl Machine {
                 .collect(),
             Err(err) => format!("zirc: {err:#}\n"),
         }
+    }
+
+    /// Registers the machine's account and has its zircd sign in to it, as `zirc login`
+    /// leaves one: the server then says whose a direct message is, and its owner's own
+    /// reach its sessions (the morning).
+    async fn signs_in(&self, ergo: &Ergo) {
+        let config = self.home.path().join("config.toml");
+        let text = std::fs::read_to_string(&config).unwrap();
+        let nick = text
+            .lines()
+            .find_map(|line| line.strip_prefix("nick = "))
+            .unwrap()
+            .trim_matches('"')
+            .to_owned();
+        zirc_test_irc::register(ergo, &nick, PASSPHRASE).await;
+        let account = format!("\n[account]\nname = \"{nick}\"\npassword = \"{PASSPHRASE}\"\n");
+        std::fs::write(&config, text + &account).unwrap();
     }
 
     fn edit(&self, path: &str, text: &str) {
@@ -191,6 +211,7 @@ async fn the_terminals_are_as_stored() {
     };
     let henrik = Machine::new(&ergo, "henrik-mbp", "henrik").await;
     let raj = Machine::new(&ergo, "raj-studio", "raj").await;
+    raj.signs_in(&ergo).await;
     let ci = Machine::new(&ergo, "ci-runner", "ci").await;
     // Raj's zircd runs in a terminal tab of its own, as the home page's hero shows it.
     let (tab, mut raj_tab) = mpsc::unbounded_channel();
@@ -285,6 +306,7 @@ async fn the_terminals_are_as_stored() {
     terminals.push(("decide", deciding(&henrik).await));
     terminals.push(("watch", watch));
     terminals.push(("zircd", zircd_tab(&mut raj_tab)));
+    morning(&ergo, [&henrik, &raj, &ci], &mut lines, &mut terminals).await;
 
     let mut now = serde_json::Map::new();
     for (name, terminal) in terminals {
@@ -300,6 +322,109 @@ async fn the_terminals_are_as_stored() {
     }
     let now = serde_json::to_string_pretty(&Value::Object(now)).unwrap() + "\n";
     same_as_stored(&stored, &now);
+}
+
+/// The overlap Raj's watch printed, from the terminal that has it.
+fn called_back_overlap(terminals: &[(&str, Terminal)]) -> String {
+    let (_, watch) = terminals.iter().find(|(name, _)| *name == "watch").unwrap();
+    watch
+        .lines
+        .iter()
+        .filter_map(|line| line["output"].as_str())
+        .find(|line| line.contains(" overlap: "))
+        .expect("the watch printed an overlap")
+        .to_owned()
+}
+
+/// One session's morning, the home page's What it does: each line Raj's session read as
+/// zirc woke it or told it, in the morning's order. Her own message from her phone; the
+/// lesson Henrik's session kept, told as hers names its task; the `overlap` her watch
+/// printed earlier, from `terminals`, which it's added to; then CI on her landing, red and
+/// landed. Run after the hero's tab is read, as it adds to what Raj's zircd did.
+async fn morning(
+    ergo: &Ergo,
+    [henrik, raj, ci]: [&Machine; 3],
+    lines: &mut mpsc::UnboundedReceiver<String>,
+    terminals: &mut Vec<(&str, Terminal)>,
+) {
+    let overlap = called_back_overlap(terminals);
+    let mut morning = Terminal::new("cc-91b7");
+    let first = |heard: Vec<String>| heard.into_iter().take(1).collect::<Vec<_>>();
+    let (owner, _owner_in) = zirc_test_irc::integration(ergo, "raj").await;
+    owner
+        .privmsg("raj-studio", "cc-91b7: rotate the staging certificates")
+        .unwrap();
+    morning.printed(&first(heard(lines).await));
+    let lesson = [
+        "gotcha",
+        "tests/e2e",
+        "--session",
+        "cc-7d3a",
+        "-m",
+        "bind port 0 in tests: 6697 is taken on CI",
+    ];
+    henrik.zirc(&lesson).await;
+    until(raj, &["gotchas", "tests/e2e"], "bind port 0").await;
+    let task = [
+        "intend",
+        "--session",
+        "cc-91b7",
+        "tests/e2e/certs.rs",
+        "-m",
+        "rotate the staging certificates",
+    ];
+    let told = raj.zirc(&task).await;
+    let learnt: Vec<String> = told
+        .lines()
+        .skip_while(|line| !line.starts_with("gotchas others learnt"))
+        .take(2)
+        .map(same_day)
+        .collect();
+    assert_eq!(learnt.len(), 2, "{told}");
+    morning.printed(&learnt);
+    morning.printed(&[overlap]);
+    for (json, text) in [
+        (
+            r#"{"branch":"staging-certs","build":1420}"#,
+            "cc-91b7: //tests/e2e:reconnect is the first test to fail, while build 1420 still runs",
+        ),
+        (
+            r#"{"branch":"staging-certs","commit":"4be07d1","build":1421}"#,
+            "cc-91b7: landed staging-certs as 4be07d1 (build 1421)",
+        ),
+    ] {
+        let said = [
+            "emit",
+            "x-build/landing",
+            "--session",
+            "ci",
+            "--json",
+            json,
+            text,
+        ];
+        ci.zirc(&said).await;
+        morning.printed(&first(heard(lines).await));
+    }
+    terminals.push(("morning", morning));
+}
+
+/// A gotcha's line with its day, the day the test ran, as the morning's.
+fn same_day(line: &str) -> String {
+    let at = line.len() - line.trim_start().len();
+    let (indent, rest) = line.split_at(at);
+    let dated = rest.len() > 10
+        && rest.as_bytes()[..10].iter().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if dated {
+        format!("{indent}2026-11-05{}", &rest[10..])
+    } else {
+        line.to_owned()
+    }
 }
 
 /// Raj's zircd's tab: `zircd`, then each line it printed of what it did all morning, at the

@@ -26,3 +26,4 @@ zircd.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 zirc-test-ergo.workspace = true
+zirc-test-irc.workspace = true
