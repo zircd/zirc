@@ -272,6 +272,26 @@ pub struct Used {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub names: Vec<String>,
+    /// A gotcha's: how many landings ended, in the days counted, that changed what it's
+    /// about or failed on a target it names ([`crate::activity::GotchaAfter`]). 0 from a
+    /// server older than it.
+    #[serde(default)]
+    #[ts(optional, as = "Option<u64>")]
+    pub after: u64,
+    /// A gotcha's: how many of those failed on a target it names.
+    #[serde(default)]
+    #[ts(optional, as = "Option<u64>")]
+    pub failed: u64,
+}
+
+/// Whether `text`, a gotcha's words, names a build target, as `//web:e2e`: a word that
+/// starts with `//`, whatever quotes or brackets it.
+#[must_use]
+pub fn names_a_target(text: &str) -> bool {
+    text.split_whitespace().any(|word| {
+        word.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '/')
+            .starts_with("//")
+    })
 }
 
 /// How often each hint was shown and each gotcha told lately, as a team's server counts it.

@@ -1356,6 +1356,8 @@ async fn usage_now(ergo: &Ergo) -> Result<zirc_proto::gotchas::Usage, Refused> {
                         last: rfc3339(used.last),
                         reached: used.reached,
                         names: used.names,
+                        after: used.after,
+                        failed: used.failed,
                     },
                 )
             })

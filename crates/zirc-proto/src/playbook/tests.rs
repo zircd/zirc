@@ -40,6 +40,8 @@ fn used(count: u64, last: &str) -> Used {
         last: last.into(),
         reached: 0,
         names: Vec::new(),
+        after: 0,
+        failed: 0,
     }
 }
 
@@ -370,4 +372,28 @@ fn zircs_hints_fold_at_the_foot_and_a_quiet_lesson_says_until_when() {
             .quiet
             .is_none()
     );
+}
+
+#[test]
+fn a_gotcha_says_the_landings_since_and_how_many_failed_on_the_test_it_names() {
+    let followed = |after, failed| Used {
+        after,
+        failed,
+        ..used(3, "2026-12-02T00:00:00Z")
+    };
+    assert_eq!(after_words(&followed(0, 0), true), None);
+    assert_eq!(
+        after_words(&followed(1, 0), false).as_deref(),
+        Some("1 landing there since")
+    );
+    assert_eq!(
+        after_words(&followed(12, 0), true).as_deref(),
+        Some("12 landings there since, none failed on its test")
+    );
+    assert_eq!(
+        after_words(&followed(12, 2), true).as_deref(),
+        Some("12 landings there since, 2 failed on its test")
+    );
+    assert!(gotchas::names_a_target("run `//web:e2e` first"));
+    assert!(!gotchas::names_a_target("see https://zirc.dev/docs"));
 }

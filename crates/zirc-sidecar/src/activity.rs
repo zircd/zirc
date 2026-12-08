@@ -782,6 +782,11 @@ pub struct Used {
     pub reached: u64,
     /// Those sessions' names, where they have one, by name.
     pub names: Vec<String>,
+    /// A gotcha's: how many landings that concerned it ended since
+    /// ([`zirc_proto::activity::GotchaAfter`]).
+    pub after: u64,
+    /// A gotcha's: how many of those failed on a target it names.
+    pub failed: u64,
 }
 
 /// How often each hint was shown and each gotcha told since `since` (nanoseconds since the
@@ -841,11 +846,35 @@ pub fn playbook_usage(
             last,
             reached: u64::try_from(reached).unwrap_or(0),
             names,
+            after: 0,
+            failed: 0,
         };
         if kind == HINT_SHOWN_KIND {
             hints.insert(id, used);
         } else {
             gotchas.insert(id, used);
+        }
+    }
+    // What followed: the landings that ended concerning each gotcha told in the window.
+    let sql = "SELECT json_extract(data, '$.gotcha'), COUNT(*), \
+               SUM(CASE WHEN json_extract(data, '$.on_target') THEN 1 ELSE 0 END) \
+               FROM rows WHERE kind = ?1 AND nanotime >= ?2 GROUP BY 1";
+    let mut statement = connection.prepare_cached(sql)?;
+    let ended = statement.query_map(
+        params![zirc_proto::activity::GOTCHA_AFTER_KIND, since],
+        |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
+    )?;
+    for ended in ended {
+        let (id, after, failed) = ended?;
+        if let Some(used) = id.and_then(|id| gotchas.get_mut(&id)) {
+            used.after = u64::try_from(after).unwrap_or(0);
+            used.failed = u64::try_from(failed).unwrap_or(0);
         }
     }
     Ok((hints, gotchas))
@@ -1474,6 +1503,8 @@ mod tests {
                 last: 20 * SECOND,
                 reached: 1,
                 names: Vec::new(),
+                after: 0,
+                failed: 0,
             })
         );
         assert_eq!(hints.get("bb").map(|used| used.count), Some(1));
@@ -1485,8 +1516,39 @@ mod tests {
                 last: 40 * SECOND,
                 reached: 1,
                 names: Vec::new(),
+                after: 0,
+                failed: 0,
             })
         );
+    }
+
+    #[test]
+    fn counts_the_landings_after_a_gotcha_and_those_that_failed_on_its_target() {
+        use zirc_proto::activity::{GotchaAfter, GotchaTold, Told};
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(&path_for(&history(dir.path()))).unwrap();
+        let told = GotchaTold {
+            gotcha: "msg-1".into(),
+            how: Told::Failed,
+        };
+        let after = |landed: bool, on_target: bool| GotchaAfter {
+            gotcha: "msg-1".into(),
+            landed,
+            on_target,
+        };
+        let events = [
+            told.event(),
+            after(true, false).event(),
+            after(false, true).event(),
+            after(false, false).event(),
+        ];
+        for (at, event) in (10..).zip(events) {
+            let message = Message::new("cc-1", event);
+            assert!(record_live(&store, at * SECOND, Some("ada-mbp".into()), &message).unwrap());
+        }
+        let (_, gotchas) = playbook_usage(&store, 0, 0).unwrap();
+        let used = gotchas.get("msg-1").unwrap();
+        assert_eq!((used.count, used.after, used.failed), (1, 3, 1));
     }
 
     #[test]

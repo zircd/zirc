@@ -618,6 +618,10 @@ pub struct Uses {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub names: Vec<String>,
+    /// A gotcha's: what followed it in the days counted, as [`after_words`] says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub after: Option<String>,
 }
 
 impl Uses {
@@ -628,15 +632,45 @@ impl Uses {
                 last: None,
                 reached: 0,
                 names: Vec::new(),
+                after: None,
             },
             |used| Self {
                 count: used.count,
                 last: Some(used.last.clone()),
                 reached: used.reached,
                 names: used.names.clone(),
+                after: None,
             },
         )
     }
+
+    /// A gotcha's uses: [`Self::of`], with what followed it, `text` being its words.
+    fn of_gotcha(used: Option<&Used>, text: &str) -> Self {
+        Self {
+            after: used.and_then(|used| after_words(used, gotchas::names_a_target(text))),
+            ..Self::of(used)
+        }
+    }
+}
+
+/// What followed a gotcha in the days counted: `12 landings there since`, and, for one
+/// that names a target, how many failed on it: `, 2 failed on its test` or `, none failed
+/// on its test`. `None` while no landing concerned it.
+#[must_use]
+pub fn after_words(used: &Used, names_target: bool) -> Option<String> {
+    if used.after == 0 {
+        return None;
+    }
+    let landings = if used.after == 1 {
+        "1 landing there since".to_owned()
+    } else {
+        format!("{} landings there since", used.after)
+    };
+    Some(match (names_target, used.failed) {
+        (false, 0) => landings,
+        (true, 0) => format!("{landings}, none failed on its test"),
+        (_, failed) => format!("{landings}, {failed} failed on its test"),
+    })
 }
 
 /// One of the team's hints, in its moment's opened row.
@@ -1291,7 +1325,7 @@ fn areas(
             quiet: quiet(&key),
             key,
             listed: listed.clone(),
-            uses: Uses::of(used),
+            uses: Uses::of_gotcha(used, &listed.gotcha.text),
         });
     }
     let mut areas: Vec<Area> = by_area
