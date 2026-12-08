@@ -139,6 +139,8 @@ impl Daemon {
             }
             let _ = watcher.heard.try_send(dressed);
         }
+        // After the line itself: a failed landing's session hears the gotchas that fit it.
+        self.gotchas_after_landing(response);
         // One that hung up is dropped, but never while a line is being told: telling one
         // can say another (a landing's `done:`, a wake's own line), and each watcher's
         // reason for the first is found by its place among them.

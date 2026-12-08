@@ -1591,3 +1591,55 @@ async fn a_branch_taking_out_anothers_landing_is_told() {
     );
     assert!(told.contains("The summary names its numbers"), "{told}");
 }
+
+#[tokio::test]
+async fn a_failed_landing_tells_its_session_the_gotcha_naming_the_target_it_failed_on() {
+    let ergo = require_ergo!();
+    let [(alpha, alpha_clone), _] = two_machines(&ergo).await;
+    std::fs::write(alpha_clone.path().join("feature.rs"), "unfinished\n").unwrap();
+    let add = Request::RepoAdd {
+        path: alpha_clone.path().to_owned(),
+        session: Some("cc-1".into()),
+    };
+    alpha.request(add).await;
+    unfinished(&alpha, true).await;
+    // A lesson about another part of the code, which names the target in its words.
+    let kept = alpha
+        .request(Request::Emit {
+            repo: alpha_clone.path().to_owned(),
+            session: "cc-1".into(),
+            kind: zirc_core::gotchas::KIND.into(),
+            data: serde_json::json!({ "paths": ["ops"] }),
+            text: "//api:unit needs port 6697 free".into(),
+            to: Target::Topic {
+                name: "gotchas".into(),
+            },
+            app: None,
+        })
+        .await;
+    assert!(matches!(kept, Response::Channel { .. }), "{kept:?}");
+    let mut cc1 = alpha.watch(Some("cc-1")).await;
+    let (ci, mut ci_in) = zirc_test_irc::integration(&ergo, "zirc-ci").await;
+    zirc_test_irc::joins(&ci, &mut ci_in, "#agents").await;
+    let event = Event::Custom {
+        kind: "x-zirc/landing".into(),
+        data: serde_json::json!({
+            "state": "failed", "session": "cc-1",
+            "failed": [{ "target": "//api:unit", "results": "r" }],
+        }),
+        text: "cc-1: build 8 failed".into(),
+    };
+    ci.privmsg("#agents", &zirc_proto::encode(&ci_message(event)).unwrap())
+        .unwrap();
+    let told = loop {
+        let text = next(&mut cc1).await.message.event.human_text();
+        if text.contains(zirc_core::gotchas::FAILED) {
+            break text;
+        }
+    };
+    assert!(
+        told.starts_with("cc-1: your landing failed where others learnt 1 gotcha"),
+        "{told}"
+    );
+    assert!(told.contains("needs port 6697 free"), "{told}");
+}

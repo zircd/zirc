@@ -38,6 +38,9 @@ pub const HINT_SHOWN_KIND: &str = "x-zirc/hint-shown";
 /// A session was told a gotcha ([`GotchaTold`]).
 pub const GOTCHA_TOLD_KIND: &str = "x-zirc/gotcha-told";
 
+/// A landing that changed what a gotcha is about ended ([`GotchaAfter`]).
+pub const GOTCHA_AFTER_KIND: &str = "x-zirc/gotcha-after";
+
 /// A session's watch started, the first time since zircd did ([`Watching`]).
 pub const WATCHING_KIND: &str = "x-zirc/watching";
 
@@ -45,13 +48,14 @@ pub const WATCHING_KIND: &str = "x-zirc/watching";
 pub const SEATED_KIND: &str = "x-zirc/seated";
 
 /// Every kind here: each is live ([`crate::live`]).
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 9] = [
     WAKE_KIND,
     WAKE_OUTCOME_KIND,
     PROMPT_KIND,
     NOTICE_KIND,
     HINT_SHOWN_KIND,
     GOTCHA_TOLD_KIND,
+    GOTCHA_AFTER_KIND,
     WATCHING_KIND,
     SEATED_KIND,
 ];
@@ -255,6 +259,9 @@ pub enum Told {
     Intent,
     /// zircd said it as the session started changing files under its paths.
     Start,
+    /// zircd said it as the session's landing failed, on a target it names or having
+    /// changed its paths.
+    Failed,
     /// One a newer client says that this one doesn't know.
     #[serde(other)]
     Other,
@@ -267,6 +274,19 @@ pub struct GotchaTold {
     pub gotcha: String,
     /// How it was told.
     pub how: Told,
+}
+
+/// A session's landing ended having changed what a gotcha is about, or failed on a target
+/// the gotcha names: how it ended, for whether a lesson is followed by fewer failures on
+/// its own test. One for each such gotcha, by its message's id; never a path or a target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GotchaAfter {
+    /// The gotcha's message id on the server (`msgid`).
+    pub gotcha: String,
+    /// Whether the landing landed.
+    pub landed: bool,
+    /// Whether it failed on a target the gotcha names in its words.
+    pub on_target: bool,
 }
 
 /// A session's watch started: nothing but that it did, the session being the message's. zircd
@@ -336,6 +356,10 @@ impl Record for HintShown {
 
 impl Record for GotchaTold {
     const KIND: &'static str = GOTCHA_TOLD_KIND;
+}
+
+impl Record for GotchaAfter {
+    const KIND: &'static str = GOTCHA_AFTER_KIND;
 }
 
 impl Record for Watching {

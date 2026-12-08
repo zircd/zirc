@@ -179,6 +179,63 @@ pub fn started(session: &str, dirs: &[String], new: &[&Gotcha]) -> String {
     )
 }
 
+/// How zircd's line to a session whose landing failed begins, after the session it names,
+/// when gotchas fit the failure ([`failed`]).
+pub const FAILED: &str = "your landing failed where others learnt";
+
+/// Whether `gotcha` names one of `targets`, the build targets a landing failed on, in its
+/// words: `//web:e2e needs the dev server stopped first`.
+#[must_use]
+pub fn names_target(gotcha: &Gotcha, targets: &[String]) -> bool {
+    targets
+        .iter()
+        .any(|target| !target.is_empty() && gotcha.text.contains(target.as_str()))
+}
+
+/// Those of `gotchas` that fit a landing which changed `paths` and failed on `targets`:
+/// the ones that name a failed target first, then the rest about its paths ([`under`]),
+/// newest first within each, each once.
+#[must_use]
+pub fn after_failure<'a>(
+    gotchas: &'a [Gotcha],
+    paths: &[String],
+    targets: &[String],
+) -> Vec<&'a Gotcha> {
+    let mut found: Vec<&Gotcha> = gotchas
+        .iter()
+        .filter(|gotcha| names_target(gotcha, targets))
+        .collect();
+    found.sort_by(|a, b| b.at.cmp(&a.at));
+    for gotcha in under(gotchas, paths) {
+        if !found.iter().any(|it| std::ptr::eq(*it, gotcha)) {
+            found.push(gotcha);
+        }
+    }
+    found.dedup_by(|a, b| a.text == b.text && a.paths == b.paths);
+    found
+}
+
+/// What `session` is told as its landing fails, of the gotchas `found` that fit it
+/// ([`after_failure`]): how many there are and the first [`SHOWN_AT_START`] of them, as
+/// [`started`] says its own.
+#[must_use]
+pub fn failed(session: &str, found: &[&Gotcha]) -> String {
+    let count = match found.len() {
+        1 => "1 gotcha".to_owned(),
+        many => format!("{many} gotchas, the nearest first"),
+    };
+    let shown: Vec<String> = found
+        .iter()
+        .take(SHOWN_AT_START)
+        .map(|it| line(it))
+        .collect();
+    let rest = match found.len().saturating_sub(SHOWN_AT_START) {
+        0 => String::new(),
+        more => format!(" | and {more} more: `zirc gotchas <path>`"),
+    };
+    format!("{session}: {FAILED} {count}: {}{rest}", shown.join(" | "))
+}
+
 /// `gotchas` as lines to show under a heading, the first [`SHOWN`] of them; empty when there
 /// are none.
 #[must_use]
@@ -231,6 +288,33 @@ mod tests {
                 ),
             )
         }
+    }
+
+    #[test]
+    fn a_failed_landing_is_told_the_gotcha_naming_its_target_before_those_about_its_paths() {
+        let all: Vec<Gotcha> = [
+            said("cc-1", &["web"], "use pnpm", "2026-11-03T10:00:00Z"),
+            said(
+                "cc-2",
+                &["ops"],
+                "//web:e2e needs port 3187 free",
+                "2026-11-01T10:00:00Z",
+            ),
+            said("cc-3", &["oss/apps"], "sign first", "2026-11-02T10:00:00Z"),
+        ]
+        .iter()
+        .filter_map(of)
+        .collect();
+        let found = after_failure(&all, &["web/src".into()], &["//web:e2e".into()]);
+        let texts: Vec<&str> = found.iter().map(|it| it.text.as_str()).collect();
+        assert_eq!(texts, ["//web:e2e needs port 3187 free", "use pnpm"]);
+        let line = failed("cc-9", &found);
+        assert!(
+            line.starts_with("cc-9: your landing failed where others learnt 2 gotchas"),
+            "{line}"
+        );
+        assert!(line.contains("needs port 3187 free"), "{line}");
+        assert!(after_failure(&all, &["docs".into()], &[]).is_empty());
     }
 
     #[test]

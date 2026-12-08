@@ -4,14 +4,18 @@
 //! paths without an intent of its own: the moment zircd says one for it
 //! ([`super::auto_intents`]), before it's deep in. `zirc intend` says them for a session
 //! that declares its own. A gotcha posted is nobody's news otherwise: it wakes no one, nor
-//! does its retiring, which zircd hears to forget it.
+//! does its retiring, which zircd hears to forget it. When a session's landing fails, the
+//! gotchas that fit the failure are told it again, with the failure
+//! ([`Daemon::gotchas_after_landing`]): the moment a lesson matters most.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use zirc_core::gotchas::{self, Gotcha};
 use zirc_core::ipc::{Delivery, Response};
 use zirc_core::paths;
-use zirc_proto::activity::{self, GotchaTold, Record as _};
+use zirc_core::sessions::LANDING_KIND;
+use zirc_proto::activity::{self, GotchaAfter, GotchaTold, Record as _};
+use zirc_proto::card::State;
 use zirc_proto::{Event, Message};
 
 use super::{Daemon, WATCHER_SESSION, read_saved, save_saved};
@@ -104,6 +108,91 @@ impl Daemon {
             self.record(session, told.event());
         }
         self.save_gotchas_told();
+        let me = self.client.as_ref().map(|client| client.nick().to_owned());
+        self.tell_watchers(&Response::Delivery(Delivery::new(
+            channel,
+            me.unwrap_or_default(),
+            Message::new(WATCHER_SESSION, Event::Text { body }),
+        )));
+    }
+
+    /// What follows `response` when it's CI saying how a landing of a session here ended,
+    /// a try's aside: the recorder is told how it ended for each gotcha about what it
+    /// changed or naming a target it failed on ([`GotchaAfter`]), and, failed, the session
+    /// is told those gotchas with it, whether or not it heard them before.
+    pub(super) fn gotchas_after_landing(&mut self, response: &Response) {
+        let Response::Delivery(delivery) = response else {
+            return;
+        };
+        let Event::Custom { kind, data, .. } = &delivery.message.event else {
+            return;
+        };
+        if kind != LANDING_KIND {
+            return;
+        }
+        let data = zirc_proto::ci::Data::of(data);
+        let landed = match data.state() {
+            Some(State::Passed) => true,
+            Some(State::Failed) => false,
+            _ => return,
+        };
+        let Some(session) = data.session.clone() else {
+            return;
+        };
+        if data.tried || data.test {
+            return;
+        }
+        let channel = delivery.scope();
+        let here = self
+            .repos
+            .values()
+            .any(|watched| watched.scope == channel && watched.sessions.contains(&session));
+        let Some(kept) = self.gotchas.get(&channel.to_ascii_lowercase()) else {
+            return;
+        };
+        if !here {
+            return;
+        }
+        // What it changed: as CI says of one that landed, else as this machine sees it.
+        let paths: Vec<String> = if data.changed.is_empty() {
+            self.session_paths(&channel, &session).into_iter().collect()
+        } else {
+            data.changed.clone()
+        };
+        let targets: Vec<String> = data.failed.iter().map(|it| it.target.clone()).collect();
+        let org = Some(self.org.name.as_str());
+        let found: Vec<Gotcha> = gotchas::after_failure(kept, &paths, &targets)
+            .into_iter()
+            .filter(|gotcha| !zirc_core::team_hints::is_quiet(&self.home, org, gotcha))
+            .cloned()
+            .collect();
+        for gotcha in &found {
+            let Some(id) = gotcha.id.clone() else {
+                continue;
+            };
+            let after = GotchaAfter {
+                gotcha: id,
+                landed,
+                on_target: !landed && gotchas::names_target(gotcha, &targets),
+            };
+            self.record(&session, after.event());
+        }
+        if landed || found.is_empty() {
+            return;
+        }
+        let shown: Vec<&Gotcha> = found.iter().collect();
+        for gotcha in shown.iter().take(gotchas::SHOWN_AT_START) {
+            self.gotchas_told.insert((session.clone(), key(gotcha)));
+            if let Some(id) = gotcha.id.clone() {
+                let told = GotchaTold {
+                    gotcha: id,
+                    how: activity::Told::Failed,
+                };
+                self.record(&session, told.event());
+            }
+        }
+        self.save_gotchas_told();
+        let body = gotchas::failed(&session, &shown);
         let me = self.client.as_ref().map(|client| client.nick().to_owned());
         self.tell_watchers(&Response::Delivery(Delivery::new(
             channel,
