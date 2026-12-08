@@ -3,8 +3,10 @@
 //! person, and keeps what it says for [`zirc_proto::push::ACTIVITY_DAYS`]; the apps read
 //! what it kept. An agent's question to them, answered or not; a channel message naming them,
 //! CI's included, or answering one of theirs; a reaction to one of theirs, anywhere; and a
-//! landing of theirs, CI's lines about it one item. Never a plain direct message: the
-//! sidebar says those. Unlike a push, whatever the person's notification levels and mutes.
+//! landing of theirs, CI's lines about it one item. A plain direct message only when it
+//! came while no app of theirs was in front (the user's choice, 8 Dec 2026): otherwise the
+//! sidebar says those. Unlike a push, whatever the person's notification levels and mutes,
+//! which their apps keep and show Activity by.
 
 use zirc_proto::Message;
 use zirc_proto::ci::{Data, LANDING_KIND};
@@ -48,9 +50,10 @@ impl Aimed {
 }
 
 /// What `heard`, said by someone else, is in the Activity of `me` (their nick); `None` when
-/// it isn't aimed at them.
+/// it isn't aimed at them. `away` says no app of theirs is in front, when a direct message
+/// is Activity too.
 #[must_use]
-pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
+pub fn aimed(me: &str, heard: &Heard<'_>, away: bool) -> Option<Aimed> {
     let name = heard.conversation;
     let direct = !zirc_proto::names::is_channel(name) || is_group(name);
     if heard.command == "TAGMSG" {
@@ -81,12 +84,20 @@ pub fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
     }
     if direct {
         // A session's own words to them alone, ending in a question mark, as Waiting for you
-        // shows one; a person's direct message is the sidebar's.
+        // shows one; any other direct message is the sidebar's, and Activity's too when it
+        // came while they were away: one item for the conversation, its newest.
         let agents =
             message.is_some_and(|message| matches!(message.event, zirc_proto::Event::Text { .. }));
-        return (agents && asks_in_words(&words)).then(|| Aimed {
+        if agents && asks_in_words(&words) {
+            return Some(Aimed {
+                session: message.and_then(session_of),
+                ..Aimed::of(ActivityKind::Question)
+            });
+        }
+        return away.then(|| Aimed {
+            id: Some(format!("d:{}", crate::names::fold(name))),
             session: message.and_then(session_of),
-            ..Aimed::of(ActivityKind::Question)
+            ..Aimed::of(ActivityKind::Direct)
         });
     }
     let kind = if heard.to_theirs {

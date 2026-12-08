@@ -567,6 +567,7 @@ impl Chat {
         self.locked = locked;
         let mut lines = self.go_away_by_itself(locked || idle_secs >= IDLE_AFTER_SECS, why);
         lines.extend(self.read_again(was));
+        lines.extend(self.say_front());
         lines
     }
 
@@ -574,12 +575,15 @@ impl Chat {
     /// saying [`BACKGROUND_AWAY`], and here again in front. Away by hand stays as asked.
     /// Returns what to send.
     pub fn set_background(&mut self, background: bool) -> Vec<Line> {
-        self.go_away_by_itself(background, BACKGROUND_AWAY)
+        let mut lines = self.go_away_by_itself(background, BACKGROUND_AWAY);
+        lines.extend(self.say_front());
+        lines
     }
 
     /// Away by itself, saying `why`, when `away` and this app isn't away already; back when
     /// it isn't and it went away by itself.
     fn go_away_by_itself(&mut self, away: bool, why: &str) -> Vec<Line> {
+        self.out_of_use = away;
         // The person left, the app idle, locked or in the background: their visit's over, and
         // the sessions they opened fold with the rest (the design review, 5 Dec 2026).
         if away {

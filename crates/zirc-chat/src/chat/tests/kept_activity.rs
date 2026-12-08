@@ -559,3 +559,137 @@ fn a_sessions_mention_is_said_by_the_session_not_its_machine() {
         "Test Maintainer role and desk template editing"
     );
 }
+
+/// A direct message the office kept, as it came while no app of ours was in front, `at`.
+fn direct(at: &str) -> ActivityItem {
+    let at_ms = chrono::DateTime::parse_from_rfc3339(at)
+        .unwrap()
+        .timestamp_millis();
+    ActivityItem {
+        conversation: "bob".into(),
+        text: "are you there?".into(),
+        ..item("d:bob", push::ActivityKind::Direct, at_ms)
+    }
+}
+
+/// A direct message that came while the person was away is a row of Activity and counts in
+/// its bell, until Activity is opened or its conversation is read; one in a conversation
+/// that doesn't notify is no row (the user's choice, 8 Dec 2026).
+#[test]
+fn a_direct_message_kept_while_away_is_a_row_until_its_read() {
+    let (mut chat, _) = marking_chat();
+    feed(
+        &mut chat,
+        &[
+            "@time=2026-11-10T09:05:00.000Z;msgid=m5 :bob!u@h PRIVMSG me :are you there?",
+            &from_pusher(&Said::ActivityItems {
+                items: vec![direct("2026-11-10T09:05:00.000Z")],
+            }),
+            &from_pusher(&Said::ActivityDone { seen_ms: 0 }),
+        ],
+    );
+    let rows: Vec<(ActivityKind, String, String, bool)> = chat
+        .activity()
+        .into_iter()
+        .map(|row| (row.kind, row.headline, row.conversation, row.unread))
+        .collect();
+    assert_eq!(
+        rows,
+        [(ActivityKind::Direct, WROTE.to_owned(), "bob".into(), true)]
+    );
+    assert_eq!(chat.activity_unread(), 1);
+    assert!(chat.inbox_button().dot);
+    let kinds: Vec<ChangeKind> = chat
+        .activity_page(utc())
+        .days
+        .iter()
+        .flat_map(|day| day.rows.iter().map(|row| row.kind))
+        .collect();
+    assert_eq!(kinds, [ChangeKind::Direct]);
+
+    // Muted, it's no row and counts for nothing; turned back on, it is again.
+    chat.mute("bob", Some(Muted::Off));
+    assert_eq!((chat.activity().len(), chat.activity_unread()), (0, 0));
+    chat.mute("bob", None);
+    assert_eq!(chat.activity_unread(), 1);
+
+    // Read in its conversation, on any app: seen, though Activity wasn't opened.
+    feed(
+        &mut chat,
+        &[":irc.example MARKREAD bob timestamp=2026-11-10T09:05:00.000Z"],
+    );
+    assert_eq!(chat.activity_unread(), 0);
+    assert!(!chat.activity()[0].unread);
+}
+
+/// Whether each [`Said::Front`] among `lines` says the app is in front, in order.
+fn fronts(lines: &[String]) -> Vec<bool> {
+    lines
+        .iter()
+        .filter_map(|line| match to_pusher(line)? {
+            Said::Front { device, front } => {
+                assert_eq!(device, "0707070707070707");
+                Some(front)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A chat with randomness to make its id of, connected to zirc's server in front of the
+/// person, and what it said on connecting.
+fn in_front_chat() -> (Chat, Vec<String>) {
+    let mut chat = chat_with(Options::default());
+    chat.random = |bytes| {
+        bytes.fill(7);
+        true
+    };
+    let connected = texts(&chat.connected(Link {
+        read_marker: true,
+        ..link(true)
+    }));
+    (chat, connected)
+}
+
+/// The app says to the office's server that it's in front of the person, by an id it made
+/// up, on connecting and again each tick.
+#[test]
+fn says_its_in_front_on_connecting_and_each_tick() {
+    let (chat, connected) = in_front_chat();
+    assert_eq!(fronts(&connected), [true]);
+    assert_eq!(fronts(&texts(&chat.tick())), [true]);
+}
+
+/// Another application in front, the app says it's not, once, and nothing each tick; in
+/// front again, that it is.
+#[test]
+fn says_when_another_application_is_in_front() {
+    let (mut chat, _) = in_front_chat();
+    assert_eq!(fronts(&texts(&chat.set_in_front(false))), [false]);
+    assert!(fronts(&texts(&chat.tick())).is_empty());
+    assert!(fronts(&texts(&chat.set_in_front(false))).is_empty());
+    assert_eq!(fronts(&texts(&chat.set_in_front(true))), [true]);
+}
+
+/// The screen locked, idle too long, or a phone's app in the background: not in front,
+/// until it's in use again.
+#[test]
+fn says_its_not_in_front_while_the_screen_is_out_of_use() {
+    let (mut chat, _) = in_front_chat();
+    assert_eq!(fronts(&texts(&chat.set_idle(0, true))), [false]);
+    assert_eq!(fronts(&texts(&chat.set_idle(0, false))), [true]);
+    assert_eq!(
+        fronts(&texts(&chat.set_idle(IDLE_AFTER_SECS, false))),
+        [false]
+    );
+    assert_eq!(fronts(&texts(&chat.set_idle(0, false))), [true]);
+    assert_eq!(fronts(&texts(&chat.set_background(true))), [false]);
+}
+
+/// No randomness, no id to say it by: nothing's said.
+#[test]
+fn says_nothing_of_being_in_front_without_an_id() {
+    let (mut plain, lines) = marking_chat();
+    assert!(fronts(&lines).is_empty());
+    assert!(fronts(&texts(&plain.set_in_front(false))).is_empty());
+}

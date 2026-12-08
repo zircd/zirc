@@ -15,6 +15,11 @@ fn zirc(event: zirc_proto::Event) -> String {
     zirc_proto::encode_up_to(&Message::new("cc-1", event), 16_384).unwrap()
 }
 
+/// What `heard` is in `me`'s Activity while an app of theirs is in front.
+fn aimed(me: &str, heard: &Heard<'_>) -> Option<Aimed> {
+    super::aimed(me, heard, false)
+}
+
 fn kind(aimed: Option<Aimed>) -> Option<ActivityKind> {
     aimed.map(|aimed| aimed.kind)
 }
@@ -181,4 +186,31 @@ fn a_zirc_lines_session_is_read_from_its_body() {
     assert_eq!(session(&body).as_deref(), Some("cc-1"));
     // A person's words say none.
     assert_eq!(session("ada: look?"), None);
+}
+
+#[test]
+fn a_direct_message_is_activity_only_while_they_are_away() {
+    let hello = said("bob", "are you there?");
+    assert_eq!(super::aimed("ada", &hello, false), None);
+    let got = super::aimed("ada", &hello, true).unwrap();
+    assert_eq!(got.kind, ActivityKind::Direct);
+    // One item for the conversation, which its next message takes the place of.
+    assert_eq!(got.id.as_deref(), Some("d:bob"));
+    assert_eq!(
+        super::aimed("ada", &said("Bob", "still there?"), true)
+            .unwrap()
+            .id
+            .as_deref(),
+        Some("d:bob")
+    );
+    // A session's question to them is a question either way.
+    let asks = zirc(zirc_proto::Event::Text {
+        body: "Shall I land it?".into(),
+    });
+    assert_eq!(
+        kind(super::aimed("ada", &said("mbp", &asks), true)),
+        Some(ActivityKind::Question)
+    );
+    // Away changes nothing of a channel: only what names or answers them is aimed at them.
+    assert_eq!(super::aimed("ada", &said("#api", "lunch?"), true), None);
 }

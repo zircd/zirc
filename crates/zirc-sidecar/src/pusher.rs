@@ -9,6 +9,8 @@
 //! registered with it ([`store`]), the apps' push rule (zirc-rules) says whether and why it's pushed: a
 //! mention, a reply to or a reaction to what the person said, a direct message, or anything
 //! where they asked to hear everything, by how much that conversation notifies on that phone.
+//! Nothing is pushed to someone while an app of theirs is in front of them, as each says
+//! ([`Fronts`]): that app shows it (the user's choice, 8 Dec 2026).
 //! A channel's goes only to its members (Ergo's
 //! `whois`). Each waits [`DELAY`], and goes only if none of the person's apps has read that
 //! conversation meanwhile; when one reads it after, the phone is told, so the notification
@@ -379,8 +381,45 @@ pub fn told(line: &Line) -> Option<(String, String, Said)> {
     Some((account, nick, Said::of(line.tag(TAG)?)?))
 }
 
+/// Whose apps are in front of them, as each app says ([`Said::Front`]): account → the app,
+/// by the id it made up, → when it last said so. One that stopped saying so
+/// [`zirc_proto::push::FRONT_FOR_SECS`] ago is gone, as an app that crashed never says it left.
+#[derive(Debug, Default)]
+pub(crate) struct Fronts(HashMap<String, HashMap<String, Instant>>);
+
+impl Fronts {
+    /// The most apps of one person's kept: more than anyone runs.
+    const MOST: usize = 16;
+
+    /// `account`'s app `device` said at `now` whether it's in `front`.
+    pub(crate) fn said(&mut self, account: &str, device: &str, front: bool, now: Instant) {
+        let device: String = device
+            .chars()
+            .take(zirc_proto::push::FRONT_DEVICE_CHARS)
+            .collect();
+        if front {
+            let apps = self.0.entry(account.to_owned()).or_default();
+            if apps.len() < Self::MOST || apps.contains_key(&device) {
+                apps.insert(device, now);
+            }
+        } else if let Some(apps) = self.0.get_mut(account) {
+            apps.remove(&device);
+        }
+    }
+
+    /// The accounts with an app in front at `now`, forgetting each app that's gone.
+    pub(crate) fn in_front(&mut self, now: Instant) -> BTreeSet<String> {
+        let lasts = Duration::from_secs(zirc_proto::push::FRONT_FOR_SECS);
+        self.0.retain(|_, apps| {
+            apps.retain(|_, said| now.saturating_duration_since(*said) < lasts);
+            !apps.is_empty()
+        });
+        self.0.keys().cloned().collect()
+    }
+}
+
 /// What's remembered between pushes: what each person read and was pushed, by conversation,
-/// and which channels each is in.
+/// which channels each is in, and whose apps are in front.
 #[derive(Default)]
 struct Memory {
     /// (account, conversation folded) → read up to, in nanoseconds.
@@ -391,6 +430,8 @@ struct Memory {
     members: HashMap<String, (Instant, BTreeSet<String>)>,
     /// When asked, and the organisation's people's accounts, folded.
     people: Option<(Instant, BTreeSet<String>)>,
+    /// Whose apps are in front of them.
+    fronts: Fronts,
 }
 
 impl Memory {
@@ -669,6 +710,12 @@ impl Running {
                 self.seen(account, at_ms).await;
                 None
             }
+            Said::Front { device, front } => {
+                self.memory()
+                    .fronts
+                    .said(account, &device, front, Instant::now());
+                None
+            }
             Said::WakesAsk { machine, session } => self.wakes(machine, session).await,
             // What only the pusher says.
             Said::Registered { .. }
@@ -746,8 +793,10 @@ impl Running {
     async fn read_new(self: Arc<Self>, mut waiting: Waiting) -> Result<Waiting, String> {
         let (history, store) = (self.pusher.history.clone(), self.store.clone());
         let people = self.people().await;
+        let in_front = self.memory().fronts.in_front(Instant::now());
         let ((pushes, noted), waiting) = tokio::task::spawn_blocking(move || {
-            pushes_after(&history, &store, &mut waiting, &people).map(|read| (read, waiting))
+            pushes_after(&history, &store, &mut waiting, &people, &in_front)
+                .map(|read| (read, waiting))
         })
         .await
         .map_err(|error| error.to_string())?
@@ -1049,11 +1098,14 @@ impl Running {
 /// `store`, and keeps where it read to. The first time, it starts from the history's end:
 /// nothing said before it ran is pushed. It stops before a message Ergo is still writing,
 /// which `waiting` then names, until it's finished or has been waited on for [`UNPLACED`].
+/// Nothing is pushed to the accounts `in_front`, whose app in front shows it, and a direct
+/// message to one is no Activity.
 fn pushes_after(
     history: &Path,
     store: &Path,
     waiting: &mut Waiting,
     people: &BTreeSet<String>,
+    in_front: &BTreeSet<String>,
 ) -> rusqlite::Result<(Vec<Push>, Vec<aimed::Noted>)> {
     let kept_store = store::open(store)?;
     if !history.exists() {
@@ -1088,8 +1140,12 @@ fn pushes_after(
                 .map(|msgid| kept::by_msgid(&connection, msgid))
                 .transpose()?
                 .flatten();
-            pushes.extend(decide(row, &phones, answered.as_ref(), now));
-            noted.extend(aimed::note(row, answered.as_ref(), people));
+            pushes.extend(
+                decide(row, &phones, answered.as_ref(), now)
+                    .into_iter()
+                    .filter(|push| !in_front.contains(&push.account)),
+            );
+            noted.extend(aimed::note(row, answered.as_ref(), people, in_front));
         }
         // What it read and made of it, in counts: why nothing reached a phone is otherwise
         // invisible (step 0, 24 Nov 2026: no push for a day, and nothing said why).

@@ -123,8 +123,9 @@ impl Chat {
                 lines.extend(self.ask_read(&conversation.name));
             }
         }
-        // Our Activity, as the office's server keeps it.
+        // Our Activity, as the office's server keeps it, and whether we're in front.
         lines.extend(self.ask_activity());
+        lines.extend(self.front_connected());
         // Direct messages said while offline go now; a channel's once it's joined again.
         lines.extend(self.release(None));
         lines
@@ -169,14 +170,16 @@ impl Chat {
         !self.is_connected()
     }
 
-    /// Time passed: ask again which channels there are, to join new ones.
+    /// Time passed, a minute: ask again which channels there are, to join new ones, and say
+    /// we're still in front, while we are ([`Chat::fronts`]).
     #[must_use]
     pub fn tick(&self) -> Vec<Line> {
+        let mut lines = Vec::new();
         if self.is_connected() && self.options.list_channels {
-            vec![Line::new("LIST", [""; 0])]
-        } else {
-            Vec::new()
+            lines.push(Line::new("LIST", [""; 0]));
         }
+        lines.extend(self.still_in_front());
+        lines
     }
 
     /// Takes in a line from the server, saying what to send back. The lines of a

@@ -15,6 +15,9 @@
 //! - Every app says what its person read ([`Said::Read`]) as it tells the server
 //!   (`MARKREAD`), so a push waiting for something already read on another device isn't
 //!   sent, and the phone's notification for one already sent goes.
+//! - Every app says while it's in front of its person ([`Said::Front`]): meanwhile nothing is
+//!   pushed to their phones, as the app in front shows it, and a direct message isn't kept
+//!   as Activity, as the sidebar says it (the user's choice, 8 Dec 2026).
 //!
 //! A phone reaches only the server it shows, so zirc.dev registers it with the other
 //! organisations on the phone ([`ME_PUSH_PATH`], [`FanOut`]): it makes each one's endpoint
@@ -257,6 +260,13 @@ pub fn fitted(body: &str, rest: usize) -> String {
     crate::encode_up_to(&message, room).unwrap_or_else(|_| start(&message.event.human_text()))
 }
 
+/// How long the pusher takes an app as in front since it last said so ([`Said::Front`]):
+/// two of the minutes it says it by, and some.
+pub const FRONT_FOR_SECS: u64 = 150;
+
+/// The most characters of a [`Said::Front`]'s device the pusher takes.
+pub const FRONT_DEVICE_CHARS: usize = 64;
+
 /// How long a registration lasts without being renewed, as Ergo's did.
 pub const EXPIRY_DAYS: i64 = 14;
 
@@ -296,6 +306,18 @@ pub enum Said {
         target: String,
         /// Up to when, RFC 3339.
         at: String,
+    },
+    /// Whether this app is in front of its person, its window the active one or the phone's
+    /// app in the foreground, and the screen in use: said as it changes, and again every
+    /// minute while it is, as one that stops saying so is taken as gone after
+    /// [`FRONT_FOR_SECS`]. While any app of theirs is in front, the pusher pushes nothing to
+    /// their phones, and keeps no direct message as Activity.
+    Front {
+        /// The app saying so, by an id it made up as it started: a person's apps each say
+        /// their own.
+        device: String,
+        /// Whether it's in front.
+        front: bool,
     },
     /// An app asks for its person's Activity, on each connect: the pusher answers with the
     /// items it keeps for them, newest first, in [`Said::ActivityItems`], then
@@ -375,29 +397,36 @@ pub const ACTIVITY_LINE_BYTES: usize = 2_800;
 
 /// `items` as the fewest [`Said::ActivityItems`] that each fit a line
 /// ([`ACTIVITY_LINE_BYTES`]), in their order: the pusher sends a person's Activity in as few
-/// lines as it can, as Ergo's fakelag holds back a burst.
+/// lines as it can, as Ergo's fakelag holds back a burst. Direct messages go after the rest,
+/// in lines of their own: an app from before [`ActivityKind::Direct`] can't read a line
+/// with one, and so loses nothing else.
 ///
 /// # Panics
 ///
 /// Never: each item serializes to JSON.
 #[must_use]
 pub fn activity_lines(items: Vec<ActivityItem>) -> Vec<Said> {
+    let (direct, rest): (Vec<_>, Vec<_>) = items
+        .into_iter()
+        .partition(|item| item.kind == ActivityKind::Direct);
     let mut lines = Vec::new();
-    let mut line: Vec<ActivityItem> = Vec::new();
-    let mut bytes = 0;
-    for item in items {
-        let size = serde_json::to_vec(&item).expect("an item serializes").len() + 1;
-        if !line.is_empty() && bytes + size > ACTIVITY_LINE_BYTES {
-            lines.push(Said::ActivityItems {
-                items: std::mem::take(&mut line),
-            });
-            bytes = 0;
+    for items in [rest, direct] {
+        let mut line: Vec<ActivityItem> = Vec::new();
+        let mut bytes = 0;
+        for item in items {
+            let size = serde_json::to_vec(&item).expect("an item serializes").len() + 1;
+            if !line.is_empty() && bytes + size > ACTIVITY_LINE_BYTES {
+                lines.push(Said::ActivityItems {
+                    items: std::mem::take(&mut line),
+                });
+                bytes = 0;
+            }
+            bytes += size;
+            line.push(item);
         }
-        bytes += size;
-        line.push(item);
-    }
-    if !line.is_empty() {
-        lines.push(Said::ActivityItems { items: line });
+        if !line.is_empty() {
+            lines.push(Said::ActivityItems { items: line });
+        }
     }
     lines
 }
@@ -431,6 +460,9 @@ pub enum ActivityKind {
     /// A landing of theirs, one item for all CI says of it ([`crate::ci::Data::landing`]): one
     /// from a session on a machine of theirs that failed, or one CI's line named them in.
     Landing,
+    /// A direct message, or one in a group, that came while no app of theirs was in front
+    /// (the user's choice, 8 Dec 2026): one item a conversation, its newest.
+    Direct,
 }
 
 /// One item of a person's Activity, as the pusher keeps and says it: who, what and where,
@@ -439,7 +471,7 @@ pub enum ActivityKind {
 #[serde(rename_all = "camelCase")]
 pub struct ActivityItem {
     /// Its id, the same as it updates: the line's message id; `q:<request id>` for a
-    /// request; `l:<landing id>` for a landing.
+    /// request; `l:<landing id>` for a landing; `d:<conversation>` for a direct message.
     pub id: String,
     /// What it is.
     pub kind: ActivityKind,

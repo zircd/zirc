@@ -7,7 +7,8 @@
 //! message's words it shows, never the words. Those are read from the history as the item is
 //! said ([`said`]), so an item whose message was trimmed, or is past what the organisation
 //! keeps, goes with it. An item is kept [`ACTIVITY_DAYS`], the newest [`ACTIVITY_MOST`] a
-//! person, and one channel's only while they're in it.
+//! person, and one channel's only while they're in it. A direct message is one only when it
+//! came while no app of the person's was in front ([`super::Fronts`]).
 //!
 //! Beside them, until when each person has seen their Activity: opening it on any app reads
 //! all of it.
@@ -68,9 +69,15 @@ pub struct Noted {
 
 /// What `kept` is in the Activity of whomever it's aimed at, among `people` (accounts,
 /// folded), the person whose message it answers or reacts to (`answered`), and the one it was
-/// said to directly.
+/// said to directly. Those `in_front` have an app in front of them, which shows them a direct
+/// message: only for the others is one Activity.
 #[must_use]
-pub fn note(kept: &Kept, answered: Option<&Said>, people: &BTreeSet<String>) -> Vec<Noted> {
+pub fn note(
+    kept: &Kept,
+    answered: Option<&Said>,
+    people: &BTreeSet<String>,
+    in_front: &BTreeSet<String>,
+) -> Vec<Noted> {
     let sender = kept.said.account.to_lowercase();
     let mut candidates = people.clone();
     candidates.extend(answered.map(|said| said.account.to_lowercase()));
@@ -89,7 +96,7 @@ pub fn note(kept: &Kept, answered: Option<&Said>, people: &BTreeSet<String>) -> 
         };
         let theirs = answered.is_some_and(|said| said.account.eq_ignore_ascii_case(account));
         let heard = Heard::of(&line, conversation, theirs);
-        let Some(aimed) = aimed(account, &heard) else {
+        let Some(aimed) = aimed(account, &heard, !in_front.contains(account)) else {
             continue;
         };
         // A reaction opens at, and shows, the message it's to.

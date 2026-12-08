@@ -7,7 +7,7 @@ const SECOND: i64 = 1_000_000_000;
 
 /// The pushes [`pushes_after`] makes, for no one's Activity.
 fn pushes_only(path: &Path, store: &Path, waiting: &mut Waiting) -> Vec<Push> {
-    pushes_after(path, store, waiting, &BTreeSet::new())
+    pushes_after(path, store, waiting, &BTreeSet::new(), &BTreeSet::new())
         .unwrap()
         .0
 }
@@ -222,6 +222,48 @@ fn starts_from_the_end_of_the_history_and_reads_on() {
     assert!(
         pushes_only(&path, &store, &mut None).is_empty(),
         "each once"
+    );
+}
+
+/// While an app of the person's is in front, nothing is pushed to their phone, as that app
+/// shows it, and a direct message is no Activity; an app that stopped saying it's in front
+/// is gone after [`zirc_proto::push::FRONT_FOR_SECS`] (the user's choice, 8 Dec 2026).
+#[test]
+fn nothing_is_pushed_to_someone_with_an_app_in_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, store, mut waiting) = with_a_phone(dir.path());
+    let people: BTreeSet<String> = ["ada".to_owned(), "bob".to_owned()].into();
+    let started = Instant::now();
+    let mut fronts = Fronts::default();
+    fronts.said("ada", "mac", true, started);
+    fronts.said("ada", "phone", true, started);
+    fronts.said("ada", "phone", false, started);
+
+    add_direct(&path, "m1", SECOND, "bob", "ada", "are you there?");
+    add(&path, "m2", "#api", 2 * SECOND, "bob", "ada: look?");
+    let in_front = fronts.in_front(started);
+    assert_eq!(in_front, ["ada".to_owned()].into());
+    let (pushes, noted) = pushes_after(&path, &store, &mut waiting, &people, &in_front).unwrap();
+    assert_eq!(pushes, []);
+    // A mention is Activity as ever; the direct message is the sidebar's.
+    let kinds: Vec<_> = noted.iter().map(|noted| noted.item.kind).collect();
+    assert_eq!(kinds, [zirc_proto::push::ActivityKind::Mention]);
+
+    // The Mac stopped saying so, as one that crashed: away, and both are pushed.
+    let later = started + Duration::from_secs(zirc_proto::push::FRONT_FOR_SECS);
+    let in_front = fronts.in_front(later);
+    assert!(in_front.is_empty());
+    add_direct(&path, "m3", 3 * SECOND, "bob", "ada", "lunch at noon");
+    add(&path, "m4", "#api", 4 * SECOND, "bob", "ada: and this?");
+    let (pushes, noted) = pushes_after(&path, &store, &mut waiting, &people, &in_front).unwrap();
+    assert_eq!(pushes.len(), 2);
+    let kinds: Vec<_> = noted.iter().map(|noted| noted.item.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            zirc_proto::push::ActivityKind::Direct,
+            zirc_proto::push::ActivityKind::Mention
+        ]
     );
 }
 

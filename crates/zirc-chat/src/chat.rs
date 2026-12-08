@@ -76,6 +76,7 @@ mod finder;
 mod finding;
 mod flat;
 mod forge;
+mod front;
 mod group;
 mod header_line;
 mod history;
@@ -189,7 +190,7 @@ pub use crate::connection::CONNECTING;
 pub use activity::{
     ActivityCard, ActivityKind, ActivityRow, FOR_YOUR_INFORMATION, InboxButton, LANDED,
     LANDING_CANCELLED, LANDING_FAILED, LANDING_UNDER_WAY, MENTIONED, REACTED, REPLIED, UNREAD,
-    asked, landing_words,
+    WROTE, asked, landing_words,
 };
 pub use agent_activity::{
     AGENTS_GLYPH, AGENTS_LABEL, ActivityEntry, AgentHeader, AgentIntro, REMOVE_FROM_MESSAGES,
@@ -695,6 +696,14 @@ pub struct Chat {
     /// Whether the app is in front: its window active, or the phone's app in the foreground
     /// ([`Chat::set_in_front`]).
     in_front: bool,
+    /// The id this app says it's in front by, made up once it first connects
+    /// ([`Chat::fronts`]): none without randomness, and nothing is said.
+    device: Option<String>,
+    /// Whether the office's server was last told this app is in front, on this connection.
+    front_said: bool,
+    /// Whether the computer or phone is out of use, as its app last said: idle too long,
+    /// locked, or the app in the background ([`Chat::set_idle`], [`Chat::set_background`]).
+    out_of_use: bool,
     /// Whether the computer's screen is locked, as its app last said ([`Chat::set_idle`]).
     locked: bool,
     /// The room a message's attached files take in its client tags while it's being said
@@ -886,6 +895,9 @@ impl Chat {
             reading: Reading::AtEnd,
             looking: true,
             in_front: true,
+            device: None,
+            front_said: false,
+            out_of_use: false,
             locked: false,
             attached_room: 0,
             attaching: attach::Attaching::default(),

@@ -3,11 +3,20 @@ use crate::trim::testing::{add, add_direct, add_item, history};
 
 const SECOND: i64 = 1_000_000_000;
 
-/// What the history's rows say for `people`, as the pusher notes it, as (account, kind, id,
-/// text).
+/// What the history's rows say for `people`, as the pusher notes it while each of them, and
+/// ada, has an app in front.
 fn noted(path: &Path, people: &[&str]) -> Vec<Noted> {
+    let mut in_front = people.to_vec();
+    in_front.push("ada");
+    noted_with(path, people, &in_front)
+}
+
+/// What the history's rows say for `people`, as the pusher notes it while those `in_front`
+/// have an app in front of them.
+fn noted_with(path: &Path, people: &[&str], in_front: &[&str]) -> Vec<Noted> {
     let connection = crate::trim::open(path).unwrap();
     let people: BTreeSet<String> = people.iter().map(|p| (*p).to_owned()).collect();
+    let in_front: BTreeSet<String> = in_front.iter().map(|p| (*p).to_owned()).collect();
     kept::after(&connection, 0, None)
         .unwrap()
         .kept
@@ -18,7 +27,7 @@ fn noted(path: &Path, people: &[&str]) -> Vec<Noted> {
                 .tags
                 .get("+draft/reply")
                 .and_then(|msgid| kept::by_msgid(&connection, msgid).unwrap());
-            note(row, answered.as_ref(), &people)
+            note(row, answered.as_ref(), &people, &in_front)
         })
         .collect()
 }
@@ -273,4 +282,41 @@ fn an_item_kept_without_its_session_is_served_with_its_lines() {
     let (items, _) = said(&store, &path, "ada", 5_000).unwrap();
     assert_eq!(items.len(), 1);
     assert!(items[0].session.is_some(), "read from its line when served");
+}
+
+/// A direct message that comes while no app of the person's is in front is Activity, one
+/// item for the conversation with its newest words; with an app in front it's the sidebar's
+/// alone (the user's choice, 8 Dec 2026).
+#[test]
+fn a_direct_message_is_noted_only_for_someone_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = history(dir.path());
+    add_direct(&path, "m1", SECOND, "bob", "ada", "are you there?");
+    add_direct(&path, "m2", 2 * SECOND, "bob", "ada", "lunch at noon");
+    assert_eq!(summary(&noted_with(&path, &["ada", "bob"], &["ada"])), []);
+    let away = noted_with(&path, &["ada", "bob"], &["bob"]);
+    assert_eq!(
+        summary(&away),
+        [
+            ("ada", ActivityKind::Direct, "d:bob", "are you there?"),
+            ("ada", ActivityKind::Direct, "d:bob", "lunch at noon"),
+        ]
+    );
+    assert_eq!(away[1].item.conversation, "bob");
+    assert_eq!(away[1].item.msgid, "m2");
+
+    // Kept, the newer takes the older's place.
+    let store = Connection::open_in_memory().unwrap();
+    store.execute_batch(TABLES).unwrap();
+    for noted in &away {
+        keep(&store, noted, 3_000).unwrap();
+    }
+    let kept = kept_for(&store, "ada", 3_000).unwrap();
+    let [(item, words_msgid)] = kept.as_slice() else {
+        panic!("one item: {kept:?}");
+    };
+    assert_eq!(
+        (item.kind, words_msgid.as_str()),
+        (ActivityKind::Direct, "m2")
+    );
 }

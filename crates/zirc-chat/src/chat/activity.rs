@@ -38,6 +38,8 @@ use super::{Chat, Line, LineSpeaker};
 pub const MENTIONED: &str = "mentioned you";
 /// What a reply's row says it is.
 pub const REPLIED: &str = "replied to you";
+/// What a direct message's row says it is.
+pub const WROTE: &str = "wrote to you";
 /// What a reaction's row says it is, before its emoji: `reacted 👍`.
 pub const REACTED: &str = "reacted";
 /// What a question's row says it is: [`zirc_proto::home::ASKED_YOU`] after a name.
@@ -75,6 +77,8 @@ pub enum ActivityKind {
     Question,
     /// A landing of ours: one that failed, or one CI named us in.
     Landing,
+    /// Someone wrote to us directly, or in a group, while no app of ours was in front.
+    Direct,
 }
 
 impl ActivityKind {
@@ -87,6 +91,7 @@ impl ActivityKind {
             push::ActivityKind::Reaction => Self::Reaction,
             push::ActivityKind::Question => Self::Question,
             push::ActivityKind::Landing => Self::Landing,
+            push::ActivityKind::Direct => Self::Direct,
         }
     }
 }
@@ -319,7 +324,7 @@ impl Chat {
                 .kept_activity
                 .items
                 .iter()
-                .filter(|item| shown(item, waiting))
+                .filter(|item| self.shows(item, waiting))
                 .map(|item| self.kept_row(&called, item))
                 .collect();
         }
@@ -364,7 +369,7 @@ impl Chat {
                 + kept
                     .items
                     .iter()
-                    .filter(|item| item.at_ms > kept.seen_ms && shown(item, &requests))
+                    .filter(|item| self.unread_item(item) && self.shows(item, &requests))
                     .count();
         }
         waiting
@@ -392,9 +397,7 @@ impl Chat {
         let at = chrono::DateTime::from_timestamp_millis(item.at_ms).unwrap_or_default();
         // A session's line is said by it, by its title, never its machine's nick (newcomer
         // simplification 4, the user's choice, 5 Dec 2026); one seated at a desk is its
-        // coworker's (the user's choice, 4 Dec 2026). Its question opens its own
-        // conversation, as its row does, or the coworker's one conversation; a mention or a
-        // reply opens where it was said.
+        // coworker's (the user's choice, 4 Dec 2026). Where it opens: [`Chat::opens`].
         let session = item
             .session
             .as_deref()
@@ -420,11 +423,7 @@ impl Chat {
             }
             (None, None) => said_by(&item.from, at),
         };
-        let conversation = match (kind, desk, room) {
-            (ActivityKind::Question, Some(role), _) => role,
-            (ActivityKind::Question, None, Some(room)) => room,
-            _ => item.conversation.clone(),
-        };
+        let conversation = self.opens(item);
         let place = self.title(&conversation);
         let alone = !zirc_proto::names::is_channel(&conversation);
         let what = match (kind, item.emoji.as_deref(), item.state) {
@@ -432,6 +431,7 @@ impl Chat {
             (ActivityKind::Reaction, None, _) => REACTED.to_owned(),
             (ActivityKind::Reply, ..) => REPLIED.to_owned(),
             (ActivityKind::Mention, ..) => MENTIONED.to_owned(),
+            (ActivityKind::Direct, ..) => WROTE.to_owned(),
             // Answered, in Waiting for you's words: `asked you · answered yes`.
             (ActivityKind::Question, _, Some(ActivityState::Answered | ActivityState::Held)) => {
                 let how = item
@@ -462,8 +462,56 @@ impl Chat {
             excerpt: self.shown_text(&item.text),
             text: item.text.clone(),
             time_ms: item.at_ms,
-            unread: item.at_ms > self.kept_activity.seen_ms,
+            unread: self.unread_item(item),
         }
+    }
+
+    /// The conversation `item` opens: where it was said, but a session's question or direct
+    /// message its own conversation, as its row opens, or its desk's one conversation.
+    fn opens(&self, item: &ActivityItem) -> String {
+        // One said in a group stays the group's.
+        let own = match item.kind {
+            push::ActivityKind::Question => true,
+            push::ActivityKind::Direct => !zirc_proto::names::is_channel(&item.conversation),
+            _ => false,
+        };
+        let room = item
+            .session
+            .as_deref()
+            .filter(|session| own && !session.is_empty())
+            .map(|session| super::conversation::agent_channel(&item.from, session));
+        let desk = room.as_deref().and_then(|room| self.folds_into_role(room));
+        desk.or(room).unwrap_or_else(|| item.conversation.clone())
+    }
+
+    /// Whether `item` is after what the person has seen of Activity; a direct message, also
+    /// after what they've read of its conversation, as reading it there is seeing it.
+    fn unread_item(&self, item: &ActivityItem) -> bool {
+        if item.at_ms <= self.kept_activity.seen_ms {
+            return false;
+        }
+        if item.kind != push::ActivityKind::Direct {
+            return true;
+        }
+        let read = self
+            .conversation(&self.opens(item))
+            .and_then(|conversation| conversation.read);
+        read.is_none_or(|read| read.timestamp_millis() < item.at_ms)
+    }
+
+    /// Whether Activity shows `item` ([`shown`]): a direct message only from someone not
+    /// blocked, in a conversation that notifies, by its level and mute here.
+    fn shows(&self, item: &ActivityItem, waiting: &HashSet<String>) -> bool {
+        if !shown(item, waiting) {
+            return false;
+        }
+        if item.kind != push::ActivityKind::Direct {
+            return true;
+        }
+        let conversation = self.opens(item);
+        !self.is_blocked(&item.from)
+            && !self.is_muted(&conversation)
+            && self.level(&conversation) != super::Level::Nothing
     }
 
     /// `hit`, in `conversation`, called `place` in the sidebar, as Activity's row of it.
@@ -481,6 +529,7 @@ impl Chat {
             (ActivityKind::Reply, _) => REPLIED.to_owned(),
             (ActivityKind::Mention, _) => MENTIONED.to_owned(),
             // The office's server's alone ([`Chat::kept_row`]).
+            (ActivityKind::Direct, _) => WROTE.to_owned(),
             (ActivityKind::Question, _) => asked(),
             (ActivityKind::Landing, _) => landing_words(None).to_owned(),
         };

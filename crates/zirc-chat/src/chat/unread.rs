@@ -103,7 +103,9 @@ impl Chat {
     pub fn set_in_front(&mut self, in_front: bool) -> Vec<Line> {
         let was = self.reads();
         self.in_front = in_front;
-        self.read_again(was)
+        let mut lines = self.read_again(was);
+        lines.extend(self.say_front());
+        lines
     }
 
     /// Whether what the conversation shown says is read as it comes: it's shown, the app is in

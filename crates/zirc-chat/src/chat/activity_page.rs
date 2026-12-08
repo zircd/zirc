@@ -56,6 +56,8 @@ pub enum ChangeKind {
     LandingFailed,
     /// CI named the person on a landing still under way.
     LandingUnderWay,
+    /// Someone wrote to the person directly while they were away.
+    Direct,
 }
 
 impl ChangeKind {
@@ -73,6 +75,7 @@ impl ChangeKind {
             Self::Reaction => "♥",
             Self::LandingFailed => "✗",
             Self::LandingUnderWay => "…",
+            Self::Direct => "✉",
         }
     }
 
@@ -84,7 +87,9 @@ impl ChangeKind {
             Self::MasterBroke | Self::LandingFailed => "error",
             Self::Overlap | Self::Answered | Self::Asked => "warning",
             Self::Desk => "agent",
-            Self::Mention | Self::Reply | Self::Reaction | Self::LandingUnderWay => "signal",
+            Self::Mention | Self::Reply | Self::Reaction | Self::LandingUnderWay | Self::Direct => {
+                "signal"
+            }
         }
     }
 }
@@ -181,6 +186,7 @@ impl Chat {
                 ActivityKind::Reply => ChangeKind::Reply,
                 ActivityKind::Reaction => ChangeKind::Reaction,
                 ActivityKind::Question => ChangeKind::Asked,
+                ActivityKind::Direct => ChangeKind::Direct,
                 ActivityKind::Landing => match row.state {
                     Some(ActivityState::Landed) => ChangeKind::Landed,
                     Some(ActivityState::Running) | None => ChangeKind::LandingUnderWay,
