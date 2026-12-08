@@ -375,7 +375,7 @@ fn zircs_hints_fold_at_the_foot_and_a_quiet_lesson_says_until_when() {
 }
 
 #[test]
-fn a_gotcha_says_the_landings_since_and_how_many_failed_on_the_test_it_names() {
+fn a_gotcha_says_the_landings_there_and_how_many_failed_on_the_target_it_names() {
     let followed = |after, failed| Used {
         after,
         failed,
@@ -384,15 +384,15 @@ fn a_gotcha_says_the_landings_since_and_how_many_failed_on_the_test_it_names() {
     assert_eq!(after_words(&followed(0, 0), true), None);
     assert_eq!(
         after_words(&followed(1, 0), false).as_deref(),
-        Some("1 landing there since")
+        Some("1 landing there")
     );
     assert_eq!(
         after_words(&followed(12, 0), true).as_deref(),
-        Some("12 landings there since, none failed on its test")
+        Some("12 landings there, none failed on its target")
     );
     assert_eq!(
         after_words(&followed(12, 2), true).as_deref(),
-        Some("12 landings there since, 2 failed on its test")
+        Some("12 landings there, 2 failed on its target")
     );
     assert!(gotchas::names_a_target("run `//web:e2e` first"));
     assert!(!gotchas::names_a_target("see https://zirc.dev/docs"));

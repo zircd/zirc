@@ -653,23 +653,24 @@ impl Uses {
     }
 }
 
-/// What followed a gotcha in the days counted: `12 landings there since`, and, for one
-/// that names a target, how many failed on it: `, 2 failed on its test` or `, none failed
-/// on its test`. `None` while no landing concerned it.
+/// What followed a gotcha in the days counted, beside its uses, which are over the same
+/// days: `12 landings there`, and, for one that names a target, how many failed on it:
+/// `, 2 failed on its target` or `, none failed on its target`. A target, not a test: a
+/// gotcha may name one that only builds. `None` while no landing concerned it.
 #[must_use]
 pub fn after_words(used: &Used, names_target: bool) -> Option<String> {
     if used.after == 0 {
         return None;
     }
     let landings = if used.after == 1 {
-        "1 landing there since".to_owned()
+        "1 landing there".to_owned()
     } else {
-        format!("{} landings there since", used.after)
+        format!("{} landings there", used.after)
     };
     Some(match (names_target, used.failed) {
         (false, 0) => landings,
-        (true, 0) => format!("{landings}, none failed on its test"),
-        (_, failed) => format!("{landings}, {failed} failed on its test"),
+        (true, 0) => format!("{landings}, none failed on its target"),
+        (_, failed) => format!("{landings}, {failed} failed on its target"),
     })
 }
 
