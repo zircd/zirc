@@ -68,9 +68,9 @@ pub struct OfficePage {
     pub path: &'static str,
 }
 
-/// The office's pages at its sidebar's foot, in order: Insights, Playbook and Desks. zirc.dev's
-/// sidebar and every app's list these.
-pub const OFFICE_PAGES: [OfficePage; 3] = [
+/// The office's pages at its sidebar's foot, in order: Insights, Playbook, Desks and
+/// Integrations. zirc.dev's sidebar and every app's list these.
+pub const OFFICE_PAGES: [OfficePage; 4] = [
     OfficePage {
         id: "insights",
         title: "Insights",
@@ -92,6 +92,15 @@ pub const OFFICE_PAGES: [OfficePage; 3] = [
         title: crate::coworkers::COWORKERS,
         icon: "case",
         path: "/desks",
+    },
+    // The tools connected to the office, a row each, and the desks each wakes (the user's
+    // choices, 8 Dec 2026: "A: rows", in zirc.dev's main navigation with a link from each
+    // app's office). Everyone reads it; owners and admins connect a tool and choose its desks.
+    OfficePage {
+        id: "integrations",
+        title: "Integrations",
+        icon: "plug",
+        path: "/integrations",
     },
 ];
 
@@ -222,7 +231,7 @@ pub(crate) fn typescript(config: &ts_rs::Config) -> Vec<String> {
         "type Profiles = { [nick in string]?: Profile };".to_owned(),
         format!("const INVITE_ANCHOR = {INVITE_ANCHOR:?};"),
         format!(
-            "const OFFICE_PAGES: readonly {{ id: string; title: string; icon: \"chart\" | \"book\" | \"case\"; path: string }}[] = {};",
+            "const OFFICE_PAGES: readonly {{ id: string; title: string; icon: \"chart\" | \"book\" | \"case\" | \"plug\"; path: string }}[] = {};",
             serde_json::to_string(&OFFICE_PAGES).expect("pages serialize")
         ),
     ]
