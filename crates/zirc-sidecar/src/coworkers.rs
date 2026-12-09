@@ -127,6 +127,9 @@ pub struct Kept {
     /// Each job's address, as zirc.dev last gave them.
     #[serde(default)]
     pub addresses: Vec<Address>,
+    /// Where the office's pages are on zirc.dev, as it last said ([`Given::office`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub office: Option<String>,
     /// What zirc.dev said the staff is at.
     #[serde(default)]
     pub version: String,
@@ -432,6 +435,7 @@ impl Brain {
         let Given {
             mut staff,
             addresses,
+            office,
             version,
         } = given;
         // zirc.dev's word for a repository is the one; where it says none, what a session
@@ -472,6 +476,7 @@ impl Brain {
         });
         self.kept.staff = staff;
         self.kept.addresses = addresses;
+        self.kept.office = office;
         self.kept.version = version;
         self.derive();
         Ok(self.deliver_pending(now))
@@ -1865,6 +1870,12 @@ impl Coworkers {
     #[must_use]
     pub fn standing(&self) -> Standing {
         self.with(|brain| (brain.standing(crate::now_ms()), Vec::new()))
+    }
+
+    /// Where the office's pages are on zirc.dev, as it last said ([`Given::office`]).
+    #[must_use]
+    pub fn office(&self) -> Option<String> {
+        self.with(|brain| (brain.kept.office.clone(), Vec::new()))
     }
 
     /// Each coworker's nick, folded, with the name its badge shows

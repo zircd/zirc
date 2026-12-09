@@ -68,6 +68,10 @@ pub struct OfficePage {
     pub path: &'static str,
 }
 
+/// The id of the office's page that connects its tools ([`OFFICE_PAGES`]), which what zirc's
+/// own account tells of a tool links to.
+pub const INTEGRATIONS: &str = "integrations";
+
 /// The office's pages at its sidebar's foot, in order: Insights, Playbook, Desks and
 /// Integrations. zirc.dev's sidebar and every app's list these.
 pub const OFFICE_PAGES: [OfficePage; 4] = [
@@ -97,7 +101,7 @@ pub const OFFICE_PAGES: [OfficePage; 4] = [
     // choices, 8 Dec 2026: "A: rows", in zirc.dev's main navigation with a link from each
     // app's office). Everyone reads it; owners and admins connect a tool and choose its desks.
     OfficePage {
-        id: "integrations",
+        id: INTEGRATIONS,
         title: "Integrations",
         icon: "plug",
         path: "/integrations",

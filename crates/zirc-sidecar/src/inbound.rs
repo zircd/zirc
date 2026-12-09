@@ -105,21 +105,24 @@ impl Store {
     }
 
     /// Notes that what `role` just heard from `tool` at `now` was a report, taken by a desk
-    /// or by none, and keeps it.
-    fn reported(&self, role: &str, tool: Tool, now: u64, taken: bool) {
-        let kept = {
+    /// or by none, and keeps it: whether that began a stretch no desk takes
+    /// ([`HeardTool::reported`]).
+    fn reported(&self, role: &str, tool: Tool, now: u64, taken: bool) -> bool {
+        let (began, kept) = {
             let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.roles
+            let began = kept
+                .roles
                 .entry(role.to_owned())
                 .or_default()
                 .entry(tool)
                 .or_insert_with(|| HeardTool::new(tool))
                 .reported(now, taken);
-            kept.clone()
+            (began, kept.clone())
         };
         if let Err(error) = crate::save_json(&self.path, &kept) {
             tracing::warn!(%error, "couldn't keep when tools were heard");
         }
+        began
     }
 
     /// Notes that `role` refused `tool`'s post at `now` for `why`, and keeps it: when and why
@@ -207,6 +210,9 @@ pub struct Inbound {
     pub roles: Coworkers,
     /// When each tool was heard.
     pub store: Store,
+    /// Where a tool that began reporting what no desk takes is said, once a stretch, for
+    /// the office's owners to be told ([`zirc_proto::inbound::no_desk_told`]).
+    pub no_desk: Option<tokio::sync::mpsc::UnboundedSender<Tool>>,
 }
 
 /// The endpoint's route, `POST /in/{role}/{secret}`, its bodies held to [`MAX_BODY`].
@@ -334,10 +340,13 @@ pub fn take(
     inbound
         .store
         .heard(role, tool, now, outcome == Outcome::Test);
-    if matches!(outcome, Outcome::Reported | Outcome::NoDesk) {
-        inbound
+    if matches!(outcome, Outcome::Reported | Outcome::NoDesk)
+        && inbound
             .store
-            .reported(role, tool, now, outcome == Outcome::Reported);
+            .reported(role, tool, now, outcome == Outcome::Reported)
+        && let Some(no_desk) = &inbound.no_desk
+    {
+        let _ = no_desk.send(tool);
     }
     Ok((tool, outcome))
 }
@@ -367,6 +376,7 @@ mod tests {
         .unwrap();
         roles
             .set_staff(Given {
+                office: None,
                 staff,
                 addresses: vec![Address {
                     role: "oncall".into(),
@@ -381,6 +391,7 @@ mod tests {
             Inbound {
                 roles,
                 store: Store::beside(&history),
+                no_desk: None,
             },
             said,
         )
@@ -421,11 +432,16 @@ mod tests {
         assert!(inbound.store.of("oncall").tools.is_empty());
     }
 
-    /// The office's own address, with `staff` as its desks.
-    fn office(dir: &Path, staff: serde_json::Value) -> Inbound {
+    /// The office's own address, with `staff` as its desks, and what it says of a tool no
+    /// desk takes.
+    fn office(
+        dir: &Path,
+        staff: serde_json::Value,
+    ) -> (Inbound, tokio::sync::mpsc::UnboundedReceiver<Tool>) {
         let history = dir.join("history.db");
         let (roles, _said) = Coworkers::beside(&history);
         let given = Given {
+            office: None,
             staff: serde_json::from_value(staff).unwrap(),
             addresses: vec![Address {
                 role: zirc_proto::roles::OFFICE_ROLE.into(),
@@ -436,18 +452,29 @@ mod tests {
         };
         roles.set_staff(given).unwrap();
         let store = Store::beside(&history);
-        Inbound { roles, store }
+        let (told, no_desk) = tokio::sync::mpsc::unbounded_channel();
+        let inbound = Inbound {
+            roles,
+            store,
+            no_desk: Some(told),
+        };
+        (inbound, no_desk)
     }
 
     #[test]
     fn a_report_to_the_office_with_no_desk_to_take_it_is_heard_and_says_so() {
         let dir = tempfile::tempdir().unwrap();
-        let inbound = office(dir.path(), serde_json::json!({}));
+        let (inbound, mut no_desk) = office(dir.path(), serde_json::json!({}));
         let role = zirc_proto::roles::OFFICE_ROLE;
         let taken = take(&inbound, role, SECRET, &HeaderMap::new(), b"disk full", 50);
         assert_eq!(taken, Ok((Tool::Other, Outcome::NoDesk)));
         let heard = inbound.store.of(role).tools;
         assert_eq!((heard[0].last, heard[0].no_desk), (Some(50), Some(50)));
+        // Said for the owners once, not again for the next report no desk takes.
+        assert_eq!(no_desk.try_recv().ok(), Some(Tool::Other));
+        let again = take(&inbound, role, SECRET, &HeaderMap::new(), b"disk full", 60);
+        assert_eq!(again, Ok((Tool::Other, Outcome::NoDesk)));
+        assert!(no_desk.try_recv().is_err());
     }
 
     #[test]
@@ -456,11 +483,12 @@ mod tests {
         let staff = serde_json::json!({
             "coworkers": [{"name": "oncall", "reports": ["alert"], "repository": "server"}],
         });
-        let inbound = office(dir.path(), staff);
+        let (inbound, mut no_desk) = office(dir.path(), staff);
         let role = zirc_proto::roles::OFFICE_ROLE;
         let taken = take(&inbound, role, SECRET, &HeaderMap::new(), b"disk full", 50);
         assert_eq!(taken, Ok((Tool::Other, Outcome::Reported)));
         assert_eq!(inbound.store.of(role).tools[0].no_desk, None);
+        assert!(no_desk.try_recv().is_err());
     }
 
     #[test]
@@ -478,6 +506,7 @@ mod tests {
         inbound
             .roles
             .set_staff(Given {
+                office: None,
                 staff,
                 addresses,
                 version: "2".into(),
@@ -720,6 +749,7 @@ mod tests {
         inbound
             .roles
             .set_staff(Given {
+                office: None,
                 staff,
                 addresses,
                 version: "2".into(),
@@ -824,6 +854,7 @@ mod tests {
         inbound
             .roles
             .set_staff(Given {
+                office: None,
                 staff,
                 addresses,
                 version: "2".into(),

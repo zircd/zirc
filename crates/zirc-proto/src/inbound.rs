@@ -459,9 +459,13 @@ impl HeardTool {
     }
 
     /// It, whose post just heard, at `now` (unix seconds), was a report: one a desk took, or
-    /// one no desk takes.
-    pub const fn reported(&mut self, now: u64, taken: bool) {
+    /// one no desk takes. Whether that began a stretch of reports no desk takes, the first
+    /// since one was taken: what the office's owners are told of, once a stretch
+    /// ([`no_desk_told`]).
+    pub const fn reported(&mut self, now: u64, taken: bool) -> bool {
+        let began = !taken && self.no_desk.is_none();
         self.no_desk = if taken { None } else { Some(now) };
+        began
     }
 
     /// It as the server answers at `now` (unix seconds) for role `role`: today's count only
@@ -690,6 +694,35 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
     ]
 }
 
+/// What zirc's own account ([`crate::names::SYSTEM`]) tells the office's owners when `tool`
+/// begins reporting what no desk takes (the user's choices, 9 Dec 2026: once a stretch
+/// ([`HeardTool::reported`]), to the owners, naming the tool with a link): `office` is where
+/// the office's pages are on zirc.dev ([`crate::coworkers::Given::office`]), whose Integrations
+/// page picks the desks it wakes. Without it, the page is named alone.
+#[must_use]
+pub fn no_desk_told(tool: Tool, office: Option<&str>) -> String {
+    let page = crate::profile::OFFICE_PAGES
+        .iter()
+        .find(|page| page.id == crate::profile::INTEGRATIONS);
+    let said = format!(
+        "{} sent a report and no desk wakes for it, so nobody heard.",
+        tool.name()
+    );
+    match (page, office) {
+        (Some(page), Some(office)) => format!(
+            "{said} Pick a desk for it on {}: {}{}",
+            page.title,
+            office.trim_end_matches('/'),
+            page.path
+        ),
+        (Some(page), None) => format!(
+            "{said} Pick a desk for it on {}, in your office's menu.",
+            page.title
+        ),
+        (None, _) => said,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -874,5 +907,34 @@ mod tests {
             "a GitHub pull request"
         );
         assert_eq!(Tool::Sentry.wakes_on_for(Subject::Error), "a Sentry error");
+    }
+
+    #[test]
+    fn reports_no_desk_takes_begin_a_stretch_once_until_one_is_taken() {
+        let mut heard = HeardTool::new(Tool::Github);
+        assert!(heard.reported(10, false));
+        assert!(!heard.reported(20, false));
+        assert!(!heard.reported(30, true));
+        assert!(heard.reported(40, false));
+    }
+
+    #[test]
+    fn the_owners_are_told_the_tool_and_where_to_pick_its_desk() {
+        let page = crate::profile::OFFICE_PAGES
+            .iter()
+            .find(|page| page.id == crate::profile::INTEGRATIONS)
+            .unwrap();
+        let told = no_desk_told(Tool::Github, Some("https://zirc.dev/office/acme/"));
+        assert!(told.starts_with(Tool::Github.name()), "{told}");
+        assert!(
+            told.ends_with(&format!(": https://zirc.dev/office/acme{}", page.path)),
+            "{told}"
+        );
+        // From a zirc.dev that doesn't say where the office is: the page by its name alone.
+        let unlinked = no_desk_told(Tool::Github, None);
+        assert!(
+            unlinked.contains(page.title) && !unlinked.contains("https://"),
+            "{unlinked}"
+        );
     }
 }

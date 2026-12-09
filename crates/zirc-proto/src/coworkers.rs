@@ -151,6 +151,10 @@ pub struct Given {
     /// moves. Never said back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addresses: Vec<Address>,
+    /// Where the office's pages are on zirc.dev (`https://zirc.dev/office/acme`), where what
+    /// the server tells people links to. None from a zirc.dev older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub office: Option<String>,
     /// What it's at: anything that changes when it does, a new secret too.
     pub version: String,
 }

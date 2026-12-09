@@ -309,12 +309,40 @@ pub async fn run(options: Options, api: Api, history: PathBuf) -> std::io::Resul
     // The listener the edge sends the server's host name to: the content API, and roles'
     // addresses (crate::inbound).
     let public = tokio::net::TcpListener::bind(options.content_listen).await?;
+    let (no_desk, began) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(tell_no_desk(ergo.clone(), began));
     let inbound = crate::inbound::router(crate::inbound::Inbound {
         roles: ergo.roles.clone(),
         store: ergo.inbound.clone(),
+        no_desk: Some(no_desk),
     });
     tokio::spawn(axum::serve(public, content::router(ergo.clone()).merge(inbound)).into_future());
     axum::serve(tokio::net::TcpListener::bind(listen).await?, routes(ergo)).await
+}
+
+/// Tells the office's owners, as zirc's own account, of each tool that began reporting what no
+/// desk takes, once a stretch (the user's choices, 9 Dec 2026): with a link to its
+/// Integrations page where zirc.dev said where the office is. Told whether or not they're on,
+/// as a new device is: their accounts are always-on, and it reaches their phones as a push. A
+/// failure to tell is logged; the tool's row on Integrations says so either way.
+async fn tell_no_desk(
+    ergo: Arc<Ergo>,
+    mut began: tokio::sync::mpsc::UnboundedReceiver<zirc_proto::inbound::Tool>,
+) {
+    while let Some(tool) = began.recv().await {
+        let owners: Vec<String> = ergo.owners.lock().await.accounts.iter().cloned().collect();
+        if owners.is_empty() {
+            continue;
+        }
+        let text = zirc_proto::inbound::no_desk_told(tool, ergo.roles.office().as_deref());
+        if let Err(failure) = ergo
+            .operator
+            .direct(zirc_proto::names::SYSTEM, &owners, &text)
+            .await
+        {
+            warn!(%failure, tool = tool.as_str(), "couldn't tell the owners of a tool no desk takes");
+        }
+    }
 }
 
 /// The accounts the retired workflows ran as, on the one server that ran them (zirc's own

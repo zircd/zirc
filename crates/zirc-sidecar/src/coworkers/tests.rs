@@ -26,6 +26,7 @@ fn fixer() -> Definition {
 fn given() -> Given {
     let fixer = fixer();
     Given {
+        office: None,
         staff: serde_json::from_value(serde_json::json!({
             "coworkers": [{"name": "fixer", "jobs": ["fixer"], "repository": fixer.repository}],
             "jobs": [{"name": "fixer", "brief": fixer.brief, "triggers": fixer.triggers}],
@@ -704,6 +705,7 @@ fn the_first_session_to_sit_sets_a_coworkers_repository_and_zirc_devs_next_word_
     );
     // zirc.dev, which gave it none, says the staff again: it stays, and is said back.
     let mut given = Given {
+        office: None,
         staff: brain.staff().clone(),
         addresses: Vec::new(),
         version: "2".into(),
