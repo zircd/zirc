@@ -42,7 +42,14 @@ const NAMES_A_LINE: usize = 10;
 /// Who's connected, while it's known.
 #[derive(Default)]
 pub struct Presence {
-    live: Mutex<Option<Live>>,
+    live: Mutex<Watch>,
+}
+
+#[derive(Default)]
+struct Watch {
+    live: Option<Live>,
+    /// Registrations and removals while the initial account list is being read.
+    changed: BTreeMap<String, bool>,
 }
 
 struct Live {
@@ -106,22 +113,31 @@ impl Presence {
             .iter()
             .map(|name| (name.clone(), people.get(name).copied().unwrap_or(false)))
             .collect();
-        *self.lock() = Some(Live {
+        let mut watch = self.lock();
+        let mut live = Live {
             client,
             accounts,
             unanswered: names,
-        });
+        };
+        // An account can change after ns/list answered but before this snapshot is ready.
+        // Apply those changes under the same lock as add/remove, before publishing it.
+        for (name, added) in std::mem::take(&mut watch.changed) {
+            if !live.change(&name, added) {
+                return;
+            }
+        }
+        watch.live = Some(live);
     }
 
     /// The watching connection ended: nothing is known until the next one.
     pub fn ended(&self) {
-        *self.lock() = None;
+        *self.lock() = Watch::default();
     }
 
     /// What the watching connection heard.
     pub fn heard(&self, line: &Line) {
         let mut watch = self.lock();
-        let Some(known) = watch.as_mut() else {
+        let Some(known) = watch.live.as_mut() else {
             return;
         };
         match line.command.as_str() {
@@ -150,7 +166,7 @@ impl Presence {
             // ERR_MONLISTFULL: some go unwatched, so nothing is known.
             "734" => {
                 warn!("Ergo watches no more accounts: asking it who's connected instead");
-                *watch = None;
+                watch.live = None;
             }
             "AWAY" => {
                 let name = line
@@ -170,32 +186,23 @@ impl Presence {
 
     /// Account `name` was made: watched from now, not on until Ergo says so.
     pub fn add(&self, name: &str) {
-        let mut watch = self.lock();
-        let Some(known) = watch.as_mut() else {
-            return;
-        };
-        let name = name.to_lowercase();
-        if known.accounts.contains_key(&name) {
-            return;
-        }
-        if !known.send(monitor('+', &name)) {
-            *watch = None;
-            return;
-        }
-        known.accounts.insert(name.clone(), false);
-        known.unanswered.insert(name);
+        self.change(name, true);
     }
 
     /// Account `name` was erased: watched no longer.
     pub fn remove(&self, name: &str) {
+        self.change(name, false);
+    }
+
+    fn change(&self, name: &str, added: bool) {
         let mut watch = self.lock();
-        let Some(known) = watch.as_mut() else {
-            return;
-        };
         let name = name.to_lowercase();
-        known.unanswered.remove(&name);
-        if known.accounts.remove(&name).is_some() && !known.send(monitor('-', &name)) {
-            *watch = None;
+        if let Some(live) = watch.live.as_mut() {
+            if !live.change(&name, added) {
+                watch.live = None;
+            }
+        } else {
+            watch.changed.insert(name, added);
         }
     }
 
@@ -204,7 +211,10 @@ impl Presence {
     #[must_use]
     pub fn known(&self) -> Option<Vec<(String, bool)>> {
         let watch = self.lock();
-        let known = watch.as_ref().filter(|known| known.unanswered.is_empty())?;
+        let known = watch
+            .live
+            .as_ref()
+            .filter(|known| known.unanswered.is_empty())?;
         Some(
             known
                 .accounts
@@ -214,12 +224,32 @@ impl Presence {
         )
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Live>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Watch> {
         self.live.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl Live {
+    /// Applies an account change, including one made while the initial list was read.
+    fn change(&mut self, name: &str, added: bool) -> bool {
+        if added {
+            if self.accounts.contains_key(name) {
+                return true;
+            }
+            if !self.send(monitor('+', name)) {
+                return false;
+            }
+            self.accounts.insert(name.to_owned(), false);
+            self.unanswered.insert(name.to_owned());
+        } else {
+            self.unanswered.remove(name);
+            if self.accounts.remove(name).is_some() && !self.send(monitor('-', name)) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Whether `line` went to the watching connection, where there is one.
     fn send(&self, line: Line) -> bool {
         self.client
@@ -297,6 +327,38 @@ mod tests {
         assert_eq!(presence.known(), None);
         said(&presence, None, "731", &["zirc-recorder", "bob"]);
         assert_eq!(on(&presence), ["ada", "ada-mbp"]);
+    }
+
+    #[test]
+    fn an_account_created_during_startup_is_not_lost() {
+        let presence = Presence::default();
+        // The account list was fetched before this registration completed.
+        presence.add("ada-mbp");
+        presence.begin(None, &[], &BTreeMap::new());
+        assert_eq!(presence.known(), None, "the stale empty list is not ready");
+        said(&presence, None, "730", &["zirc-recorder", "ada-mbp"]);
+        assert_eq!(on(&presence), ["ada-mbp"]);
+    }
+
+    #[test]
+    fn an_account_removed_during_startup_is_not_kept() {
+        let presence = Presence::default();
+        presence.remove("Ada-MBP");
+        presence.begin(None, &["ada-mbp".to_owned()], &BTreeMap::new());
+        assert_eq!(presence.known(), Some(vec![]));
+        said(&presence, None, "730", &["zirc-recorder", "ada-mbp"]);
+        assert_eq!(presence.known(), Some(vec![]));
+    }
+
+    #[test]
+    fn startup_keeps_the_last_account_change() {
+        let presence = Presence::default();
+        presence.add("ada-mbp");
+        presence.remove("ada-mbp");
+        presence.add("Ada-MBP");
+        presence.begin(None, &[], &BTreeMap::new());
+        said(&presence, None, "730", &["zirc-recorder", "ada-mbp"]);
+        assert_eq!(on(&presence), ["ada-mbp"]);
     }
 
     #[test]
