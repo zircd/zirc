@@ -1453,6 +1453,11 @@ pub struct Page {
     /// An office's page, its column at most, in points: zirc.dev's office tabs and the Mac's
     /// badge board.
     pub office: u16,
+    /// A popover from the sidebar's bell, Activity's latest, in points: its width, on zirc.dev
+    /// and the Mac (`--zirc-page-popover`).
+    pub popover: u16,
+    /// Its height at most on the Mac, in points: zirc.dev's fits the window instead.
+    pub popover_tall: u16,
 }
 
 /// Corner radii by use, in points.
@@ -2446,6 +2451,7 @@ fn scales(design: &Design) -> String {
     let _ = writeln!(out, "  --zirc-page-width: {}rem;", design.page.width_rem);
     let _ = writeln!(out, "  --zirc-page-gutter: {}px;", design.page.gutter);
     let _ = writeln!(out, "  --zirc-page-office: {}px;", design.page.office);
+    let _ = writeln!(out, "  --zirc-page-popover: {}px;", design.page.popover);
     let _ = writeln!(
         out,
         "  --zirc-sheet-width: calc(var(--zirc-page-width) - 2 * var(--zirc-page-gutter));"
