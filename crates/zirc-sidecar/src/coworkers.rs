@@ -50,9 +50,10 @@ use zirc_proto::trigger::{Happened, Trigger, came_round};
 use zirc_proto::woke::{By, What, Woke};
 use zirc_proto::{Event, Message};
 
-/// The file beside Ergo's history what's kept of roles is in.
+/// The legacy JSON file imported into the desk database once.
 pub const KEPT: &str = "zirc-roles.json";
 
+mod store;
 mod work;
 
 /// How long after the sidecar starts, and after a role's nick last joined #leases
@@ -124,7 +125,7 @@ pub struct Pending {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     /// Report work survives delivery, session changes and server restarts.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub work: BTreeMap<String, work::Item>,
     /// The coworkers and jobs, each coworker's repository as zirc.dev gave it or as set here.
     #[serde(default)]
@@ -356,6 +357,8 @@ pub struct Brain {
     told_joined: BTreeMap<String, u64>,
     /// Whether what's kept changed since it was last written.
     changed: bool,
+    /// Outputs wait until their state has committed successfully.
+    unsaved_outs: Vec<Out>,
 }
 
 impl Brain {
@@ -1912,25 +1915,18 @@ fn wake_out(role: &str, holder: &Holder, woke: Woke, text: &str, at: u64) -> Out
 }
 
 /// What's kept beside the history `history`.
+///
+/// # Panics
+/// If the durable database cannot be read. Starting with an empty queue would lose work.
 #[must_use]
 pub fn kept(history: &Path) -> Kept {
-    std::fs::read(path(history))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    store::load(history).expect("couldn't read durable desk state")
 }
 
 fn path(history: &Path) -> PathBuf {
     history
         .parent()
         .map_or_else(|| PathBuf::from(KEPT), |dir| dir.join(KEPT))
-}
-
-/// Writes `kept` beside the history, whole, renamed into place.
-fn keep(history: &Path, kept: &Kept) {
-    if let Err(error) = crate::save_json(&path(history), kept) {
-        warn!(%error, "couldn't keep the roles");
-    }
 }
 
 /// The roles, shared by the host that keeps their nicks connected and the endpoints that ask
@@ -1947,6 +1943,9 @@ pub struct Coworkers {
 
 impl Coworkers {
     /// The roles kept beside `history`, and what their nicks are to say.
+    ///
+    /// # Panics
+    /// If the durable desk database cannot be opened or read.
     #[must_use]
     pub fn beside(history: &Path) -> (Self, mpsc::UnboundedReceiver<Said>) {
         let brain = Brain::new(kept(history), crate::now_ms());
@@ -1967,9 +1966,15 @@ impl Coworkers {
     fn with<T>(&self, f: impl FnOnce(&mut Brain) -> (T, Vec<Out>)) -> T {
         let mut brain = self.brain.lock().unwrap_or_else(PoisonError::into_inner);
         let (answer, outs) = f(&mut brain);
-        if let Some(kept) = brain.take_kept() {
-            keep(&self.history, &kept);
+        brain.unsaved_outs.extend(outs);
+        if let Some(kept) = brain.take_kept()
+            && let Err(error) = store::save(&self.history, &kept)
+        {
+            brain.changed = true;
+            warn!(%error, "couldn't commit desk state; retaining outputs for retry");
+            return answer;
         }
+        let outs = std::mem::take(&mut brain.unsaved_outs);
         drop(brain);
         if !outs.is_empty() {
             let _ = self.outs.send(Said::Outs(outs));

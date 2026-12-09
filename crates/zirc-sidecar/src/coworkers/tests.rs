@@ -1385,9 +1385,12 @@ fn progress(
 }
 
 #[test]
-fn delivered_work_is_kept_in_handover_and_survives_serialization() {
+fn delivered_work_is_kept_in_handover_and_survives_restart() {
     let (brain, _, id) = durable_work();
-    let kept: Kept = serde_json::from_slice(&serde_json::to_vec(&brain.kept).unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    store::save(&history, &brain.kept).unwrap();
+    let kept = store::load(&history).unwrap();
     let restarted = Brain::new(kept, START);
     assert_eq!(
         restarted.kept.work[&id].status,
@@ -1515,11 +1518,97 @@ fn completion_survives_restart_and_only_new_evidence_reopens_work() {
         .report
         .clone();
     progress(&mut brain, &id, WorkStatus::Done, "cc-1", at + 1);
-    let kept = serde_json::from_slice(&serde_json::to_vec(&brain.kept).unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    store::save(&history, &brain.kept).unwrap();
+    let kept = store::load(&history).unwrap();
     let mut restarted = Brain::new(kept, at + 2);
     assert!(restarted.reported(&report, None, at + 3).is_empty());
     assert_eq!(restarted.kept.work[&id].status, WorkStatus::Done);
     report.build = Some("99".into());
     restarted.reported(&report, None, at + 4);
     assert_eq!(restarted.kept.work[&id].status, WorkStatus::Open);
+}
+
+#[test]
+fn sqlite_imports_legacy_work_once_and_keeps_status_in_a_column() {
+    let (brain, _, id) = durable_work();
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    let mut legacy = serde_json::to_value(&brain.kept).unwrap();
+    legacy["work"] = serde_json::to_value(&brain.kept.work).unwrap();
+    std::fs::write(path(&history), serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let mut imported = store::load(&history).unwrap();
+    assert_eq!(imported.work, brain.kept.work);
+    imported.work.get_mut(&id).unwrap().status = zirc_proto::incident::WorkStatus::Done;
+    store::save(&history, &imported).unwrap();
+    let reopened = store::load(&history).unwrap();
+    assert_eq!(
+        reopened.work[&id].status,
+        zirc_proto::incident::WorkStatus::Done
+    );
+    let db = rusqlite::Connection::open(history.with_file_name("zirc-desks.db")).unwrap();
+    let status: String = db
+        .query_row("SELECT status FROM desk_work WHERE id = ?1", [&id], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(status, "done");
+    let state: String = db
+        .query_row("SELECT data FROM desk_state", [], |row| row.get(0))
+        .unwrap();
+    assert!(
+        !serde_json::from_str::<serde_json::Value>(&state)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .contains_key("work")
+    );
+}
+
+#[test]
+fn failed_work_write_rolls_back_the_whole_desk_transaction() {
+    let (mut brain, _, id) = durable_work();
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    store::save(&history, &brain.kept).unwrap();
+    let before = store::load(&history).unwrap();
+    let db = rusqlite::Connection::open(history.with_file_name("zirc-desks.db")).unwrap();
+    db.execute_batch("CREATE TRIGGER refuse_work BEFORE INSERT ON desk_work BEGIN SELECT RAISE(ABORT, 'disk test'); END;").unwrap();
+    brain.kept.work.get_mut(&id).unwrap().status = zirc_proto::incident::WorkStatus::Done;
+    brain.kept.version = "changed".into();
+    assert!(store::save(&history, &brain.kept).is_err());
+    assert_eq!(store::load(&history).unwrap(), before);
+}
+
+#[test]
+fn unreadable_work_database_is_an_error_not_an_empty_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    std::fs::write(history.with_file_name("zirc-desks.db"), "not a database").unwrap();
+    assert!(store::load(&history).is_err());
+}
+
+#[test]
+fn a_failed_commit_holds_wakes_until_the_retry_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("history.db");
+    let (roles, mut said) = Coworkers::beside(&history);
+    let (seated, at) = fixer_seated();
+    roles.with(|brain| {
+        *brain = seated;
+        brain.changed = true;
+        ((), Vec::new())
+    });
+    let db = rusqlite::Connection::open(history.with_file_name("zirc-desks.db")).unwrap();
+    db.execute_batch("CREATE TRIGGER refuse_work BEFORE INSERT ON desk_work BEGIN SELECT RAISE(ABORT, 'disk test'); END;").unwrap();
+    roles.with(|brain| ((), default_branch(brain, Level::Broken, at)));
+    assert!(said.try_recv().is_err());
+    assert!(store::load(&history).unwrap().work.is_empty());
+    db.execute_batch("DROP TRIGGER refuse_work;").unwrap();
+    roles.with(|_| ((), Vec::new()));
+    assert!(matches!(said.try_recv().unwrap(), Said::Outs(_)));
+    assert_eq!(store::load(&history).unwrap().work.len(), 1);
+    roles.with(|_| ((), Vec::new()));
+    assert!(said.try_recv().is_err());
 }

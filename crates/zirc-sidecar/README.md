@@ -29,12 +29,15 @@ What it does:
   match and for a direct message, and keeps what comes while it's vacant for the next holder.
   An IRC client that hears its channels live and catches up over `CHATHISTORY` when it joins.
 - **Reports** (`reports`): the reports said in `#ops` (`zirc report`, CI, the alert bridge),
-  keyed by role, kind and key. `coworkers::work` keeps each report in `zirc-roles.json`
+  keyed by role, kind and key. `coworkers::work` keeps each report in the `desk_work` SQLite table in `zirc-desks.db`
   through Open, Working, Waiting and Done; delivery does not complete it. An authenticated
   holder updates it with `desk say --about <id> --status <status>`. Leaving returns unfinished
   work to Open. A new holder gets it once, including its last update; identical active reports
   and periodic seat checks do not wake it again. Changed evidence wakes the assigned desk.
-  Resolving shared state also completes its work and cancels undelivered wakes. Old pending
+  Resolving shared state also completes its work and cancels undelivered wakes.
+  Work rows and desk metadata commit in one transaction before outputs are sent. The old
+  `zirc-roles.json` is imported once; subsequent starts read SQLite, failing closed if it
+  cannot be read. A failed write retains outputs for retry. Old pending
   reports are adopted on delivery; reports already delivered before this version cannot be
   reconstructed as unfinished safely. The job endpoint (`/v1/roles/<role>/wakes`) overlays
   durable unfinished work on recent history, so it remains visible beyond history's day.
