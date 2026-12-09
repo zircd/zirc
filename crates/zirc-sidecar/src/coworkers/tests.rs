@@ -585,7 +585,7 @@ fn how_roles_stand_never_says_their_addresses() {
 }
 
 #[test]
-fn the_same_report_wakes_once_a_kinds_time() {
+fn unfinished_work_does_not_wake_again_without_new_evidence() {
     let mut brain = staffed();
     sit_at(&mut brain, "grace", "henrik-mbp", "cc-2", LATER);
     brain.tick(LATER + zirc_proto::leases::SETTLE);
@@ -601,7 +601,7 @@ fn the_same_report_wakes_once_a_kinds_time() {
     assert_eq!(brain.reported(&report, None, at).len(), 1);
     let window = report.kind.wakes_once_for() * 1000;
     assert!(brain.reported(&report, None, at + window - 1000).is_empty());
-    assert_eq!(brain.reported(&report, None, at + window).len(), 1);
+    assert!(brain.reported(&report, None, at + window).is_empty());
     // A wake the history says came before a restart counts too.
     let other = zirc_proto::job_report::JobReport {
         key: "//c:d".into(),
@@ -767,7 +767,14 @@ fn what_is_about_a_repository_no_desk_on_it_works_in_goes_to_one_elsewhere() {
 fn of_several_holders_the_one_woken_longest_ago_takes_what_names_no_repository() {
     let (mut brain, at) = seated();
     // Neither woken yet: the first added. Then the other, then the first again.
-    let taker = |brain: &mut Brain, at| master_broke(brain, None, at)[0].role.clone();
+    let taker = |brain: &mut Brain, at| {
+        let report = zirc_proto::job_report::JobReport::new(
+            "fixer",
+            zirc_proto::job_report::Subject::Flaky,
+            &format!("test-{at}"),
+        );
+        brain.reported(&report, None, at)[0].role.clone()
+    };
     assert_eq!(taker(&mut brain, at), "ada");
     assert_eq!(taker(&mut brain, at + 1), "grace");
     assert_eq!(taker(&mut brain, at + 2), "ada");
@@ -827,6 +834,7 @@ fn a_report_is_taken_by_its_jobs_holder_and_said_by_someone() {
 fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
     let (mut brain, at) = fixer_seated();
     let say = zirc_proto::desk::Say {
+        status: None,
         role: "fixer".into(),
         to: Some("henrik".into()),
         reply_to: None,
@@ -851,7 +859,7 @@ fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
     let (outcome, text) = zirc_proto::incident::Outcome::of(&outs[0].message.event).unwrap();
     assert_eq!(
         (outcome.about.as_str(), outcome.done, text.as_str()),
-        ("3f2a1b9c", true, "nothing to fix")
+        ("3f2a1b9c", true, "Done · nothing to fix")
     );
 }
 
@@ -1039,7 +1047,7 @@ fn whoever_hired_a_coworker_is_told_once_when_work_comes_to_its_empty_desk() {
     assert!(emptied(&master_broke(&mut brain, Some("web"), later + 1)).is_empty());
     assert_eq!(
         brain.standing(later).seats[0].member_line(""),
-        "Empty · 2 waiting"
+        "Empty · 1 waiting"
     );
 }
 
@@ -1337,4 +1345,181 @@ fn a_sidecar_started_again_says_no_version_so_its_staff_is_given_again() {
     brain.set_staff(again, LATER).unwrap();
     assert_eq!(brain.standing(LATER).listing.version, "1");
     assert!(brain.staff().was_desk("lisa"));
+}
+
+/// One delivered report, with its id: delivery must not finish the work.
+fn durable_work() -> (Brain, u64, String) {
+    let (mut brain, at) = fixer_seated();
+    let outs = default_branch(&mut brain, Level::Broken, at);
+    let id = wake_of(&outs[0]).0.woke.report.unwrap().id;
+    (brain, at, id)
+}
+
+fn progress(
+    brain: &mut Brain,
+    id: &str,
+    status: zirc_proto::incident::WorkStatus,
+    session: &str,
+    at: u64,
+) {
+    let say = Say {
+        role: "fixer".into(),
+        to: None,
+        reply_to: None,
+        about: Some(id.into()),
+        done: status == zirc_proto::incident::WorkStatus::Done,
+        status: Some(status),
+    };
+    brain.heard(
+        Input::ToRole {
+            role: "fixer".into(),
+            from: "henrik-mbp".into(),
+            account: "henrik-mbp".into(),
+            sender: Sender::Machine,
+            id: None,
+            message: Some(Message::new(session, say.event("waiting for build 42"))),
+            text: String::new(),
+        },
+        at,
+    );
+}
+
+#[test]
+fn delivered_work_is_kept_in_handover_and_survives_serialization() {
+    let (brain, _, id) = durable_work();
+    let kept: Kept = serde_json::from_slice(&serde_json::to_vec(&brain.kept).unwrap()).unwrap();
+    let restarted = Brain::new(kept, START);
+    assert_eq!(
+        restarted.kept.work[&id].status,
+        zirc_proto::incident::WorkStatus::Open
+    );
+    assert_eq!(restarted.handover("fixer").unwrap().waiting.len(), 1);
+}
+
+#[test]
+fn waiting_work_does_not_nag_and_only_the_holder_can_finish_it() {
+    use zirc_proto::incident::WorkStatus;
+    let (mut brain, at, id) = durable_work();
+    progress(&mut brain, &id, WorkStatus::Waiting, "cc-1", at + 1);
+    progress(&mut brain, &id, WorkStatus::Done, "intruder", at + 2);
+    assert_eq!(brain.kept.work[&id].status, WorkStatus::Waiting);
+    assert!(brain.resume_work(at + 3).is_empty());
+    progress(&mut brain, &id, WorkStatus::Done, "cc-1", at + 4);
+    assert!(brain.handover("fixer").unwrap().waiting.is_empty());
+    assert!(brain.resume_work(at + 5).is_empty());
+}
+
+#[test]
+fn a_new_holder_gets_unfinished_work_once_with_its_last_update() {
+    use zirc_proto::incident::WorkStatus;
+    let (mut brain, at, id) = durable_work();
+    progress(&mut brain, &id, WorkStatus::Waiting, "cc-1", at + 1);
+    brain.heard(
+        Input::Lease {
+            from: "henrik-mbp".into(),
+            owner: Some("henrik".into()),
+            event: LeaseEvent::Release {
+                id: format!("henrik-mbp-{LATER}-1"),
+                at: at + 2,
+            },
+        },
+        at + 2,
+    );
+    take(&mut brain, "henrik-mbp", "cc-2", at + 3);
+    let outs = brain.tick(at + 3 + zirc_proto::leases::SETTLE);
+    let wakes: Vec<_> = outs
+        .iter()
+        .filter_map(|out| Wake::of(&out.message.event))
+        .collect();
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(wakes[0].0.session, "cc-2");
+    assert!(wakes[0].1.contains("waiting for build 42"));
+    assert_eq!(brain.kept.work[&id].status, WorkStatus::Open);
+    assert!(
+        brain
+            .resume_work(at + 4 + zirc_proto::leases::SETTLE)
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_resolved_report_is_not_delivered_when_someone_later_takes_the_desk() {
+    let mut brain = brain();
+    default_branch(&mut brain, Level::Broken, LATER);
+    default_branch(&mut brain, Level::Ok, LATER + 1);
+    take(&mut brain, "henrik-mbp", "cc-1", LATER + 2);
+    let outs = brain.tick(LATER + 2 + zirc_proto::leases::SETTLE);
+    assert!(
+        !outs
+            .iter()
+            .any(|out| Wake::of(&out.message.event).is_some())
+    );
+    assert!(brain.handover("fixer").unwrap().waiting.is_empty());
+}
+
+#[test]
+fn changed_evidence_wakes_once_and_replaces_pending_work() {
+    use zirc_proto::job_report::{JobReport, Subject};
+    let mut brain = brain();
+    let mut report = JobReport::new("fixer", Subject::Flaky, "//a:b");
+    report.build = Some("42".into());
+    brain.reported(&report, None, LATER);
+    report.build = Some("43".into());
+    brain.reported(&report, None, LATER + 1);
+    assert_eq!(brain.kept.pending.len(), 1);
+    assert_eq!(brain.kept.work.len(), 1);
+    take(&mut brain, "henrik-mbp", "cc-1", LATER + 2);
+    let at = LATER + 2 + zirc_proto::leases::SETTLE;
+    let outs = brain.tick(at);
+    let wakes: Vec<_> = outs
+        .iter()
+        .filter_map(|out| Wake::of(&out.message.event))
+        .collect();
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(
+        wakes[0]
+            .0
+            .woke
+            .report
+            .as_ref()
+            .unwrap()
+            .report
+            .build
+            .as_deref(),
+        Some("43")
+    );
+    progress(
+        &mut brain,
+        &report.id(),
+        zirc_proto::incident::WorkStatus::Waiting,
+        "cc-1",
+        at + 1,
+    );
+    assert!(brain.reported(&report, None, at + 2).is_empty());
+    report.build = Some("44".into());
+    assert_eq!(brain.reported(&report, None, at + 3).len(), 1);
+    assert!(brain.reported(&report, None, at + 4).is_empty());
+}
+
+#[test]
+fn completion_survives_restart_and_only_new_evidence_reopens_work() {
+    use zirc_proto::incident::WorkStatus;
+    let (mut brain, at, id) = durable_work();
+    let mut report = brain.kept.work[&id]
+        .pending
+        .waiting
+        .woke
+        .report
+        .as_ref()
+        .unwrap()
+        .report
+        .clone();
+    progress(&mut brain, &id, WorkStatus::Done, "cc-1", at + 1);
+    let kept = serde_json::from_slice(&serde_json::to_vec(&brain.kept).unwrap()).unwrap();
+    let mut restarted = Brain::new(kept, at + 2);
+    assert!(restarted.reported(&report, None, at + 3).is_empty());
+    assert_eq!(restarted.kept.work[&id].status, WorkStatus::Done);
+    report.build = Some("99".into());
+    restarted.reported(&report, None, at + 4);
+    assert_eq!(restarted.kept.work[&id].status, WorkStatus::Open);
 }

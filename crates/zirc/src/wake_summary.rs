@@ -6,15 +6,27 @@ use zirc_proto::{Event, ci, woke};
 pub(crate) struct Summary {
     first: Option<String>,
     more: usize,
+    seen: std::collections::BTreeSet<String>,
 }
 
 impl Summary {
     pub(crate) fn add(&mut self, reason: Option<String>) {
         if let Some(reason) = reason {
+            if !self.seen.insert(reason.clone()) {
+                return;
+            }
             if self.first.is_none() {
                 self.first = Some(reason);
             } else {
                 self.more += 1;
+                if self
+                    .first
+                    .as_deref()
+                    .is_some_and(|first| first.starts_with("Message from "))
+                    && !reason.starts_with("Message from ")
+                {
+                    self.first = Some(reason);
+                }
             }
         }
     }
@@ -35,6 +47,31 @@ fn sender(kind: &str, from: &str) -> String {
     format!("{kind} from {}", serde_json::json!(name))
 }
 
+fn report_reason(desk: Option<&str>, reported: &woke::Reported) -> String {
+    let report = &reported.report;
+    let quote = |value: &str| {
+        let value: String = value.chars().filter(|c| !c.is_control()).take(80).collect();
+        serde_json::json!(value).to_string()
+    };
+    let action = match reported.status.unwrap_or_default() {
+        zirc_proto::incident::WorkStatus::Open => "take up the work",
+        zirc_proto::incident::WorkStatus::Working => "continue the work",
+        zirc_proto::incident::WorkStatus::Waiting => "review what is waiting",
+        zirc_proto::incident::WorkStatus::Done => "record completion",
+    };
+    let build = report
+        .build
+        .as_deref()
+        .and_then(|b| b.parse::<u64>().ok())
+        .map_or_else(String::new, |b| format!(" · build {b}"));
+    format!(
+        "{} · {} {}{build} · {action}",
+        quote(desk.unwrap_or(&report.role)),
+        report.kind.phrase(),
+        quote(&report.key)
+    )
+}
+
 pub(crate) fn reason(heard: &Heard) -> Option<String> {
     if crate::watch::why(heard) == Some(Why::DefaultMoved) {
         return None;
@@ -42,6 +79,9 @@ pub(crate) fn reason(heard: &Heard) -> Option<String> {
     Some(match heard {
         Heard::Direct(direct) => {
             if let Some(wake) = &direct.woke {
+                if let Some(reported) = &wake.report {
+                    return Some(report_reason(wake.role.as_deref(), reported));
+                }
                 match wake.what {
                     woke::What::Build => "Build update".into(),
                     woke::What::State => "Repository state changed".into(),
@@ -169,5 +209,40 @@ mod tests {
         summary.add(Some("Lease update".into()));
         summary.add(Some("Message from Mattias".into()));
         assert_eq!(summary.text(), "Lease update (+1 more)");
+    }
+}
+
+#[cfg(test)]
+mod work_tests {
+    use super::*;
+
+    #[test]
+    fn report_wakes_name_the_desk_item_build_and_next_action() {
+        let mut report = zirc_proto::job_report::JobReport::new(
+            "fixer",
+            zirc_proto::job_report::Subject::Flaky,
+            "//controller:ergo_test",
+        );
+        report.build = Some("16146".into());
+        report.summary = "untrusted report body".into();
+        let mut woke = woke::Woke::reported(&report);
+        woke.role = Some("fixer".into());
+        let text = reason(&Heard::Direct(zirc_core::ipc::Direct {
+            woke: Some(woke),
+            ..Default::default()
+        }))
+        .unwrap();
+        assert!(text.contains("\"fixer\" · flaky test \"//controller:ergo_test\" · build 16146"));
+        assert!(text.ends_with("take up the work"));
+        assert!(!text.contains("untrusted report body"));
+    }
+
+    #[test]
+    fn a_report_is_not_hidden_by_a_generic_message_and_duplicates_count_once() {
+        let mut summary = Summary::default();
+        summary.add(Some("Message from \"m3-mac\"".into()));
+        summary.add(Some("Build 42 passed".into()));
+        summary.add(Some("Build 42 passed".into()));
+        assert_eq!(summary.text(), "Build 42 passed (+1 more)");
     }
 }

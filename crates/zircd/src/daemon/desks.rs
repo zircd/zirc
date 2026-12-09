@@ -341,19 +341,33 @@ impl Daemon {
         &mut self,
         session: &str,
         (to, reply_to): (Option<String>, Option<String>),
-        (about, done): (Option<String>, bool),
+        (about, done, status): (
+            Option<String>,
+            bool,
+            Option<zirc_proto::incident::WorkStatus>,
+        ),
         text: &str,
     ) -> Result<Response> {
         let role = self
             .role_of(session)
             .with_context(|| format!("{session} sits at no desk to speak from"))?;
         anyhow::ensure!(!text.trim().is_empty(), "say something");
+        anyhow::ensure!(
+            status.is_none() || about.is_some(),
+            "a work status needs --about"
+        );
+        anyhow::ensure!(
+            !done || status.is_none_or(|s| s == zirc_proto::incident::WorkStatus::Done),
+            "--done conflicts with an unfinished status"
+        );
+        let done = done || status == Some(zirc_proto::incident::WorkStatus::Done);
         let say = Say {
             role: role.clone(),
             to,
             reply_to,
             about,
             done,
+            status,
         };
         let event = say.event(text);
         let message = self.signed(session, event);

@@ -265,6 +265,9 @@ pub const EXCERPT_MAX: usize = 120;
 /// What a report's wake says of it ([`What::Reported`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Reported {
+    /// Current desk work status, when carried by a durable item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<crate::incident::WorkStatus>,
     /// Its id ([`crate::job_report::item_id`]).
     pub id: String,
     /// What was reported.
@@ -377,6 +380,7 @@ impl Woke {
             role: Some(report.role.clone()),
             build: report.build.clone(),
             report: Some(Box::new(Reported {
+                status: None,
                 id: report.id(),
                 report: report.clone(),
             })),

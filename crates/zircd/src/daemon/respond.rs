@@ -297,8 +297,9 @@ impl Daemon {
                 reply_to,
                 about,
                 done,
+                status,
                 text,
-            } => self.role_say(&session, (to, reply_to), (about, done), &text)?,
+            } => self.role_say(&session, (to, reply_to), (about, done, status), &text)?,
             Request::RoleStanding => self.role_standing().await?,
             Request::DeskChange { repo, how, change } => {
                 let session = change.session.clone();

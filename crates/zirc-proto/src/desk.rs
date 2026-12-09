@@ -145,7 +145,7 @@ impl Handover {
         }
         if !self.waiting.is_empty() {
             lines.push(format!(
-                "waiting for {}, which your watch now brings you:",
+                "unfinished work and messages for {}:",
                 self.coworker
             ));
             lines.extend(
@@ -636,6 +636,9 @@ pub struct Say {
     /// With [`Say::about`], whether the holder is finished with it ([`crate::incident::Outcome::done`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
+    /// Explicit work progress; `open` hands unfinished work back to the desk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<crate::incident::WorkStatus>,
 }
 
 impl Say {
@@ -958,6 +961,7 @@ mod tests {
             reply_to: None,
             about: None,
             done: false,
+            status: None,
         };
         assert_eq!(
             say.event("hi"),
@@ -1085,7 +1089,7 @@ mod tests {
                 "john was on: taking: fix the flaky login test",
                 "what woke john lately:",
                 "  10 min ago, Raj wrote to it: the login page 500s",
-                "waiting for john, which your watch now brings you:",
+                "unfinished work and messages for john:",
                 "  just now, Andre wrote to it",
             ]
         );

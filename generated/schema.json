@@ -420,6 +420,31 @@
       ],
       "description": "A state a session waits on changing ([`Request::WaitFor`]), such as `master` while it's\nbroken ([`zirc_proto::state`])."
     },
+    "WorkStatus": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Unfinished work available to the desk's holder."
+        },
+        {
+          "type": "string",
+          "const": "working",
+          "description": "The holder is doing it."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "The holder awaits an answer or a named result."
+        },
+        {
+          "type": "string",
+          "const": "done",
+          "description": "Nothing remains for this occurrence."
+        }
+      ],
+      "description": "The lifecycle of work kept at a desk, independently of whether its wake was delivered."
+    },
     "How": {
       "oneOf": [
         {
@@ -2728,6 +2753,17 @@
     "Reported": {
       "type": "object",
       "properties": {
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Current desk work status, when carried by a durable item."
+        },
         "id": {
           "type": "string",
           "description": "Its id ([`crate::job_report::item_id`])."
@@ -6351,6 +6387,17 @@
             "done": {
               "type": "boolean",
               "description": "With `about`, whether that's done, closing the item."
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Explicit work progress, with `about`."
             },
             "text": {
               "type": "string",

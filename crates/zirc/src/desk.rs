@@ -76,6 +76,9 @@ pub(crate) enum DeskCommand {
         /// With --about: it's done, so a wake about it after this is a card of its own.
         #[arg(long, requires = "about")]
         done: bool,
+        /// With --about: open, working, waiting or done. Open hands work back.
+        #[arg(long, requires = "about", conflicts_with = "done")]
+        status: Option<zirc_proto::incident::WorkStatus>,
         /// The message it answers, by the id your watch showed.
         #[arg(long)]
         reply_to: Option<String>,
@@ -364,6 +367,7 @@ pub(crate) async fn desk(
             reply_to,
             about,
             done,
+            status,
             session,
             text,
         } => {
@@ -372,7 +376,8 @@ pub(crate) async fn desk(
                 to: to.clone(),
                 reply_to,
                 about,
-                done,
+                done: done || status == Some(zirc_proto::incident::WorkStatus::Done),
+                status,
                 text: crate::args::words(&text)?,
             };
             let Response::Done = ask(socket, request).await? else {

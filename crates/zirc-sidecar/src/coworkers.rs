@@ -53,6 +53,8 @@ use zirc_proto::{Event, Message};
 /// The file beside Ergo's history what's kept of roles is in.
 pub const KEPT: &str = "zirc-roles.json";
 
+mod work;
+
 /// How long after the sidecar starts, and after a role's nick last joined #leases
 /// ([`Input::Asked`]), it only listens, in milliseconds, unless it has read the leases back
 /// from #leases's history by then ([`Input::LeasesRead`]): until it has, a seat that seems
@@ -121,6 +123,9 @@ pub struct Pending {
 /// What's kept, beside the history.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
+    /// Report work survives delivery, session changes and server restarts.
+    #[serde(default)]
+    pub work: BTreeMap<String, work::Item>,
     /// The coworkers and jobs, each coworker's repository as zirc.dev gave it or as set here.
     #[serde(default)]
     pub staff: Staff,
@@ -796,7 +801,28 @@ impl Brain {
                     .kept
                     .pending
                     .iter()
-                    .filter(|pending| self.may_take(name, pending))
+                    .filter(|pending| {
+                        self.may_take(name, pending)
+                            && pending
+                                .waiting
+                                .woke
+                                .report
+                                .as_ref()
+                                .is_none_or(|r| !self.kept.work.contains_key(&r.id))
+                    })
+                    .count()
+                + self
+                    .kept
+                    .work
+                    .values()
+                    .filter(|item| {
+                        item.status != zirc_proto::incident::WorkStatus::Done
+                            && item.holder.is_none()
+                            && item.desk.as_ref().map_or_else(
+                                || self.may_take(name, &item.pending),
+                                |desk| desk == name,
+                            )
+                    })
                     .count(),
         )
         .unwrap_or(u32::MAX)
@@ -856,7 +882,7 @@ impl Brain {
             text: waited.text.clone(),
             at: waited.at,
         };
-        let waiting = self
+        let mut waiting: Vec<Came> = self
             .kept
             .waiting
             .get(&role.name)
@@ -871,6 +897,29 @@ impl Brain {
             )
             .map(came)
             .collect();
+        waiting.retain(|came| {
+            came.woke
+                .report
+                .as_ref()
+                .is_none_or(|r| !self.kept.work.contains_key(&r.id))
+        });
+        waiting.extend(
+            self.kept
+                .work
+                .values()
+                .filter(|item| {
+                    item.status != zirc_proto::incident::WorkStatus::Done
+                        && item.desk.as_ref().map_or_else(
+                            || self.may_take(&role.name, &item.pending),
+                            |desk| desk == &role.name,
+                        )
+                })
+                .map(|item| Came {
+                    woke: item.pending.waiting.woke.clone(),
+                    text: item.told(),
+                    at: item.pending.waiting.at,
+                }),
+        );
         Some(Handover {
             coworker: role.name.clone(),
             left: self.kept.left.get(&role.name).cloned(),
@@ -1025,12 +1074,37 @@ impl Brain {
         if desks.is_empty() {
             return Vec::new();
         }
+        if let Some(report) = &woke.report
+            && let Some(item) = self.kept.work.get(&report.id)
+            && item.status != zirc_proto::incident::WorkStatus::Done
+            && item
+                .pending
+                .waiting
+                .woke
+                .report
+                .as_ref()
+                .is_some_and(|old| old.report == report.report)
+        {
+            return Vec::new();
+        }
+        self.keep_work(Pending {
+            job: String::new(),
+            desks: desks.to_vec(),
+            repository: repository.map(str::to_owned),
+            line: line.map(str::to_owned),
+            waiting: Waiting {
+                woke: woke.clone(),
+                text: text.to_owned(),
+                at: now / 1000,
+            },
+        });
         if let Some((name, holder)) = self.taker(desks, repository, now) {
             self.count(&name, now);
             let woke = Woke {
                 role: Some(name.clone()),
                 ..woke
             };
+            self.work_delivered(&name, &holder, &woke);
             self.remember(&name, &woke, text, now / 1000);
             let took = self.took(&name, &woke, line, now);
             return std::iter::once(wake_out(&name, &holder, woke, text, now / 1000))
@@ -1072,11 +1146,25 @@ impl Brain {
                 self.kept.pending.push(pending);
                 continue;
             };
+            if let Some(report) = &pending.waiting.woke.report {
+                if self
+                    .kept
+                    .work
+                    .get(&report.id)
+                    .is_some_and(|item| item.status == zirc_proto::incident::WorkStatus::Done)
+                {
+                    continue;
+                }
+                if !self.kept.work.contains_key(&report.id) {
+                    self.keep_work(pending.clone());
+                }
+            }
             self.count(&name, now);
             let woke = Woke {
                 role: Some(name.clone()),
                 ..pending.waiting.woke
             };
+            self.work_delivered(&name, &holder, &woke);
             self.remember(&name, &woke, &pending.waiting.text, pending.waiting.at);
             let took = self.took(&name, &woke, pending.line.as_deref(), now);
             outs.push(wake_out(
@@ -1181,18 +1269,26 @@ impl Brain {
     ) -> Vec<Out> {
         let id = report.id();
         let seconds = now / 1000;
-        let waits = self.kept.pending.iter().any(|pending| {
-            pending
-                .waiting
-                .woke
-                .report
-                .as_ref()
-                .is_some_and(|reported| reported.id == id)
-        });
-        if waits
-            || !report
-                .kind
-                .wakes_again(self.woken.get(&id).copied(), seconds)
+        if let Some(previous) = self
+            .kept
+            .work
+            .get(&id)
+            .and_then(|item| item.pending.waiting.woke.report.as_ref())
+            .map(|reported| &reported.report)
+        {
+            let changed = previous.summary != report.summary
+                || previous.details != report.details
+                || previous.build != report.build
+                || previous.link != report.link;
+            if !changed {
+                return Vec::new();
+            }
+            self.kept
+                .pending
+                .retain(|p| p.waiting.woke.report.as_ref().is_none_or(|r| r.id != id));
+        } else if !report
+            .kind
+            .wakes_again(self.woken.get(&id).copied(), seconds)
         {
             return Vec::new();
         }
@@ -1201,12 +1297,22 @@ impl Brain {
             .retain(|_, last| seconds < last.saturating_add(longest));
         self.woken.insert(id, seconds);
         let repository = report.repository.as_deref();
-        let desks = names_of(
-            &self
-                .kept
-                .staff
-                .on_report(&report.role, report.kind, report.tool),
-        );
+        let desks = self
+            .kept
+            .work
+            .get(&report.id())
+            .and_then(|i| i.desk.clone())
+            .map_or_else(
+                || {
+                    names_of(
+                        &self
+                            .kept
+                            .staff
+                            .on_report(&report.role, report.kind, report.tool),
+                    )
+                },
+                |desk| vec![desk],
+            );
         let mut outs = self.wake_one_for(
             &desks,
             (repository, line),
@@ -1257,6 +1363,7 @@ impl Brain {
                 _ => {}
             }
             if let Some(before) = before {
+                self.release_work(&name);
                 self.kept.last.insert(name.clone(), before.clone());
                 self.kept.held.remove(&name);
                 let left = Self::seat_said(&role, before.clone(), false);
@@ -1312,6 +1419,7 @@ impl Brain {
         if !self.kept.pending.is_empty() {
             outs.extend(self.deliver_pending(now));
         }
+        outs.extend(self.resume_work(now));
         outs
     }
 
@@ -1358,11 +1466,25 @@ impl Brain {
                         holder.machine.eq_ignore_ascii_case(account)
                             && holder.session.session == message.session
                     });
+                if !theirs {
+                    return Vec::new();
+                }
                 let out = match (said, woke) {
                     (Some((say, text)), _) if say.role == role => {
+                        if say
+                            .about
+                            .as_ref()
+                            .and_then(|id| self.kept.work.get(id))
+                            .is_some_and(|item| item.desk.as_deref() != Some(role))
+                        {
+                            return Vec::new();
+                        }
+                        self.progress_work(role, &say, text);
                         // Done with what it was woken about: the same reported again wakes
                         // it again, as a pull request pushed to after its review.
-                        if let Some(about) = say.about.as_ref().filter(|_| say.done) {
+                        if let Some(about) = say.about.as_ref().filter(|_| say.done)
+                            && !self.kept.work.contains_key(about)
+                        {
                             self.woken.remove(about);
                         }
                         Some(Self::say_as(&definition, message, say, text))
@@ -1437,6 +1559,11 @@ impl Brain {
         // every member, and on its job page ([`crate::reports::recent`]).
         let event = match say.about {
             Some(about) => zirc_proto::incident::Outcome {
+                status: Some(say.status.unwrap_or(if say.done {
+                    zirc_proto::incident::WorkStatus::Done
+                } else {
+                    zirc_proto::incident::WorkStatus::Working
+                })),
                 role: role.name.clone(),
                 about,
                 done: say.done,
@@ -1653,6 +1780,7 @@ impl Brain {
                 level: Some(state.level),
                 branch: Some(state.name.clone()),
                 report: Some(Box::new(zirc_proto::woke::Reported {
+                    status: None,
                     id: id.clone(),
                     report,
                 })),
@@ -1666,10 +1794,17 @@ impl Brain {
         } else if state.level == zirc_proto::state::Level::Ok {
             let names = names_of(&self.kept.staff.coworkers.iter().collect::<Vec<_>>());
             // Woken for it before, by desk or, kept from before desks owned their signals, job.
-            let jobs = self.kept.staff.jobs.iter().map(|job| job.name.clone());
+            let jobs: Vec<_> = self
+                .kept
+                .staff
+                .jobs
+                .iter()
+                .map(|job| job.name.clone())
+                .collect();
             for name in names.into_iter().chain(jobs) {
                 let report = JobReport::state(&name, state, repository);
                 let id = report.id();
+                self.finish_work(&id);
                 if self.woken.remove(&id).is_none() {
                     continue;
                 }
@@ -1681,6 +1816,7 @@ impl Brain {
                     continue;
                 };
                 let outcome = zirc_proto::incident::Outcome {
+                    status: None,
                     role: role.name.clone(),
                     about: id,
                     done: true,

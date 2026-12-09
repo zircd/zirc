@@ -7,7 +7,7 @@
 //! A coworker says what it did about a wake in one line tied to it ([`Outcome`]): `zirc desk
 //! say --about <id>`, which its sidecar says from the coworker's nick in the agents' room;
 //! with `--done`, that it's finished with it, so a wake about it after that is a card of its
-//! own. Nothing else says an incident is open or closed: the coworker remembers its work.
+//! own. Explicit progress states also update the desk's durable work item.
 //!
 //! Every word a card says is decided here; the apps draw the cards zirc-chat makes of them.
 
@@ -29,6 +29,50 @@ pub const DETAIL_MAX: usize = 100;
 /// The most characters an outcome keeps: one line.
 pub const OUTCOME_MAX: usize = 300;
 
+/// The lifecycle of work kept at a desk, independently of whether its wake was delivered.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum WorkStatus {
+    /// Unfinished work available to the desk's holder.
+    #[default]
+    Open,
+    /// The holder is doing it.
+    Working,
+    /// The holder awaits an answer or a named result.
+    Waiting,
+    /// Nothing remains for this occurrence.
+    Done,
+}
+
+impl WorkStatus {
+    /// The same status label in commands, cards and handovers.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open",
+            Self::Working => "Working",
+            Self::Waiting => "Waiting",
+            Self::Done => "Done",
+        }
+    }
+}
+
+impl std::str::FromStr for WorkStatus {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "open" => Ok(Self::Open),
+            "working" => Ok(Self::Working),
+            "waiting" => Ok(Self::Waiting),
+            "done" => Ok(Self::Done),
+            _ => Err("status must be open, working, waiting or done".into()),
+        }
+    }
+}
+
 /// What a coworker said it did about an incident: what an [`Event::Custom`] of
 /// [`OUTCOME_KIND`] carries, said from the coworker's nick, its text the line itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -40,6 +84,9 @@ pub struct Outcome {
     /// Whether it's done: the coworker is finished with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
+    /// Explicit work progress; absent on older messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<WorkStatus>,
 }
 
 impl Outcome {
@@ -52,7 +99,13 @@ impl Outcome {
         Event::Custom {
             kind: OUTCOME_KIND.to_owned(),
             data: serde_json::to_value(self).expect("an outcome serialises"),
-            text: crate::clip_line(text, OUTCOME_MAX),
+            text: crate::clip_line(
+                &self.status.map_or_else(
+                    || text.to_owned(),
+                    |status| format!("{} · {text}", status.label()),
+                ),
+                OUTCOME_MAX,
+            ),
         }
     }
 
@@ -556,6 +609,7 @@ mod tests {
         let woke = Woke {
             level: Some(broken.level),
             report: Some(Box::new(crate::woke::Reported {
+                status: None,
                 id: report.id(),
                 report: report.clone(),
             })),
@@ -680,6 +734,7 @@ mod tests {
         let item = warning();
         incidents.woke(0, &Woke::reported(&item), "w");
         let outcome = Outcome {
+            status: None,
             role: "fixer".into(),
             about: item.id(),
             done: true,

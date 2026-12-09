@@ -1577,12 +1577,22 @@ async fn find_messages(State(ergo): State<Arc<Ergo>>, Query(search): Query<Searc
 /// `GET /v1/roles/<role>/wakes`: what woke the job's holders in the last day, and what they
 /// said back ([`crate::reports::recent`]), for its page on the dashboard.
 async fn role_wakes(State(ergo): State<Arc<Ergo>>, Path(role): Path<String>) -> Response {
+    let work = ergo.roles.work_for(&role);
     let history = ergo.history.clone();
     let recent =
         tokio::task::spawn_blocking(move || crate::reports::recent(&history, &role, crate::now()))
             .await;
     match recent {
-        Ok(Ok(recent)) => Json(recent).into_response(),
+        Ok(Ok(mut recent)) => {
+            recent
+                .wakes
+                .retain(|wake| !work.iter().any(|item| item.id == wake.id));
+            recent.wakes.extend(work);
+            recent
+                .wakes
+                .sort_by_key(|wake| (wake.done, std::cmp::Reverse(wake.at)));
+            Json(recent).into_response()
+        }
         Ok(Err(failure)) => history_failed(failure),
         Err(failure) => history_failed(failure),
     }

@@ -117,11 +117,15 @@ with `zirc desk say` or a post, which would wake others. You stay until
 the next session there reads first, or until your watch has been stopped 15 minutes:
 start it again before anything else. Your next watch seats you again if nobody sat there
 meanwhile, and says so either way.
-When a wake is about something reported, its line ends with an id in brackets: say what you
-did about it once, in one line, with `zirc desk say --session <your session> --about <id>
-"<what you did>"` (`--done` when nothing's left), and nothing else as you go. People read it
-on that wake's card. The same thing reported again soon after wakes you no more; nothing
-keeps it open for you, so remember what you're working on.
+When a wake is about something reported, its line ends with an id in brackets. The desk
+keeps that work until it is done, across deliveries, restarts and changes of holder. Say
+what you are doing with `zirc desk say --session <your session> --about <id> --status working
+"<next action>"`; use `--status waiting "<what or whom you await>"` while blocked, and
+`--done "<what finished it>"` only when nothing remains. `--status open "<handoff and next
+step>"` hands unfinished work back to the desk. Leaving also returns unfinished work to
+Open for the next holder. A progress reply without a status means Working, for older tools.
+People read these updates on the item's card. Repeated identical reports do not nag you;
+new evidence and taking over unfinished work wake you. A handoff is not completion.
 
 Asking a desk is a direct message to it, whether or not you sit at one: when your user says
 "ask the fixer desk", writes `@fixer`, or names anything `zirc desks` lists, run `zirc dm

@@ -29,10 +29,15 @@ What it does:
   match and for a direct message, and keeps what comes while it's vacant for the next holder.
   An IRC client that hears its channels live and catches up over `CHATHISTORY` when it joins.
 - **Reports** (`reports`): the reports said in `#ops` (`zirc report`, CI, the alert bridge),
-  each waking the job's holder once for its role, kind and key within its kind's time. Nothing
-  is kept for it: the earlier wake is read from Ergo's history, as is what woke a job's holders
-  today and what they said back, for the job's page (`/v1/roles/<role>/wakes`). Nothing is open
-  or closed: the holder remembers its work.
+  keyed by role, kind and key. `coworkers::work` keeps each report in `zirc-roles.json`
+  through Open, Working, Waiting and Done; delivery does not complete it. An authenticated
+  holder updates it with `desk say --about <id> --status <status>`. Leaving returns unfinished
+  work to Open. A new holder gets it once, including its last update; identical active reports
+  and periodic seat checks do not wake it again. Changed evidence wakes the assigned desk.
+  Resolving shared state also completes its work and cancels undelivered wakes. Old pending
+  reports are adopted on delivery; reports already delivered before this version cannot be
+  reconstructed as unfinished safely. The job endpoint (`/v1/roles/<role>/wakes`) overlays
+  durable unfinished work on recent history, so it remains visible beyond history's day.
 - **Roles' addresses** (`inbound`): `POST /in/<role>/<secret>` on the server's own host, where
   tools post to a role without passing zirc.dev. Sentry's errors, GitHub's and Linear's new
   issues and PagerDuty's incidents become reports (keyed by the upstream issue, so 40 events

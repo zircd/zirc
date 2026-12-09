@@ -1273,6 +1273,7 @@ mod tests {
             .find(|entry| entry.id.as_deref() == Some("o1"))
             .unwrap();
         let outcome = Outcome {
+            status: None,
             role: "fixer".into(),
             about: item.id(),
             done: false,

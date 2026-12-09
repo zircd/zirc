@@ -7,8 +7,8 @@
 //! Nothing of it is kept here: the wakes are direct messages from the coworker's nick to the
 //! holder's machine ([`zirc_proto::desk::Wake`]), which Ergo keeps. On start the last wakes
 //! are read back from the history ([`standing`]), and the reports said meanwhile read again,
-//! so a restart neither wakes anyone twice nor misses what came. Nothing is open or closed
-//! (the user's choice, 29 Nov 2026): the holder remembers what it works on. What woke a job's
+//! so a restart neither wakes anyone twice nor misses what came. Durable report work is kept by the coworkers module, independently of this recent
+//! history and its delivery deduplication. What woke a job's
 //! holders lately, and what they said back, is read from the history too ([`recent`]).
 
 use std::path::{Path, PathBuf};
@@ -179,6 +179,9 @@ pub fn recent(history: &Path, job: &str, now: u64) -> rusqlite::Result<RecentWak
                     .filter(|said| said.row > woken.row && said.outcome.about == id)
             };
             RecentWake {
+                status: after()
+                    .next_back()
+                    .and_then(|said| said.outcome.status.map(|status| status.label().to_owned())),
                 words: woken.report.words(),
                 said: after().next_back().map(|said| said.text.clone()),
                 done: after().any(|said| said.outcome.done),
@@ -402,6 +405,7 @@ mod tests {
         woke(&path, "w1", now - 60, &first);
         woke(&path, "w2", now - 30, &second);
         let outcome = |done| zirc_proto::incident::Outcome {
+            status: None,
             role: "ada".into(),
             about: first.id(),
             done,
@@ -440,6 +444,7 @@ mod tests {
     /// Coworker `ada` saying it's done with `report` at `at` seconds.
     fn done_with(path: &Path, msgid: &str, at: u64, report: &JobReport) {
         let done = zirc_proto::incident::Outcome {
+            status: None,
             role: "ada".into(),
             about: report.id(),
             done: true,

@@ -669,6 +669,9 @@ pub enum Request {
         /// With `about`, whether that's done, closing the item.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         done: bool,
+        /// Explicit work progress, with `about`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<zirc_proto::incident::WorkStatus>,
         /// What to say.
         text: String,
     },

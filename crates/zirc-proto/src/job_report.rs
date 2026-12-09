@@ -4,13 +4,11 @@
 //! [`Event::Custom`] of [`KIND`] in the organisation's `#ops`), by `zirc report <role>`, by CI
 //! through zirc.dev (`ops/say.sh report`), or by the alert bridge.
 //!
-//! The tenant's sidecar wakes the job's holder once for each thing reported, by role, kind
-//! and key ([`item_id`]): the same thing reported again within its kind's time
-//! ([`Subject::wakes_once_for`]) adds nothing and wakes no one. It keeps nothing of its own
-//! to know that: the earlier wake is in the organisation's history. Nothing is tracked as open
-//! or closed (the user's choice, 29 Nov 2026): the holder remembers what it's working on.
-//! zirc.dev's job page reads what woke the job's holders today, and what they said back, from
-//! the sidecar ([`WAKES_PATH`], [`RecentWakes`]).
+//! The tenant's sidecar keeps work by role, kind and key ([`item_id`]), through Open,
+//! Working, Waiting and Done (the user's choice, 9 Dec 2026). Identical reports add nothing;
+//! changed evidence and a new desk holder wake it. Older wakes use history's cooldown
+//! ([`Subject::wakes_once_for`]). The job page combines unfinished work with recent wakes
+//! and replies ([`WAKES_PATH`], [`RecentWakes`]).
 //!
 //! Every word a wake or a card says of a report is decided here ([`JobReport::words`]), so
 //! no app or script types its own.
@@ -31,6 +29,11 @@ pub const WAKES_PATH: &str = "/v1/roles/{role}/wakes";
 
 /// How far back [`WAKES_PATH`] reads, in seconds: a day.
 pub const RECENT: u64 = 24 * 60 * 60;
+
+/// The desk page lists unfinished work and recent completions.
+pub const DESK_WORK: &str = "Work and recent completions";
+/// Empty desk work and recent history.
+pub const NO_DESK_WORK: &str = "No unfinished work or recent completions.";
 
 /// The job CI's and the cluster's reports go to: the fixer job, as an organisation defines it
 /// on zirc.dev, taken by whichever coworker holds it for the repository a report is about
@@ -559,6 +562,10 @@ pub fn is_kind(kind: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentWake {
+    /// The shared status label for durable work; absent in older servers' history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<String>,
     /// What was reported's id ([`item_id`]).
     pub id: String,
     /// What was reported.
@@ -599,6 +606,8 @@ pub fn typescript(config: &ts_rs::Config) -> Vec<String> {
         JobReport::decl(config),
         RecentWake::decl(config),
         RecentWakes::decl(config),
+        format!("const DESK_WORK = {DESK_WORK:?};"),
+        format!("const NO_DESK_WORK = {NO_DESK_WORK:?};"),
         format!("const ROLE_WAKES_PATH = {WAKES_PATH:?};"),
         format!(
             "const JOB_REPORT_SUBJECTS: readonly {{ id: JobReportSubject; phrase: string; label: string; reporter: string | null }}[] = [{}];",
