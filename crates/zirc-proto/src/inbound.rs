@@ -704,10 +704,13 @@ pub fn no_desk_told(tool: Tool, office: Option<&str>) -> String {
     let page = crate::profile::OFFICE_PAGES
         .iter()
         .find(|page| page.id == crate::profile::INTEGRATIONS);
-    let said = format!(
-        "{} sent a report and no desk wakes for it, so nobody heard.",
+    // A tool it doesn't know is "A tool": its name, "Any tool", would say every tool did.
+    let who = if tool == Tool::Other {
+        "A tool"
+    } else {
         tool.name()
-    );
+    };
+    let said = format!("{who} sent a report and no desk wakes for it, so nobody heard.");
     match (page, office) {
         (Some(page), Some(office)) => format!(
             "{said} Pick a desk for it on {}: {}{}",
@@ -929,6 +932,12 @@ mod tests {
         assert!(
             told.ends_with(&format!(": https://zirc.dev/office/acme{}", page.path)),
             "{told}"
+        );
+        // A tool it doesn't know is one tool, never "any".
+        assert!(
+            no_desk_told(Tool::Other, None).starts_with("A tool sent"),
+            "{}",
+            no_desk_told(Tool::Other, None)
         );
         // From a zirc.dev that doesn't say where the office is: the page by its name alone.
         let unlinked = no_desk_told(Tool::Github, None);
