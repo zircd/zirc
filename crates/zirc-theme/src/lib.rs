@@ -1458,6 +1458,9 @@ pub struct Page {
     pub popover: u16,
     /// Its height at most on the Mac, in points: zirc.dev's fits the window instead.
     pub popover_tall: u16,
+    /// Between the bell and the Mac's panel under it, and between the panel and the window's
+    /// edges.
+    pub popover_gap: u16,
 }
 
 /// Corner radii by use, in points.
@@ -1482,6 +1485,9 @@ pub struct Radii {
     pub badge: u16,
     /// The picture on a badge.
     pub badge_picture: u16,
+    /// The Mac's panel from the sidebar's bell: rounded as the Mac's own surfaces are (the
+    /// user's word, 9 Dec 2026), though zirc.dev's popover is square.
+    pub panel: u16,
     /// Pills, badges and avatars: fully round.
     pub full: u16,
 }
@@ -1489,7 +1495,7 @@ pub struct Radii {
 impl Radii {
     /// Every radius, by its name in `tokens.json`.
     #[must_use]
-    pub fn all(&self) -> [(&'static str, u16); 9] {
+    pub fn all(&self) -> [(&'static str, u16); 10] {
         [
             ("code", self.code),
             ("tag", self.tag),
@@ -1499,6 +1505,7 @@ impl Radii {
             ("app-avatar", self.app_avatar),
             ("badge", self.badge),
             ("badge-picture", self.badge_picture),
+            ("panel", self.panel),
             ("full", self.full),
         ]
     }
