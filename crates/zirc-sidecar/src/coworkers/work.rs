@@ -1,5 +1,6 @@
 //! Durable report work: delivery is not completion. Kept with the desk, not the session.
-use super::*;
+use super::{Brain, Coworkers, Holder, Out, Pending, Say, Woke, wake_out};
+use serde::{Deserialize, Serialize};
 use zirc_proto::incident::WorkStatus;
 
 /// One report occurrence and the desk/session responsible for it.
