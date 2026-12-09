@@ -186,7 +186,14 @@ pub struct ActivityCard {
     pub rest_heading: Option<String>,
     /// The rest, newest first ([`Chat::activity`]).
     pub rest: Vec<ActivityRow>,
+    /// How many of the rest the bell's popover shows, on zirc.dev and the Mac
+    /// ([`LATEST`]): past them, See all opens Activity whole.
+    pub latest: u8,
 }
+
+/// How many of Activity's rows the bell's popover shows, newest first
+/// ([`ActivityCard::latest`]).
+const LATEST: u8 = 8;
 
 /// The inbox's button in a header, as the web, the desktop and the Mac draw it (the user's
 /// choice, 12 Nov 2026): a bell that opens Activity in a panel under it, with a dot while
@@ -302,6 +309,7 @@ impl Chat {
             rest_heading: rest_heading(waiting.is_some(), !rest.is_empty()),
             waiting,
             rest,
+            latest: LATEST,
         }
     }
 
