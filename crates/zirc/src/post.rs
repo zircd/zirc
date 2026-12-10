@@ -205,9 +205,14 @@ const INTENT_ENDED: &str = "a done: or dropped: line ends your intent, so it was
     said as an intent; next time, zirc post it";
 
 /// Why `zirc post` refuses a post that's hard to read, and how to write it instead.
-pub(crate) const POST_REFUSED: &str = "not posted: a line is over 200 characters, or chains clauses with \
+pub(crate) const POST_REFUSED: &str = "not posted: a line is over 140 characters, or chains clauses with \
     semicolons. Write a summary line, then one `- ` bullet a point, with - to give the lines \
     on stdin; or post it as it is with --force";
+
+/// Why `zirc dm` to a person and `zirc desk say` refuse what's hard to read, and what to say
+/// instead: a room's feed is facts, and the rest is the session's own tool's to hold (the
+/// user's choice, 10 Dec 2026).
+pub(crate) const PROSE_REFUSED: &str = "not sent: a line is over 140 characters, or chains clauses     with semicolons. Say the fact and its id, build or link in one short line: the reasoning     and the evidence stay in your own tool. What's worth more goes as a summary line, then     one `- ` bullet a point, with - to give the lines on stdin";
 
 /// Whether `text` would read better as a summary and bullets: a line of it, outside code
 /// fences, is over [`LONG_LINE`] characters, or chains three or more clauses with
@@ -220,8 +225,17 @@ pub(crate) fn hard_to_read(text: &str) -> bool {
             fenced = !fenced;
             return false;
         }
-        !fenced && (line.chars().count() > LONG_LINE || line.matches("; ").count() >= 2)
+        !fenced && (line_length(line) > LONG_LINE || line.matches("; ").count() >= 2)
     })
+}
+
+/// How long `line` reads: its characters without its links, which are data, not prose.
+fn line_length(line: &str) -> usize {
+    line.split_whitespace()
+        .filter(|word| !word.contains("://"))
+        .map(|word| word.chars().count() + 1)
+        .sum::<usize>()
+        .saturating_sub(1)
 }
 
 /// Why `zirc post` refuses a post saying what landed, and what to say instead.
@@ -410,7 +424,7 @@ pub(crate) struct PostArgs {
     /// place of a generic app badge, such as ci or deploy.
     #[arg(long, value_name = "NAME")]
     pub(crate) app: Option<String>,
-    /// Post it even with a line over 200 characters, or three clauses chained with
+    /// Post it even with a line over 140 characters, or three clauses chained with
     /// semicolons, which zirc post otherwise refuses as hard to read; or to the repository's
     /// room (--to repo) from a session, when it isn't for a person.
     #[arg(long)]
@@ -651,26 +665,34 @@ pub(crate) async fn dm(socket: &Path, args: DmArgs, out: &mut impl Write) -> Res
         org,
     } = args;
     let org = org_here(socket, org).await?;
-    let to = match to {
-        Some(to) => Some(desk_nick(socket, org.as_deref(), to).await),
-        None => None,
+    let (to, desk) = match to {
+        Some(to) => {
+            let (nick, desk) = desk_nick(socket, org.as_deref(), to).await;
+            (Some(nick), desk)
+        }
+        None => (None, false),
     };
-    send_dm(socket, org.as_deref(), words(&text)?, to, session, out).await
+    let text = words(&text)?;
+    // A desk is a session: how sessions write to each other is theirs. A person reads it.
+    if !desk && hard_to_read(&text) {
+        bail!("{PROSE_REFUSED}");
+    }
+    send_dm(socket, org.as_deref(), text, to, session, out).await
 }
 
 /// Whom `zirc dm --to <said>` goes to: the nick of the desk `said` names, by its name as
 /// people say it (`Fixer`, `'Mary Jane'`) or its nick, so asking a desk is one command (the
 /// user's choice, 4 Dec 2026); else `said` itself, a person's nick or account. A zircd that
-/// can't say how the desks stand leaves it as said.
-async fn desk_nick(socket: &Path, org: Option<&str>, said: String) -> String {
+/// can't say how the desks stand leaves it as said. With it, whether it's a desk.
+async fn desk_nick(socket: &Path, org: Option<&str>, said: String) -> (String, bool) {
     let Ok(Response::RoleStanding(standing)) = ask_in(socket, org, Request::RoleStanding).await
     else {
-        return said;
+        return (said, false);
     };
-    standing
-        .staff
-        .called(&said)
-        .map_or(said, |desk| desk.name.clone())
+    match standing.staff.called(&said) {
+        Some(desk) => (desk.name.clone(), true),
+        None => (said, false),
+    }
 }
 
 /// `zirc emit`.
@@ -894,7 +916,14 @@ mod tests {
     #[test]
     fn a_post_hard_to_read_is_refused() {
         let long = "word ".repeat(50);
-        assert!(hard_to_read(&long), "a line over 200 characters");
+        assert!(hard_to_read(&long), "a line over 140 characters");
+        // A link is data: it doesn't count towards the line.
+        let linked = format!(
+            "{} https://zirc.dev/builds/{}",
+            "word ".repeat(27),
+            "1".repeat(60)
+        );
+        assert!(!hard_to_read(&linked));
         assert!(hard_to_read(
             "landed the fix; the tests pass; the release waits on the user"
         ));
@@ -969,6 +998,28 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(!err.starts_with("not posted:"), "{err}");
+        // What a desk says is refused the same, with no way round: the detail is its tool's.
+        let err = run_in(vec!["zirc", "desk", "say", "--session", "cc-1", &long])
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.starts_with("not sent:"), "{err}");
+        // Its data needs no words: it goes on, and meets the zircd that isn't running.
+        let wordless = vec![
+            "zirc",
+            "desk",
+            "say",
+            "--session",
+            "cc-1",
+            "--about",
+            "3f2a1b9c",
+            "--landed",
+            "15819",
+        ];
+        let err = run_in(wordless).await.unwrap_err().to_string();
+        assert!(!err.starts_with("not sent:"), "{err}");
+        // Without data or words there's nothing to say.
+        assert!(Cli::try_parse_from(["zirc", "desk", "say", "--about", "3f2a1b9c"]).is_err());
     }
 
     #[tokio::test]

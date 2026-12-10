@@ -860,7 +860,7 @@ fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
     let (outcome, text) = zirc_proto::incident::Outcome::of(&outs[0].message.event).unwrap();
     assert_eq!(
         (outcome.about.as_str(), outcome.done, text.as_str()),
-        ("3f2a1b9c", true, "Done · nothing to fix")
+        ("3f2a1b9c", true, "Needed nothing · nothing to fix")
     );
     // How it ended goes with it, for a day's summary to group by.
     assert_eq!(outcome.ended, Some(zirc_proto::incident::Ending::Nothing));

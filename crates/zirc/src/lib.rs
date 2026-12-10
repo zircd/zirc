@@ -1242,8 +1242,9 @@ fn before(command: &Command, home: &Path, own_home: bool) {
     }
 }
 
-/// The longest line, in characters, a post reads easily with.
-const LONG_LINE: usize = 200;
+/// The longest line, in characters, of what a session says to a room or a person: about two
+/// lines in an app's chat (the user's choice, 10 Dec 2026). Its links aren't counted.
+const LONG_LINE: usize = 140;
 
 #[cfg(test)]
 mod tests {

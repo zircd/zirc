@@ -133,13 +133,25 @@ impl Outcome {
         Event::Custom {
             kind: OUTCOME_KIND.to_owned(),
             data: serde_json::to_value(self).expect("an outcome serialises"),
-            text: crate::clip_line(
-                &self.status.map_or_else(
-                    || text.to_owned(),
-                    |status| format!("{} · {text}", status.label()),
-                ),
-                OUTCOME_MAX,
-            ),
+            text: crate::clip_line(&self.line(text), OUTCOME_MAX),
+        }
+    }
+
+    /// Its line: how it ended, or else how it stands, then what its holder said of it, if
+    /// anything: the data says it without words (`Landed · build 15819`).
+    #[must_use]
+    pub fn line(&self, text: &str) -> String {
+        let lead = self
+            .ended
+            .as_ref()
+            .map(Ending::words)
+            .or_else(|| self.status.map(|status| status.label().to_owned()));
+        match (lead, text.trim()) {
+            // Said without words, zircd sends the data's own line as the words, for the
+            // conversation it's said in and for plain IRC: it isn't said twice.
+            (Some(lead), said) if said.is_empty() || said == lead => lead,
+            (Some(lead), text) => format!("{lead} · {text}"),
+            (None, text) => text.to_owned(),
         }
     }
 
@@ -760,6 +772,38 @@ mod tests {
                 .wakes_line("fixer", clock),
             None
         );
+    }
+
+    #[test]
+    fn an_outcome_s_data_is_its_line_and_leads_what_is_said() {
+        let plain = Outcome {
+            role: "fixer".into(),
+            about: "484a8244".into(),
+            done: true,
+            status: None,
+            ended: None,
+        };
+        let landed = Outcome {
+            ended: Some(Ending::Landed {
+                build: "15819".into(),
+            }),
+            ..plain.clone()
+        };
+        let ended = |_: Option<Ending>| plain.clone();
+        // The data is the line when nothing's said with it, and leads what is.
+        assert_eq!(landed.line(""), "Landed · build 15819");
+        assert_eq!(landed.line("Landed · build 15819"), "Landed · build 15819");
+        assert_eq!(
+            landed.line("with its test"),
+            "Landed · build 15819 · with its test"
+        );
+        let working = Outcome {
+            done: false,
+            status: Some(WorkStatus::Working),
+            ..ended(None)
+        };
+        assert_eq!(working.line(" "), "Working");
+        assert_eq!(ended(None).line("as before"), "as before");
     }
 
     #[test]

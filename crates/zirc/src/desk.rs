@@ -94,8 +94,9 @@ pub(crate) enum DeskCommand {
         /// Your session. Defaults to $ZIRC_SESSION, then your tool's session, then $USER.
         #[arg(long, env = "ZIRC_SESSION")]
         session: Option<String>,
-        /// What to say, or - to read it from stdin.
-        #[arg(required = true)]
+        /// What to say, or - to read it from stdin: the fact, in a line of at most 140
+        /// characters. Not needed when --landed, --handed, --nothing or --status says it.
+        #[arg(required_unless_present_any = ["landed", "handed", "nothing", "status"])]
         text: Vec<String>,
     },
     /// Say which session sat at a desk last, to ask it how things stood.
@@ -306,6 +307,23 @@ async fn leave(
     Ok(())
 }
 
+/// What `zirc desk say` says, from its words: none when its data says it; about a report,
+/// one line, as its card shows it. Refused when it's hard to read
+/// ([`crate::post::hard_to_read`]).
+fn said(text: &[String], about: bool) -> Result<String> {
+    let text = if text.is_empty() {
+        String::new()
+    } else {
+        crate::args::words(text)?
+    };
+    let line = about.then(|| text.split_whitespace().collect::<Vec<_>>().join(" "));
+    anyhow::ensure!(
+        !crate::post::hard_to_read(line.as_deref().unwrap_or(&text)),
+        crate::post::PROSE_REFUSED
+    );
+    Ok(text)
+}
+
 /// How `zirc desk say` says a report ended, from `--landed`, `--handed` and `--nothing`,
 /// of which clap lets one through. A build said as `build 15819` is its number.
 fn ending(
@@ -406,13 +424,13 @@ pub(crate) async fn desk(
                 session: session_or_user(session),
                 to: to.clone(),
                 reply_to,
+                text: said(&text, about.is_some())?,
                 about,
                 done: done
                     || ended.is_some()
                     || status == Some(zirc_proto::incident::WorkStatus::Done),
                 status,
                 ended,
-                text: crate::args::words(&text)?,
             };
             let Response::Done = ask(socket, request).await? else {
                 return Err(unexpected());

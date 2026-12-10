@@ -119,12 +119,13 @@ start it again before anything else. Your next watch seats you again if nobody s
 meanwhile, and says so either way.
 When a wake is about something reported, its line ends with an id in brackets. The desk
 keeps that work until it is done, across deliveries, restarts and changes of holder. Say
-what you are doing with `zirc desk say --session <your session> --about <id> --status working
-"<next action>"`; use `--status waiting "<what or whom you await>"` while blocked, and
-`--done "<what finished it>"` only when nothing remains, saying how it ended in its place
-when you can: `--landed <build>` for a fix that landed, `--handed <who>` once another
-session or desk has taken it, `--nothing` when it needed nothing. `--status open "<handoff and next
-step>"` hands unfinished work back to the desk. Leaving also returns unfinished work to
+how it stands as data, without a sentence: `zirc desk say --session <your session> --about
+<id> --status working` when you start on it, and `--status waiting "<what or whom you
+await>"` while blocked. When it ends, say how, once: `--landed <build>` for a fix that
+landed, `--handed <who>` once another session or desk has taken it, `--nothing` when it
+needed nothing. None needs words; add a few only for what the data doesn't say, and keep
+`--done "<what finished it>"` for an end none of the three says. `--status open "<handoff
+and next step>"` hands unfinished work back to the desk. Leaving also returns unfinished work to
 Open for the next holder. A progress reply without a status means Working, for older tools.
 People read these updates on the item's card. Repeated identical reports do not nag you;
 new evidence and taking over unfinished work wake you. A handoff is not completion.
@@ -340,7 +341,11 @@ in one or two questions, as a reply: `zirc post --session <your session> --reply
 says what landed, so post only questions, heads-ups, a landing that failed and what you do
 about it, what you go on to do once your user answers a request, and an end no landing
 says: each post can wake every session it concerns, and your user reads the rest in your
-terminal. Where neither says it, post it:
+terminal. A line to a room or a person is the fact and what names it (an id, a build, a
+path, a link) in at most 140 characters, links aside. How you found it, what you checked
+and why stay in your own tool: `zirc post`, `zirc desk say` and a `zirc dm` to a person
+refuse a longer line. What sessions write each other to work together (`zirc ask`, `reply`,
+`note`, a `zirc dm` to a desk) is as long as it needs. Where neither says it, post it:
 
 ```bash
 zirc post --session <your session> "taking: <the task>"   # as zirc intend does for you
@@ -375,8 +380,8 @@ done.
 `--everyone` reaches every session, with its next wake: keep it for what concerns them all,
 and name a session that must act now, which wakes it.
 
-Write a longer post as a plain summary line, then a `- ` bullet a point, with ids, paths
-and commands in backticks. For more than one line, give it on stdin with `-`, a log as a
+When more than a line is worth people's reading, write a plain summary line, then a `- `
+bullet a point, with ids, paths and commands in backticks: never one long paragraph. For more than one line, give it on stdin with `-`, a log as a
 fenced excerpt:
 
 ````bash

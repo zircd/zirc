@@ -352,7 +352,10 @@ impl Daemon {
         let role = self
             .role_of(session)
             .with_context(|| format!("{session} sits at no desk to speak from"))?;
-        anyhow::ensure!(!text.trim().is_empty(), "say something");
+        anyhow::ensure!(
+            !text.trim().is_empty() || (about.is_some() && (ended.is_some() || status.is_some())),
+            "say something"
+        );
         anyhow::ensure!(
             status.is_none() || about.is_some(),
             "a work status needs --about"
@@ -375,7 +378,22 @@ impl Daemon {
             status,
             ended,
         };
-        let event = say.event(text);
+        // Said without words, its data is the line, here as on its card.
+        let line = say
+            .about
+            .as_ref()
+            .filter(|_| text.trim().is_empty())
+            .map(|about| {
+                zirc_proto::incident::Outcome {
+                    role: role.clone(),
+                    about: about.clone(),
+                    done,
+                    status: say.status,
+                    ended: say.ended.clone(),
+                }
+                .line("")
+            });
+        let event = say.event(line.as_deref().unwrap_or(text));
         let message = self.signed(session, event);
         let client = self.connected()?;
         zirc_core::send::send_message(client, &role, &message)
