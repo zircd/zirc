@@ -445,6 +445,63 @@
       ],
       "description": "The lifecycle of work kept at a desk, independently of whether its wake was delivered."
     },
+    "Ending": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "type": "string",
+              "const": "landed"
+            },
+            "build": {
+              "type": "string",
+              "description": "The build it landed in, by number."
+            }
+          },
+          "required": [
+            "how",
+            "build"
+          ],
+          "description": "Fixed by what landed in this build.",
+          "title": "LandedEnding"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "type": "string",
+              "const": "handed"
+            },
+            "to": {
+              "type": "string",
+              "description": "Who took it: a session or a desk, as it's named."
+            }
+          },
+          "required": [
+            "how",
+            "to"
+          ],
+          "description": "Another session or desk took it.",
+          "title": "HandedEnding"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "type": "string",
+              "const": "nothing"
+            }
+          },
+          "required": [
+            "how"
+          ],
+          "description": "It needed nothing done.",
+          "title": "NothingEnding"
+        }
+      ],
+      "description": "How a desk's holder ended what was reported, said with `--landed`, `--handed` or\n`--nothing` on `zirc desk say --about`: what a day's summary groups a desk's work by."
+    },
     "How": {
       "oneOf": [
         {
@@ -6398,6 +6455,17 @@
                 }
               ],
               "description": "Explicit work progress, with `about`."
+            },
+            "ended": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Ending"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How it ended, with `about` and done ([`zirc_proto::desk::Say::ended`])."
             },
             "text": {
               "type": "string",

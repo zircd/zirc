@@ -1274,6 +1274,7 @@ mod tests {
             .unwrap();
         let outcome = Outcome {
             status: None,
+            ended: None,
             role: "fixer".into(),
             about: item.id(),
             done: false,

@@ -341,10 +341,11 @@ impl Daemon {
         &mut self,
         session: &str,
         (to, reply_to): (Option<String>, Option<String>),
-        (about, done, status): (
+        (about, done, status, ended): (
             Option<String>,
             bool,
             Option<zirc_proto::incident::WorkStatus>,
+            Option<zirc_proto::incident::Ending>,
         ),
         text: &str,
     ) -> Result<Response> {
@@ -361,6 +362,10 @@ impl Daemon {
             "--done conflicts with an unfinished status"
         );
         let done = done || status == Some(zirc_proto::incident::WorkStatus::Done);
+        anyhow::ensure!(
+            ended.is_none() || (about.is_some() && done),
+            "how it ended needs --about, and ends it"
+        );
         let say = Say {
             role: role.clone(),
             to,
@@ -368,6 +373,7 @@ impl Daemon {
             about,
             done,
             status,
+            ended,
         };
         let event = say.event(text);
         let message = self.signed(session, event);

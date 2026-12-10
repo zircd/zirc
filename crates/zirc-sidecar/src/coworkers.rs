@@ -1570,6 +1570,7 @@ impl Brain {
                 role: role.name.clone(),
                 about,
                 done: say.done,
+                ended: say.ended,
             }
             .event(text),
             None => Event::Text {
@@ -1820,6 +1821,7 @@ impl Brain {
                 };
                 let outcome = zirc_proto::incident::Outcome {
                     status: None,
+                    ended: None,
                     role: role.name.clone(),
                     about: id,
                     done: true,

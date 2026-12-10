@@ -79,6 +79,15 @@ pub(crate) enum DeskCommand {
         /// With --about: open, working, waiting or done. Open hands work back.
         #[arg(long, requires = "about", conflicts_with = "done")]
         status: Option<zirc_proto::incident::WorkStatus>,
+        /// With --about: it's done, fixed by what landed in this build, by number.
+        #[arg(long, requires = "about", conflicts_with_all = ["status", "handed", "nothing"])]
+        landed: Option<String>,
+        /// With --about: it's done here, as this session or desk took it.
+        #[arg(long, requires = "about", conflicts_with_all = ["status", "nothing"])]
+        handed: Option<String>,
+        /// With --about: it's done, and needed nothing.
+        #[arg(long, requires = "about", conflicts_with = "status")]
+        nothing: bool,
         /// The message it answers, by the id your watch showed.
         #[arg(long)]
         reply_to: Option<String>,
@@ -297,6 +306,24 @@ async fn leave(
     Ok(())
 }
 
+/// How `zirc desk say` says a report ended, from `--landed`, `--handed` and `--nothing`,
+/// of which clap lets one through. A build said as `build 15819` is its number.
+fn ending(
+    landed: Option<String>,
+    handed: Option<String>,
+    nothing: bool,
+) -> Option<zirc_proto::incident::Ending> {
+    use zirc_proto::incident::Ending;
+    match (landed, handed, nothing) {
+        (Some(build), ..) => Some(Ending::Landed {
+            build: build.trim_start_matches("build ").trim().to_owned(),
+        }),
+        (_, Some(to), _) => Some(Ending::Handed { to }),
+        (.., true) => Some(Ending::Nothing),
+        _ => None,
+    }
+}
+
 /// `zirc desk`.
 pub(crate) async fn desk(
     socket: &Path,
@@ -368,16 +395,23 @@ pub(crate) async fn desk(
             about,
             done,
             status,
+            landed,
+            handed,
+            nothing,
             session,
             text,
         } => {
+            let ended = ending(landed, handed, nothing);
             let request = Request::RoleSay {
                 session: session_or_user(session),
                 to: to.clone(),
                 reply_to,
                 about,
-                done: done || status == Some(zirc_proto::incident::WorkStatus::Done),
+                done: done
+                    || ended.is_some()
+                    || status == Some(zirc_proto::incident::WorkStatus::Done),
                 status,
+                ended,
                 text: crate::args::words(&text)?,
             };
             let Response::Done = ask(socket, request).await? else {

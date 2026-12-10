@@ -121,7 +121,9 @@ When a wake is about something reported, its line ends with an id in brackets. T
 keeps that work until it is done, across deliveries, restarts and changes of holder. Say
 what you are doing with `zirc desk say --session <your session> --about <id> --status working
 "<next action>"`; use `--status waiting "<what or whom you await>"` while blocked, and
-`--done "<what finished it>"` only when nothing remains. `--status open "<handoff and next
+`--done "<what finished it>"` only when nothing remains, saying how it ended in its place
+when you can: `--landed <build>` for a fix that landed, `--handed <who>` once another
+session or desk has taken it, `--nothing` when it needed nothing. `--status open "<handoff and next
 step>"` hands unfinished work back to the desk. Leaving also returns unfinished work to
 Open for the next holder. A progress reply without a status means Working, for older tools.
 People read these updates on the item's card. Repeated identical reports do not nag you;

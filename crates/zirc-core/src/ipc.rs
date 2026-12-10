@@ -672,6 +672,9 @@ pub enum Request {
         /// Explicit work progress, with `about`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<zirc_proto::incident::WorkStatus>,
+        /// How it ended, with `about` and done ([`zirc_proto::desk::Say::ended`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ended: Option<zirc_proto::incident::Ending>,
         /// What to say.
         text: String,
     },

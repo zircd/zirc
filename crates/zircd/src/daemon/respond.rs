@@ -298,8 +298,14 @@ impl Daemon {
                 about,
                 done,
                 status,
+                ended,
                 text,
-            } => self.role_say(&session, (to, reply_to), (about, done, status), &text)?,
+            } => self.role_say(
+                &session,
+                (to, reply_to),
+                (about, done, status, ended),
+                &text,
+            )?,
             Request::RoleStanding => self.role_standing().await?,
             Request::DeskChange { repo, how, change } => {
                 let session = change.session.clone();

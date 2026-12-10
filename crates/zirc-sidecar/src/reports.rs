@@ -406,6 +406,7 @@ mod tests {
         woke(&path, "w2", now - 30, &second);
         let outcome = |done| zirc_proto::incident::Outcome {
             status: None,
+            ended: None,
             role: "ada".into(),
             about: first.id(),
             done,
@@ -445,6 +446,7 @@ mod tests {
     fn done_with(path: &Path, msgid: &str, at: u64, report: &JobReport) {
         let done = zirc_proto::incident::Outcome {
             status: None,
+            ended: None,
             role: "ada".into(),
             about: report.id(),
             done: true,

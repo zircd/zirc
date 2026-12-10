@@ -73,6 +73,37 @@ impl std::str::FromStr for WorkStatus {
     }
 }
 
+/// How a desk's holder ended what was reported, said with `--landed`, `--handed` or
+/// `--nothing` on `zirc desk say --about`: what a day's summary groups a desk's work by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", tag = "how")]
+pub enum Ending {
+    /// Fixed by what landed in this build.
+    Landed {
+        /// The build it landed in, by number.
+        build: String,
+    },
+    /// Another session or desk took it.
+    Handed {
+        /// Who took it: a session or a desk, as it's named.
+        to: String,
+    },
+    /// It needed nothing done.
+    Nothing,
+}
+
+impl Ending {
+    /// How it reads wherever an ending is shown: `Landed · build 15819`.
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::Landed { build } => format!("Landed · build {build}"),
+            Self::Handed { to } => format!("Handed to {to}"),
+            Self::Nothing => "Needed nothing".to_owned(),
+        }
+    }
+}
+
 /// What a coworker said it did about an incident: what an [`Event::Custom`] of
 /// [`OUTCOME_KIND`] carries, said from the coworker's nick, its text the line itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -87,6 +118,9 @@ pub struct Outcome {
     /// Explicit work progress; absent on older messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<WorkStatus>,
+    /// How it ended, when it's done and the holder said how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<Ending>,
 }
 
 impl Outcome {
@@ -729,12 +763,55 @@ mod tests {
     }
 
     #[test]
+    fn an_outcome_says_how_it_ended_and_one_without_reads_as_before() {
+        let ended = |ended| Outcome {
+            role: "fixer".into(),
+            about: "484a8244".into(),
+            done: true,
+            status: None,
+            ended,
+        };
+        let landed = ended(Some(Ending::Landed {
+            build: "15819".into(),
+        }));
+        let Event::Custom { data, .. } = landed.event("The tooltip fix landed") else {
+            panic!("an outcome is a custom event");
+        };
+        assert_eq!(data["ended"]["how"], "landed");
+        assert_eq!(data["ended"]["build"], "15819");
+        let (read, _) = Outcome::of(&landed.event("The tooltip fix landed")).unwrap();
+        assert_eq!(read, landed);
+        // One said before endings were: no `ended` at all.
+        let old = serde_json::json!({"role": "fixer", "about": "484a8244", "done": true});
+        assert_eq!(serde_json::from_value::<Outcome>(old).unwrap(), ended(None));
+        let Event::Custom { data, .. } = ended(None).event("x") else {
+            panic!("an outcome is a custom event");
+        };
+        assert!(data.get("ended").is_none());
+        let words = |ending: Ending| ending.words();
+        assert_eq!(
+            words(Ending::Landed {
+                build: "15819".into()
+            }),
+            "Landed · build 15819"
+        );
+        assert_eq!(
+            words(Ending::Handed {
+                to: "oncall".into()
+            }),
+            "Handed to oncall"
+        );
+        assert_eq!(words(Ending::Nothing), "Needed nothing");
+    }
+
+    #[test]
     fn an_outcome_goes_on_its_incident_and_one_after_done_is_new() {
         let mut incidents = Incidents::default();
         let item = warning();
         incidents.woke(0, &Woke::reported(&item), "w");
         let outcome = Outcome {
             status: None,
+            ended: None,
             role: "fixer".into(),
             about: item.id(),
             done: true,

@@ -639,6 +639,9 @@ pub struct Say {
     /// Explicit work progress; `open` hands unfinished work back to the desk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<crate::incident::WorkStatus>,
+    /// With [`Say::about`] and done, how it ended ([`crate::incident::Outcome::ended`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<crate::incident::Ending>,
 }
 
 impl Say {
@@ -962,6 +965,7 @@ mod tests {
             about: None,
             done: false,
             status: None,
+            ended: None,
         };
         assert_eq!(
             say.event("hi"),

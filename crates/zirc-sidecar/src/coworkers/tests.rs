@@ -835,6 +835,7 @@ fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
     let (mut brain, at) = fixer_seated();
     let say = zirc_proto::desk::Say {
         status: None,
+        ended: Some(zirc_proto::incident::Ending::Nothing),
         role: "fixer".into(),
         to: Some("henrik".into()),
         reply_to: None,
@@ -861,6 +862,8 @@ fn what_the_holder_did_about_a_wake_is_said_as_the_role_on_its_card() {
         (outcome.about.as_str(), outcome.done, text.as_str()),
         ("3f2a1b9c", true, "Done · nothing to fix")
     );
+    // How it ended goes with it, for a day's summary to group by.
+    assert_eq!(outcome.ended, Some(zirc_proto::incident::Ending::Nothing));
 }
 
 /// What `session` on `machine` says in `#agents` at `at`, sitting at `desk` or at none.
@@ -1369,6 +1372,7 @@ fn progress(
         about: Some(id.into()),
         done: status == zirc_proto::incident::WorkStatus::Done,
         status: Some(status),
+        ended: None,
     };
     brain.heard(
         Input::ToRole {
