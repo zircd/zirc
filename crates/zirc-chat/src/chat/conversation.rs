@@ -215,6 +215,7 @@ impl Entry {
             && !self.is_session_card()
             && self.live_card().is_none()
             && !self.is_woke()
+            && !self.is_desk_progress()
             && matches!(
                 self.kind,
                 EntryKind::Message(_)
@@ -232,6 +233,7 @@ impl Entry {
     pub fn counts(&self, me: &str) -> bool {
         self.is_said()
             && !self.is_woke()
+            && !self.is_desk_progress()
             && !self.is_settled()
             && !self.is_learnt()
             && !self.from.is_empty()
@@ -276,6 +278,20 @@ impl Entry {
         matches!(&self.kind, EntryKind::Zirc(message)
             if zirc_proto::woke::is_woke(&message.event)
                 || zirc_proto::incident::Outcome::of(&message.event).is_some())
+    }
+
+    /// Whether it's what a desk's session said of something reported that doesn't end it:
+    /// working on it, waiting, or handing it back ([`zirc_proto::desk::Say`]), as its
+    /// machine sent it to the desk. It's how the report stands, which its card shows from
+    /// the desk's own line ([`zirc_proto::incident::Outcome`]), and no row: a desk says one
+    /// line about a report, when it ends (the user's choice, 10 Dec 2026).
+    #[must_use]
+    pub fn is_desk_progress(&self) -> bool {
+        let EntryKind::Zirc(message) = &self.kind else {
+            return false;
+        };
+        zirc_proto::desk::Say::of(&message.event)
+            .is_some_and(|(say, _)| say.about.is_some() && !say.done)
     }
 
     /// Whether it's a wake's line said in the chat whose message caused it, the
@@ -543,7 +559,10 @@ impl Conversation {
     /// taken or left in its own conversation.
     #[must_use]
     pub fn shows(&self, entry: &Entry) -> bool {
-        !self.own_seat_change(entry) && !self.repeats_taking(entry) && !Self::woke_line(entry)
+        !self.own_seat_change(entry)
+            && !self.repeats_taking(entry)
+            && !Self::woke_line(entry)
+            && !entry.is_desk_progress()
     }
 
     /// Whether `entry` is a coworker's desk taken or left in its own conversation, which goes
@@ -1236,6 +1255,24 @@ mod tests {
         // room bold nor is its row's line two.
         assert!(agents.shows(&push) && agents.shows(&taking));
         assert!(!agents.notable(&push) && agents.notable(&taking));
+        // What a desk's session says of a report is a row once, when it ends: how it stands
+        // meanwhile is its card's.
+        let said = |done| {
+            let say = zirc_proto::desk::Say {
+                role: "fixer".into(),
+                to: None,
+                reply_to: None,
+                about: Some("3f2a1b9c".into()),
+                done,
+                status: None,
+                ended: None,
+            };
+            entry(say.event("reading the log"))
+        };
+        let fixer = Conversation::new("fixer", Kind::Query);
+        assert!(!fixer.shows(&said(false)) && fixer.shows(&said(true)));
+        // Unshown, it's nothing unread and no row's preview.
+        assert!(!said(false).counts("me") && !said(false).is_shown_in_list());
         // Nor its own conversation, where its commits are said to its owner (3 Dec 2026).
         assert!(!Conversation::new("ada-mbp/cc-1", Kind::Query).notable(&push));
     }
