@@ -241,6 +241,9 @@
         "output": "#backend overlap: henrik-mbp/cc-7d3a is also changing tests/e2e/harness.rs (same lines: 1)"
       },
       {
+        "output": "lease build is yours for 20m: zirc lease release build --session cc-91b7 when you're done"
+      },
+      {
         "output": "#agents ci-runner/ci: cc-91b7: //tests/e2e:reconnect is the first test to fail, while build 1420 still runs [id 7f3a2c]"
       },
       {

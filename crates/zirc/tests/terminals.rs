@@ -339,7 +339,8 @@ fn called_back_overlap(terminals: &[(&str, Terminal)]) -> String {
 /// One session's morning, the home page's What it does: each line Raj's session read as
 /// zirc woke it or told it, in the morning's order. Her own message from her phone; the
 /// lesson Henrik's session kept, told as hers names its task; the `overlap` her watch
-/// printed earlier, from `terminals`, which it's added to; then CI on her landing, red and
+/// printed earlier, from `terminals`, which it's added to; her turn at the build, as `zirc
+/// lease` says it; then CI on her landing, red and
 /// landed. Run after the hero's tab is read, as it adds to what Raj's zircd did.
 async fn morning(
     ergo: &Ergo,
@@ -383,6 +384,10 @@ async fn morning(
     assert_eq!(learnt.len(), 2, "{told}");
     morning.printed(&learnt);
     morning.printed(&[overlap]);
+    let turn = raj.zirc(&["lease", "build", "--session", "cc-91b7"]).await;
+    let turn: Vec<String> = turn.lines().take(1).map(str::to_owned).collect();
+    assert_eq!(turn.len(), 1, "no line from zirc lease");
+    morning.printed(&turn);
     for (json, text) in [
         (
             r#"{"branch":"staging-certs","build":1420}"#,
