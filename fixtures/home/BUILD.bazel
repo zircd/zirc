@@ -59,3 +59,21 @@ sh_binary(
     name = "terminals",
     srcs = ["terminals.sh"],
 )
+
+# The team's morning as the web client draws it, a step at a time, for zirc.dev's home page's
+# hero (oss/web/screenshots/played.spec.ts, web/src/app/components/played-room.tsx).
+exports_files(
+    ["played.json"],
+    visibility = [
+        # played_test makes it, and fails when it's out of date.
+        "//oss/web:__pkg__",
+        # zirc.dev's home page plays it.
+        "//web:__pkg__",
+    ],
+)
+
+# played.json, brought up to date: what played_test drew this run.
+sh_binary(
+    name = "played",
+    srcs = ["played.sh"],
+)

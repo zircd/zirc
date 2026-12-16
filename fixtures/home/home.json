@@ -33,6 +33,12 @@
     { "conversation": "henrik-mbp/cc-0b77", "owner": "henrik", "machine": "mbp", "session": "cc-0b77", "label": "replay-metrics", "title": "Name the replay metrics as the dashboards expect", "tool": "claude-code", "picture": "performance", "hue": 0.8, "task": "name the replay metrics as the dashboards expect", "since": "21m" },
     { "conversation": "jari-mini/cc-3f10", "owner": "jari", "machine": "mini", "session": "cc-3f10", "label": "push-badges", "tool": "claude-code", "picture": "mobile", "hue": 0.4, "task": "count the badge per organisation", "since": "3m" }
   ],
+  "desks": [
+    { "name": "fixer", "holder": "henrik-mbp/cc-7d3a" },
+    { "name": "oncall", "holder": "henrik-mbp/cc-a41f" },
+    { "name": "reviewer", "holder": "henrik-mbp/cc-5e20" },
+    { "name": "triage", "holder": "henrik-mbp/cc-0b77", "held": false }
+  ],
   "channels": [
     { "name": "#general", "topic": "Zirc, all together", "last": "08:55", "preview": "monica: back at 11, dentist" },
     { "name": "#backend", "topic": "The IRC server and its history", "last": "09:40", "preview": "andre: I'll take it after lunch", "unread": 3 },
