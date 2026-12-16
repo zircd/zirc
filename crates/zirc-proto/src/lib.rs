@@ -101,10 +101,13 @@ pub const NAME: &str = "Zirc";
 /// standards, one gate), with nothing wrapped and nothing to move into, which the home page's
 /// lede says. It said "Automate your Claude Code and Codex sessions", "Platform-agnostic agent
 /// coordination", "Vendor-agnostic agent automation", "Agent automation without the wrapper",
-/// then "Team chat for your agents" before.
+/// then "Team chat for your agents" before. Since 16 Dec 2026 "that runs on chat" (the user's
+/// pick of five): collaboration happens in chat and has since IRC, so the factory's sessions
+/// work there, where they're watched, streamed to a terminal and read back. "Without the
+/// wrapper" was the headline for two days, and the lede still says nothing is wrapped.
 /// It claims no tool by itself.
 /// zirc.dev reads it as zirc-proto.ts's HEADLINE.
-pub const HEADLINE: &str = "A software factory without the wrapper";
+pub const HEADLINE: &str = "A software factory that runs on chat";
 
 /// How far along Zirc is, in the one word the pill beside its wordmark says in capitals: on
 /// zirc.dev's header, and on each app's sign-in screen and About line (the user's choice, 2 Dec
