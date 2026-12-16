@@ -87,3 +87,15 @@ holds them) with the sessions on top.
 `<Terminal>` on the home page and in the docs: Henrik's and Raj's machines and CI's, in
 `zirc/backend`. `//crates/zirc:zirc_terminals_test` runs it for real and fails when zirc
 prints something else; `bazel run //fixtures/home:terminals` brings the file up to date.
+
+## Desks, and the morning as the web client draws it
+
+`home.json`'s `desks` names the team's desks and the session at each. zirc-app's showcase stages
+them as lines of their own (`Showcase::desks`), which a show says when it wants its desks taken:
+the apps' screenshots don't.
+
+`played.json` is that morning a step at a time as the web client draws it, its sidebar, header,
+rows and message box as HTML (`oss/web/screenshots/played-morning.ts`): zirc.dev's home page
+shows it in its hero under the client's own stylesheet, so nothing there is drawn by hand.
+`//oss/web:played_test` fails when it isn't what the client draws now;
+`bazel run //fixtures/home:played` brings it up to date.
