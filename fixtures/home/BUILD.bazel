@@ -20,6 +20,8 @@ exports_files(
         "//oss/apps/mac:__pkg__",
         # The web client's screenshots stage it too.
         "//oss/web:__pkg__",
+        # zirc.dev's home page plays its morning in #agents (web/src/lib/home-story.ts).
+        "//web:__pkg__",
         # zirc-app's tests stage it (src/showcase.rs), as the desktop's showcase does.
         "//crates/zirc-app:__pkg__",
     ],
